@@ -217,6 +217,17 @@ export async function accept(page: Page, findings: number): Promise<void> {
   await page.getByRole("dialog", { name: `Accept ${findings} finding${findings === 1 ? "" : "s"}?` }).getByRole("button", { name: "Accept" }).click();
 }
 
+/** What the findings panel says while its review has no row. */
+export const everythingMarked = "Everything Auto found is marked.";
+
+/** Ends an empty findings review with `button`, which asks nothing. */
+export async function endEmptyReview(page: Page, button: "Accept" | "Close"): Promise<void> {
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await findingsPanel(page).getByRole("button", { name: button, exact: true }).click();
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
 type Evidence = { readonly kind: "checksum" | "format"; readonly level: "checked" | "format" } | { readonly kind: "label"; readonly level: "labelled"; readonly label: string };
 /** A value to find at each place it is written, as `identifier`. */
 export type Prepared = readonly [value: string, identifier: string, evidence: Evidence];

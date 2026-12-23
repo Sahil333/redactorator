@@ -21,7 +21,7 @@ function withoutNotice(part: DetectionPart, document: DocumentId, stage: Stage):
 }
 
 /**
- * `part` once a findings review of `document` has ended: the run offered findings, so a stage's
+ * `part` once a findings review of `document` has ended: the run found something, so a stage's
  * notice that it read every page and found nothing would say something untrue once the panel is
  * gone, and goes. A notice of pages not read, of a failure or of a dropped review stays.
  */

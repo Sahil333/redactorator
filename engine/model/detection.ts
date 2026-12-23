@@ -68,7 +68,7 @@ export interface RunRecord {
 export const stages = ["patterns", "model"] as const;
 export type Stage = (typeof stages)[number];
 
-/** A stage's notice that it had nothing to offer: how it ended, and the pages it did not search. One kind of `RunNotice` (engine/api/state.ts). */
+/** A stage's notice that it found nothing of its own: how it ended, and the pages it did not search. One kind of `RunNotice` (engine/api/state.ts). */
 export interface NothingFound {
   readonly kind: "nothing-found";
   readonly ended: RunRecord["ended"];

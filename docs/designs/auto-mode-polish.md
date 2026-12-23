@@ -480,8 +480,7 @@ sideways. They show in one area at the bottom-right of the pages:
 *   "Auto mode found nothing new in this document.";
 *   "Auto mode could not start. Try again." and the other run failures;
 *   "Stopped. Pages 46 to 300 were not searched.", only when the run opens no
-    Findings panel, which happens when the pages it did search held nothing
-    new;
+    Findings panel, which happens when the pages it did search held nothing;
 *   refusals from Preview, such as "A box on page 1 covers part of a
     drawing…";
 *   the preview's "Checked: no text is left under the 9 marks…";

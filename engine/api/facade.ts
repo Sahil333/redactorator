@@ -194,10 +194,10 @@ export interface Session {
     /**
      * Makes the marks and the rejected values of every open findings review of the document, in
      * one change and one undo step, and ends them. Refused with `busy-detecting` while a run is
-     * going on the document. The app asks first.
+     * going on the document. The app asks first, unless there is no finding.
      */
     confirm(document: DocumentId): Promise<Result<{ readonly values: number; readonly marks: number }>>;
-    /** Ends every open findings review of the document and keeps nothing. Refused as `confirm` is. The app asks first. */
+    /** Ends every open findings review of the document and keeps nothing. Refused as `confirm` is. The app asks first, unless there is no finding. */
     close(document: DocumentId): Promise<Result<void>>;
     /** Removes the stage's stored notice on the document. */
     dismissNotice(document: DocumentId, stage: Stage): Result<void>;

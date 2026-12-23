@@ -176,7 +176,7 @@ export interface StageReview {
   readonly notSearched: readonly PageIndex[];
 }
 
-/** About a stage's last run, when it opened no findings review: it had nothing to offer, it searched no page because of `code`, or its review was dropped. */
+/** About a stage's last run, when it opened no findings review: it found nothing of its own, it searched no page because of `code`, or its review was dropped. */
 export type RunNotice =
   | NothingFound
   | { readonly kind: "run-failed"; readonly code: ErrorCode }

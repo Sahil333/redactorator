@@ -205,7 +205,7 @@ export type SessionChange =
     }
   /** Confirming the document's findings reviews ended with nothing marked or rejected. */
   | { readonly type: "findingsNotApplied"; readonly document: DocumentId }
-  /** The findings reviews of `stages` ended without marking: closed, dropped, or every found value marked. */
+  /** The findings reviews of `stages` ended without marking: closed or dropped. */
   | { readonly type: "findingsClosed"; readonly document: DocumentId; readonly stages: readonly Stage[] }
   | { readonly type: "noticeSet"; readonly document: DocumentId; readonly stage: Stage; readonly notice: RunNotice }
   | { readonly type: "noticeDismissed"; readonly document: DocumentId; readonly stage: Stage }

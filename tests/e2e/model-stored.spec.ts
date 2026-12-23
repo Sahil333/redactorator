@@ -8,6 +8,7 @@ import { approve, documentId, firstProject, fixturePath, frontTab, markText, not
 import {
   accept,
   chooseProfile,
+  everythingMarked,
   field,
   findingRows,
   findingsFile,
@@ -21,6 +22,7 @@ import {
   sectionHeaders,
   sectionRows,
   statement,
+  stopButton,
 } from "./auto";
 import { test } from "./coverage";
 import { failWrites, type FakeModelHit } from "./fakes";
@@ -28,6 +30,8 @@ import { failWrites, type FakeModelHit } from "./fakes";
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
 
+// auto-pages.pdf's page 1 starts "Statement" at x 72, y 700, in 12 pt Helvetica; it ends at x 126.7.
+const statementOnPages: PointBox = [72, 79.1, 126.7, 95.6];
 const pageTwo: FakeModelHit = { text: "page 2", identifier: "person", label: "last_name" };
 
 const cutOff =
@@ -230,7 +234,44 @@ test("when a queued write fails before the model would start, no model worker st
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
 
-test("a mark spread in while the model reads that leaves its section with no row keeps the section and its stored hits until the stage ends", async ({ page }) => {
+test("a page the model reads whose only value is already marked opens the model's review, which is there with no row after a reload", async ({ page }) => {
+  await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
+  await openPdf(page, pagesPdf);
+  await chooseProfile(page, []);
+  await markText(page, 1, statementOnPages, "Company");
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(sectionRows(page, "Model")).toHaveCount(0);
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
+  await saved(page);
+  expect(await storedText(page, await findingsFile(page, document, "model.state"))).toBeDefined();
+
+  await reloaded(page);
+
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
+  await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
+  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+});
+
+test("a reload while the model reads, with everything found so far marked and nothing found by the model, says which pages the model did not read", async ({ page }) => {
+  await openWithModel(page, { pages: { 4: "hold" } });
+  await openPdf(page, pagesPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await stopButton(page).click();
+  await accept(page, 3);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await saved(page);
+
+  await reloaded(page);
+
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
+});
+
+test("a mark spread in while the model reads that leaves its section with no row keeps the section and its stored hits, also once the stage has ended", async ({ page }) => {
   // auto-card.pdf's "Statement for June 2026" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
   const statementOnCard: PointBox = [72, 79.1, 126.7, 95.6];
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
@@ -251,6 +292,9 @@ test("a mark spread in while the model reads that leaves its section with no row
   await saved(page);
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeDefined();
   await model.release();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
   await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+  await expect(findingsPanel(page)).not.toContainText(everythingMarked);
+  await saved(page);
+  expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeDefined();
 });

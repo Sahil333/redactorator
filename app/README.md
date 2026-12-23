@@ -95,7 +95,10 @@ added to the top bar.
 The model stage (docs/designs/model-stage.md, Technical Plan, section 13, and
 appendix C, "One review for a run"): the findings panel shows while any stage's
 review is open, or while a run that has a model stage goes on the document; a
-run of the pattern stage alone shows it only once its review opens. A run has
+run of the pattern stage alone shows it only once its review opens. A review
+with no row stays until Accept or Close, which then ask nothing, and says
+"Everything Auto found is marked." once the run has ended
+(docs/designs/mark-during-review.md, section 2). A run has
 one review: the panel lists the rows of every stage's review, a section per
 stage ("Patterns", then "Model") under a header that says where the stage is,
 with one Close and one Accept for them all, which wait for the end of the run.
@@ -107,6 +110,8 @@ stage's notice sits in its section while the panel shows. A screen reader is
 told, by a visually hidden live region in `ProjectView`
 (`Findings.announcement`), that a run started ("Auto is running on this
 document.") and that it ended ("Auto has finished: 23 findings to review.";
+"Auto has finished. Everything Auto found is marked." for an empty review,
+with the panel's lines, such as the pages not searched, between the two;
 "Auto has finished." when nothing waits, and nothing when the end left a line
 in the message area, which is read out). Each is said once: the region stays
 put as documents are opened. The words are `errors.ts:runAnnouncements`.
@@ -485,7 +490,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   asks one question, with Cancel focused, and another answer at the left end
   of the buttons' row when it has one. `ConfirmFindingsDialog`,
   `CloseFindingsDialog` and `UndoFindingsDialog` ask before a findings review
-  is accepted, closed, or its marks undone, in the design's wording.
+  with rows is accepted or closed, or its marks undone, in the design's wording.
   `RemoveDocumentDialog` (RemoveDocumentDialog.tsx) asks "Remove scan.pdf from
   this project?" with "Its marks go with it. This cannot be undone." and
   Remove (docs/designs/ocr-and-images.md, section 16). The undo
@@ -537,8 +542,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   OCR worker ended (T17), or "Not read yet" while the queue is stopped; the words are
   part of its name. Tabs open joined documents only, and an add opens none of
   those still to be read (T4). The list marks a document with a run
-  going, "Auto is running" with a spinner, or else with a stage's review
-  waiting, "Findings to review" with a dot; the words are in the document's
+  going, "Auto is running" with a spinner, or else with a review that has
+  rows, "Findings to review" with a dot; the words are in the document's
   button, so they are part of its name. Every row, joined or still being
   read, has a Remove button named "Remove <file>", shown while the row is
   hovered or holds focus, which asks before it removes the document. A tab is one of three kinds: a document,

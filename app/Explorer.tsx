@@ -17,7 +17,7 @@ const reviewChip: Record<ReviewState, string> = {
 
 /**
  * Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run
- * going on it, or else a stage's review waiting; none when neither is.
+ * going on it, or else a stage's review with findings; none when neither is.
  */
 function AutoMark({ detection }: { readonly detection: DocumentDetection | undefined }) {
   if (detection?.run.state === "running") {
@@ -28,7 +28,7 @@ function AutoMark({ detection }: { readonly detection: DocumentDetection | undef
       </span>
     );
   }
-  if (detection === undefined || Object.keys(detection.reviews).length === 0) return null;
+  if (detection === undefined || Object.values(detection.reviews).every(({ findings }) => findings.length === 0)) return null;
   return (
     <span className="flex items-center gap-1 text-xs text-accent">
       <span aria-hidden="true" className="size-2 rounded-full bg-accent" />

@@ -89,8 +89,8 @@ this one takes precedence; each of those says so where it changed.
     moved from the keyboard. `reviewUndo` and `reviewRedo` step, and
     `reviewRestored` brings a snapshot back: each stage the snapshot holds
     that is still open takes its changes. The history ends with the last open
-    review of the document, whether it was accepted, closed, ended by itself
-    or removed with its document.
+    review of the document, whether it was accepted, closed, dropped or
+    removed with its document.
 *   **Commands.** `session.history.undo` and `redo` act on the review's steps
     through the gate's new command `reviewHistory`, which needs a review open,
     waits for updates and for the document's prepared files, and is refused

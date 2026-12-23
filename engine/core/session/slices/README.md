@@ -124,7 +124,7 @@ and the facade do that.
     `noticeSet` sets a stage's notice, which the next `runStarted` or
     that stage's `noticeDismissed` clears. `findingsApplied` and
     `findingsClosed` clear every notice of the document that says only that a
-    stage read every page and found nothing: the run offered findings.
+    stage read every page and found nothing: the run found something.
 - `findings.ts`
   - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold

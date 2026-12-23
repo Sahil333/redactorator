@@ -21,7 +21,7 @@ import {
   writeStored,
   READER,
 } from "./app";
-import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
+import { accept, chooseProfile, endEmptyReview, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
 import { failWrites, holdWrites } from "./fakes";
 
@@ -139,6 +139,27 @@ test("after a confirm and a reload, a later run offers none of the marked values
   await expect(marks(page)).toHaveCount(2);
   await runAuto(page, 1);
   await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();
+});
+
+test("an Accept cut short after its marks were saved opens again as an empty review, ended with one press", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, pagesPdf);
+  await chooseProfile(page, []);
+  await runAuto(page, 3);
+  await saved(page);
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
+  const files = await Promise.all((["hits", "state"] as const).map((file) => findingsFile(page, firstProject, document, file)));
+  const before = await Promise.all(files.map((file) => storedText(page, file)));
+  await accept(page, 3);
+  for (const file of files) await expect.poll(() => storedText(page, file)).toBeUndefined();
+  // The app closed after the project was saved, before the review's files were deleted.
+  for (const [at, file] of files.entries()) await writeStored(page, file, before[at] ?? "");
+  await page.reload();
+
+  await endEmptyReview(page, "Accept");
+  await expect(marks(page)).toHaveCount(3);
+  await saved(page);
+  for (const file of files) await expect.poll(() => storedText(page, file)).toBeUndefined();
 });
 
 test("a project whose saved document holds rejected values, as earlier builds wrote them, opens; a run offers those values unticked and the rest ticked", async ({ page }) => {

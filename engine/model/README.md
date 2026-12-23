@@ -148,7 +148,7 @@ resolver.
   `modelStageRunning(documents)`: whether a run that has a model stage is
   going on any of them, when the model cannot be removed (T23); the core's
   model-store client and the settings panel both ask it; `NothingFound`, the
-  notice of a stage that had nothing to offer (a kind of the API's
+  notice of a stage that found nothing of its own (a kind of the API's
   `RunNotice`), and `foundNothing(notice)`: whether a stage's notice says only
   that it read every page and found nothing, which the core's detection slice clears once a review of the run
   ends and the app keeps out of the message area and the panel's sections;

@@ -122,8 +122,8 @@ export function openSession(
     const code = gate(now, command, document, stage);
     return code === undefined ? { ok: true, value: now } : { ok: false, error: { code } };
   }
-  // A record that changes a document's marks from outside its findings review resolves that review
-  // again; the reading queue, and the spreads waiting to land, hear of every record.
+  // A record that changes a document's marks resolves its open findings review again; the reading
+  // queue, and the spreads waiting to land, hear of every record.
   const dispatch = (change: SessionChange, ...effects: (() => void)[]) =>
     host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed());
   const saving = saver({ store, folder, latest: () => view()?.parts.record.present.project, dispatch });

@@ -113,6 +113,7 @@ export function FindingsPanel({ id, behind, panel, typeOptions, locked }: Findin
           }}
           className="min-h-0 flex-1 overflow-y-auto border-t border-rule"
         >
+          {panel.empty !== undefined && <p className="px-4 pt-3 text-ink-muted">{panel.empty}</p>}
           <MergeBar review={review} onCleared={() => headingRef.current?.focus()} />
           {panel.headed ? (
             panel.sections.map((section) => <Section key={section.stage} section={section} review={review} typeOptions={typeOptions} />)
@@ -201,10 +202,11 @@ function Section({ section, review, typeOptions }: { readonly section: PanelSect
   );
 }
 
-/** The panel's Close and Accept, each after a dialog, for every section's rows; while the run is going both wait, and say why. */
+/** The panel's Close and Accept, each after a dialog unless there is no row, for every section's rows; while the run is going both wait, and say why. */
 function ReviewActions({ review, locked }: { readonly review: OpenReview; readonly locked: string | undefined }) {
   const [asking, setAsking] = useState<"confirm" | "close" | undefined>(undefined);
   const { findings, waiting } = review;
+  const press = (action: "confirm" | "close") => (findings.length === 0 ? review[action]() : setAsking(action));
   const why = { title: waiting, "aria-description": waiting };
   return (
     <>
@@ -213,7 +215,7 @@ function ReviewActions({ review, locked }: { readonly review: OpenReview; readon
           <button
             type="button"
             disabled={!review.canClose}
-            onClick={() => setAsking("close")}
+            onClick={() => press("close")}
             {...why}
             className="shrink-0 rounded-md border border-rule px-3 py-1.5 whitespace-nowrap enabled:hover:bg-paper-sunk disabled:opacity-40"
           >
@@ -222,7 +224,7 @@ function ReviewActions({ review, locked }: { readonly review: OpenReview; readon
           <button
             type="button"
             disabled={!review.canConfirm}
-            onClick={() => setAsking("confirm")}
+            onClick={() => press("confirm")}
             {...why}
             data-tour="accept"
             className="shrink-0 rounded-md bg-ink px-3.5 py-1.5 whitespace-nowrap text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
