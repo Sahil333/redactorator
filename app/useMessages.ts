@@ -2,7 +2,6 @@ import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
 import { downloadProgress, errorText, stoppedText, unreadText } from "./errors";
-import { plural } from "./marks";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
@@ -39,17 +38,8 @@ interface Sources {
   readonly mode: Mode;
   /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from; none while the check found anything in it. */
   readonly checked: { readonly output: DocumentHandle; readonly from: Checked; readonly approved: boolean } | undefined;
-  /** What the line about findings not accepted goes by (`useNotAccepted`). */
-  readonly notAccepted: {
-    /** The rows of the open document's findings review, ticked or not. */
-    readonly count: number;
-    /** The open document's cleaned file, while it still matches what it was made from. */
-    readonly output: DocumentHandle | undefined;
-    /** Whether its pages are in front. */
-    readonly shown: boolean;
-    /** Whether a Download runs. */
-    readonly saving: boolean;
-  };
+  /** How many findings are not accepted yet, for the open document's cleaned file (`useNotAccepted`). */
+  readonly notAccepted: Message | undefined;
   /** Why the document in front can't be shown: its original is missing. */
   readonly missing: string | undefined;
   /** Why the last download saved nothing. */
@@ -157,25 +147,8 @@ function problemMessage(problem: string | undefined, occurrence: string): Messag
   return { id: `problem-${occurrence}`, tone: "failure", text: problem, staysOnOpening: false };
 }
 
-/** Counts the times `value`, false at first, has turned true. */
-const useTurnedOn = (value: boolean): number => Math.ceil(useOccurrence(value) / 2);
-
-/**
- * How many findings are not accepted yet: a new message for each cleaned file made, each time its
- * pages come to the front and each Download, also of a file already made
- * (docs/designs/mark-during-review.md, section 5).
- */
-function useNotAccepted({ count, output, shown, saving }: Sources["notAccepted"]): Message | undefined {
-  const showings = useTurnedOn(shown);
-  const downloads = useTurnedOn(saving);
-  if (output === undefined || count === 0) return undefined;
-  const text = `${plural(count, "finding")} ${count === 1 ? "is" : "are"} not accepted yet.`;
-  return { id: `not-accepted-${occurrenceOf(output)}-${showings}-${downloads}`, tone: "info", text, staysOnOpening: false };
-}
-
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
 export function useMessages({ findings, warnings, error, making, mode, checked, notAccepted, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, modelReady, reading }: Sources): Message[] {
-  const notAcceptedLine = useNotAccepted(notAccepted);
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -193,7 +166,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), staysOnOpening: false },
-    notAcceptedLine,
+    notAccepted,
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,
     // Each refusal the problem explains shows it again.

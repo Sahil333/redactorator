@@ -427,7 +427,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   line, how many findings of its open review are not accepted yet, ticked or
   not ("23 findings are not accepted yet.", with each cleaned file made, each
   time its pages come to the front and each Download, also of a kept file or
-  one with warnings; docs/designs/mark-during-review.md, section 5), a download that saved nothing, a failed save, a problem outside the
+  one with warnings; `useNotAccepted`, docs/designs/mark-during-review.md, section 5), a download that saved nothing, a failed save, a problem outside the
   project, the open document's new marks, the warnings of the check on its
   last file (`useWarnings`), and the reading's: each joined
   document's pages not read, as it joined and again as each run of Auto on

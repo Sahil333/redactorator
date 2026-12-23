@@ -688,3 +688,25 @@ test("a file with a warning says how many findings are not accepted too", async 
   await expect(messageWith(page, "Checked:")).toHaveCount(0);
   await expect(notAccepted(page)).toHaveText(twoLeft);
 });
+
+test("findings that come after a file was made bring no line until the next Download", async ({ page }) => {
+  await edgesReview(page, async () => {
+    await saveFile(page, () => downloadButton(page).click());
+    await expect(messageWith(page, "Checked: nothing is marked")).toHaveCount(1);
+  });
+  await expect(notAccepted(page)).toHaveCount(0);
+  // The same file is valid again once the mode is back.
+  await setMode(page, "Pseudonymise");
+  await setMode(page, "Redact");
+  await expect(downloadButton(page)).toBeEnabled();
+  await expect(notAccepted(page)).toHaveCount(0);
+  await saveFile(page, () => downloadButton(page).click());
+  await expect(notAccepted(page)).toHaveText(twoLeft);
+
+  // Left standing as the review is closed, it goes for good.
+  await closeReview(page);
+  await expect(notAccepted(page)).toHaveCount(0);
+  await runButton(page).click();
+  await expect(findingRows(page)).toHaveCount(2);
+  await expect(notAccepted(page)).toHaveCount(0);
+});

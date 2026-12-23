@@ -40,6 +40,7 @@ import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { namedStepOf, showStepped, steppedText, stepText, type NamedStep } from "./undoSteps";
 import { useMessages } from "./useMessages";
+import { useNotAccepted } from "./useNotAccepted";
 import { useSelected } from "./useSelected";
 import { useWarnings } from "./useWarnings";
 import { useTabs, type Tab } from "./useTabs";
@@ -459,6 +460,7 @@ function useProjectMessages(
   const { paymentMessages } = useSignedIn();
   const { output } = opened;
   const warnings = useWarnings(opened.warnings, activeDocument?.id);
+  const notAccepted = useNotAccepted(findings.review?.findings.length ?? 0, { ...cleaned, output: output?.document === activeDocument?.id ? output : undefined });
   const modelReady = useModelReady(model.state);
   const messages = useMessages({
     findings,
@@ -468,7 +470,7 @@ function useProjectMessages(
     mode: opened.mode,
     // The line that every check passed is not said of a file the check found anything in: the output's own document's.
     checked: output && !opened.warnings.has(output.document) ? { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" } : undefined,
-    notAccepted: { count: findings.review?.findings.length ?? 0, output: output?.document === activeDocument?.id ? output : undefined, shown: cleaned.shown, saving: cleaned.saving },
+    notAccepted,
     missing,
     saveProblem: cleaned.saveProblem,
     saveFailed: opened.save === "failed",

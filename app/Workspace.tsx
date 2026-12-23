@@ -129,6 +129,11 @@ export function Workspace(props: WorkspaceProps) {
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
   const search = useSearch(props.find, handle.pages, viewer, marks.marks);
+  /** Selects a mark on its page, which brings the marks to the front of the side panel, or nothing. */
+  function selectOnPage(mark: Mark["id"] | undefined) {
+    if (mark !== undefined) props.tabs.show("marks");
+    marks.select(mark);
+  }
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       {props.showPages && (
@@ -171,9 +176,9 @@ export function Workspace(props: WorkspaceProps) {
                 texts={viewer.texts}
                 marks={shownMarks}
                 review={output === undefined ? props.findings : undefined}
-                onShown={props.tabs.show}
+                onFindingShown={() => props.tabs.show("findings")}
                 pending={marks.pending}
-                focus={marks}
+                focus={{ ...marks, select: selectOnPage }}
                 tool={editing ? props.tool : undefined}
                 typeOptions={marks.typeOptions}
                 lastType={marks.lastType}

@@ -676,8 +676,9 @@ without the lock is done before it, or in the same pull request.
 | **5. Marking during a review** | Marking with every tool, Undo and the Marks tab's controls work during a run and a review |
 | **6. What the app says** | The line about findings not accepted, the announcement of a hand mark, tabs that come forward for a selected mark, an undo and a redo |
 
-The tables name the files that carry a change, not each one it touched. In them, "the marks' history" and "the review's history" are the two lists
-of steps of section 3. Each has an undo half and a redo half.
+The tables name the files that carry a change, not each one it touched. In them,
+"the marks' history" and "the review's history" are the two lists of steps of
+section 3. Each has an undo half and a redo half.
 
 ### Target files
 
@@ -704,12 +705,12 @@ stored formats, the workers, and everything under `engine/pdf/`.
 | File | Slice | What changes, and why |
 |---|---|---|
 | `app/PlaceCross.tsx` | 1, 5 | Slice 1: the cross's place, as section 4 gives it, for drawing and for `onCross` alike; the stem that joins it to the outline is removed. Slice 5: no cross takes the pointer itself |
-| `app/PageView.tsx` | 1, 5, 6 | Slice 1: the type tag's place, and a solid outline for a box mark. Slice 5: hands the page's found values to the surface, which starts no text selection and marks no word when a found value is under the press. Slice 6: selecting a mark, by a click or by its cross taking focus, brings the Marks tab forward |
+| `app/PageView.tsx` | 1, 5 | Slice 1: the type tag's place, and a solid outline for a box mark. Slice 5: hands the page's found values to the surface, which starts no text selection and marks no word when a found value is under the press. |
 | `app/EdgeHandles.tsx` | 1 | `HANDLE_REACH` is no longer shared with the cross |
 | `app/pageTargets.ts` | 5 | New. What lies under a point, in the order of section 4's table from the mark's cross down. Edge handles are not in it, as they take the pointer themselves |
 | `app/usePointerMarking.ts` | 5 | Uses it for marks and found values: pointing, clicking, a drag from a found value, the crosses, and Cmd or Ctrl with a click |
 | `app/FoundValues.tsx` | 2, 5 | Slice 2: selecting a found value, by a click or by its cross taking focus, brings the Findings tab forward, as picking one to merge does, since the merge bar is there; a click then has its row at the top, which slice 1's scrolling could not do in a hidden tab. Unticking by keyboard does so too, and opens the row's group if it is folded, before focus goes to the row's tick. Slice 5: it draws only, and takes no pointer |
-| `app/PageList.tsx` | 2, 5, 6 | Slice 2: passes what brings the Findings tab forward to `FoundValues`. Slice 5: passes the review, and whether an edge is being moved, which hides the cross, to `PageView`. Slice 6: passes what brings a tab forward to `PageView` too |
+| `app/PageList.tsx` | 2, 5 | Slice 2: passes what brings the Findings tab forward to `FoundValues`. Slice 5: passes the review, and whether an edge is being moved, which hides the cross, to `PageView` |
 | `app/useSelected.ts` | 5 | New. The mark or the finding selected: one state, so that selecting either lets go of the other |
 | `app/useMarks.ts` | 5, 6 | Slice 5: selecting a mark lets go of the selected finding, and so does making or retyping one, which must not move the pages. Slice 6: "Marked Heron" after a new mark |
 
@@ -719,7 +720,7 @@ stored formats, the workers, and everything under `engine/pdf/`.
 |---|---|---|
 | `app/PanelTabs.tsx` | 2 | New. The row of the two tabs, with their counts. Its keys follow `app/DocumentTabs.tsx` |
 | `app/usePanelTab.ts` | 2, 6 | New. Which tab is in front on the open document. Findings when the findings panel appears, each time the user comes back, and when a found value is selected on the page. Slice 6: Marks when a mark is selected on the page, and after an undo or a redo the tab of what it left selected, if anything |
-| `app/Workspace.tsx` | 2, 5, 6 | Slice 2: `SidePanel` shows the tabs while there is a findings panel, over both panels, one hidden. Focus left in the marks panel as findings come in front of it goes to the Findings heading. Each panel has an id of its own and stays `complementary`, with its name; the splitter keeps the names it has, and resizes the box around them. Slice 5: marking no longer asks whether the worker is ready. Slice 6: focus left in either panel as the other comes in front of it goes to the heading of the one in front |
+| `app/Workspace.tsx` | 2, 5, 6 | Slice 2: `SidePanel` shows the tabs while there is a findings panel, over both panels, one hidden. Focus left in the marks panel as findings come in front of it goes to the Findings heading. Each panel has an id of its own and stays `complementary`, with its name; the splitter keeps the names it has, and resizes the box around them. Slice 5: marking no longer asks whether the worker is ready. Slice 6: selecting a mark on its page, by a click or by its cross taking focus, brings the Marks tab forward; and focus left in either panel as the other comes in front of it goes to the heading of the one in front |
 | `app/FindingsPanel.tsx` | 2, 4 | Slice 2: its heading is for screen readers only while the tabs show. Slice 4: "Everything Auto found is marked.", and Accept and Close without a dialog on an empty review |
 | `app/MarksPanel.tsx` | 2 | The same for its heading. During a review it says the lock's sentence in place of "Select text or draw a box on a page to mark it.", until slice 5 |
 | `app/useFindings.ts` | 5 | A way to let go of the selected finding, and selecting one lets go of the selected mark |
@@ -732,7 +733,7 @@ stored formats, the workers, and everything under `engine/pdf/`.
 | `app/Explorer.tsx` | 4 | "Findings to review" only for a review with rows |
 | `app/CloseFindingsDialog.tsx` | 5 | Adds "Marks you made by hand are kept." |
 | `app/UndoFindingsDialog.tsx` | 5 | Adds "The findings do not come back." |
-| `app/useMessages.ts` | 6 | The line about findings not accepted, as an "info" message, beside the check's warnings if there are any |
+| `app/useNotAccepted.ts`, `app/useMessages.ts` | 6 | The first is new: the line about findings not accepted, as an "info" message, which the second shows beside the check's warnings if there are any |
 | `app/tourSteps.ts` | 2 | The tour's step on Accept waits until the Accept button is gone. It waits for the marks panel today, which will be there, hidden, before that |
 
 #### Tests
