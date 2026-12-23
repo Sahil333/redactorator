@@ -33,6 +33,8 @@ export interface OpenReview {
   readonly deselect: () => void;
   /** Which of the selected finding's places was gone to last. */
   readonly selectedPlace: number;
+  /** Whether that place is the one gone to, not one that stands in for it since a mark or an edge took it off the finding. */
+  readonly isAtPlace: boolean;
   /** Whether the selected finding's first handle is to take focus, until it has. */
   readonly takesFocus: boolean;
   /** The handle has taken focus. */
@@ -390,6 +392,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       setAllTicked: (ticked) => session.findings.setAllTicked(document, ticked),
       selected,
       selectedPlace,
+      isAtPlace: selected !== undefined && (selection?.found === undefined || numberOf(selection.found, selected) !== -1),
       takesFocus: selection?.focus === true,
       focused: () => setSelected((was) => (was?.kind === "finding" ? { ...was, focus: false } : was)),
       select: (key) => {

@@ -13,8 +13,8 @@ interface EdgeHandlesProps {
   readonly text: PageText;
   /** The selected finding, whose spans on this page get handles. */
   readonly finding: Finding;
-  /** Which of its places was gone to last. */
-  readonly shownPlace: number;
+  /** Which of its places was gone to last; undefined once that place has left it. */
+  readonly shownPlace: number | undefined;
   /** Whether the start handle of `shownPlace` takes focus once it is there. */
   readonly takesFocus: boolean;
   /** It has: focus is taken once, not again when the handles leave the page and come back. */

@@ -457,8 +457,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   beside the pages (`Workspace.tsx`), lets go of both. A finding selected from
   its row has its first edge handle take focus once (`takesFocus`), and not
   again when its row leaves the list and comes back. It is known by its place as
-  found, not by its number, and a mark made or retyped by hand lets go of it, so
-  that places leaving the row never move the pages.
+  found, not by its number, and a mark being made, or retyped, by hand lets go of
+  it, so that places leaving the row never move the pages.
 - `PanelTabs`, `usePanelTab` (PanelTabs.tsx, usePanelTab.ts): the two tabs over
   the side panel while a document has a findings panel, "Findings 23" and "Marks
   4" (docs/designs/panels-and-page.md, section 13), and which is in front:

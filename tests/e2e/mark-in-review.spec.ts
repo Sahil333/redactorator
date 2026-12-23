@@ -26,7 +26,7 @@ import {
   type Prepared,
 } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection, holdRead, type FakeModelHit, type ModelFake } from "./fakes";
+import { fakeDetection, holdApprovalSearch, holdPageTexts, holdRead, type FakeModelHit, type ModelFake } from "./fakes";
 import { judge } from "./oracle";
 
 // merge-names.pdf (tests/oracle/README.md), in 12 pt Helvetica at x 72: "I, Shams Hasan Rizvi, of 14 Park
@@ -493,6 +493,53 @@ test("marking by hand never moves the pages: not as it takes a place off the fin
   await expect(rowOf(page, "Statement")).toHaveAttribute("data-places", "11");
   expect(await scrolled()).toBe(onThree);
   await expect(page.getByRole("slider")).toHaveCount(0);
+});
+
+test("the pages stay put as a mark's spread takes the place just gone to off the finding", async ({ page }) => {
+  await fakeDetection(page, preparedHits, [["Shams", "person", labelled]]);
+  const release = await holdApprovalSearch(page);
+  await openApp(page);
+  await openPdf(page, namesPdf);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(rowOf(page, "Shams")).toHaveAttribute("data-places", "3");
+  // Pages 2 and 3 seen, so their found values are drawn.
+  for (const seen of [2, 3]) {
+    await page.locator(`#page-${seen}`).scrollIntoViewIfNeeded();
+    await expect(page.locator(`#page-${seen} [data-finding]`)).toHaveCount(1);
+  }
+  // "Shams Hasan", from its end back; it is on pages 1 and 2, and "Shams" alone on page 3.
+  await dragText(page, 1, [156, 87, 83, 87]);
+  await pickType(page, "Person");
+  await expect(rowOf(page, "Shams")).toHaveAttribute("data-places", "2");
+  await page.mouse.click(...(await toScreen(page, 2, 225, 87)));
+  await expect(rowOf(page, "Shams")).toContainText("Place 1 of 2");
+  const scrolled = () => page.locator("main").evaluate((pane) => pane.scrollTop);
+  const before = await scrolled();
+  await release();
+  await expect(rowOf(page, "Shams")).toHaveAttribute("data-places", "1");
+  expect(await scrolled()).toBe(before);
+});
+
+test("a finding gone to on a page still being read takes no focus from the type picker of a mark made meanwhile", async ({ page }) => {
+  await fakeDetection(page, preparedHits, [["4777 7777 7777 7778", "payment-card", checked]]);
+  // The text of pages 1 and 2 arrives, and then none until released.
+  const release = await holdPageTexts(page, 2);
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  // The card is on page 5.
+  await findingRows(page).getByRole("link").click();
+  await selectText(page, 1, [130, 79.1, 166.7, 95.6]);
+  const picker = page.getByRole("combobox", { name: "Type for this mark" });
+  await picker.fill("Pers");
+  await release();
+  await expect(page.locator("#page-5 [data-finding]")).toHaveCount(1);
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveValue("Pers");
+  await picker.press("Enter");
+  await expect(tab(page, "Marks")).toHaveText("Marks 1");
 });
 
 test("by keyboard Tab goes from the page to its found values' crosses", async ({ page }) => {

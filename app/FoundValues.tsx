@@ -83,9 +83,10 @@ function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
   const { finding, place, boxes } = value;
   const firstRef = useRef<HTMLDivElement>(null);
   const current = review.selected?.key === finding.key && review.selectedPlace === place;
+  const isGoneTo = current && review.isAtPlace;
   useEffect(() => {
-    if (current) firstRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [current]);
+    if (isGoneTo) firstRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [isGoneTo]);
   const [first] = boxes;
   if (first === undefined) return null;
   const picked = review.picks.some((pick) => pick.key === finding.key && pick.place === place);
