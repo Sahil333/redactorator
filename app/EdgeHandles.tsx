@@ -226,7 +226,7 @@ export function EdgeHandles({ page, text, finding, shownPlace, takesFocus, onFoc
             />
           )),
           // An unticked value is not drawn (FoundValues), so its place gone to is kept in view here.
-          ...(at === shownPlace && !finding.ticked ? [<PlaceInView key={`${finding.key}-${at}`} id={findingPlaceId(finding.key, at)} page={page} box={first} />] : []),
+          ...(at === shownPlace && !finding.ticked ? [<PlaceInView key={`${finding.key}-${id}`} id={findingPlaceId(finding.key, at)} page={page} box={first} />] : []),
           <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} onFocused={at === shownPlace && takesFocus ? onFocused : undefined} />,
           <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} onFocused={undefined} />,
         ];

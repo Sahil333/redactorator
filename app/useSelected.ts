@@ -10,7 +10,7 @@ export interface SelectedFinding {
   readonly run: string;
   readonly key: string;
   readonly place: number;
-  /** That place as found, once an edge of the finding was moved, which can take other places out of it or bring them back. */
+  /** That place as found, as a moved edge or a mark can take other places out of the finding or bring them back; undefined until the finding is drawn selected. */
   readonly found: FindingPlace | undefined;
   /** Whether its first edge handle is still to take focus. */
   readonly focus: boolean;

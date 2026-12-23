@@ -211,10 +211,14 @@ function ReviewActions({ review, onAccept, locked }: Pick<FindingsPanelProps, "o
   const { findings, waiting } = review;
   const act = {
     confirm: () => {
+      setAsking(undefined);
       onAccept();
       review.confirm();
     },
-    close: review.close,
+    close: () => {
+      setAsking(undefined);
+      review.close();
+    },
   };
   const press = (action: "confirm" | "close") => (findings.length === 0 ? act[action]() : setAsking(action));
   const why = { title: waiting, "aria-description": waiting };
@@ -247,20 +251,14 @@ function ReviewActions({ review, onAccept, locked }: Pick<FindingsPanelProps, "o
         <ConfirmFindingsDialog
           ticked={findings.filter((finding) => finding.ticked).length}
           all={findings.length}
-          onConfirm={() => {
-            setAsking(undefined);
-            act.confirm();
-          }}
+          onConfirm={act.confirm}
           onCancel={() => setAsking(undefined)}
         />
       )}
       {asking === "close" && (
         <CloseFindingsDialog
           findings={findings.length}
-          onClose={() => {
-            setAsking(undefined);
-            act.close();
-          }}
+          onClose={act.close}
           onCancel={() => setAsking(undefined)}
         />
       )}

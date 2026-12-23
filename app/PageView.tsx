@@ -275,28 +275,11 @@ function useSharpImage(
 /** The marks among `ids` that there are. */
 const marksOf = (...ids: readonly (Mark["id"] | undefined)[]): ReadonlySet<Mark["id"]> => new Set(ids.filter((id) => id !== undefined));
 
-export function PageView({
-  page,
-  image,
-  marks,
-  pageText,
-  pending,
-  focus,
-  review,
-  tool,
-  text,
-  onVisible,
-  onMark,
-  checked,
-  children,
-}: PageViewProps) {
-  const frameRef = useRef<HTMLDivElement>(null);
-  const scale = use(PageScale);
-  const pageNumber = page.index + 1;
-  const { highlighted, selected } = focus;
+/** The found values on the page, the marks and found values whose cross shows, and what the pointer does to them (usePointerMarking). */
+function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "tool" | "text" | "onMark">) {
   const { found, crosses: foundCrosses, point } = useFound(page, pageText, review);
-  const crossed = marksOf(useLinger(highlighted), selected);
-  const crosses = new Set<CrossId>([...marks.map(({ id }) => id).filter((id) => crossed.has(id)), ...foundCrosses]);
+  const crossed = marksOf(useLinger(focus.highlighted), focus.selected);
+  const crosses = new Set<CrossId>([...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
 
   function pointAt(target: PageTarget | undefined) {
     focus.highlight(target?.kind === "mark" ? target.mark.id : undefined);
@@ -320,6 +303,29 @@ export function PageView({
   }
 
   const pointer = usePointerMarking({ page, tool, targets: { marks, found, crosses }, text, onMark, onPoint: pointAt, onPress: press });
+  return { found, crosses, pointer };
+}
+
+export function PageView({
+  page,
+  image,
+  marks,
+  pageText,
+  pending,
+  focus,
+  review,
+  tool,
+  text,
+  onVisible,
+  onMark,
+  checked,
+  children,
+}: PageViewProps) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const scale = use(PageScale);
+  const pageNumber = page.index + 1;
+  const { highlighted, selected } = focus;
+  const { found, crosses, pointer } = useTargets({ page, pageText, marks, focus, review, tool, text, onMark });
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 

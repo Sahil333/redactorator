@@ -141,7 +141,8 @@ interface FoundValuesProps {
  * keyboard reaches each cross by Tab.
  */
 export function FoundValues({ page, found, shown, crosses }: FoundValuesProps) {
+  // Keyed by the place as found, whose number changes as other places leave the finding or come back.
   return found.map((value) => (
-    <FoundValue key={`${value.finding.key}-${value.place}`} page={page} value={value} shown={shown} crossed={crosses.has(value.finding.key)} />
+    <FoundValue key={`${value.finding.key}-${value.finding.places[value.place]?.start}`} page={page} value={value} shown={shown} crossed={crosses.has(value.finding.key)} />
   ));
 }

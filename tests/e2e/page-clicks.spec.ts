@@ -816,6 +816,23 @@ test("while a cleaned file is made a found value can be selected and unticked on
   await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
 });
 
+test("a type being typed for a new mark as the cleaned file lands is kept, and the cleaned pages show once it is picked", async ({ page }) => {
+  await delayApplied(page, 2000);
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await eyeButton(page).click();
+  await selectText(page, 1, janeRoe);
+  await picker(page).fill("Pers");
+  await expect(notifications(page)).toContainText("Checked: nothing is marked");
+  await expect(picker(page)).toHaveValue("Pers");
+  await expect(picker(page)).toBeFocused();
+  await picker(page).press("Enter");
+  await expect(marksPanel(page).getByRole("listitem")).toContainText("Person");
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: 10_000 });
+  await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
+});
+
 test("once the PDF worker has stopped, a found value can still be selected and unticked on the page", async ({ page }) => {
   await stopWorkerAfter(page);
   await accountReview(page);

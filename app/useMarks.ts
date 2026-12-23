@@ -29,6 +29,8 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     setHighlighted(undefined);
     setSelected((was) => (was?.kind === "mark" ? undefined : was));
   }
+  /** A mark made or retyped can take places off the finding selected: it is let go of, or the pages would go to a place left. */
+  const letGoOfFinding = () => setSelected((was) => (was?.kind === "finding" ? undefined : was));
   const typeOptions = [...builtInMarkTypes, ...customTypes.map(customMarkType)];
 
   function add(type: MarkTypeOption) {
@@ -36,6 +38,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     setLastType(type.id);
     const added = session.marks.add({ handle, type: type.id, target: pending.target });
     setPending(undefined);
+    letGoOfFinding();
     // Highlighted, a new mark shows its type until the pointer or the marks panel moves on.
     if (added.ok) setHighlighted(added.value.markId);
   }
@@ -45,6 +48,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     if (handle === undefined) return 0;
     setLastType(type.id);
     const added = session.marks.addAll({ handle, type: type.id, targets });
+    letGoOfFinding();
     return added.ok ? added.value.marks : 0;
   }
 
@@ -62,6 +66,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     /** A value has one type, so retyping a mark retypes its item. */
     retype: (mark: Mark, type: MarkTypeOption) => {
       setLastType(type.id);
+      letGoOfFinding();
       if (documentKey !== undefined) session.marks.retype(documentKey, mark.id, type.id);
     },
     /** Stops hiding a mark's item here, every place of it; approving stops it everywhere. */

@@ -108,7 +108,7 @@ function lineFor(query: string, search: Search, marked: number): string {
 
 interface SearchBarProps {
   readonly bar: FindBar;
-  /** Why Mark all can't mark while marking is locked or the cleaned pages show. */
+  /** Why Mark all can't mark while the cleaned pages show. */
   readonly locked: string | undefined;
   readonly search: Search;
   readonly marks: Pick<Marks, "typeOptions" | "lastType" | "addAll">;

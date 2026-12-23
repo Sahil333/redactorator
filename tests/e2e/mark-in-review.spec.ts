@@ -8,7 +8,7 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, approve, documentId, drawBox, firstProject, fixturePath, marks, markText, openApp, openPdf, pickType, saved, selectText, show, tabTo, toScreen, type PointBox } from "./app";
+import { applyAndDownload, approve, documentId, dragText, drawBox, firstProject, fixturePath, marks, markText, openApp, openPdf, pickType, saved, selectText, show, tabTo, toScreen, type PointBox } from "./app";
 import {
   accept,
   checked,
@@ -457,7 +457,45 @@ test("a value marked by hand while Accept works keeps its marks and type, and Ac
   await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("4 marks");
 });
 
-test("by keyboard Tab goes from the page to its found values' crosses, and marking from the page leaves them be", async ({ page }) => {
+test("marking by hand never moves the pages: not as it takes a place off the finding selected, nor as the finding comes back", async ({ page }) => {
+  // auto-pages.pdf (tests/oracle/README.md): "Statement page N" on each of its twelve pages.
+  await fakeDetection(page, preparedHits, [["Statement", "company", checked]]);
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(findingRows(page)).toHaveCount(1);
+  // Pages 2 and 3 seen, so their found values are drawn.
+  for (const seen of [2, 3]) {
+    await page.locator(`#page-${seen}`).scrollIntoViewIfNeeded();
+    await expect(page.locator(`#page-${seen} [data-finding]`)).toHaveCount(1);
+  }
+  const scrolled = () => page.locator("main").evaluate((pane) => pane.scrollTop);
+  const statement: PointBox = [72, 79.1, 126.7, 95.6];
+  await page.mouse.click(...(await toScreen(page, 1, 100, 87)));
+  await expect(page.getByRole("slider").first()).toBeVisible();
+  // From the end of "Statement page 1" back over the found value.
+  await dragText(page, 1, [165, 87, 73, 87]);
+  const before = await scrolled();
+  await pickType(page, "Company");
+  await expect(rowOf(page, "Statement")).toHaveAttribute("data-places", "11");
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  expect(await scrolled()).toBe(before);
+
+  // Selected on page 2, then marked everywhere; on page 3 its cross brings the row back.
+  await page.mouse.click(...(await toScreen(page, 2, 100, 87)));
+  await expect(page.getByRole("slider").first()).toBeVisible();
+  await markAll(page, "Statement", "Person");
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await page.mouse.move(...(await toScreen(page, 3, 100, 87)));
+  const onThree = await scrolled();
+  await pressCross(page, "Statement", 3, statement);
+  await expect(rowOf(page, "Statement")).toHaveAttribute("data-places", "11");
+  expect(await scrolled()).toBe(onThree);
+  await expect(page.getByRole("slider")).toHaveCount(0);
+});
+
+test("by keyboard Tab goes from the page to its found values' crosses", async ({ page }) => {
   await edgesReview(page);
   await page.getByRole("application", { name: /^Page 1, / }).focus();
   await tabTo(page, page.getByRole("button", { name: `Untick ${account}`, exact: true }).first());

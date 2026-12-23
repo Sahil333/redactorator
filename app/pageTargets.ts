@@ -10,13 +10,14 @@ import { onCross } from "./PlaceCross";
 
 /** One place of a ticked found value on a page, and its boxes there. */
 export interface FoundPlace {
+  readonly kind: "found";
   readonly finding: Finding;
   /** Its number among the finding's places. */
   readonly place: number;
   readonly boxes: readonly Box[];
 }
 
-export type PageTarget = { readonly kind: "mark"; readonly mark: Mark } | ({ readonly kind: "found" } & FoundPlace);
+export type PageTarget = { readonly kind: "mark"; readonly mark: Mark } | FoundPlace;
 
 /** A mark or found value, pressed at its cross or on itself. */
 export interface Under {
@@ -42,7 +43,7 @@ export function foundOn(page: PageIndex, text: PageText, findings: readonly Find
     if (!finding.ticked) return [];
     return finding.spans.flatMap((span, place) => {
       const boxes = span.page === page ? rangeBoxes(text, span.start, span.end) : [];
-      return boxes.length === 0 ? [] : [{ finding, place, boxes }];
+      return boxes.length === 0 ? [] : [{ kind: "found", finding, place, boxes }];
     });
   });
 }
@@ -56,7 +57,7 @@ export function targetUnder(page: PageModel, { marks, found, crosses }: PageTarg
   const crossedMark = marks.findLast((mark) => crosses.has(mark.id) && crossed(boxesOn(mark.target, page.index)));
   if (crossedMark !== undefined) return { target: { kind: "mark", mark: crossedMark }, cross: true };
   const crossedFound = found.findLast(({ finding, boxes }) => crosses.has(finding.key) && crossed(boxes));
-  if (crossedFound !== undefined) return { target: { kind: "found", ...crossedFound }, cross: true };
+  if (crossedFound !== undefined) return { target: crossedFound, cross: true };
 
   let smallest: { readonly target: PageTarget; readonly area: number } | undefined;
   const consider = (target: PageTarget, boxes: readonly Box[]) => {
@@ -65,6 +66,6 @@ export function targetUnder(page: PageModel, { marks, found, crosses }: PageTarg
   };
   // Of the same size, the first considered counts: a mark, then the found value drawn last.
   for (const mark of marks) consider({ kind: "mark", mark }, boxesOn(mark.target, page.index));
-  for (const each of found.toReversed()) consider({ kind: "found", ...each }, each.boxes);
+  for (const each of found.toReversed()) consider(each, each.boxes);
   return smallest && { target: smallest.target, cross: false };
 }

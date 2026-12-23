@@ -451,6 +451,10 @@ export function useFindings(session: Session, detection: SessionState["detection
 
   const panel = active !== undefined && here !== undefined && showsPanel(here) ? panelOf(active, here) : undefined;
 
+  // Known from the rows as next drawn, since an undo or a merge selects before its step has changed them.
+  const selectedAt = panel?.review.selected?.places[panel.review.selectedPlace];
+  if (selection !== undefined && selection.found === undefined && selectedAt !== undefined) setSelected({ ...selection, found: selectedAt });
+
   const dropped = stages.flatMap((stage): DroppedNotice[] => {
     const notice: RunNotice | undefined = here?.notices[stage];
     if (notice?.kind !== "dropped") return [];

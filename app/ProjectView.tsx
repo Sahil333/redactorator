@@ -234,13 +234,21 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
   return { dialog, open: () => setExporting(true) };
 }
 
+/** The findings review and the marks of the open document, of which one mark or one finding is selected at a time. */
+function useValues({ session, opened: { project, detection } }: Pick<ProjectViewProps, "session" | "opened">, document: ProjectDocument | undefined, shown: DocumentHandle | undefined, settings: Settings) {
+  const selecting = useSelected();
+  const findings = useFindings(session, detection, document?.id, joined(project), selecting);
+  const marking = useMarks(session, shown, document?.marks ?? [], settings.customTypes, selecting);
+  return { findings, marking };
+}
+
 /**
  * Marking the open document: its findings review, its marks, undo and redo, its cleaned pages,
  * approving, and the controls the top bar shows. `away`: another kind of tab is in front of it, and
  * they are dimmed.
  */
 function useEditing(
-  { session, opened: { project, can, open, output, detection, mode } }: Pick<ProjectViewProps, "session" | "opened">,
+  { session, opened }: Pick<ProjectViewProps, "session" | "opened">,
   { active, shown, away, tabs }: {
     readonly active: DocumentId | undefined;
     readonly shown: DocumentHandle | undefined;
@@ -250,15 +258,14 @@ function useEditing(
   settings: Settings,
   onFailure: ReturnType<typeof useEngineError>,
 ) {
+  const { project, can, open, output, detection, mode } = opened;
   const [tool, setTool] = useState<Tool>("text");
   const activeDocument = documentOf(project, active);
-  const selecting = useSelected();
-  const findings = useFindings(session, detection, active, joined(project), selecting);
-  const labels = useLabelExport(session, activeDocument, shown);
-  const cleaned = useCleanedView(session, { open, output, can, mode }, activeDocument, { tabs, away }, onFailure);
-  const images = useImages(session, active);
-  const marking = useMarks(session, shown, activeDocument?.marks ?? [], settings.customTypes, selecting);
+  const { findings, marking } = useValues({ session, opened }, activeDocument, shown, settings);
   const waiting = marking.pending !== undefined;
+  const labels = useLabelExport(session, activeDocument, shown);
+  const cleaned = useCleanedView(session, { open, output, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure);
+  const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
   const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { review: findings.review, select: marking.select });
