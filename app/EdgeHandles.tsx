@@ -5,6 +5,7 @@ import type { Box } from "../engine/model/geometry";
 import { isJoiner } from "../engine/model/match";
 import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
 import { boxStyle, findingPlaceId, pointOnPage } from "./pageGeometry";
+import { isTextField } from "./useUndoKeys";
 
 type Edge = "start" | "end";
 
@@ -119,7 +120,8 @@ function Handle({ page, text, span, edge, box, label, hintId, onFocused, onDraft
   const dragged = useRef<{ readonly from: FindingPlace; readonly to: FindingPlace } | undefined>(undefined);
   useEffect(() => {
     if (onFocused === undefined) return;
-    ref.current?.focus();
+    // The handle can come late, once its page's text is read: a type being typed meanwhile is not cut off.
+    if (!isTextField(document.activeElement)) ref.current?.focus();
     onFocused();
   }, [onFocused]);
 

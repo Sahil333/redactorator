@@ -402,10 +402,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       show: (key, place) => selectAt(key, place, false),
       deselect: () => setSelected(undefined),
       choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
-      setEdges: (key, place, start, end, nudged) => {
-        setSelected((was) => (was?.kind === "finding" ? { ...was, place: selectedPlace, found: selected?.places[selectedPlace] } : was));
-        onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged));
-      },
+      setEdges: (key, place, start, end, nudged) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged)),
       picks,
       pick: (key, place = selectedKey === key ? selectedPlace : 0) => {
         const finding = byKey.get(key);

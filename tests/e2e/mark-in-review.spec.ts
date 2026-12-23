@@ -521,26 +521,40 @@ test("the pages stay put as a mark's spread takes the place just gone to off the
   expect(await scrolled()).toBe(before);
 });
 
-test("a finding gone to on a page still being read takes no focus from the type picker of a mark made meanwhile", async ({ page }) => {
-  await fakeDetection(page, preparedHits, [["4777 7777 7777 7778", "payment-card", checked]]);
-  // The text of pages 1 and 2 arrives, and then none until released.
-  const release = await holdPageTexts(page, 2);
-  await openApp(page);
-  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
-  await chooseProfile(page, []);
-  await runButton(page).click();
-  // The card is on page 5.
-  await findingRows(page).getByRole("link").click();
-  await selectText(page, 1, [130, 79.1, 166.7, 95.6]);
-  const picker = page.getByRole("combobox", { name: "Type for this mark" });
-  await picker.fill("Pers");
-  await release();
-  await expect(page.locator("#page-5 [data-finding]")).toHaveCount(1);
-  await expect(picker).toBeFocused();
-  await expect(picker).toHaveValue("Pers");
-  await picker.press("Enter");
-  await expect(tab(page, "Marks")).toHaveText("Marks 1");
-});
+for (const [typing, open] of [
+  ["a new mark's type", (page: Page) => selectText(page, 1, [130, 79.1, 166.7, 95.6])],
+  [
+    "a mark's new type, in the Marks tab",
+    async (page: Page) => {
+      await tab(page, "Marks").click();
+      await marks(page).getByRole("button", { name: /^Change type of/ }).click();
+    },
+  ],
+] as const) {
+  test(`a finding gone to on a page still being read takes no focus from the picker while ${typing} is typed`, async ({ page }) => {
+    await fakeDetection(page, preparedHits, [["4777 7777 7777 7778", "payment-card", checked]]);
+    // The text of pages 1 and 2 arrives, and then none until released.
+    const release = await holdPageTexts(page, 2);
+    await openApp(page);
+    await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+    await chooseProfile(page, []);
+    await drawBox(page, 1, [300, 300, 360, 340], "Redacted");
+    await runButton(page).click();
+    // The card is on page 5.
+    await findingRows(page).getByRole("link").click();
+    await open(page);
+    const picker = page.getByRole("combobox", { name: "Type for this mark" });
+    await picker.fill("Pers");
+    await release();
+    await page.locator("#page-5").scrollIntoViewIfNeeded();
+    await expect(page.locator("#page-5 [data-finding]")).toHaveCount(1);
+    await expect(picker).toBeFocused();
+    await expect(picker).toHaveValue("Pers");
+    await picker.press("Enter");
+    await tab(page, "Marks").click();
+    await expect(marks(page).filter({ hasText: "Person" })).toHaveCount(1);
+  });
+}
 
 test("by keyboard Tab goes from the page to its found values' crosses", async ({ page }) => {
   await edgesReview(page);
