@@ -13,7 +13,7 @@ interface UndoFindingsDialogProps {
 export function UndoFindingsDialog({ values, marks, onUndo, onCancel }: UndoFindingsDialogProps) {
   return (
     <AskDialog title="Undo Auto's marks?" action="Remove marks" onAgree={onUndo} onCancel={onCancel}>
-      <p>{`${plural(marks, "mark")} for ${plural(values, "value")}.`}</p>
+      <p>{`${plural(marks, "mark")} for ${plural(values, "value")}. The findings do not come back.`}</p>
     </AskDialog>
   );
 }

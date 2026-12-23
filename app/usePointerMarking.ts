@@ -1,11 +1,12 @@
 import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import type { PageModel } from "../engine/model/document";
 import { pointBox, type Box } from "../engine/model/geometry";
-import { contains } from "../engine/model/pageText";
-import { boxesOn, type Mark, type MarkTarget } from "../engine/model/marks";
+import type { MarkTarget } from "../engine/model/marks";
+import { asksToPick } from "./FindingRow";
 import { MIN_BOX_POINTS, type Tool } from "./marks";
 import { pointOnPage } from "./pageGeometry";
-import { onCross } from "./PlaceCross";
+import { crossOf, targetUnder, type CrossId, type PageTarget, type PageTargets, type Under } from "./pageTargets";
+import type { TextSelecting } from "./useTextSelection";
 
 type Point = readonly [number, number];
 
@@ -14,129 +15,124 @@ interface Drawing {
   readonly to: Point;
 }
 
+/** Where the button went down, in screen CSS pixels, not page points, and what was under it. */
+interface Press extends Pick<MouseEvent, "clientX" | "clientY"> {
+  readonly under: Under | undefined;
+}
+
 const toBox = ([ax, ay]: Point, [bx, by]: Point) =>
   pointBox(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by));
+
+const isMarkable = ({ x0, y0, x1, y1 }: Box) => x1 - x0 >= MIN_BOX_POINTS && y1 - y0 >= MIN_BOX_POINTS;
+
+/** Whether `under` is a found value itself, from which Select text selects no text. */
+const onFoundValue = (under: Under | undefined) => under?.target.kind === "found" && !under.cross;
 
 interface PointerMarkingOptions {
   readonly page: PageModel;
   /** Undefined while the page takes no marks. */
   readonly tool: Tool | undefined;
-  readonly marks: readonly Mark[];
-  readonly highlighted: Mark["id"] | undefined;
+  readonly targets: PageTargets;
+  /** The page's part in the document's text selection, which a drag with Select text makes. */
+  readonly text: TextSelecting;
+  /** A box drawn. */
   readonly onMark: (target: MarkTarget) => void;
-  readonly onHighlight: (mark: Mark["id"] | undefined) => void;
-  /** A click that did not drag: the mark under it, or none. */
-  readonly onSelect: (mark: Mark | undefined) => void;
-  /** The marks whose cross shows. Their crosses take no pointer, so the surface does it for them. */
-  readonly crosses: ReadonlySet<Mark["id"]>;
-  /** A click on a mark's cross. */
-  readonly onRemove: (mark: Mark) => void;
+  /** The mark or found value pointed at, on itself or its cross, or none. */
+  readonly onPoint: (target: PageTarget | undefined) => void;
+  /** A click on what was `under` the pointer, or on nothing, or a drag with Select text from a found value; `picks`: a click with Cmd or Ctrl. */
+  readonly onPress: (under: Under | undefined, picks: boolean) => void;
 }
 
 // A press and release this many CSS pixels apart, or closer, is a click rather than a drag.
 const CLICK_SLOP = 3;
 
 /**
- * The mouse on one page: drawing a box with the Draw box tool, pointing at a mark to highlight it,
- * clicking it to select it, and clicking its cross to remove it. A drag that starts on a cross
- * selects text or draws a box as anywhere else.
+ * The mouse on one page, whose surface takes the pointer for its marks, its found values and their
+ * crosses (docs/designs/mark-during-review.md, section 4). What is under the pointer as the button
+ * goes down decides what the press means: a click acts on it; a drag selects text or draws a box,
+ * but for one with Select text that starts on a found value, which selects the value as a click does.
  */
-export function usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight, onSelect, crosses, onRemove }: PointerMarkingOptions) {
+export function usePointerMarking({ page, tool, targets, text, onMark, onPoint, onPress }: PointerMarkingOptions) {
   const [drawing, setDrawing] = useState<Drawing | undefined>(undefined);
-  // The mark whose cross the pointer is on, as it last moved.
-  const [crossUnder, setCrossUnder] = useState<Mark["id"] | undefined>(undefined);
-  // Where the button went down, in screen CSS pixels, not page points.
-  const pressedAt = useRef<Pick<MouseEvent, "clientX" | "clientY"> | undefined>(undefined);
-  // Whether a click of the click sequence going on pressed a cross: its double-click then marks no
-  // word. Decided at each click, which comes after the release for both mouse and touch.
-  const crossPressed = useRef(false);
-  const pressedCrossNow = useRef(false);
+  // The cross the pointer is on, as it last moved.
+  const [crossUnder, setCrossUnder] = useState<CrossId | undefined>(undefined);
+  const pressed = useRef<Press | undefined>(undefined);
+  // Whether a click of the click sequence going on was on a cross or a found value: its double-click
+  // then marks no word. Decided at each click, which comes after the release for both mouse and touch.
+  const sequenceTaken = useRef(false);
+  const pressTaken = useRef(false);
 
   const pointAt = (event: MouseEvent): Point =>
     pointOnPage(page, event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
-  const markAt = (point: Point) => marks.find((mark) => boxesOn(mark.target, page.index).some((box) => contains(box, ...point)));
-  /** The mark whose shown cross is under the pointer. */
-  const crossAt = (event: MouseEvent) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const scale = rect.width / page.width;
-    // The last cross is drawn on top.
-    return marks.findLast((mark) => {
-      const [first] = boxesOn(mark.target, page.index);
-      return crosses.has(mark.id) && first !== undefined && onCross(page, first, scale, event.clientX - rect.left, event.clientY - rect.top);
-    });
-  };
+  const underAt = (event: MouseEvent) => targetUnder(page, targets, event.currentTarget.getBoundingClientRect().width / page.width, ...pointAt(event));
 
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0) return;
-    pressedAt.current = { clientX: event.clientX, clientY: event.clientY };
+    const under = underAt(event);
+    pressed.current = { clientX: event.clientX, clientY: event.clientY, under };
     setCrossUnder(undefined);
-    if (tool !== "box") return;
-    const point = pointAt(event);
-    setDrawing({ from: point, to: point });
+    if (tool === "text" && !onFoundValue(under)) {
+      text.onPointerDown(event);
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
+    if (tool === "box") setDrawing({ from: pointAt(event), to: pointAt(event) });
   }
 
   function onPointerMove(event: PointerEvent) {
-    const point = pointAt(event);
+    if (text.onPointerMove(event)) return;
     if (drawing !== undefined) {
-      setDrawing({ ...drawing, to: point });
+      setDrawing({ ...drawing, to: pointAt(event) });
       return;
     }
-    const cross = crossAt(event);
-    if (cross?.id !== crossUnder) setCrossUnder(cross?.id);
-    const under = (cross ?? markAt(point))?.id;
-    if (under !== highlighted) onHighlight(under);
-  }
-
-  /** Whether the release ends a press that did not drag. */
-  function isClick(event: PointerEvent): boolean {
-    const pressed = pressedAt.current;
-    return pressed !== undefined && Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) <= CLICK_SLOP;
+    const under = underAt(event);
+    setCrossUnder(under?.cross ? crossOf(under.target) : undefined);
+    onPoint(under?.target);
   }
 
   function onPointerUp(event: PointerEvent) {
+    const press = pressed.current;
+    pressed.current = undefined;
     setDrawing(undefined);
-    const click = isClick(event);
-    pressedAt.current = undefined;
-    const cross = click ? crossAt(event) : undefined;
-    if (cross !== undefined) {
-      pressedCrossNow.current = true;
-      setCrossUnder(undefined);
-      onRemove(cross);
+    if (press === undefined) return;
+    const { under } = press;
+    const clicked = Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) <= CLICK_SLOP;
+    // A click on a cross presses it, and makes no text mark of a jitter across letters.
+    if (clicked && under?.cross) text.onPointerCancel();
+    else text.onPointerUp();
+    pressTaken.current = under !== undefined && (under.cross || onFoundValue(under));
+    if (clicked || (tool === "text" && onFoundValue(under))) {
+      onPress(under, clicked && asksToPick(event));
       return;
     }
     const box = drawing && toBox(drawing.from, drawing.to);
-    if (box && box.x1 - box.x0 >= MIN_BOX_POINTS && box.y1 - box.y0 >= MIN_BOX_POINTS) {
-      onMark({ kind: "box", page: page.index, box });
-    }
-    if (click) onSelect(markAt(pointAt(event)));
+    if (box !== undefined && isMarkable(box)) onMark({ kind: "box", page: page.index, box });
   }
 
   const drawn = drawing && toBox(drawing.from, drawing.to);
   return {
     drawn: drawn === undefined ? [] : [drawn],
-    /** Whether the pointer is on a mark's cross, which shows the pointer's hand. */
-    overCross: crossUnder !== undefined && crosses.has(crossUnder) && marks.some((mark) => mark.id === crossUnder),
-    /** Whether a release presses a mark's cross, so the text selection makes nothing of it. */
-    pressesCross: (event: PointerEvent) => isClick(event) && crossAt(event) !== undefined,
-    /** Whether a double-click is the second half of a click that pressed a cross. */
-    endsCrossPress: () => crossPressed.current,
+    /** Whether the pointer is on a cross, which shows the pointer's hand. */
+    overCross: crossUnder !== undefined && targets.crosses.has(crossUnder),
     handlers: {
       onPointerDown,
       onPointerMove,
       onPointerUp,
       /** A click: the first of a sequence starts it afresh, a later one adds to it. */
       onClick: (event: MouseEvent) => {
-        crossPressed.current = pressedCrossNow.current || (event.detail > 1 && crossPressed.current);
-        pressedCrossNow.current = false;
+        sequenceTaken.current = pressTaken.current || (event.detail > 1 && sequenceTaken.current);
+      },
+      onDoubleClick: (event: MouseEvent) => {
+        if (tool === "text" && !sequenceTaken.current) text.onDoubleClick(event);
       },
       onPointerCancel: () => {
-        pressedAt.current = undefined;
+        pressed.current = undefined;
+        text.onPointerCancel();
         setDrawing(undefined);
       },
       onPointerLeave: () => {
         setCrossUnder(undefined);
-        onHighlight(undefined);
+        onPoint(undefined);
       },
     },
   };

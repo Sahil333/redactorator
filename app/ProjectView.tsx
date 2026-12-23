@@ -34,12 +34,13 @@ import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { errorText, lockText, markingLocked, type Lock } from "./errors";
+import { earlierStepsText, errorText, marksOnOriginal } from "./errors";
 import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
-import { useFindings, type Findings, type OpenReview, type ReviewPanel } from "./useFindings";
+import { useFindings, type Findings, type ReviewPanel } from "./useFindings";
 import { namedStepOf, showStepped, steppedText, stepText, type NamedStep } from "./undoSteps";
 import { useMessages } from "./useMessages";
+import { useSelected } from "./useSelected";
 import { useWarnings } from "./useWarnings";
 import { useTabs, type Tab } from "./useTabs";
 import { StandInsTab } from "./StandInsTab";
@@ -161,7 +162,7 @@ function historyOf(
   held: boolean,
   { onAsk, onStepped }: { readonly onAsk: (undo: FindingsUndo) => void; readonly onStepped: (step: NamedStep, direction: "undo" | "redo") => void },
 ): History {
-  const { nextUndo: next, nextRedo } = detection.get(active) ?? {};
+  const { nextUndo: next, nextRedo, earlierSteps = false } = detection.get(active) ?? {};
   const undoing = namedStepOf(next);
   const redoing = namedStepOf(nextRedo);
   const canUndo = !held && can.undo.has(active);
@@ -174,6 +175,7 @@ function historyOf(
     canRedo,
     ...(canUndo && undoing !== undefined && { undoStep: stepText(undoing) }),
     ...(canRedo && redoing !== undefined && { redoStep: stepText(redoing) }),
+    ...(next === undefined && earlierSteps && { undoWaits: earlierStepsText }),
     onUndo: () => (next?.kind === "findings" ? onAsk({ ...next, document: active }) : stepped("undo", undoing)),
     onRedo: () => stepped("redo", redoing),
   };
@@ -233,38 +235,39 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
 }
 
 /**
- * Marking the open document: its marks, undo and redo, its cleaned pages, approving, and the
- * controls the top bar shows. `away`: another kind of tab is in front of it, and they are dimmed.
+ * Marking the open document: its findings review, its marks, undo and redo, its cleaned pages,
+ * approving, and the controls the top bar shows. `away`: another kind of tab is in front of it, and
+ * they are dimmed.
  */
 function useEditing(
   { session, opened: { project, can, open, output, detection, mode } }: Pick<ProjectViewProps, "session" | "opened">,
-  { active, shown, away, tabs, lock, review }: {
+  { active, shown, away, tabs }: {
     readonly active: DocumentId | undefined;
     readonly shown: DocumentHandle | undefined;
     readonly away: boolean;
     readonly tabs: readonly DocumentId[];
-    readonly lock: Lock | undefined;
-    readonly review: OpenReview | undefined;
   },
   settings: Settings,
   onFailure: ReturnType<typeof useEngineError>,
 ) {
   const [tool, setTool] = useState<Tool>("text");
   const activeDocument = documentOf(project, active);
+  const selecting = useSelected();
+  const findings = useFindings(session, detection, active, joined(project), selecting);
   const labels = useLabelExport(session, activeDocument, shown);
   const cleaned = useCleanedView(session, { open, output, can, mode }, activeDocument, { tabs, away }, onFailure);
   const images = useImages(session, active);
-  const marking = useMarks(session, shown, activeDocument?.marks ?? [], settings.customTypes);
+  const marking = useMarks(session, shown, activeDocument?.marks ?? [], settings.customTypes, selecting);
   const waiting = marking.pending !== undefined;
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
-  const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { review, select: marking.select });
+  const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { review: findings.review, select: marking.select });
   const find = useFindBar(active, { away, shown: shown !== undefined });
 
   const editing: Editing = {
     tool,
     onTool: setTool,
-    markingOff: away || cleaned.shown || lock?.kind === "running" || lock?.kind === "review",
+    markingOff: away || cleaned.shown,
     away,
     busy,
     cleaned: { shown: cleaned.shown, making: cleaned.making, saving: cleaned.saving, onToggle: cleaned.toggle, onDownload: cleaned.download },
@@ -277,6 +280,7 @@ function useEditing(
   };
   // The top bar shows the document's controls once its pages show.
   return {
+    findings,
     marking,
     history,
     editing: shown && editing,
@@ -288,7 +292,7 @@ function useEditing(
     images,
     autoOff: cleaned.shown || away,
     find,
-    locked: markingLocked(cleaned.shown, lock),
+    locked: cleaned.shown ? marksOnOriginal : undefined,
   };
 }
 
@@ -557,14 +561,13 @@ export function ProjectView(props: ProjectViewProps) {
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const findings = useFindings(session, props.opened.detection, active, documents);
-  const { panels, togglePanel, widths, setWidths, panelTabs } = usePanels(active, findings.panel, away);
-  const { marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff, find, locked } = useEditing(
+  const { findings, marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff, find, locked } = useEditing(
     props,
-    { active, shown, away, tabs: tabs.documents, lock: findings.lock, review: findings.review },
+    { active, shown, away, tabs: tabs.documents },
     settings,
     failure,
   );
+  const { panels, togglePanel, widths, setWidths, panelTabs } = usePanels(active, findings.panel, away);
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const { messages, warned, rename, removal } = useProjectMessages(props, {
     missing,
@@ -654,7 +657,6 @@ export function ProjectView(props: ProjectViewProps) {
             session={session}
             output={cleaned.pages}
             outdated={cleaned.outdated}
-            ready={worker.status === "ready"}
             canMark={can.mark}
             error={failure.error}
             warned={warned}
@@ -673,7 +675,6 @@ export function ProjectView(props: ProjectViewProps) {
             onWidths={setWidths}
             find={find}
             locked={locked}
-            lockedByRun={lockText("marking", findings.lock)}
           >
             <Notifications
               messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}

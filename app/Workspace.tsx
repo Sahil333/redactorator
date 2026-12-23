@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
@@ -68,9 +68,7 @@ interface WorkspaceProps {
   readonly outdated: boolean;
   /** The stand-ins the shown pseudonymised file holds, to underline on its pages. */
   readonly standIns: StandInsShown | undefined;
-  /** Whether the PDF worker is ready, so the pages take marks. */
-  readonly ready: boolean;
-  /** Whether the Session takes changes to the marks: not while approval works out what spreads, or waits for its heads-up. */
+  /** Whether the Session takes changes to the marks: not while approval works out what spreads, or waits for its heads-up. During a run, a findings review, the making of a file, and once the PDF worker has stopped, it does. */
   readonly canMark: boolean;
   /** What went wrong with the PDF worker; a refused cleaned file's boxes are highlighted on their page. The notification area says it. */
   readonly error: EngineError | undefined;
@@ -98,10 +96,8 @@ interface WorkspaceProps {
   readonly widths: PanelWidths;
   readonly onWidths: (widths: PanelWidths) => void;
   readonly find: FindBar;
-  /** Why marks can't be changed now, while a run or a review locks them or the cleaned pages show. */
+  /** Why marks can't be changed now, while the cleaned pages show. */
   readonly locked: string | undefined;
-  /** Why a run or a review locks the marks, whichever pages show; undefined while neither does. */
-  readonly lockedByRun: string | undefined;
 }
 
 /** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
@@ -119,8 +115,8 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
   return pages.find((page) => bottom(page) >= middle)?.index;
 }
 
-/** Whether a click on `target` is a found value's to take: on its highlight, its cross or an edge handle. */
-const onFinding = (target: EventTarget) => target instanceof Element && target.closest("[data-finding], [data-place-cross], [role=slider]") !== null;
+/** Whether a click on `target` is a page's to take, whose surface says what it selects, rather than beside the pages. */
+const onPage = (target: EventTarget) => target instanceof Element && target.closest(".page-sheet") !== null;
 
 /** An open document: page list, pages, and marks, or its checked cleaned pages. */
 export function Workspace(props: WorkspaceProps) {
@@ -128,7 +124,7 @@ export function Workspace(props: WorkspaceProps) {
   const { pages } = output ?? handle;
   const viewer = usePageImages(session, handle, output, props.onFailure);
   const source = output === undefined ? "original" : "output";
-  const editing = output === undefined && props.ready && props.canMark;
+  const editing = output === undefined && props.canMark;
   const shownMarks = output === undefined ? marks.marks : [];
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
@@ -162,7 +158,7 @@ export function Workspace(props: WorkspaceProps) {
           onFiles={props.onFiles}
           onScroll={(event) => props.onCurrentPage(pageInMiddle(event.currentTarget, pages))}
           onClick={({ target }) => {
-            if (!onFinding(target)) props.findings?.deselect();
+            if (!onPage(target)) marks.select(undefined);
           }}
         >
           <PageScale value={zoom.scale}>
@@ -219,8 +215,11 @@ function useFocusAfterFindings(open: boolean) {
  * stay in the page, so what is folded, picked or open in one is kept while the other is in front.
  * Neither changes anything while the cleaned pages show.
  */
-function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMark, images, labelling, lockedByRun }: WorkspaceProps) {
+function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
   useFocusAfterFindings(panel !== undefined);
+  // Counts the presses of Accept, each of which starts the marks panel afresh, behind the findings,
+  // so the marks accepted show, whatever view or fold was chosen before.
+  const [accepts, setAccepts] = useState(0);
   const cleaned = output !== undefined;
   const label = panel === undefined ? "Resize the marks panel" : "Resize the findings panel";
   return (
@@ -241,18 +240,17 @@ function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMa
               behind={tabs.front !== "findings"}
               panel={panel}
               typeOptions={marks.typeOptions}
+              onAccept={() => setAccepts((count) => count + 1)}
               {...(cleaned && { locked: "Findings can be changed on the original pages." })}
             />
           </>
         )}
-        {/* Afresh as the findings come and go, so the marks just accepted show, whatever view or fold was chosen before. */}
         <MarksPanel
-          key={panel === undefined ? "alone" : "tabbed"}
+          key={accepts}
           id={MARKS_PANEL_ID}
           front={panel && tabs.front}
           marks={marks.marks}
           canMark={canMark && !cleaned}
-          lockedByRun={lockedByRun}
           hidden={review.hidden}
           reach={review.reach}
           images={images}

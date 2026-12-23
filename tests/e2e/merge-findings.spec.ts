@@ -8,7 +8,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
 import { applyAndDownload, fixturePath, marks, openPdf, saved, showOriginal } from "./app";
-import { accept, announced, chooseProfile, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows } from "./auto";
+import { accept, announced, chooseProfile, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, throughSurface } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 import { judge } from "./oracle";
@@ -64,8 +64,8 @@ async function reviewOf(page: Page, hits: Readonly<Record<number, readonly FakeM
 
 /** Picks "Shams" and "Hasan Rizvi" where they first stand, on page 1, by Cmd or Ctrl with a click on each found value, and presses Merge. */
 async function pickAndMerge(page: Page): Promise<void> {
-  await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"] });
-  await foundAt(page, "Hasan Rizvi", 0).click({ modifiers: ["ControlOrMeta"] });
+  await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
+  await foundAt(page, "Hasan Rizvi", 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await mergeButton(page).click();
 }
 
@@ -79,7 +79,7 @@ test("Cmd or Ctrl with a click picks findings on the page and in the panel; Merg
   await reviewOf(page);
   expect(await modelRows(page)).toEqual(asFound);
 
-  await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"] });
+  await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await expect(findingsPanel(page)).toContainText("1 picked");
   await expect(rowOf(page, "Shams")).toContainText("Picked");
   await expect(foundAt(page, "Shams", 0)).toHaveAttribute("data-picked", "");
@@ -127,8 +127,8 @@ test("two findings with another between them merge with all the text between, an
   await reviewOf(page);
   // Page 3: "Later Shams called Priya Natarajan and Hasan Rizvi."
   await toPageThree(page);
-  await foundAt(page, "Shams", 2).click({ modifiers: ["ControlOrMeta"] });
-  await foundAt(page, "Hasan Rizvi", 2).click({ modifiers: ["ControlOrMeta"] });
+  await foundAt(page, "Shams", 2).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
+  await foundAt(page, "Hasan Rizvi", 2).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await mergeButton(page).click();
 
   await expect.poll(() => modelRows(page)).toEqual([
@@ -151,7 +151,7 @@ test("Merge says why it can't merge: one finding, two sections or two pages; a p
   await linkOf(page, card).click({ modifiers: ["ControlOrMeta"] });
   // "Shams" is picked at its first place, on page 1; this "Hasan Rizvi" is on page 3.
   await toPageThree(page);
-  await foundAt(page, "Hasan Rizvi", 2).click({ modifiers: ["ControlOrMeta"] });
+  await foundAt(page, "Hasan Rizvi", 2).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await expect(mergeButton(page)).toHaveAccessibleDescription("Pick findings on one page.");
 
   await linkOf(page, "Priya Natarajan").click();

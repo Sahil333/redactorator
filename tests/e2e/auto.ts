@@ -60,6 +60,9 @@ export const findingsPanel = (page: Page): Locator => page.getByRole("complement
 /** The rows of the findings panel, one per finding. */
 export const findingRows = (page: Page): Locator => findingsPanel(page).getByRole("listitem");
 
+/** How a test points at or clicks a found value or its cross on the page, which only draw: the page's surface under them takes the pointer, so nothing waits for them to. */
+export const throughSurface = { force: true } as const;
+
 /** What a row of the findings panel gives tests: its value's text, its identifier's id and its number of places. */
 export async function findingOf(row: Locator): Promise<{ readonly text: string | null; readonly identifier: string | null; readonly places: number }> {
   return { text: await row.getAttribute("data-text"), identifier: await row.getAttribute("data-identifier"), places: Number(await row.getAttribute("data-places")) };

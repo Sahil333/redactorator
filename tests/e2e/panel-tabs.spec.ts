@@ -1,11 +1,10 @@
 // While a document's findings panel shows, the side panel has two tabs, "Findings 23" and
 // "Marks 4", over the two panels (docs/designs/mark-during-review.md, section 5): both stay in the
 // page, Findings is in front each time the user comes to the document, Accept and Close are under
-// Findings alone, and a found value selected on its page brings Findings forward. Until hand
-// marking is unlocked in a review, the marks can be read there and not changed.
+// Findings alone, and a found value selected on its page brings Findings forward.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { addDocuments, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, setMode, show, type PointBox } from "./app";
-import { accept, announced, checked, chooseProfile, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, statement, stopButton } from "./auto";
+import { addDocuments, dear, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, setMode, show, type PointBox } from "./app";
+import { accept, announced, checked, chooseProfile, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, statement, stopButton, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 
@@ -16,8 +15,6 @@ const account = "7788 2211";
 const member = "4471-2290-5531";
 const ref: PointBox = [72, 139.1, 90.7, 155.6];
 
-const reviewing = "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.";
-const running = "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo.";
 const howToMark = "Select text or draw a box on a page to mark it.";
 
 const marksPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Marks" });
@@ -109,7 +106,7 @@ test("folded groups, the marks panel's view and the findings picked to merge are
 test("a found value picked to merge on the page with Marks in front brings Findings forward, whose merge bar and live region say so", async ({ page }) => {
   await reviewed(page);
   await marksTab(page).click();
-  await page.locator("#page-1 [data-finding]").first().click({ modifiers: ["ControlOrMeta"] });
+  await page.locator("#page-1 [data-finding]").first().click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await expectInFront(page, "Findings");
   await expect(findingsPanel(page)).toContainText("1 picked");
   await expect(announced(page, `${account} picked, 1 picked`)).toBeAttached();
@@ -146,19 +143,27 @@ test("Findings is in front again after another document or the Stand-ins tab, wh
   await expectInFront(page, "Findings");
 });
 
-test("in a review the marks can be read and not changed", async ({ page }) => {
-  await reviewed(page);
+test("a type picker opened under Marks while the model reads stays open as the run ends with nothing found", async ({ page }) => {
+  const model = await openWithModel(page, { pages: { 0: "hold" } });
+  await openPdf(page, oneWordPdf);
+  await chooseProfile(page, []);
+  await markText(page, 1, dear, "Redacted");
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 1 of 1");
   await marksTab(page).click();
-  const mark = marksPanel(page).getByRole("listitem");
-  await expect(mark.getByRole("button", { name: /^Change type of Ref/ })).toBeDisabled();
-  await expect(mark.getByRole("button", { name: /^Remove mark Ref/ })).toBeDisabled();
-  await mark.getByRole("link", { name: "Ref" }).focus();
-  await page.keyboard.press("Delete");
-  await expect(mark).toHaveCount(1);
-  await expect(marksPanel(page)).not.toContainText(reviewing);
+  await marksPanel(page).getByRole("button", { name: /^Change type of Dear/ }).click();
+  const picker = marksPanel(page).getByRole("combobox", { name: "Type for this mark" });
+  await picker.fill("Pers");
+  await model.release();
+
+  await expect(tabs(page)).toHaveCount(0);
+  await expect(picker).toHaveValue("Pers");
+  await expect(picker).toBeFocused();
+  await picker.press("Enter");
+  await expect(marksPanel(page).getByRole("listitem")).toContainText("Person");
 });
 
-test("while the model reads, the counts so far show on the tabs and in the panel, and an empty Marks tab says the lock's sentence, then the review's, then how to mark", async ({ page }) => {
+test("while the model reads, the counts so far show on the tabs and in the panel, and an empty Marks tab says how to mark, as it does with no run", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 2: "hold" }, hits: { 0: [statement], 2: [{ text: "page 3", identifier: "person", label: "last_name" }] } });
   await openPdf(page, pagesPdf);
   await expect(marksPanel(page)).toContainText(howToMark);
@@ -169,14 +174,13 @@ test("while the model reads, the counts so far show on the tabs and in the panel
   await expect(findingsPanel(page)).toContainText("4 so far");
 
   await marksTab(page).click();
-  await expect(marksPanel(page)).toContainText(running);
-  await expect(marksPanel(page)).not.toContainText(howToMark);
+  await expect(marksPanel(page)).toContainText(howToMark);
   await model.release();
   // The model reads on, and the tab the user chose stays in front.
   await expect(findingsTab(page)).toHaveText("Findings 5");
   await expect(stopButton(page)).toHaveCount(0);
   await expectInFront(page, "Marks");
-  await expect(marksPanel(page)).toContainText(reviewing);
+  await expect(marksPanel(page)).toContainText(howToMark);
 
   await findingsTab(page).click();
   await expect(section(page, "Model")).toBeVisible();
@@ -207,7 +211,7 @@ test("a click on a found value on the page brings Findings forward with its row 
     if (folded) await findingsPanel(page).getByRole("button", { name: /^Payment card · / }).click();
     await marksTab(page).click();
     await expectInFront(page, "Marks");
-    await found.nth(at).click();
+    await found.nth(at).click(throughSurface);
     await expectInFront(page, "Findings");
     await expect(chosen).toHaveCount(1);
     await expect.poll(fromListTop).toBeLessThanOrEqual(1.5);
@@ -215,8 +219,8 @@ test("a click on a found value on the page brings Findings forward with its row 
 
   // Unticking with the cross selects nothing, so the tab in front stays.
   await marksTab(page).click();
-  await found.nth(150).hover();
-  await page.locator("#page-2 [data-place-cross]:not(.opacity-0)").first().click();
+  await found.nth(150).hover(throughSurface);
+  await page.locator("#page-2 [data-place-cross]:not(.opacity-0)").first().click(throughSurface);
   await expectInFront(page, "Marks");
 });
 
@@ -235,7 +239,7 @@ test("by keyboard a found value's cross brings Findings forward, and unticking w
 
   await tick.check();
   const group = findingsPanel(page).getByRole("button", { name: "Bank account number (US) · 1" });
-  await page.locator("#page-1 [data-finding]").first().click();
+  await page.locator("#page-1 [data-finding]").first().click(throughSurface);
   await group.click();
   await expect(rowOf(page, account)).toHaveCount(0);
   await crosses(page).first().focus();

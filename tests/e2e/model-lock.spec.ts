@@ -1,7 +1,7 @@
-// Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and 13): hand marking,
-// undo of the marks and a new run are refused on a document while a run is going on it or a findings
-// review is open on it, and so is approving it; undo takes back the review's own steps
-// (docs/designs/review-undo.md). Each control the lock disables says why, as its description
+// Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and 13): a new run is
+// refused on a document while a run is going on it or a findings review is open on it, and so is
+// approving it. Marking by hand is not (docs/designs/mark-during-review.md), and undo stops at the
+// start of the run, saying so when earlier steps are left. Each control the lock disables says why, as its description
 // and its hover text, and the message area says nothing of it (owner, 11 December 2026); nothing in
 // the top bar moves. Accept and Close wait for the end of the run, and say why, while the rows can
 // be worked on (appendix C, C-2 and C-3).
@@ -13,13 +13,13 @@ import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
-// Each control's description and hover text.
+// Undo's description and hover text at the start of the run, with steps from before it left.
+const earlierSteps = "Earlier steps can be undone once the findings are accepted or closed.";
+// The other controls' description and hover text.
 const duringRun = {
-  marking: "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo.",
   approve: "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.",
 };
 const withReview = {
-  marking: "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.",
   approve: "Accept or close this document's findings before you approve.",
   auto: "Accept or close the findings first.",
 };
@@ -45,6 +45,15 @@ function neverAnswers(scope: DetectionWorkerScope, acted: () => void) {
 
 const banner = (page: Page) => page.getByRole("banner");
 const tool = (page: Page, name: "Select text" | "Draw box") => banner(page).getByRole("button", { name, exact: true });
+/** That the marking tools can be used, and give no reason. */
+async function toolsWork(page: Page): Promise<void> {
+  for (const name of ["Select text", "Draw box"] as const) {
+    await expect(tool(page, name)).toBeEnabled();
+    await expect(tool(page, name)).not.toHaveAttribute("aria-description");
+    await expect(tool(page, name)).toHaveAttribute("title", name);
+  }
+}
+
 const undoButton = (page: Page) => banner(page).getByRole("button", { name: "Undo", exact: true });
 
 /** Where every control of the top bar is. */
@@ -58,7 +67,7 @@ const placesOf = (page: Page) =>
       }),
     );
 
-test("during a run on the document, hand marking, undo and Approve are disabled and say why, until the run is stopped", async ({ page }) => {
+test("during a run on the document, the marking tools work, undo stops before the run and Approve is disabled, and both say why, until the run is stopped", async ({ page }) => {
   await fakeDetection(page, neverAnswers);
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -71,12 +80,9 @@ test("during a run on the document, hand marking, undo and Approve are disabled 
   await runButton(page).click();
 
   await expect(stopButton(page)).toBeVisible();
-  for (const name of ["Select text", "Draw box"] as const) {
-    await expect(tool(page, name)).toBeDisabled();
-    await saysWhy(tool(page, name), duringRun.marking, name);
-  }
+  await toolsWork(page);
   await expect(undoButton(page)).toBeDisabled();
-  await saysWhy(undoButton(page), duringRun.marking, "Undo");
+  await saysWhy(undoButton(page), earlierSteps, "Undo");
   await expect(approveButton(page)).toBeDisabled();
   await saysWhy(approveButton(page), duringRun.approve);
   await noLockLine(page);
@@ -85,9 +91,7 @@ test("during a run on the document, hand marking, undo and Approve are disabled 
   await stopButton(page).click();
 
   await expect(runButton(page)).toBeEnabled();
-  await expect(tool(page, "Select text")).toBeEnabled();
-  await expect(tool(page, "Select text")).not.toHaveAccessibleDescription(duringRun.marking);
-  await expect(tool(page, "Select text")).toHaveAttribute("title", "Select text");
+  await toolsWork(page);
   await expect(undoButton(page)).toBeEnabled();
   await expect(undoButton(page)).toHaveAccessibleDescription("mark Jane Roe");
   await expect(undoButton(page)).toHaveAttribute("title", "Undo: mark Jane Roe");
@@ -97,7 +101,7 @@ test("during a run on the document, hand marking, undo and Approve are disabled 
   expect(await placesOf(page)).toEqual(idle);
 });
 
-test("with a findings review open, hand marking, undo, Auto and Approve are disabled; Auto and Approve say why; closing it lifts the lock", async ({ page }) => {
+test("with a findings review open, the marking tools work, Auto and Approve are disabled and say why, and undo, with no step at all, says nothing; closing it lifts the lock", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -108,10 +112,10 @@ test("with a findings review open, hand marking, undo, Auto and Approve are disa
 
   const panel = findingsPanel(page);
   await expect(panel.getByRole("listitem")).toHaveCount(1);
-  await expect(tool(page, "Select text")).toBeDisabled();
-  await saysWhy(tool(page, "Select text"), withReview.marking, "Select text");
+  await toolsWork(page);
   await expect(undoButton(page)).toBeDisabled();
-  await saysWhy(undoButton(page), withReview.marking, "Undo");
+  await expect(undoButton(page)).not.toHaveAttribute("aria-description");
+  await expect(undoButton(page)).toHaveAttribute("title", "Undo");
   await expect(runButton(page)).toBeDisabled();
   await saysWhy(runButton(page), withReview.auto);
   await expect(approveButton(page)).toBeDisabled();
@@ -126,8 +130,7 @@ test("with a findings review open, hand marking, undo, Auto and Approve are disa
   await expect(runButton(page)).toBeEnabled();
   await expect(runButton(page)).toHaveAccessibleDescription("");
   await expect(runButton(page)).not.toHaveAttribute("title");
-  await expect(tool(page, "Select text")).toBeEnabled();
-  await expect(tool(page, "Select text")).toHaveAttribute("title", "Select text");
+  await toolsWork(page);
   await expect(approveButton(page)).toBeEnabled();
 });
 
@@ -153,7 +156,7 @@ test("during a run on another document, Auto is disabled here and names that doc
   await approve(page, undefined);
 });
 
-test("while the model reads, Accept and Close are refused and say why, the rows can still be ticked, and the lock holds with the sentences of a run going and nothing in the message area", async ({ page }) => {
+test("while the model reads, Accept and Close are refused and say why, the rows can still be ticked and the marking tools work, and Approve says why it waits, with nothing in the message area", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 0: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -173,17 +176,14 @@ test("while the model reads, Accept and Close are refused and say why, the rows 
   await row.uncheck();
   await expect(row).not.toBeChecked();
   await row.check();
-  for (const name of ["Select text", "Draw box"] as const) {
-    await expect(tool(page, name)).toBeDisabled();
-    await saysWhy(tool(page, name), duringRun.marking, name);
-  }
-  // Undo takes back the review's own steps, the tick then the untick (docs/designs/review-undo.md); then the lock holds.
+  await toolsWork(page);
+  // Undo takes back the review's own steps, the tick then the untick (docs/designs/review-undo.md); then there is none.
   await expect(undoButton(page)).toBeEnabled();
   await undoButton(page).click();
   await undoButton(page).click();
   await expect(row).toBeChecked();
   await expect(undoButton(page)).toBeDisabled();
-  await saysWhy(undoButton(page), duringRun.marking, "Undo");
+  await expect(undoButton(page)).not.toHaveAttribute("aria-description");
   await expect(approveButton(page)).toBeDisabled();
   await saysWhy(approveButton(page), duringRun.approve);
   await noLockLine(page);
@@ -195,7 +195,7 @@ test("while the model reads, Accept and Close are refused and say why, the rows 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
   await expect(panel.getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
   await expect(panel.getByRole("button", { name: "Close", exact: true })).toHaveAccessibleDescription("");
-  await saysWhy(tool(page, "Select text"), withReview.marking, "Select text");
+  await toolsWork(page);
   await saysWhy(approveButton(page), withReview.approve);
   await noLockLine(page);
   expect(await placesOf(page)).toEqual(idle);

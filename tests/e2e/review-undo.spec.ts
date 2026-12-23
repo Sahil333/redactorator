@@ -30,6 +30,7 @@ import {
   sectionHeader,
   sectionRows,
   statement,
+  throughSurface,
   type Prepared,
 } from "./auto";
 import { test } from "./coverage";
@@ -50,8 +51,8 @@ const acct: PointBox = [72, 79.1, 95.3, 95.6];
 const ref: PointBox = [72, 139.1, 90.7, 155.6];
 const memberWord: PointBox = [72, 169.1, 116, 185.6];
 
-// The lock's sentence while a review is open (model-lock.spec.ts).
-const withReview = "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again.";
+// What Undo says at the start of the run, with steps from before it left (model-lock.spec.ts).
+const earlierSteps = "Earlier steps can be undone once the findings are accepted or closed.";
 
 const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
 const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
@@ -119,7 +120,7 @@ test("an untick is one step: the keys and the buttons undo and redo it, each say
   await expect(announced(page, `Undone: untick ${account}`)).toHaveCount(1);
   await saysStep(redoButton(page), "Redo", `untick ${account}`);
   await expect(undoButton(page)).toBeDisabled();
-  await expect(undoButton(page)).toHaveAccessibleDescription(withReview);
+  await expect(undoButton(page)).not.toHaveAttribute("aria-description");
 
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(tickOf(page, account)).not.toBeChecked();
@@ -140,8 +141,8 @@ test("an untick is one step: the keys and the buttons undo and redo it, each say
 test("the cross on the page is a step too; its undo selects the row at its first place and draws the value again", async ({ page }) => {
   await edgesReview(page, accountAndMember, 2);
   const found = page.locator(`#finding-0-${keyOf(account)}`);
-  await found.hover();
-  await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click();
+  await found.hover(throughSurface);
+  await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click(throughSurface);
   await expect(tickOf(page, account)).not.toBeChecked();
   await expect(found).toHaveCount(0);
   await linkOf(page, member).click();
@@ -233,7 +234,7 @@ test("at the bottom of the review's steps undo does nothing: the hand mark from 
   await expect(findingRows(page)).toHaveCount(1);
 
   await expect(undoButton(page)).toBeDisabled();
-  await expect(undoButton(page)).toHaveAccessibleDescription(withReview);
+  await expect(undoButton(page)).toHaveAccessibleDescription(earlierSteps);
   await tickOf(page, card).uncheck();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(tickOf(page, card)).toBeChecked();
@@ -262,7 +263,7 @@ test("Accept ends the review's steps; the undo after it is the Accept's, which a
 
   await undoButton(page).click();
   const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
-  await expect(asking.locator("p")).toHaveText(["3 marks for 1 value."]);
+  await expect(asking.locator("p")).toHaveText(["3 marks for 1 value. The findings do not come back."]);
   await asking.getByRole("button", { name: "Remove marks" }).click();
   await expect(marks(page)).toHaveCount(0);
 });

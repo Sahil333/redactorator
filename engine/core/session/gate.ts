@@ -101,10 +101,10 @@ const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
 const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "apply", "approve", "run", "confirmFindings", "closeFindings", "profile"]);
 /**
  * Refused on a document while a run is going on it, or while any stage's findings review is open
- * on it: hand marking, undo and redo, a new run, and approval (docs/designs/model-stage.md,
- * Technical Plan, section 8).
+ * on it: a new run, and approval (docs/designs/mark-during-review.md, section 1). Undo and redo
+ * stop at the start of the run instead (`selectors.ts:nextStep`).
  */
-const lockedByRun = new Set<SessionCommand>(["add", "mark", "history", "run", "approve"]);
+const lockedByRun = new Set<SessionCommand>(["run", "approve"]);
 /** Refused on a document while a run is going on it: Accept and Close wait for the end of the run (docs/designs/model-stage.md, appendix C, C-2 and C-3). */
 const waitsForRun = new Set<SessionCommand>(["confirmFindings", "closeFindings"]);
 

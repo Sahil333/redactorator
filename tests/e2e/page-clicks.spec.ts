@@ -6,10 +6,34 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { aJaneRoe, approve, dear, drawBox, fixturePath, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, pickType, selectText, show, tabTo, toScreen, type PointBox } from "./app";
-import { accept, checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
+import {
+  addDocuments,
+  aJaneRoe,
+  approve,
+  dear,
+  drawBox,
+  eyeButton,
+  fixturePath,
+  janeRoe,
+  letterA,
+  letterB,
+  markText,
+  notAdded,
+  notifications,
+  oneWordPdf,
+  openApp,
+  openPdf,
+  pickType,
+  selectText,
+  show,
+  tabTo,
+  toScreen,
+  twoPagePdf,
+  type PointBox,
+} from "./app";
+import { accept, checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton, throughSurface } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection } from "./fakes";
+import { delayApplied, fakeDetection, stopWorkerAfter } from "./fakes";
 
 const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
 const row = (page: Page, text: string) => marksPanel(page).getByRole("listitem").filter({ hasText: text });
@@ -294,7 +318,7 @@ test("a click on a found value on the page selects its row at that place, withou
   const link = findingRows(page).getByRole("link", { name: account, exact: true });
   await expect(link).not.toHaveAttribute("aria-current");
 
-  await foundAt(page, 1).click();
+  await foundAt(page, 1).click(throughSurface);
   await expect(link).toHaveAttribute("aria-current", "true");
   await expect(findingRows(page)).toContainText("Place 2 of 3");
   await expect(page.getByRole("slider", { name: "Start of the finding, place 2 of 3", exact: true })).toBeVisible();
@@ -308,11 +332,11 @@ test("the cross above a found value unticks its row, every place of it, and the 
   await expect(untick).toHaveCount(3);
   await expect(untick.first()).toHaveCSS("opacity", "0");
 
-  await foundAt(page, 0).hover();
+  await foundAt(page, 0).hover(throughSurface);
   await expect(untick.first()).toHaveCSS("opacity", "1");
   await expect(circle(untick.first())).toHaveCSS("background-color", RED);
   await expectAtEnd(untick.first(), foundAt(page, 0));
-  await untick.first().click();
+  await untick.first().click(throughSurface);
   await expect(tick).not.toBeChecked();
   // No outline, no cross and nothing to click: an unticked value is not on the page.
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
@@ -328,7 +352,7 @@ test("the cross above a found value unticks its row, every place of it, and the 
 
 test("a selected found value shows its cross above its end edge handle: a drag anywhere on the handle moves the edge, a click on the cross unticks", async ({ page }) => {
   await accountReview(page);
-  await foundAt(page, 0).click();
+  await foundAt(page, 0).click(throughSurface);
   await page.mouse.move(0, 0);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
   const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
@@ -347,13 +371,13 @@ test("a selected found value shows its cross above its end edge handle: a drag a
   await expect(end).toHaveAttribute("aria-valuetext", "7788 221");
   await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
 
-  await untick.click();
+  await untick.click(throughSurface);
   await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
 });
 
 test("an edge handle takes the pointer where the cross of a place on the line below reaches it", async ({ page }) => {
   await accountReview(page);
-  await foundAt(page, 0).click();
+  await foundAt(page, 0).click(throughSurface);
   const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
   const [handle, below] = await Promise.all([end.boundingBox(), page.getByRole("button", { name: `Untick ${account}`, exact: true }).nth(1).boundingBox()]);
   if (handle === null || below === null) throw new Error("The end handle or the cross is not on screen");
@@ -371,7 +395,7 @@ test("an edge handle takes the pointer where the cross of a place on the line be
 
 test("a selected found value's cross hides while an edge is dragged, until the release", async ({ page }) => {
   await accountReview(page);
-  await foundAt(page, 0).click();
+  await foundAt(page, 0).click(throughSurface);
   await page.mouse.move(0, 0);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
   const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
@@ -389,7 +413,7 @@ test("a selected found value's cross hides while an edge is dragged, until the r
 
 test("a selected found value's cross hides while an edge moves by the keyboard, and shows again half a second after the last press", async ({ page }) => {
   await accountReview(page);
-  await foundAt(page, 0).click();
+  await foundAt(page, 0).click(throughSurface);
   await page.mouse.move(0, 0);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
   const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
@@ -418,7 +442,7 @@ test("a found value unticked from its row under the pointer, which then moves aw
   await accountReview(page);
   const tick = findingRows(page).getByRole("checkbox");
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
-  await foundAt(page, 0).hover();
+  await foundAt(page, 0).hover(throughSurface);
   await expect(untick.first()).toHaveCSS("opacity", "1");
   await tick.focus();
   await page.keyboard.press("Space");
@@ -432,9 +456,9 @@ test("a found value unticked from its row under the pointer, which then moves aw
 
 test("a found value picked to merge has a blue cross, as its outline is", async ({ page }) => {
   await accountReview(page);
-  await foundAt(page, 0).click({ modifiers: ["ControlOrMeta"] });
+  await foundAt(page, 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await expect(foundAt(page, 0)).toHaveAttribute("data-picked");
-  await foundAt(page, 0).hover();
+  await foundAt(page, 0).hover(throughSurface);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
   await expect(untick).toHaveCSS("opacity", "1");
   await expect(circle(untick)).toHaveCSS("background-color", BLUE);
@@ -509,12 +533,12 @@ test("on a page's first line the cross of a mark goes below its box, and at a pa
 test("on a page's first line the cross of a found value goes below its box, and at a page's side it is moved in", async ({ page }, testInfo) => {
   await foundReview(page, edgesPdf(testInfo.outputPath("edges.pdf")));
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
-  await foundAt(page, 0).hover();
+  await foundAt(page, 0).hover(throughSurface);
   await expect(untick.first()).toHaveCSS("opacity", "1");
   await expectAtEnd(untick.first(), foundAt(page, 0), "below");
   await expectOnPage(page, untick.last());
 
-  await untick.last().click();
+  await untick.last().click(throughSurface);
   await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
 });
 
@@ -539,7 +563,7 @@ test("a double-click on the word right after a found value unticks nothing", asy
   // The last place: the cross of a place on the line below would reach this line (mark-during-review.md, section 4, "What this costs").
   const box = await foundAt(page, 2).boundingBox();
   if (box === null) throw new Error("The found value is not on screen");
-  await foundAt(page, 2).hover();
+  await foundAt(page, 2).hover(throughSurface);
   await expect(page.getByRole("button", { name: `Untick ${account}`, exact: true }).last()).toHaveCSS("opacity", "1");
   // "held" starts 3.3 points after the value.
   await page.mouse.dblclick(box.x + box.width + 14, box.y + box.height / 2);
@@ -557,9 +581,9 @@ test("a box mark has a solid outline, as other marks have; dashed is for found v
 
 test("a click on a found value's cross unselects the value: no edge handles or outline are left on the page", async ({ page }) => {
   await accountReview(page);
-  await foundAt(page, 0).click();
+  await foundAt(page, 0).click(throughSurface);
   await expect(page.getByRole("slider")).toHaveCount(6);
-  await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click();
+  await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click(throughSurface);
   await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
   await expect(page.getByRole("slider")).toHaveCount(0);
   await expect(page.locator("#page-1 [data-edges]")).toHaveCount(0);
@@ -570,7 +594,7 @@ test("a click away from the found values unselects the selected one, on the page
   await accountReview(page);
   const handles = page.getByRole("slider");
   const link = findingRows(page).getByRole("link", { name: account, exact: true });
-  await foundAt(page, 0).click();
+  await foundAt(page, 0).click(throughSurface);
   await page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true }).click();
   await expect(handles).toHaveCount(6);
   await expect(link).toHaveAttribute("aria-current", "true");
@@ -580,7 +604,7 @@ test("a click away from the found values unselects the selected one, on the page
   await expect(link).not.toHaveAttribute("aria-current");
   await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
 
-  await foundAt(page, 0).click();
+  await foundAt(page, 0).click(throughSurface);
   await expect(handles).toHaveCount(6);
   const pane = await page.locator("main").boundingBox();
   if (pane === null) throw new Error("The pages pane is not on screen");
@@ -606,17 +630,17 @@ test("a click on a found value, and on a mark, scrolls its row to the top of its
   const count = await findingRows(page).count();
   const found = page.locator("#page-2 [data-finding]");
   await page.locator("#page-2").scrollIntoViewIfNeeded();
-  await found.nth(40).click();
+  await found.nth(40).click(throughSurface);
   const chosen = findingRows(page).filter({ has: page.locator("[aria-current]") });
   await expect(chosen).toHaveCount(1);
   await expect.poll(() => fromListTop(chosen)).toBeLessThanOrEqual(1.5);
   // The next one's row is in view already, below the first.
-  await found.nth(41).click();
+  await found.nth(41).click(throughSurface);
   await expect.poll(() => fromListTop(chosen)).toBeLessThanOrEqual(1.5);
   // The same one again, its group folded since.
   await findingsPanel(page).getByRole("button", { name: /^Payment card · / }).click();
   await expect(chosen).toHaveCount(0);
-  await found.nth(41).click();
+  await found.nth(41).click(throughSurface);
   await expect.poll(() => fromListTop(chosen)).toBeLessThanOrEqual(1.5);
 
   await accept(page, count);
@@ -648,3 +672,157 @@ async function statementsAndCards(page: Page): Promise<void> {
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(4);
 }
+
+/** The middle of the found value's `place`th place on page 1. */
+async function middleOfFound(page: Page, place: number): Promise<[number, number]> {
+  await foundAt(page, place).scrollIntoViewIfNeeded();
+  return middleOf(foundAt(page, place));
+}
+
+const picker = (page: Page) => page.getByRole("combobox", { name: "Type for this mark" });
+
+test("with Select text, a drag that starts on a found value, and a double-click on one, select it and mark nothing", async ({ page }) => {
+  await accountReview(page);
+  const link = findingRows(page).getByRole("link", { name: account, exact: true });
+  const [x, y] = await middleOfFound(page, 1);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y + 30, { steps: 5 });
+  await page.mouse.up();
+  await expect(link).toHaveAttribute("aria-current", "true");
+  await expect(findingRows(page)).toContainText("Place 2 of 3");
+  await expect(page.getByRole("slider")).toHaveCount(6);
+  await expect(picker(page)).toHaveCount(0);
+
+  await page.mouse.click(...(await toScreen(page, 1, 400, 500)));
+  await expect(link).not.toHaveAttribute("aria-current");
+  await page.mouse.dblclick(...(await middleOfFound(page, 2)));
+  await expect(findingRows(page)).toContainText("Place 3 of 3");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
+});
+
+test("with Select text, a drag from outside a found value over it marks it", async ({ page }) => {
+  await accountReview(page);
+  // From "Ref", before the third place, to its end.
+  await selectText(page, 1, [72, 139.1, 151, 155.6]);
+  await pickType(page, "Person");
+  await expect(page.getByRole("tab", { name: "Marks 1" })).toBeVisible();
+});
+
+test("with Draw box, a box can start on a found value and on its cross, and a click on the value selects it", async ({ page }) => {
+  await accountReview(page);
+  await page.getByRole("button", { name: "Draw box" }).click();
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
+  await foundAt(page, 0).hover(throughSurface);
+  await expect(untick).toHaveCSS("opacity", "1");
+  for (const from of [await middleOf(untick), await middleOfFound(page, 0)]) {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(from[0] + 60, from[1] + 60, { steps: 5 });
+    await page.mouse.up();
+    await expect(picker(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(picker(page)).toHaveCount(0);
+    await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
+    await expect(findingRows(page).getByRole("link", { name: account, exact: true })).not.toHaveAttribute("aria-current");
+  }
+  await foundAt(page, 0).click(throughSurface);
+  await expect(findingRows(page).getByRole("link", { name: account, exact: true })).toHaveAttribute("aria-current", "true");
+});
+
+test("with Select text, a drag that starts on a found value's cross selects text; a click that moves a pixel or two presses it, and a double-click presses it once", async ({ page }) => {
+  await accountReview(page);
+  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
+  const tick = findingRows(page).getByRole("checkbox");
+  // The third place's cross, over the end of the line above it.
+  const overCross = async (): Promise<[number, number]> => {
+    await foundAt(page, 2).hover(throughSurface);
+    await expect(untick.last()).toHaveCSS("opacity", "1");
+    const at = await middleOf(untick.last());
+    await page.mouse.move(...at);
+    return at;
+  };
+  let [x, y] = await overCross();
+  await page.mouse.down();
+  await page.mouse.move(x + 70, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(picker(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tick).toBeChecked();
+
+  [x, y] = await overCross();
+  await expect(page.getByRole("application", { name: /^Page 1, / })).toHaveCSS("cursor", "pointer");
+  await page.mouse.down();
+  await page.mouse.move(x + 2, y);
+  await page.mouse.up();
+  await expect(tick).not.toBeChecked();
+  await expect(picker(page)).toHaveCount(0);
+
+  await tick.check();
+  await page.mouse.dblclick(...(await overCross()));
+  await expect(tick).not.toBeChecked();
+  await expect(picker(page)).toHaveCount(0);
+});
+
+test("of a mark and a found value over each other the smaller counts, and one thing is selected at a time", async ({ page }) => {
+  await accountReview(page);
+  // A box over the whole first line, with the found value inside it.
+  await drawBox(page, 1, [60, 70, 400, 100], "Redacted");
+  const found = findingRows(page).getByRole("link", { name: account, exact: true });
+  const tab = (name: "Findings" | "Marks") => page.getByRole("tab", { name: new RegExp(`^${name} `) });
+  // An item's row, tinted while its mark is selected and nothing points at it.
+  const boxTint = () => background(page.locator("#marks-panel li[data-item]"));
+  await page.mouse.click(...(await middleOfFound(page, 0)));
+  await expect(found).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("slider")).toHaveCount(6);
+  await expect.poll(boxTint).toBe(NOTHING);
+
+  await page.mouse.click(...(await toScreen(page, 1, 350, 85)));
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  await expect(found).not.toHaveAttribute("aria-current");
+  await expect.poll(boxTint).not.toBe(NOTHING);
+
+  await found.click();
+  await expect(page.getByRole("slider")).toHaveCount(6);
+  await expect.poll(boxTint).toBe(NOTHING);
+  await tab("Marks").click();
+  await page.locator("#marks-panel").getByRole("link", { name: "Box" }).click();
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("slider")).toHaveCount(0);
+
+  // A click on neither lets go of both.
+  await page.mouse.click(...(await toScreen(page, 1, 400, 500)));
+  await page.mouse.move(0, 0);
+  await expect.poll(boxTint).toBe(NOTHING);
+  await tab("Findings").click();
+  await expect(found).not.toHaveAttribute("aria-current");
+});
+
+test("while a cleaned file is made a found value can be selected and unticked on the page, and text can be marked", async ({ page }) => {
+  await delayApplied(page, 3000);
+  await accountReview(page);
+  await eyeButton(page).click();
+  await expect(notifications(page)).toContainText("Making and checking");
+  await foundAt(page, 0).click(throughSurface);
+  await expect(findingRows(page).getByRole("link", { name: account, exact: true })).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click(throughSurface);
+  await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
+  await markText(page, 1, [72, 139.1, 90.7, 155.6], "Redacted");
+  await expect(page.getByRole("tab", { name: "Marks 1" })).toBeVisible();
+  // The file made meanwhile is without the mark, so it is made again and then shown.
+  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+  await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
+});
+
+test("once the PDF worker has stopped, a found value can still be selected and unticked on the page", async ({ page }) => {
+  await stopWorkerAfter(page);
+  await accountReview(page);
+  await addDocuments(page, twoPagePdf);
+  await expect(notAdded(page, "1 file not added")).toBeVisible();
+  await foundAt(page, 0).click(throughSurface);
+  await expect(findingRows(page).getByRole("link", { name: account, exact: true })).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click(throughSurface);
+  await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
+});

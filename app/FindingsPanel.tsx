@@ -15,6 +15,8 @@ interface FindingsPanelProps {
   readonly panel: ReviewPanel;
   /** Every type a mark can have, for a finding's type picker. */
   readonly typeOptions: readonly MarkTypeOption[];
+  /** Accept was pressed, and agreed to in its dialog: the ticked findings are about to be marks. */
+  readonly onAccept: () => void;
   /** Why no finding can be changed now, such as while the cleaned pages show: said under the heading, with every control of the review disabled. */
   readonly locked?: string;
 }
@@ -80,12 +82,13 @@ function MergeBar({ review, onCleared }: { readonly review: OpenReview; readonly
  * pattern stage alone has one section and no header, as in phase 4. The tab names it, so its
  * heading is for screen readers.
  */
-export function FindingsPanel({ id, behind, panel, typeOptions, locked }: FindingsPanelProps) {
+export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked }: FindingsPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     // The run's Stop button is gone, or the marks panel is now behind this one: focus that had nowhere to go comes here, and no other is taken.
-    if (document.activeElement === document.body) headingRef.current?.focus();
+    const focused = document.activeElement;
+    if (focused === document.body || focused?.closest("[hidden]")) headingRef.current?.focus();
   }, []);
 
   const { review } = panel;
@@ -122,7 +125,7 @@ export function FindingsPanel({ id, behind, panel, typeOptions, locked }: Findin
           )}
         </div>
       </fieldset>
-      <ReviewActions review={review} locked={locked} />
+      <ReviewActions review={review} onAccept={onAccept} locked={locked} />
     </aside>
   );
 }
@@ -203,10 +206,17 @@ function Section({ section, review, typeOptions }: { readonly section: PanelSect
 }
 
 /** The panel's Close and Accept, each after a dialog unless there is no row, for every section's rows; while the run is going both wait, and say why. */
-function ReviewActions({ review, locked }: { readonly review: OpenReview; readonly locked: string | undefined }) {
+function ReviewActions({ review, onAccept, locked }: Pick<FindingsPanelProps, "onAccept"> & { readonly review: OpenReview; readonly locked: string | undefined }) {
   const [asking, setAsking] = useState<"confirm" | "close" | undefined>(undefined);
   const { findings, waiting } = review;
-  const press = (action: "confirm" | "close") => (findings.length === 0 ? review[action]() : setAsking(action));
+  const act = {
+    confirm: () => {
+      onAccept();
+      review.confirm();
+    },
+    close: review.close,
+  };
+  const press = (action: "confirm" | "close") => (findings.length === 0 ? act[action]() : setAsking(action));
   const why = { title: waiting, "aria-description": waiting };
   return (
     <>
@@ -239,7 +249,7 @@ function ReviewActions({ review, locked }: { readonly review: OpenReview; readon
           all={findings.length}
           onConfirm={() => {
             setAsking(undefined);
-            review.confirm();
+            act.confirm();
           }}
           onCancel={() => setAsking(undefined)}
         />
@@ -249,7 +259,7 @@ function ReviewActions({ review, locked }: { readonly review: OpenReview; readon
           findings={findings.length}
           onClose={() => {
             setAsking(undefined);
-            review.close();
+            act.close();
           }}
           onCancel={() => setAsking(undefined)}
         />

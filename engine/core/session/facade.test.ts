@@ -415,15 +415,18 @@ describe("Auto mode", () => {
     expect(parts().findings.present.get(id)?.patterns?.findings.map(({ key }) => key)).toEqual(["123456789"]);
   });
 
-  test("during a run, a second run, approving the document, undo and hand marking on it are refused", async () => {
-    const { session, id, running } = await autoSession({ answer: () => "hang" });
+  test("during a run, a second run and approving the document are refused; undo and removing a mark are taken", async () => {
+    const { session, id, running, parts } = await autoSession({ marks: [textMark(1, "123-45-6789", 4)], answer: () => "hang" });
     await session.detection.run(id);
     expect(running()).toBe(true);
     const busy = { ok: false, error: { code: "busy-detecting" } };
     expect(await session.detection.run(id)).toEqual(busy);
     expect(await session.approval.plan(id)).toEqual(busy);
-    expect(session.history.undo(id)).toEqual(busy);
-    expect(session.marks.remove(id, 1)).toEqual(busy);
+    const done = { ok: true, value: undefined };
+    expect(session.marks.remove(id, 1)).toEqual(done);
+    expect(parts().record.present.project.documents[0]?.marks).toEqual([]);
+    expect(session.history.undo(id)).toEqual(done);
+    expect(parts().record.present.project.documents[0]?.marks).toHaveLength(1);
   });
 
   test("a run is refused when neither the project nor the call names a profile; a profile for this run only is used and not kept", async () => {

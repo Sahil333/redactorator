@@ -15,8 +15,10 @@ interface EdgeHandlesProps {
   readonly finding: Finding;
   /** Which of its places was gone to last. */
   readonly shownPlace: number;
-  /** Counts the selections that put focus on the start handle of `shownPlace`; undefined after one that did not. */
-  readonly selections: number | undefined;
+  /** Whether the start handle of `shownPlace` takes focus once it is there. */
+  readonly takesFocus: boolean;
+  /** It has: focus is taken once, not again when the handles leave the page and come back. */
+  readonly onFocused: () => void;
   /** Moves the edges of the finding's `place`th place to `span`; `nudged`, one edge a letter from the keyboard. */
   readonly onEdges: (place: number, span: FindingPlace, nudged: boolean) => void;
   readonly moving: EdgeMoving;
@@ -103,22 +105,23 @@ interface HandleProps {
   readonly box: Box;
   readonly label: string;
   readonly hintId: string;
-  /** Takes focus as this changes; undefined for a handle that never does. */
-  readonly focusOn: number | undefined;
+  /** Given to the handle that takes focus now; hears that it has. */
+  readonly onFocused: (() => void) | undefined;
   readonly onDraft: (span: FindingPlace | undefined) => void;
   readonly onEdges: (span: FindingPlace, nudged: boolean) => void;
   readonly moving: EdgeMoving;
 }
 
 /** One edge of one place's span: moved a letter at a time from the keyboard, or dragged, which sets the edge where it is let go. */
-function Handle({ page, text, span, edge, box, label, hintId, focusOn, onDraft, onEdges, moving }: HandleProps) {
+function Handle({ page, text, span, edge, box, label, hintId, onFocused, onDraft, onEdges, moving }: HandleProps) {
   const ref = useRef<HTMLDivElement>(null);
   /** While dragging: the span as the drag began, and as it is now. */
   const dragged = useRef<{ readonly from: FindingPlace; readonly to: FindingPlace } | undefined>(undefined);
   useEffect(() => {
-    // An edge move can change which place this is while another handle has focus, which then keeps it.
-    if (focusOn !== undefined && focusOn > 0 && document.activeElement?.getAttribute("role") !== "slider") ref.current?.focus();
-  }, [focusOn]);
+    if (onFocused === undefined) return;
+    ref.current?.focus();
+    onFocused();
+  }, [onFocused]);
 
   function onKeyDown(event: KeyboardEvent) {
     const step = steps[event.key];
@@ -193,7 +196,7 @@ function PlaceInView({ id, page, box }: { readonly id: string; readonly page: Pa
  * there, and the span outlined. A move at one place applies at every place where the text it moves
  * over is next to that edge.
  */
-export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdges, moving }: EdgeHandlesProps) {
+export function EdgeHandles({ page, text, finding, shownPlace, takesFocus, onFocused, onEdges, moving }: EdgeHandlesProps) {
   const hintId = useId();
   const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
   const { spans } = finding;
@@ -224,8 +227,8 @@ export function EdgeHandles({ page, text, finding, shownPlace, selections, onEdg
           )),
           // An unticked value is not drawn (FoundValues), so its place gone to is kept in view here.
           ...(at === shownPlace && !finding.ticked ? [<PlaceInView key={`${finding.key}-${at}`} id={findingPlaceId(finding.key, at)} page={page} box={first} />] : []),
-          <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} focusOn={at === shownPlace ? selections : undefined} />,
-          <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} focusOn={undefined} />,
+          <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} onFocused={at === shownPlace && takesFocus ? onFocused : undefined} />,
+          <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} onFocused={undefined} />,
         ];
       })}
       <p id={hintId} className="sr-only">

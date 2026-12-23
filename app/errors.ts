@@ -175,14 +175,10 @@ export function errorText(error: EngineError | undefined): string | undefined {
  */
 export type Lock = { readonly kind: "running" } | { readonly kind: "review" } | { readonly kind: "elsewhere"; readonly name: string } | { readonly kind: "checking" };
 
-/** The controls the lock disables: hand marking and undo, Approve, and Auto. */
-type LockedControl = "marking" | "approve" | "auto";
+/** The controls the lock disables. */
+type LockedControl = "approve" | "auto";
 
 const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | undefined>> = {
-  marking: ({ kind }) => {
-    if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings to mark by hand or undo.";
-    return kind === "review" ? "This document has findings waiting. Accept or close them to mark by hand, undo, approve or run Auto again." : undefined;
-  },
   approve: ({ kind }) => {
     if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.";
     return kind === "review" ? "Accept or close this document's findings before you approve." : undefined;
@@ -198,8 +194,8 @@ const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | und
 /** Why marks can't be changed while the cleaned pages show. */
 export const marksOnOriginal = "Marks can be changed on the original pages.";
 
-/** Why marks can't be changed now: the cleaned pages show, or the lock holds them; undefined when they can. */
-export const markingLocked = (cleanedShown: boolean, lock: Lock | undefined): string | undefined => (cleanedShown ? marksOnOriginal : lockText("marking", lock));
+/** Why Undo stops during a run and its findings review, with steps from before the run left (docs/designs/mark-during-review.md, section 3). */
+export const earlierStepsText = "Earlier steps can be undone once the findings are accepted or closed.";
 
 /** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
