@@ -112,6 +112,11 @@ gcloud --project "$PROJECT" --quiet compute ssh "$HOST_NAME" --zone="$ZONE" \
 `gcloud` prints two warnings about NumPy each time; they mean nothing here.
 On the host, `sudo` asks for no password.
 
+Write nothing on the host: no temporary file, and so nothing to remove. A
+command that makes or deletes a file there may be refused before it runs.
+Put what you need in the one `--command`, and hand a longer script to its
+interpreter on standard input.
+
 - `systemctl is-active redactorator litestream cloudflared`: each `active`.
 - `readlink -f /opt/redactorator/current` ends in the id you released or went
   back to; on a check, in the recorded release in use.
@@ -125,8 +130,9 @@ On the host, `sudo` asks for no password.
 - Only if `server/db.ts` changed: the accounts file's `user_version` equals
   the number of entries in `migrations`, and the count of accounts is what it
   was. The host has no `sqlite3`: open the file read-only with a short Node
-  script through the release's own `better-sqlite3`, run with `sudo`. Never
-  write to it, and never print an address from it.
+  script that loads `better-sqlite3` from `/opt/redactorator/current`, sent
+  as `echo <the script in base64> | base64 -d | sudo node -`. Never write to
+  the file, and never print an address from it.
 
 **From outside**, with `curl` against `APP_URL`:
 
@@ -147,7 +153,9 @@ Never ask for a sign-in code: it sends a real email. Never sign in.
 
 ## Report
 
-- **Release:** the id before, the id now, and the time the switch took.
+- **Release:** the id before, the id now, the time of the switch as
+  `/var/log/redactorator-switch.log` gives it, and how long the command ran.
+  Nothing records how long the switch itself took.
 - **Added:** the commits, one line each.
 - **Restarted:** the services, or "nothing".
 - **Database:** "unchanged", or the version before and after and the count
