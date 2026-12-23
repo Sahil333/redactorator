@@ -8,7 +8,34 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, approve, documentId, dragText, drawBox, firstProject, fixturePath, marks, markText, openApp, openPdf, pickType, saved, selectText, show, tabTo, toScreen, type PointBox } from "./app";
+import {
+  applyAndDownload,
+  approve,
+  documentId,
+  downloadButton,
+  dragText,
+  drawBox,
+  eyeButton,
+  firstProject,
+  fixturePath,
+  marks,
+  markText,
+  messageWith,
+  openApp,
+  openPdf,
+  openStandIns,
+  pickType,
+  saved,
+  saveFile,
+  selectText,
+  setMode,
+  show,
+  showCleaned,
+  showOriginal,
+  tabTo,
+  toScreen,
+  type PointBox,
+} from "./app";
 import {
   accept,
   checked,
@@ -20,13 +47,14 @@ import {
   labelled,
   openWithModel,
   preparedHits,
+  recordAnnouncements,
   runButton,
   sectionHeader,
   stopButton,
   type Prepared,
 } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection, holdApprovalSearch, holdPageTexts, holdRead, type FakeModelHit, type ModelFake } from "./fakes";
+import { fakeDetection, holdApprovalSearch, holdPageTexts, holdRead, refuseApply, warnApply, type FakeModelHit, type ModelFake } from "./fakes";
 import { judge } from "./oracle";
 
 // merge-names.pdf (tests/oracle/README.md), in 12 pt Helvetica at x 72: "I, Shams Hasan Rizvi, of 14 Park
@@ -247,6 +275,8 @@ test("the last finding marked by hand leaves an empty review; it is back after U
   await undo(page, "mark 3 places");
   await expect(rowOf(page, account)).toHaveAttribute("data-places", "3");
   await redo(page, "mark 3 places");
+  // The marks are selected again, which brings their tab forward.
+  await tab(page, "Findings").click();
   await expect(findingsPanel(page)).toContainText(everythingMarked);
   await saved(page);
 
@@ -562,4 +592,99 @@ test("by keyboard Tab goes from the page to its found values' crosses", async ({
   await tabTo(page, page.getByRole("button", { name: `Untick ${account}`, exact: true }).first());
   await expect(rowOf(page, account).getByRole("link")).toHaveAttribute("aria-current", "true");
   await expect(tickOf(page, account)).toBeChecked();
+});
+
+test("a screen reader hears each new hand mark, before a run, during it and in its review, the same words twice too; Mark all keeps its own", async ({ page }) => {
+  let read = (): Promise<string[]> => Promise.resolve([]);
+  const marked = async () => (await read()).filter((text) => text.startsWith("Marked")).map((text) => text.trim());
+  const model = await namesRun(page, { 0: [rizvi] }, 1, async () => {
+    read = await recordAnnouncements(page);
+    await markText(page, 1, follows, "Redacted");
+  });
+  await markText(page, 1, parkRoad, "Address");
+  await model.release();
+  await expect(stopButton(page)).toHaveCount(0);
+  await drawBox(page, 1, [72, 300, 200, 340], "Redacted");
+  await drawBox(page, 1, [72, 400, 200, 440], "Redacted");
+  await expect.poll(marked).toEqual(["Marked follows", "Marked 14 Park Road", "Marked a box", "Marked a box"]);
+  await markAll(page, "Shams", "Person");
+  await expect(tab(page, "Marks")).toHaveText("Marks 7");
+  await expect.poll(marked).toEqual(["Marked follows", "Marked 14 Park Road", "Marked a box", "Marked a box", "Marked 3 places as Person."]);
+});
+
+/** The line that says how many rows of the review are left. */
+const notAccepted = (page: Page): Locator => messageWith(page, "not accepted yet.");
+const twoLeft = "2 findings are not accepted yet.";
+const oneLeft = "1 finding is not accepted yet.";
+
+async function dismissLine(page: Page): Promise<void> {
+  await notAccepted(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(notAccepted(page)).toHaveCount(0);
+}
+
+test("each cleaned file made or shown, and each Download, says how many findings are not accepted, ticked or not, and refuses nothing", async ({ page }) => {
+  await edgesReview(page);
+  await tickOf(page, member).uncheck();
+  await expect(notAccepted(page)).toHaveCount(0);
+
+  // Made and shown.
+  await showCleaned(page);
+  await expect(notAccepted(page)).toHaveText(twoLeft);
+  await expect(messageWith(page, "Checked: nothing is marked")).toHaveCount(1);
+  await dismissLine(page);
+  // The kept file, saved, and then shown again. Turning the eye off says nothing.
+  await saveFile(page, () => downloadButton(page).click());
+  await expect(notAccepted(page)).toHaveText(twoLeft);
+  await dismissLine(page);
+  await showOriginal(page);
+  await expect(notAccepted(page)).toHaveCount(0);
+  await showCleaned(page);
+  await expect(notAccepted(page)).toHaveText(twoLeft);
+  await showOriginal(page);
+
+  // A mark puts the file out of date, and its line with it.
+  await markAll(page, account, "Person");
+  await expect(notAccepted(page)).toHaveCount(0);
+  await saveFile(page, () => downloadButton(page).click());
+  await expect(notAccepted(page)).toHaveText(oneLeft);
+  await setMode(page, "Pseudonymise");
+  await expect(notAccepted(page)).toHaveCount(0);
+  await showCleaned(page);
+  await expect(messageWith(page, "Checked: 3 values are replaced by stand-ins")).toHaveCount(1);
+  await expect(notAccepted(page)).toHaveText(oneLeft);
+  await dismissLine(page);
+  await openStandIns(page);
+  await expect(notAccepted(page)).toHaveCount(0);
+  await show(page, "auto-edges.pdf");
+  await expect(notAccepted(page)).toHaveText(oneLeft);
+  await showOriginal(page);
+  await closeReview(page);
+  await expect(notAccepted(page)).toHaveCount(0);
+});
+
+test("the line about findings not accepted comes beside the check's warnings, and none with a refused file or an empty review", async ({ page }) => {
+  await refuseApply(page, [{ code: "apply-failed" }]);
+  await edgesReview(page);
+  await eyeButton(page).click();
+  await expect(messageWith(page, "The marks could not be applied. Try again.")).toHaveCount(1);
+  await expect(notAccepted(page)).toHaveCount(0);
+  await showCleaned(page);
+  await expect(notAccepted(page)).toHaveText(twoLeft);
+  await showOriginal(page);
+
+  await markAll(page, account, "Person");
+  await markAll(page, member, "Person");
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await showCleaned(page);
+  await expect(messageWith(page, "Checked: no text is left under the")).toHaveCount(1);
+  await expect(notAccepted(page)).toHaveCount(0);
+});
+
+test("a file with a warning says how many findings are not accepted too", async ({ page }) => {
+  await warnApply(page, [{ findings: [{ code: "text-moved", page: 0 }], more: 0 }]);
+  await edgesReview(page);
+  await showCleaned(page);
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(messageWith(page, "Checked:")).toHaveCount(0);
+  await expect(notAccepted(page)).toHaveText(twoLeft);
 });

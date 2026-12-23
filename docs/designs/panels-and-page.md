@@ -108,8 +108,8 @@ takes precedence; each of those says so where it changed.
 
 ## 7. A cross on the page
 
-*   **The cross acts on the whole value,** as the panels do. In a review it
-    unticks the finding, every place of it. Outside a review it removes the
+*   **The cross acts on the whole value,** as the panels do. A found value's
+    unticks the finding, every place of it. A mark's removes the
     mark's value from the document, every place of it, as the row's remove
     button does; Undo brings it back. Keeping a value in some places and
     removing it in others stays rejected (auto-mode.md, alternative 18).
@@ -195,8 +195,8 @@ findings the marks panel stands alone under its heading.
 
 *   **Both panels stay in the page,** the one behind hidden, so folded groups,
     the marks panel's view and findings picked to merge are kept over a switch.
-    The marks panel starts afresh when the findings appear and when they go, so
-    the marks just accepted show.
+    The marks panel starts afresh with each press of Accept, so the marks just
+    accepted show.
 *   **Findings is in front** when the findings appear, and each time the user
     comes back to the document. The last choice is not remembered.
 *   **Selecting a found value on the page** brings Findings forward, by a click
@@ -204,19 +204,22 @@ findings the marks panel stands alone under its heading.
     list. Unticking one with a click on its cross selects nothing and leaves the
     tab as it is. Picking one to merge brings Findings forward too, where the
     merge bar is ([merge-findings.md](./merge-findings.md), section 2).
+*   **Selecting a mark on the page** brings Marks forward in the same ways, and a
+    click scrolls its row to the top of the list. Removing one with a click on its
+    cross leaves the tab as it is, and so does making a mark.
+*   **An undo or a redo** brings forward the tab of the mark or the row it
+    leaves selected. One that takes a mark away, or selects nothing, leaves the
+    tab as it is.
 *   **Accept and Close** are under Findings only.
 *   **Each panel keeps its name and its count,** "5 so far" during a run. Its
     heading is not drawn under the tabs, but screen readers still find it. When
     focus goes to it, the line of the count is outlined.
 *   **By keyboard** the tabs are one stop. Left, Right, Home and End move between
     them, as in the row of open documents.
-*   **Focus is never left in the panel behind.** If it was in the marks panel
-    when findings came in front, it goes to the Findings heading. After an
+*   **Focus is never left in the panel behind.** If it was in one panel when the
+    other came in front, it goes to the heading of the one in front. After an
     untick with a cross by keyboard it goes to the row's tick, whose group opens
     if it was folded.
-*   **During a run and a review the marks can be read and not changed,** until
-    hand marking is unlocked there. With no marks, the tab says why in place of
-    how to mark.
 
 ## Order of decisions
 
@@ -235,4 +238,4 @@ findings the marks panel stands alone under its heading.
 | Unselecting a found value | Its cross, or a click anywhere else in the page view | 2026-12-23 |
 | A click on the page and the panel | The row is scrolled to the top of its list, also when it was in view | 2026-12-23 |
 | The document list | Its width can be changed; a name shows in full on hover | 2026-12-23 |
-| Findings and marks | Two tabs over the two panels, Findings in front each time; a found value selected on the page brings it forward | 2026-12-23 |
+| Findings and marks | Two tabs over the two panels, Findings in front each time; a mark or a found value selected on the page, or by an undo or a redo, brings its tab forward, and making a mark does not | 2026-12-23 |

@@ -781,8 +781,10 @@ test("of a mark and a found value over each other the smaller counts, and one th
   await page.mouse.click(...(await toScreen(page, 1, 350, 85)));
   await page.mouse.move(0, 0);
   await expect(page.getByRole("slider")).toHaveCount(0);
-  await expect(found).not.toHaveAttribute("aria-current");
   await expect.poll(boxTint).not.toBe(NOTHING);
+  // The click brought Marks forward.
+  await tab("Findings").click();
+  await expect(found).not.toHaveAttribute("aria-current");
 
   await found.click();
   await expect(page.getByRole("slider")).toHaveCount(6);

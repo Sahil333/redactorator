@@ -171,7 +171,7 @@ export function Workspace(props: WorkspaceProps) {
                 texts={viewer.texts}
                 marks={shownMarks}
                 review={output === undefined ? props.findings : undefined}
-                onFindingShown={() => props.tabs.show("findings")}
+                onShown={props.tabs.show}
                 pending={marks.pending}
                 focus={marks}
                 tool={editing ? props.tool : undefined}
@@ -209,6 +209,13 @@ function useFocusAfterFindings(open: boolean) {
   }, [open]);
 }
 
+/** Focus left in the panel now behind the other goes to the heading of the one in front. */
+function useFocusInFront(front: Tabs["front"]) {
+  useEffect(() => {
+    if (document.activeElement?.closest(`#${SIDE_PANEL_ID} > [hidden]`)) focusSidePanel();
+  }, [front]);
+}
+
 /**
  * The marks panel at the right, and the splitter that resizes it. While a findings review is open,
  * or a run that has a model stage goes, the findings panel is there too, each under its tab: both
@@ -217,6 +224,7 @@ function useFocusAfterFindings(open: boolean) {
  */
 function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
   useFocusAfterFindings(panel !== undefined);
+  useFocusInFront(tabs.front);
   // Counts the presses of Accept, each of which starts the marks panel afresh, behind the findings,
   // so the marks accepted show, whatever view or fold was chosen before.
   const [accepts, setAccepts] = useState(0);

@@ -15,8 +15,9 @@ export type MarkFocus = Pick<Marks, "highlighted" | "selected" | "highlight" | "
  * The open document's marks, the new mark waiting for its type, and the types on offer.
  * The marks belong to the project; the Session changes them. `selected` holds the mark clicked on
  * its page or stepped to from its row, which stays chosen until another mark or a finding is.
+ * `say` tells a screen reader of each new mark.
  */
-export function useMarks(session: Session, handle: DocumentHandle | undefined, marks: readonly Mark[], customTypes: readonly string[], { selected, setSelected }: Selecting) {
+export function useMarks(session: Session, handle: DocumentHandle | undefined, marks: readonly Mark[], customTypes: readonly string[], { selected, setSelected }: Selecting, say: (text: string) => void) {
   const [pending, setPending] = useState<Pending | undefined>(undefined);
   const [highlighted, setHighlighted] = useState<Mark["id"] | undefined>(undefined);
   // Redacted, so a project's first mark of free-form text needs only Enter.
@@ -38,8 +39,10 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     setLastType(type.id);
     const added = session.marks.add({ handle, type: type.id, target: pending.target });
     setPending(undefined);
+    if (!added.ok) return;
     // Highlighted, a new mark shows its type until the pointer or the marks panel moves on.
-    if (added.ok) setHighlighted(added.value.markId);
+    setHighlighted(added.value.markId);
+    say(`Marked ${pending.target.kind === "text" ? pending.target.text : "a box"}`);
   }
 
   /** Marks every one of `targets` as `type`, one step of undo; how many it marked. */

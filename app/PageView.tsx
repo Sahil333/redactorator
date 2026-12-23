@@ -29,6 +29,8 @@ interface PageViewProps {
   readonly focus: MarkFocus;
   /** The open findings review, whose values the page shows apart from the marks; undefined while none is open. */
   readonly review: ReviewOnPage | undefined;
+  /** Brings the marks to the front of the side panel, as a mark is selected here. */
+  readonly onMarkShown: () => void;
   /** Undefined on the cleaned pages, or while the engine takes no marks: neither does the page. */
   readonly tool: Tool | undefined;
   /** This page's part in the document's text selection. */
@@ -276,7 +278,7 @@ function useSharpImage(
 const marksOf = (...ids: readonly (Mark["id"] | undefined)[]): ReadonlySet<Mark["id"]> => new Set(ids.filter((id) => id !== undefined));
 
 /** The found values on the page, the marks and found values whose cross shows, and what the pointer does to them (usePointerMarking). */
-function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "tool" | "text" | "onMark">) {
+function useTargets({ page, pageText, marks, focus, review, onMarkShown, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "onMarkShown" | "tool" | "text" | "onMark">) {
   const { found, crosses: foundCrosses, point } = useFound(page, pageText, review);
   const crossed = marksOf(useLinger(focus.highlighted), focus.selected);
   const crosses = new Set<CrossId>([...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
@@ -286,11 +288,16 @@ function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }
     point(target?.kind === "found" ? target.finding.key : undefined);
   }
 
-  /** Selects the mark, and scrolls its row to the top of the marks panel. */
+  function select(mark: Mark["id"]) {
+    onMarkShown();
+    focus.select(mark);
+  }
+
+  /** Selects the mark clicked, and scrolls its row to the top of the marks panel. */
   function selectMark(mark: Mark) {
     // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
     flushSync(() => focus.select(undefined));
-    flushSync(() => focus.select(mark.id));
+    flushSync(() => select(mark.id));
     showRowAtTop(markRowId(itemKey(mark)));
   }
 
@@ -303,7 +310,7 @@ function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }
   }
 
   const pointer = usePointerMarking({ page, tool, targets: { marks, found, crosses }, text, onMark, onPoint: pointAt, onPress: press });
-  return { found, crosses, pointer };
+  return { found, crosses, pointer, select };
 }
 
 export function PageView({
@@ -314,6 +321,7 @@ export function PageView({
   pending,
   focus,
   review,
+  onMarkShown,
   tool,
   text,
   onVisible,
@@ -325,7 +333,7 @@ export function PageView({
   const scale = use(PageScale);
   const pageNumber = page.index + 1;
   const { highlighted, selected } = focus;
-  const { found, crosses, pointer } = useTargets({ page, pageText, marks, focus, review, tool, text, onMark });
+  const { found, crosses, pointer, select } = useTargets({ page, pageText, marks, focus, review, onMarkShown, tool, text, onMark });
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 
@@ -350,7 +358,7 @@ export function PageView({
         focusBox={keys.focusBox}
         checked={checked}
       />
-      <MarkingSurface tool={tool} pointer={pointer} keys={keys} page={page} marks={marks} shown={crosses} onSelect={focus.select} onRemove={focus.remove} />
+      <MarkingSurface tool={tool} pointer={pointer} keys={keys} page={page} marks={marks} shown={crosses} onSelect={select} onRemove={focus.remove} />
       {review && <FoundValues page={page} found={found} shown={review} crosses={crosses} />}
       {children}
     </div>

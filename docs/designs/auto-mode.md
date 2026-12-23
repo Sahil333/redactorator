@@ -1425,7 +1425,7 @@ New refusals, added to `engine/core/session/gate.ts`. `busy-updating` and
 | --- | --- | --- |
 | A run is in progress in the project | A second run, on any document | `busy-detecting` |
 | A run is in progress on a document | Approving that document | `busy-detecting` |
-| A findings review is open on a document | On that document: `marks.add`, retype, remove and "Don't hide here"; `labelling.link`; undo and redo of its marks (since 2026-12-19 they act on the review's own steps instead, [review-undo.md](./review-undo.md)); `detection.run` | `findings-open` |
+| A findings review is open on a document | On that document: `detection.run`, and approving it. Until 2026-12-23 also changing its marks, and undo and redo of them ([mark-during-review.md](./mark-during-review.md)) | `findings-open` |
 | No findings review is open on a document | Every `findings` command on it but `dismissNotice` | `no-findings` |
 | Documents are being updated | `findings.dismissNotice`; the state's `can.dismiss` is then false, and the notice's Dismiss button is disabled (R2) | `busy-updating` |
 | A `findings` command names a finding, candidate or range that does not exist | That command | `unknown-finding` |

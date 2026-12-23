@@ -37,7 +37,7 @@ import { useMarks } from "./useMarks";
 import { earlierStepsText, errorText, marksOnOriginal } from "./errors";
 import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
-import { useFindings, type Findings, type ReviewPanel } from "./useFindings";
+import { useFindings, type Findings } from "./useFindings";
 import { namedStepOf, showStepped, steppedText, stepText, type NamedStep } from "./undoSteps";
 import { useMessages } from "./useMessages";
 import { useSelected } from "./useSelected";
@@ -48,6 +48,7 @@ import { isRemoval } from "../engine/model/stretches";
 import type { StandInsShown } from "./PageList";
 import { UndoFindingsDialog } from "./UndoFindingsDialog";
 import { usePanelTab } from "./usePanelTab";
+import { useSaid } from "./useSaid";
 import { useUndoKeys } from "./useUndoKeys";
 import { focusSidePanel, initialWidths, Workspace, type PanelWidths, type Review } from "./Workspace";
 
@@ -123,13 +124,12 @@ function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly on
   );
 }
 
-/** The panels beside the pages: which of those at the left show, every one's width, and which tab of the side panel is in front (usePanelTab). */
-function usePanels(active: DocumentId | undefined, findings: ReviewPanel | undefined, away: boolean) {
+/** The panels beside the pages: which of those at the left show, and every one's width. */
+function usePanels() {
   const [panels, setPanels] = useState<Panels>({ documents: true, pages: false });
   const [widths, setWidths] = useState(initialWidths);
-  const panelTabs = usePanelTab(findings === undefined || away ? undefined : active);
   const togglePanel = (id: keyof Panels) => setPanels((current) => ({ ...current, [id]: !current[id] }));
-  return { panels, togglePanel, widths, setWidths, panelTabs };
+  return { panels, togglePanel, widths, setWidths };
 }
 
 /** The open document's place in the project's review, for the workspace. */
@@ -199,21 +199,25 @@ function useFindingsUndo(session: Session) {
 }
 
 /**
- * Undo and redo of the open document, from the top bar and the keys, the dialog an undo of a
- * confirmed findings review asks with, and what a screen reader is told after each other step,
- * whose row or mark `shows` then selects.
+ * Undo and redo of the open document, from the top bar and the keys, and the dialog an undo of a
+ * confirmed findings review asks with. `say` tells a screen reader of each other step, whose row or
+ * mark `shows` then selects.
  */
-function useHistory(session: Session, state: Pick<SessionState, "can" | "detection">, active: DocumentId | undefined, held: boolean, shows: Parameters<typeof showStepped>[2]) {
+function useHistory(
+  session: Session,
+  state: Pick<SessionState, "can" | "detection">,
+  active: DocumentId | undefined,
+  held: boolean,
+  { say, ...shows }: Parameters<typeof showStepped>[2] & { readonly say: (text: string) => void },
+) {
   const findingsUndo = useFindingsUndo(session);
-  const [said, setSaid] = useState({ text: "", count: 0 });
   const onStepped = (step: NamedStep, direction: "undo" | "redo") => {
-    setSaid((was) => ({ text: steppedText(step, direction), count: was.count + 1 }));
+    say(steppedText(step, direction));
     showStepped(step, direction, shows);
   };
   const history = active && historyOf(session, state, active, held, { onAsk: findingsUndo.ask, onStepped });
   useUndoKeys(history);
-  // A space at the end of every other one, so that the same words said twice are heard twice.
-  return { history, dialog: findingsUndo.dialog, announcement: said.count % 2 === 0 ? said.text : `${said.text}\u00a0` };
+  return { history, dialog: findingsUndo.dialog };
 }
 
 /** Labelling mode's export of the open document's ground truth: its dialog, while it is open, and what opens it. */
@@ -234,12 +238,24 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
   return { dialog, open: () => setExporting(true) };
 }
 
-/** The findings review and the marks of the open document, of which one mark or one finding is selected at a time. */
-function useValues({ session, opened: { project, detection } }: Pick<ProjectViewProps, "session" | "opened">, document: ProjectDocument | undefined, shown: DocumentHandle | undefined, settings: Settings) {
+/**
+ * The findings review and the marks of the open document, of which one mark or one finding is
+ * selected at a time, which one's tab of the side panel is in front, and what a screen reader is
+ * told of the marks and of undo.
+ */
+function useValues(
+  { session, opened: { project, detection } }: Pick<ProjectViewProps, "session" | "opened">,
+  document: ProjectDocument | undefined,
+  { shown, away }: { readonly shown: DocumentHandle | undefined; readonly away: boolean },
+  settings: Settings,
+) {
   const selecting = useSelected();
+  const { said, say } = useSaid();
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
-  const marking = useMarks(session, shown, document?.marks ?? [], settings.customTypes, selecting);
-  return { findings, marking };
+  const marking = useMarks(session, shown, document?.marks ?? [], settings.customTypes, selecting, say);
+  const selectedTab = marking.selected !== undefined ? "marks" : findings.review?.selected && "findings";
+  const panelTabs = usePanelTab(findings.panel === undefined || away ? undefined : document?.id, selectedTab);
+  return { findings, marking, panelTabs, said, say };
 }
 
 /**
@@ -261,14 +277,14 @@ function useEditing(
   const { project, can, open, output, detection, mode } = opened;
   const [tool, setTool] = useState<Tool>("text");
   const activeDocument = documentOf(project, active);
-  const { findings, marking } = useValues({ session, opened }, activeDocument, shown, settings);
+  const { findings, marking, panelTabs, said, say } = useValues({ session, opened }, activeDocument, { shown, away }, settings);
   const waiting = marking.pending !== undefined;
   const labels = useLabelExport(session, activeDocument, shown);
   const cleaned = useCleanedView(session, { open, output, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure);
   const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
-  const { history, dialog: undo, announcement } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { review: findings.review, select: marking.select });
+  const { history, dialog: undo } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { say, review: findings.review, select: marking.select, showSelected: panelTabs.showSelected });
   const find = useFindBar(active, { away, shown: shown !== undefined });
 
   const editing: Editing = {
@@ -295,7 +311,8 @@ function useEditing(
     cleaned,
     labels: labels.dialog,
     undo,
-    stepped: announcement,
+    said,
+    panelTabs,
     images,
     autoOff: cleaned.shown || away,
     find,
@@ -426,12 +443,13 @@ function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refus
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable, model }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable" | "model">,
-  { missing, activeDocument, findings, saveProblem, unreadableRefusals, restore, closeTab }: {
+  { missing, activeDocument, findings, cleaned, unreadableRefusals, restore, closeTab }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
     readonly findings: Findings;
-    readonly saveProblem: SaveProblem | undefined;
+    /** Whether the cleaned pages are in front, whether a Download runs, and why the last saved nothing. */
+    readonly cleaned: { readonly shown: boolean; readonly saving: boolean; readonly saveProblem: SaveProblem | undefined };
     readonly unreadableRefusals: number;
     readonly restore: Parameters<typeof useMessages>[0]["restore"];
     readonly closeTab: (tab: Tab) => void;
@@ -450,8 +468,9 @@ function useProjectMessages(
     mode: opened.mode,
     // The line that every check passed is not said of a file the check found anything in: the output's own document's.
     checked: output && !opened.warnings.has(output.document) ? { output, from: checkedFrom(opened, activeDocument), approved: activeDocument?.review === "approved" } : undefined,
+    notAccepted: { count: findings.review?.findings.length ?? 0, output: output?.document === activeDocument?.id ? output : undefined, shown: cleaned.shown, saving: cleaned.saving },
     missing,
-    saveProblem,
+    saveProblem: cleaned.saveProblem,
     saveFailed: opened.save === "failed",
     problem,
     // Each refusal because the stand-ins file can't be read shows that notice again.
@@ -568,19 +587,19 @@ export function ProjectView(props: ProjectViewProps) {
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const { findings, marking, history, editing, tool, cleaned, labels, undo, stepped, images, autoOff, find, locked } = useEditing(
+  const { findings, marking, history, editing, panelTabs, tool, cleaned, labels, undo, said, images, autoOff, find, locked } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents },
     settings,
     failure,
   );
-  const { panels, togglePanel, widths, setWidths, panelTabs } = usePanels(active, findings.panel, away);
+  const { panels, togglePanel, widths, setWidths } = usePanels();
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
   const { messages, warned, rename, removal } = useProjectMessages(props, {
     missing,
     activeDocument,
     findings,
-    saveProblem: cleaned.saveProblem,
+    cleaned: { shown: cleaned.shown && !away, saving: cleaned.saving, saveProblem: cleaned.saveProblem },
     unreadableRefusals: cleaned.unreadable,
     restore: { notice: restoring.notice, problem: restoring.problem },
     closeTab: tabs.close,
@@ -614,7 +633,7 @@ export function ProjectView(props: ProjectViewProps) {
         {findings.announcement}
       </p>
       <p aria-live="polite" className="sr-only">
-        {stepped}
+        {said}
       </p>
       {restoreView.dialog}
       {labels}
