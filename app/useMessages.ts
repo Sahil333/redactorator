@@ -38,6 +38,8 @@ interface Sources {
   readonly mode: Mode;
   /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from; none while the check found anything in it. */
   readonly checked: { readonly output: DocumentHandle; readonly from: Checked; readonly approved: boolean } | undefined;
+  /** How many findings are not accepted yet, for the open document's cleaned file (`useNotAccepted`). */
+  readonly notAccepted: Message | undefined;
   /** Why the document in front can't be shown: its original is missing. */
   readonly missing: string | undefined;
   /** Why the last download saved nothing. */
@@ -146,7 +148,7 @@ function problemMessage(problem: string | undefined, occurrence: string): Messag
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, modelReady, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, notAccepted, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, restore, modelReady, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -164,6 +166,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), staysOnOpening: false },
+    notAccepted,
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,
     // Each refusal the problem explains shows it again.

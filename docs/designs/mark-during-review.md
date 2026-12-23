@@ -2,7 +2,7 @@
 
 *   **Author:** Sahil Chaddha
 *   **Status:** Approved by the owner section by section on 2026-12-23, then
-    changed the same day after a review. Slices 1 to 5 are built.
+    changed the same day after a review. All six slices are built.
 *   **Date:** 2026-12-23
 
 --------------------------------------------------------------------------------
@@ -306,10 +306,11 @@ unticked at an earlier Accept, as a run offers it
 user unticks it.
 
 **When a review exists** (owner, 2026-12-23). A stage that found something of its
-own has a review, with or without rows, from its first hit. Only Accept or Close
-ends it. As today, it is dropped when the document's text has changed, and goes
-with a removed document. The model stage's own hits are those the pattern stage
-does not have.
+own has a review, with or without rows: the model stage from its first hit, the
+pattern stage once it has ended. Only Accept or Close ends it. As today, it is
+dropped when the document's text has changed, and a document can't be removed
+while a review is open on it. The model stage's own hits are those the pattern
+stage does not have.
 
 *   Today a review ends by itself, or never opens, when marks cover everything it
     found: at the end of either stage, on a page the model has read, after a
@@ -439,7 +440,7 @@ removes the value at every place. This was read from the code.
     stays on the page.
 *   The tag that names the type of a selected mark stays above the start of the
     value. Where the value is too short for both, it moves left until it ends
-    where the square begins.
+    where the square begins, but never off the page.
 *   When it shows, and for how long, stays as it is.
 *   **What this costs:** near the value's end the square can cover the whole line
     above, or the line below on a page's first line. A press there while the
@@ -481,7 +482,7 @@ no longer drawn, though screen readers still find it.
 | An empty review | It has ended | "Everything Auto found is marked." |
 | Close's dialog | "23 findings stay in the file. Your unticks and edits will not be kept." | Adds: "Marks you made by hand are kept." |
 | Undo of an Accept, its dialog | "40 marks for 23 values." | Adds: "The findings do not come back." |
-| Each time a cleaned file is made or shown with rows left, ticked or not | Nothing | "23 findings are not accepted yet." For one: "1 finding is not accepted yet." It goes by itself, as other information does |
+| Each time a cleaned file is made or shown, and each Download, with rows left, ticked or not | Nothing | "23 findings are not accepted yet." For one: "1 finding is not accepted yet." As other information does, it stays until it is dismissed or another document is opened; it also goes once the findings are accepted or closed (owner, 2026-12-23) |
 
 **Screen readers** hear "Marked Heron" after each new hand mark, or "Marked a box",
 during a review or not. Mark all has its own words already.
@@ -675,8 +676,9 @@ without the lock is done before it, or in the same pull request.
 | **5. Marking during a review** | Marking with every tool, Undo and the Marks tab's controls work during a run and a review |
 | **6. What the app says** | The line about findings not accepted, the announcement of a hand mark, tabs that come forward for a selected mark, an undo and a redo |
 
-In the tables, "the marks' history" and "the review's history" are the two lists
-of steps of section 3. Each has an undo half and a redo half.
+The tables name the files that carry a change, not each one it touched. In them,
+"the marks' history" and "the review's history" are the two lists of steps of
+section 3. Each has an undo half and a redo half.
 
 ### Target files
 
@@ -689,8 +691,8 @@ of steps of section 3. Each has an undo half and a redo half.
 | `engine/core/session/slices/index.ts` | 1, 3 | Slice 1: the words of a step on marks. A new mark's come from the change, the others' from the marks before it. Slice 3: gives both histories the counter, and has a new step in one drop the redo of the other |
 | `engine/core/session/selectors.ts` | 3 | In place of `historyOn`: which history's step comes next, for undo or redo, with the gate's command for it, or none at the limit. Says whether earlier steps lie behind the limit |
 | `engine/core/session/facade.ts` | 3 | `step` steps the history the selector names. With none, it still asks the gate and returns its refusal |
-| `engine/core/session/effects/spreadHere.ts` | 3, 5 | Slice 3: reads the marks from the new form of a step. Slice 5: its comment no longer names a run or a review as a reason to wait |
-| `engine/core/session/effects/findings.ts` | 4 | A stage opens a review as soon as it has a hit of its own, and at its end and after a reload whenever it has one, with or without rows. `resolveAgain` never ends one. Rows are worked out again when the document's count of edits has changed (`slices/marks.ts`), and, as today, after `documentPrepared` and `reanchored`, which do not change the count |
+| `engine/core/session/effects/spreadHere.ts` | 3 | Reads the marks from the new form of a step |
+| `engine/core/session/effects/findings.ts` | 4 | The model stage opens a review as soon as it has a hit of its own, and each stage at its end and after a reload whenever it has one, with or without rows. `resolveAgain` never ends one. Rows are worked out again when the document's count of edits has changed (`slices/marks.ts`), and, as today, after `documentPrepared` and `reanchored`, which do not change the count |
 | `engine/core/session/gate.ts` | 5 | `lockedByRun` keeps `run` and `approve` only |
 | `engine/api/state.ts` | 1, 3 | Slice 1: a step on marks says what was done, the value (or that it is a box), how many marks the user made in it, without those a spread added, and the id of the first; its page is not needed, as a mark is on its page either before the step or after it. Slice 3: a document's detection state says whether earlier steps lie behind the limit |
 | `engine/api/facade.ts` | 3 | The comment on `history`: undo takes the newest step of either history, down to the start of the run |
@@ -703,33 +705,35 @@ stored formats, the workers, and everything under `engine/pdf/`.
 | File | Slice | What changes, and why |
 |---|---|---|
 | `app/PlaceCross.tsx` | 1, 5 | Slice 1: the cross's place, as section 4 gives it, for drawing and for `onCross` alike; the stem that joins it to the outline is removed. Slice 5: no cross takes the pointer itself |
-| `app/PageView.tsx` | 1, 5 | Slice 1: the type tag's place, and a solid outline for a box mark. Slice 5: hands the page's found values to the surface, which starts no text selection and marks no word when a found value is under the press |
+| `app/PageView.tsx` | 1, 5 | Slice 1: the type tag's place, and a solid outline for a box mark. Slice 5: hands the page's found values to the surface, which starts no text selection and marks no word when a found value is under the press. |
 | `app/EdgeHandles.tsx` | 1 | `HANDLE_REACH` is no longer shared with the cross |
 | `app/pageTargets.ts` | 5 | New. What lies under a point, in the order of section 4's table from the mark's cross down. Edge handles are not in it, as they take the pointer themselves |
 | `app/usePointerMarking.ts` | 5 | Uses it for marks and found values: pointing, clicking, a drag from a found value, the crosses, and Cmd or Ctrl with a click |
 | `app/FoundValues.tsx` | 2, 5 | Slice 2: selecting a found value, by a click or by its cross taking focus, brings the Findings tab forward, as picking one to merge does, since the merge bar is there; a click then has its row at the top, which slice 1's scrolling could not do in a hidden tab. Unticking by keyboard does so too, and opens the row's group if it is folded, before focus goes to the row's tick. Slice 5: it draws only, and takes no pointer |
 | `app/PageList.tsx` | 2, 5 | Slice 2: passes what brings the Findings tab forward to `FoundValues`. Slice 5: passes the review, and whether an edge is being moved, which hides the cross, to `PageView` |
-| `app/useMarks.ts` | 5, 6 | Slice 5: selecting a mark lets go of the selected finding. Slice 6: "Marked Heron" after a new mark |
+| `app/useSelected.ts` | 5 | New. The mark or the finding selected: one state, so that selecting either lets go of the other |
+| `app/useMarks.ts` | 5, 6 | Slice 5: selecting a mark lets go of the selected finding, and so does making or retyping one, which must not move the pages. Slice 6: "Marked Heron" after a new mark |
 
 #### App: the panel, undo and words
 
 | File | Slice | What changes, and why |
 |---|---|---|
 | `app/PanelTabs.tsx` | 2 | New. The row of the two tabs, with their counts. Its keys follow `app/DocumentTabs.tsx` |
-| `app/usePanelTab.ts` | 2, 6 | New. Which tab is in front on the open document. Findings when the findings panel appears, each time the user comes back, and when a found value is selected on the page. Slice 6: set by a selected mark, an undo or a redo |
-| `app/Workspace.tsx` | 2, 5 | Slice 2: `SidePanel` shows the tabs while there is a findings panel, over both panels, one hidden. Focus left in the marks panel as findings come in front of it goes to the Findings heading. Each panel has an id of its own and stays `complementary`, with its name; the splitter keeps the names it has, and resizes the box around them. Slice 5: marking no longer asks whether the worker is ready |
+| `app/usePanelTab.ts` | 2, 6 | New. Which tab is in front on the open document. Findings when the findings panel appears, each time the user comes back, and when a found value is selected on the page. Slice 6: Marks when a mark is selected on the page, and after an undo or a redo the tab of what it left selected, if anything |
+| `app/Workspace.tsx` | 2, 5, 6 | Slice 2: `SidePanel` shows the tabs while there is a findings panel, over both panels, one hidden. Focus left in the marks panel as findings come in front of it goes to the Findings heading. Each panel has an id of its own and stays `complementary`, with its name; the splitter keeps the names it has, and resizes the box around them. Slice 5: marking no longer asks whether the worker is ready. Slice 6: selecting a mark on its page, by a click or by its cross taking focus, brings the Marks tab forward; and focus left in either panel as the other comes in front of it goes to the heading of the one in front |
 | `app/FindingsPanel.tsx` | 2, 4 | Slice 2: its heading is for screen readers only while the tabs show. Slice 4: "Everything Auto found is marked.", and Accept and Close without a dialog on an empty review |
 | `app/MarksPanel.tsx` | 2 | The same for its heading. During a review it says the lock's sentence in place of "Select text or draw a box on a page to mark it.", until slice 5 |
 | `app/useFindings.ts` | 5 | A way to let go of the selected finding, and selecting one lets go of the selected mark |
 | `app/reviewSteps.ts` | 1, 6 | Renamed `undoSteps.ts`. Slice 1: the words of steps on marks, and what comes into view and is selected after one. Slice 6: which tab comes forward |
-| `app/ProjectView.tsx` | 1, 2, 5, 6 | Slice 1: Undo names, announces and shows both kinds of step. Slice 2: calls `usePanelTab`, in one hook with the panels' widths. Slice 5: the tools no longer look at the lock. Slice 6: the announcement of a mark, and the count for the line about findings not accepted |
+| `app/ProjectView.tsx` | 1, 2, 5, 6 | Slice 1: Undo names, announces and shows both kinds of step. Slice 2: calls `usePanelTab`, in one hook with the panels' widths. Slice 5: the tools no longer look at the lock. Slice 6: calls `usePanelTab` beside the findings and the marks instead, so that undo can use it; and the count for the line about findings not accepted |
+| `app/useSaid.ts` | 6 | New. What the hidden live region says of a new mark, an undo or a redo, the same words twice if need be |
 | `app/errors.ts` | 4, 5 | Slice 4: Approve's sentence. Slice 5: the sentence of Undo at its limit, in place of the lock's sentences for marking |
 | `app/TopBar.tsx` | 5 | The tools carry no reason. Undo carries its sentence only when earlier steps lie behind the limit |
 | `app/SearchBar.tsx` | 5 | A run or a review no longer turns Mark all off. Its other conditions stay |
 | `app/Explorer.tsx` | 4 | "Findings to review" only for a review with rows |
 | `app/CloseFindingsDialog.tsx` | 5 | Adds "Marks you made by hand are kept." |
 | `app/UndoFindingsDialog.tsx` | 5 | Adds "The findings do not come back." |
-| `app/useMessages.ts` | 6 | The line about findings not accepted, as an "info" message, beside the check's warnings if there are any |
+| `app/useNotAccepted.ts`, `app/useMessages.ts` | 6 | The first is new: the line about findings not accepted, as an "info" message, which the second shows beside the check's warnings if there are any |
 | `app/tourSteps.ts` | 2 | The tour's step on Accept waits until the Accept button is gone. It waits for the marks panel today, which will be there, hidden, before that |
 
 #### Tests
@@ -762,6 +766,7 @@ slice has the last word.
 | 5 | `tests/e2e/merge-findings.spec.ts`, `tests/e2e/auto-review.spec.ts`, `tests/e2e/review-undo.spec.ts`, `tests/e2e/page-clicks.spec.ts` | They press found values as elements, which no longer take the pointer. New in `page-clicks.spec.ts`: a drag and a double-click on a found value, a box that starts on one, the smaller of two that overlap, one selection at a time, and unticking on the page while a file is made |
 | 5 | `tests/e2e/auto-review.spec.ts`, `tests/e2e/review-undo.spec.ts`, `tests/e2e/model-undo.spec.ts` | The dialog that undoes an Accept has one more sentence |
 | 6 | `tests/e2e/model-run.spec.ts` | Counts the announcements while a name is marked |
+| 6 | `tests/e2e/mark-in-review.spec.ts`, `tests/e2e/page-clicks.spec.ts` | They look at Findings after a redo of a mark, or a click on one, which bring Marks forward |
 
 **`mark-in-review.spec.ts`** covers, in slice 5 unless it says otherwise:
 
@@ -789,15 +794,15 @@ slice has the last word.
 11. A reload keeps marks, rows and ticks.
 12. A mark made while Accept works is kept, and nothing is marked twice.
 13. Slice 6: "Marked Heron" and "Marked a box" are announced. The line about
-    findings not accepted shows with each file made or shown while rows are left,
-    and not on an empty review.
+    findings not accepted shows with each file made or shown, and each Download,
+    while rows are left, and not on an empty review.
 
 #### Documents
 
 | File | Slice | What it will say |
 |---|---|---|
 | `docs/designs/mark-during-review.md` | before 1 | This document |
-| `docs/designs/panels-and-page.md` | 1, 2, 5 | Slice 1: section 7, the cross above the line. Slice 2: the two tabs, in a section of its own. Slice 5: section 5, a drag from a found value; section 7, crosses show while a file is made |
+| `docs/designs/panels-and-page.md` | 1, 2, 5, 6 | Slice 1: section 7, the cross above the line. Slice 2: the two tabs, in a section of its own. Slice 5: section 5, a drag from a found value; section 7, crosses show while a file is made. Slice 6: section 13, which tab comes forward |
 | `docs/designs/review-undo.md` | 3, 5 | Slice 3: section 2, one counter over two histories. Slice 5: U2 and section 1, marks undone during a review, and the limit |
 | `docs/designs/auto-mode.md` | 4, 5 | Slice 4: section 4, a review ends only by Accept or Close, and one with no rows opens. Slice 5: section 7's lock table, and alternative 40, which this design takes up |
 | `docs/designs/model-stage.md` | 5 | G13, Technical Plan section 8, appendix C's C3, the non-goal and the risk on marking while the model reads, and a note under alternative 21 |

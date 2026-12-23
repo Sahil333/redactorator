@@ -183,7 +183,7 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   // Each said once: going back to the run's document says none of it again.
   await show(page, "one-word.pdf");
   await show(page, "auto-pages.pdf");
-  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished: 4 findings to review."]);
+  expect((await said()).map((text) => text.trim())).toEqual(["Auto is running on this document.", "Marked Jane Roe", "Auto has finished: 4 findings to review."]);
 });
 
 test("with “patterns only”, a run has the pattern stage alone: no model worker starts and the panel has no section headers", async ({ page }) => {

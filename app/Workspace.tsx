@@ -129,6 +129,11 @@ export function Workspace(props: WorkspaceProps) {
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
   const search = useSearch(props.find, handle.pages, viewer, marks.marks);
+  /** Selects a mark on its page, which brings the marks to the front of the side panel, or nothing. */
+  function selectOnPage(mark: Mark["id"] | undefined) {
+    if (mark !== undefined) props.tabs.show("marks");
+    marks.select(mark);
+  }
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       {props.showPages && (
@@ -173,7 +178,7 @@ export function Workspace(props: WorkspaceProps) {
                 review={output === undefined ? props.findings : undefined}
                 onFindingShown={() => props.tabs.show("findings")}
                 pending={marks.pending}
-                focus={marks}
+                focus={{ ...marks, select: selectOnPage }}
                 tool={editing ? props.tool : undefined}
                 typeOptions={marks.typeOptions}
                 lastType={marks.lastType}
@@ -209,6 +214,13 @@ function useFocusAfterFindings(open: boolean) {
   }, [open]);
 }
 
+/** Focus left in the panel now behind the other goes to the heading of the one in front. */
+function useFocusInFront(front: Tabs["front"]) {
+  useEffect(() => {
+    if (document.activeElement?.closest(`#${SIDE_PANEL_ID} > [hidden]`)) focusSidePanel();
+  }, [front]);
+}
+
 /**
  * The marks panel at the right, and the splitter that resizes it. While a findings review is open,
  * or a run that has a model stage goes, the findings panel is there too, each under its tab: both
@@ -217,6 +229,7 @@ function useFocusAfterFindings(open: boolean) {
  */
 function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
   useFocusAfterFindings(panel !== undefined);
+  useFocusInFront(tabs.front);
   // Counts the presses of Accept, each of which starts the marks panel afresh, behind the findings,
   // so the marks accepted show, whatever view or fold was chosen before.
   const [accepts, setAccepts] = useState(0);

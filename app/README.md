@@ -424,7 +424,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   in front can't be shown (its original is missing), "Making
   and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
   while an apply runs, the checked file's
-  line, a download that saved nothing, a failed save, a problem outside the
+  line, how many findings of its open review are not accepted yet, ticked or
+  not ("23 findings are not accepted yet.", with each cleaned file made, each
+  time its pages come to the front and each Download, also of a kept file or
+  one with warnings; `useNotAccepted`, docs/designs/mark-during-review.md, section 5), a download that saved nothing, a failed save, a problem outside the
   project, the open document's new marks, the warnings of the check on its
   last file (`useWarnings`), and the reading's: each joined
   document's pages not read, as it joined and again as each run of Auto on
@@ -462,9 +465,13 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `PanelTabs`, `usePanelTab` (PanelTabs.tsx, usePanelTab.ts): the two tabs over
   the side panel while a document has a findings panel, "Findings 23" and "Marks
   4" (docs/designs/panels-and-page.md, section 13), and which is in front:
-  Findings each time the panel appears or the user comes back to the document,
-  and when a found value is selected, or picked to merge, on its page. `Workspace.tsx:SidePanel`
-  keeps both panels in the page, the one behind `hidden`; a press of Accept
+  Findings each time the panel appears or the user comes back to the document.
+  A found value selected, or picked to merge, on its page brings Findings
+  forward, and a mark selected there Marks (`show`); after an undo or a redo the
+  tab of what the step left selected comes forward, and with nothing selected
+  the tab stays (`showSelected`). Making a mark leaves it too. `Workspace.tsx:SidePanel`
+  keeps both panels in the page, the one behind `hidden`, and moves focus left
+  in that one to the heading of the one in front; a press of Accept
   starts the marks panel afresh, so the marks accepted show.
 - `FindingsPanel` (FindingsPanel.tsx): the findings panel, under the Findings
   tab, its heading for screen readers only: a checkbox that ticks or unticks every row of every section,
@@ -480,7 +487,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   says each pick and the merge (docs/designs/merge-findings.md). Then Close and Accept, which never change their words or
   size. While the run is going both are disabled, with "Auto is still running.
   Wait for it to finish, or press Stop." as their description and hover text.
-  Each opens its dialog first, which counts the rows of every section; the
+  Each opens its dialog first, which counts the rows of every section, unless
+  there is no row; the
   state's `can.confirm` and `can.close` enable them.
 - `FindingRow` (FindingRow.tsx): one finding: its tick, the value as found,
   a link that selects it and shows its edge handles, its type: with more than
@@ -520,11 +528,11 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   review (docs/designs/review-undo.md); a run's Accept has none. The Undo and
   Redo buttons' hover text and description name the next step ("Undo: mark
   Jane Roe", "Undo: untick 7788 2211"); after each, a visually hidden live
-  region in `ProjectView` says it ("Undone: mark Jane Roe"), a space added to
-  every other one so the same words are said twice. The pages are brought to
+  region in `ProjectView` says it ("Undone: mark Jane Roe"). The pages are brought to
   the step's place, and the mark there, if one is left, or the row the step
-  changed, at its first place, is selected, its group opened, focus left
-  where it was (`ProjectView.tsx:useHistory`). `useUndoKeys` takes the keys from any
+  changed, at its first place, is selected, its tab brought forward and its
+  group opened, focus left
+  where it was unless its panel is then behind (`ProjectView.tsx:useHistory`). `useUndoKeys` takes the keys from any
   input that takes no text, such as a row's tick, and none while a modal
   dialog is open.
 - `runLine`, `reviewLine`, `PanelNotice`, `droppedSentences` (RunNotices.tsx):
@@ -693,6 +701,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   `downloadFailedText` and `downloadProgress`: the download's sentences.
 - Engine hooks: `useEngineState`, `useEngineError`, `useProblem`,
   `engineStatus`, `useDocumentInEngine`, `useUndoKeys`.
+- `useSaid` (useSaid.ts): what the visually hidden live region in `ProjectView`
+  says of each new hand mark ("Marked Heron", "Marked a box") and of each undo
+  and redo, a space added to every other one so the same words are said twice.
 
 ### Viewer and marking
 
@@ -701,7 +712,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   layer, links to a page or mark, and the thumbnail strip. One transparent surface over each page takes
   the pointer (`usePointerMarking`), whenever the engine takes marks, a file
   being made or the PDF worker stopped included. A click selects the mark or
-  the found value under it, whose row it scrolls to the top of its panel, or
+  the found value under it, whose tab it brings forward and whose row it scrolls to the top of its panel, or
   none; each has a cross (`PlaceCross`) after the surface that removes the
   mark's value, as its row's remove button does, or unticks the finding. The
   surface presses a cross on a click, and a drag that starts on it draws or
@@ -835,12 +846,11 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   cleaned file is checked…", in Pseudonymise "The pseudonymised file is
   checked…"), which saves the file already checked.
 - `Workspace.tsx:Workspace`: marking is allowed only while the original pages
-  show and the engine is ready. Marks are not drawn over the cleaned pages.
-- While a document's findings review is open, hand marking is off: the gate
-  refuses `marks.add` there, so its pages take no marks, and the top bar's
-  tools are disabled (`Editing.markingOff`); the selected found value's edge
-  handles are the only way to change a span there. Its found values' spans
-  are drawn on the pages apart from the marks (`PageView.tsx:FindingLayer`), their boxes worked
+  show and the engine takes marks (`can.mark`), as it does during a run, a findings
+  review and the making of a file, and once the PDF worker has stopped. Marks
+  are not drawn over the cleaned pages.
+- While a document's findings review is open, its found values' spans
+  are drawn on the pages apart from the marks (`FoundValues`), their boxes worked
   out from the viewer's page text, and not over the output. Other documents
   stay as they are.
 - The notification area is an `aria-live` list, not a status, so the top
@@ -957,7 +967,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - A box becomes a mark only if both sides are at least `MIN_BOX_POINTS`
   (`usePointerMarking.ts:onPointerUp`). Keyboard resizing never goes below that
   size (`keyboardMarking.ts:boxStep`).
-- When `tool` is undefined (the cleaned pages, or the engine is busy), a page takes no
+- When `tool` is undefined (the cleaned pages, or an approval under way), a page takes no
   marks (`PageView.tsx`, `useKeyboardMarking.ts:onKeyDown`).
 - `selection.ts:selectionTarget` returns undefined when a page's text is
   missing. `useTextSelection.ts:markWhenReady` waits for the text before it
