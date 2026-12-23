@@ -4,7 +4,7 @@
 // undo.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fixturePath, inExplorer, letterB, marks, oneWordPdf, openApp, openPdf, show, showCleaned } from "./app";
-import { announced, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
+import { announced, checked, chooseProfile, everythingMarked, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, fakeOcrEngine, holdPageTexts } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -166,7 +166,7 @@ test("everything by keyboard: the bar's type and Mark all are reached by Tab", a
   await expect(marks(page)).toContainText("Person · 1 place");
 });
 
-test("during a findings review, search finds and steps through every page, and Mark all is disabled with the lock's reason", async ({ page }) => {
+test("during a findings review, search finds and steps through every page, and Mark all marks what it found, which leaves the findings", async ({ page }) => {
   // auto-pages.pdf (tests/oracle/README.md): "Statement page N" on each of its twelve pages.
   await fakeDetection(page, preparedHits, [["Statement", "company", checked]]);
   await openApp(page);
@@ -177,11 +177,14 @@ test("during a findings review, search finds and steps through every page, and M
 
   await find(page, "statement");
   await expect(bar(page)).toContainText("12 matches");
-  await expect(markAll(page)).toBeDisabled();
-  await expect(markAll(page)).toHaveAttribute("title", /^This document has findings waiting\./);
   await field(page).press("Shift+Enter");
   await expect(bar(page)).toContainText("12 of 12");
   await expect(page.locator('#page-12 [data-search-match="current"]')).toBeInViewport();
+  await chooseType(page, "Person");
+  await markAll(page).click();
+  await expect(bar(page)).toContainText("12 marked");
+  await expect(findingRows(page)).toHaveCount(0);
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
 });
 
 test("while pages' text is still being read, the count says so far and Mark all waits for every page", async ({ page }) => {

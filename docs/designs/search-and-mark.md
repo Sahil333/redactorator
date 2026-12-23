@@ -116,11 +116,13 @@ document builds the plain-text half of it; regular expressions wait (section
 
 ## 6. While marks can't be changed
 
-*   **During a findings review, while Auto runs, or on the cleaned pages,**
+*   **On the cleaned pages**
     search still finds, counts and steps through the matches, and Mark all
-    is disabled with the reason as its description and hover text: the
-    lock's sentence, or "Marks can be changed on the original pages."
-*   **On the cleaned pages** the outlines are drawn where the text is on the
+    is disabled with the reason as its description and hover text: "Marks can
+    be changed on the original pages." While Auto runs and during a findings
+    review Mark all works, as other hand marking does (since 2026-12-23;
+    [mark-during-review.md](./mark-during-review.md)).
+*   **The outlines** are drawn there where the text is on the
     original pages.
 *   **While pages are still being read,** Mark all is disabled with "Wait
     until every page is read.", so it never marks only the matches found so

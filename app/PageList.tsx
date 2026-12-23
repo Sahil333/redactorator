@@ -6,7 +6,6 @@ import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
 import type { Pending, Tool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
 import { EdgeHandles, useEdgeMoving, type EdgeMoving } from "./EdgeHandles";
-import { FoundValues } from "./FoundValues";
 import { PageView, type CheckedPlace } from "./PageView";
 import type { StandIn } from "../engine/model/standIns";
 import { StandInMarks } from "./StandInMarks";
@@ -30,7 +29,7 @@ interface PageListProps {
   readonly onFindingShown: () => void;
   readonly pending: Pending | undefined;
   readonly focus: MarkFocus;
-  /** Undefined while the pages take no marks: on the cleaned pages, or while the engine is busy. */
+  /** Undefined while the pages take no marks: on the cleaned pages, or while the engine takes none. */
   readonly tool: Tool | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
   readonly lastType: MarkType;
@@ -90,7 +89,7 @@ interface SelectedEdgesProps {
 function SelectedEdges({ page, text, review, moving }: SelectedEdgesProps) {
   const finding = review?.selected;
   if (review === undefined || finding === undefined || text === undefined) return null;
-  return <EdgeHandles page={page} text={text} finding={finding} shownPlace={review.selectedPlace} selections={review.selections} moving={moving} onEdges={(place, { start, end }, nudged) => review.setEdges(finding.key, place, start, end, nudged)} />;
+  return <EdgeHandles page={page} text={text} finding={finding} shownPlace={review.isAtPlace ? review.selectedPlace : undefined} takesFocus={review.takesFocus} onFocused={review.focused} moving={moving} onEdges={(place, { start, end }, nudged) => review.setEdges(finding.key, place, start, end, nudged)} />;
 }
 
 /** Every page of the document, the marks on them, the type picker for a new mark, the open findings review's values, the selected found value's edge handles, and the find bar's matches. */
@@ -112,13 +111,13 @@ export function PageList(props: PageListProps) {
           pageText={texts.get(page.index)}
           pending={pending}
           focus={props.focus}
+          review={review && { review, moving, onShown: props.onFindingShown }}
           tool={tool}
           text={selecting.onPage(page.index)}
           onVisible={(detail) => props.onVisible(page.index, detail)}
           onMark={(target) => props.onMark({ target, selection: undefined })}
           checked={props.checked.filter((place) => place.page === page.index)}
         >
-          {review && <FoundValues page={page} text={texts.get(page.index)} review={review} onShown={props.onFindingShown} moving={moving} />}
           <SearchMatches page={page} text={texts.get(page.index)} drawn={props.search.get(page.index) ?? []} />
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} moving={edgeMoving} />
           {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}

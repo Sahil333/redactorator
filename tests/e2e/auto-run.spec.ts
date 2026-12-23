@@ -123,7 +123,7 @@ test("a run started from the keyboard that opens the findings panel gives the pa
   await expect(runButton(page)).toBeDisabled();
 });
 
-test("the finding is drawn on its page, hand marking is off while it is reviewed, and other documents stay markable", async ({ page }) => {
+test("the finding is drawn on its page, and the document under review can be marked by hand, as others can", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf, oneWordPdf);
   await show(page, "auto-card.pdf");
@@ -133,8 +133,8 @@ test("the finding is drawn on its page, hand marking is off while it is reviewed
 
   await expect(findingRows(page)).toHaveCount(1);
   await expect(page.locator("#page-1 [data-finding]")).toBeVisible();
-  await expect(page.getByRole("application", { name: /^Page 1/ })).toHaveCount(0);
-  for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeDisabled();
+  await expect(page.getByRole("application", { name: /^Page 1/ })).toHaveCount(1);
+  for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeEnabled();
 
   await show(page, "one-word.pdf");
   await expect(findingsPanel(page)).toHaveCount(0);

@@ -1,12 +1,14 @@
-import { use, useEffect, useId, useRef, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { use, useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Box } from "../engine/model/geometry";
 import { boxesOn, itemKey, markName, type Mark, type MarkTarget } from "../engine/model/marks";
 import { markShapes, type Pending, type Tool } from "./marks";
 import { markTypeLabel } from "../engine/model/markTypes";
+import { FoundValues, pressFound, useFound, type ReviewOnPage } from "./FoundValues";
 import { crossArea, PlaceCross, useLinger } from "./PlaceCross";
 import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, markRowId, pageFrameId, PageScale, quadStyle, showRowAtTop } from "./pageGeometry";
+import type { CrossId, PageTarget, Under } from "./pageTargets";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
 import { usePointerMarking } from "./usePointerMarking";
@@ -25,7 +27,9 @@ interface PageViewProps {
   readonly pending: Pending | undefined;
   /** The mark under the pointer here or in the marks panel, the one clicked on its page or stepped to from its row, and what a click or a cross does to them. */
   readonly focus: MarkFocus;
-  /** Undefined on the cleaned pages, or while the engine is busy: the page takes no marks. */
+  /** The open findings review, whose values the page shows apart from the marks; undefined while none is open. */
+  readonly review: ReviewOnPage | undefined;
+  /** Undefined on the cleaned pages, or while the engine takes no marks: neither does the page. */
   readonly tool: Tool | undefined;
   /** This page's part in the document's text selection. */
   readonly text: TextSelecting;
@@ -181,8 +185,8 @@ function MarkLayer({ page, text, marks, pending, strong, drawing, selected, focu
 interface MarkCrossesProps {
   readonly page: PageModel;
   readonly marks: readonly Mark[];
-  /** The marks whose cross shows: pointed at a moment ago, highlighted from the panel, clicked or stepped to. */
-  readonly shown: ReadonlySet<Mark["id"]>;
+  /** The marks and found values whose cross shows: pointed at a moment ago, highlighted from the panel, clicked or stepped to. */
+  readonly shown: ReadonlySet<CrossId>;
   readonly onSelect: (mark: Mark["id"]) => void;
   readonly onRemove: (mark: Mark) => void;
   /** Where keyboard focus goes once the mark whose cross had it is gone. */
@@ -212,7 +216,6 @@ function MarkCrosses({ page, marks, shown, onSelect, onRemove, onGone }: MarkCro
           if (byKeyboard) onGone();
         }}
         onFocus={() => onSelect(mark.id)}
-        pointer="page"
       />,
     ];
   });
@@ -221,13 +224,12 @@ function MarkCrosses({ page, marks, shown, onSelect, onRemove, onGone }: MarkCro
 interface MarkingSurfaceProps extends Omit<MarkCrossesProps, "onGone"> {
   /** Undefined while the page takes no marks: then there is no surface. */
   readonly tool: Tool | undefined;
-  readonly text: TextSelecting;
-  readonly pointer: Pointer;
+  readonly pointer: ReturnType<typeof usePointerMarking>;
   readonly keys: ReturnType<typeof useKeyboardMarking>;
 }
 
 /** The page's surface that takes marks with the pointer and the keyboard, what it says to a screen reader, and the crosses of its marks after it. */
-function MarkingSurface({ tool, text, pointer, keys, ...crosses }: MarkingSurfaceProps) {
+function MarkingSurface({ tool, pointer, keys, ...crosses }: MarkingSurfaceProps) {
   const hintId = useId();
   const surfaceRef = useRef<HTMLDivElement>(null);
   if (tool === undefined) return null;
@@ -241,7 +243,7 @@ function MarkingSurface({ tool, text, pointer, keys, ...crosses }: MarkingSurfac
         aria-describedby={hintId}
         tabIndex={0}
         {...keys.handlers}
-        {...surfaceHandlers(tool, text, pointer)}
+        {...pointer.handlers}
         className={`app-theme absolute inset-0 touch-none select-none ${pointer.overCross ? "cursor-pointer" : tools[tool].cursor}`}
       />
       <div className="sr-only">
@@ -252,34 +254,6 @@ function MarkingSurface({ tool, text, pointer, keys, ...crosses }: MarkingSurfac
     </>
   );
 }
-
-type Pointer = ReturnType<typeof usePointerMarking>;
-
-/** The page surface's mouse handlers: text goes to the document's selection, boxes and clicks on marks stay on the page. */
-const surfaceHandlers = (tool: Tool, text: TextSelecting, { handlers: pointer, pressesCross, endsCrossPress }: Pointer) => ({
-  onPointerDown: (event: PointerEvent) => {
-    if (tool === "text") text.onPointerDown(event);
-    pointer.onPointerDown(event);
-  },
-  onPointerMove: (event: PointerEvent) => {
-    if (!text.onPointerMove(event)) pointer.onPointerMove(event);
-  },
-  onPointerUp: (event: PointerEvent) => {
-    // A click on a mark's cross presses it, and makes no text mark of a jitter across letters.
-    if (tool === "text" && pressesCross(event)) text.onPointerCancel();
-    else text.onPointerUp();
-    pointer.onPointerUp(event);
-  },
-  onPointerCancel: () => {
-    text.onPointerCancel();
-    pointer.onPointerCancel();
-  },
-  onPointerLeave: pointer.onPointerLeave,
-  onClick: pointer.onClick,
-  onDoubleClick: (event: MouseEvent) => {
-    if (tool === "text" && !endsCrossPress()) text.onDoubleClick(event);
-  },
-});
 
 /**
  * Asks for the page's image once it nears the screen, and again, drawn twice as finely, once the
@@ -301,6 +275,37 @@ function useSharpImage(
 /** The marks among `ids` that there are. */
 const marksOf = (...ids: readonly (Mark["id"] | undefined)[]): ReadonlySet<Mark["id"]> => new Set(ids.filter((id) => id !== undefined));
 
+/** The found values on the page, the marks and found values whose cross shows, and what the pointer does to them (usePointerMarking). */
+function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "tool" | "text" | "onMark">) {
+  const { found, crosses: foundCrosses, point } = useFound(page, pageText, review);
+  const crossed = marksOf(useLinger(focus.highlighted), focus.selected);
+  const crosses = new Set<CrossId>([...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
+
+  function pointAt(target: PageTarget | undefined) {
+    focus.highlight(target?.kind === "mark" ? target.mark.id : undefined);
+    point(target?.kind === "found" ? target.finding.key : undefined);
+  }
+
+  /** Selects the mark, and scrolls its row to the top of the marks panel. */
+  function selectMark(mark: Mark) {
+    // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
+    flushSync(() => focus.select(undefined));
+    flushSync(() => focus.select(mark.id));
+    showRowAtTop(markRowId(itemKey(mark)));
+  }
+
+  function press(under: Under | undefined, picks: boolean) {
+    if (under === undefined) focus.select(undefined);
+    else if (under.target.kind === "found") {
+      if (review !== undefined) pressFound(review, under.target, { cross: under.cross, picks });
+    } else if (under.cross) focus.remove(under.target.mark);
+    else selectMark(under.target.mark);
+  }
+
+  const pointer = usePointerMarking({ page, tool, targets: { marks, found, crosses }, text, onMark, onPoint: pointAt, onPress: press });
+  return { found, crosses, pointer };
+}
+
 export function PageView({
   page,
   image,
@@ -308,6 +313,7 @@ export function PageView({
   pageText,
   pending,
   focus,
+  review,
   tool,
   text,
   onVisible,
@@ -319,16 +325,7 @@ export function PageView({
   const scale = use(PageScale);
   const pageNumber = page.index + 1;
   const { highlighted, selected } = focus;
-  const crosses = marksOf(useLinger(highlighted), selected);
-  /** Selects the mark clicked, or none, and scrolls its row to the top of the marks panel. */
-  function selectClicked(clicked: Mark | undefined) {
-    // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
-    flushSync(() => focus.select(undefined));
-    if (clicked === undefined) return;
-    flushSync(() => focus.select(clicked.id));
-    showRowAtTop(markRowId(itemKey(clicked)));
-  }
-  const pointer = usePointerMarking({ page, tool, marks, highlighted, onMark, onHighlight: focus.highlight, onSelect: selectClicked, crosses, onRemove: focus.remove });
+  const { found, crosses, pointer } = useTargets({ page, pageText, marks, focus, review, tool, text, onMark });
   const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 
@@ -353,7 +350,8 @@ export function PageView({
         focusBox={keys.focusBox}
         checked={checked}
       />
-      <MarkingSurface tool={tool} text={text} pointer={pointer} keys={keys} page={page} marks={marks} shown={crosses} onSelect={focus.select} onRemove={focus.remove} />
+      <MarkingSurface tool={tool} pointer={pointer} keys={keys} page={page} marks={marks} shown={crosses} onSelect={focus.select} onRemove={focus.remove} />
+      {review && <FoundValues page={page} found={found} shown={review} crosses={crosses} />}
       {children}
     </div>
   );

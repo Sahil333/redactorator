@@ -90,7 +90,7 @@ test("with the kinds at their defaults, the model's section shows a row of a dat
   ]);
 });
 
-test("while the model reads, its section's header says which page and the message area nothing, the pattern stage's rows are there, and hand marking is refused", async ({ page }) => {
+test("while the model reads, its section's header says which page and the message area nothing, the pattern stage's rows are there, and marking by hand stays on", async ({ page }) => {
   await openWithModel(page, { pages: { 4: "hold" } });
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
@@ -101,7 +101,7 @@ test("while the model reads, its section's header says which page and the messag
   await expect(notifications(page)).toHaveText("");
   await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 3");
   await expect(sectionRows(page, "Patterns")).toHaveCount(3);
-  await expect(page.getByRole("banner").getByRole("button", { name: "Select text", exact: true })).toBeDisabled();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Select text", exact: true })).toBeEnabled();
   await expect(stopButton(page)).toBeVisible();
 });
 

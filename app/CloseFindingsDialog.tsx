@@ -13,7 +13,7 @@ export function CloseFindingsDialog({ findings, onClose, onCancel }: CloseFindin
   return (
     <AskDialog title="Close without accepting?" action="Close" onAgree={onClose} onCancel={onCancel}>
       <p>
-        {plural(findings, "finding")} {findings === 1 ? "stays" : "stay"} in the file. Your unticks and edits will not be kept.
+        {plural(findings, "finding")} {findings === 1 ? "stays" : "stay"} in the file. Your unticks and edits will not be kept. Marks you made by hand are kept.
       </p>
     </AskDialog>
   );

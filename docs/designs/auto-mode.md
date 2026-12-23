@@ -240,6 +240,7 @@ maps each goal to its test is in the Verification Plan.
     finding out of the browser.
 *   **Any change to how the output file is written.**
 *   **Hand marking while a document's findings review is open** (brief S31).
+    *Built since 2026-12-23 ([mark-during-review.md](./mark-during-review.md)).*
 *   **A warning or a refusal on the cleaned pages or Download during a
     findings review.** The cleaned file shows the marks as they are. (Preview
     became the top bar's eye in the polish design, piece 6.)
@@ -1049,8 +1050,10 @@ cannot start from `open`: the gate refuses it.
     the panel can tell "Stopped." from "ended early" (slice W2). A run that
     failed before any page answered opens nothing and leaves the `run-failed`
     notice, whose line is the sentence for its code.
-*   `open`: hand marking is off for this document (brief S31). The user
-    unticks, picks candidates and moves edges. Each change is stored.
+*   `open`: the user
+    unticks, picks candidates and moves edges. Each change is stored. Hand
+    marking stays on, here and while a run goes (until 23 Dec 2026 it was off,
+    brief S31; [mark-during-review.md](./mark-during-review.md)).
 *   A run that found nothing opens no panel.
 *   Only Accept or Close ends a findings review
     ([mark-during-review.md](./mark-during-review.md), section 2; until
@@ -1101,8 +1104,8 @@ it was.
 
 **Close** (author, 27 Nov 2026; the dialog added after the first design
 review). The dialog's text is in CUJ 8. On confirm the stored files are
-deleted and hand marking comes back. Nothing becomes a mark or a rejected
-value. Closing the browser tab is different: it leaves the findings review
+deleted. Nothing becomes a mark or a rejected
+value, and marks made by hand meanwhile stay. Closing the browser tab is different: it leaves the findings review
 open.
 
 **Approving a document is a separate act** (author, 28 Nov 2026). Approval
@@ -2004,6 +2007,10 @@ of the Technical Plan, that the alternative lost to.
     box marks.
 *   **Reason for Rejection**: Rejected by author (brief S31). The user can
     confirm, then mark by hand, and loses nothing.
+*   **Taken up on 2026-12-23** ([mark-during-review.md](./mark-during-review.md)):
+    hand marks are made during a review and listed under a tab of their own,
+    and that design says which gesture wins. A selection makes an ordinary
+    mark, never a "user finding".
 
 #### 41. Putting a findings review aside and keeping its unticks
 

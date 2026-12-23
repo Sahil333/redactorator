@@ -50,15 +50,15 @@ documents only, a change for the owner to make in the live documents.
     did meanwhile: they are added to every step of undo and redo that holds
     the mark, so no step is added and nothing to redo is lost.
 *   **While marks can't be added to the document,** as when any document is
-    being approved, or this one is updated, run on or reviewed, the spread
+    being approved, or this one is updated, the spread
     waits and lands afterwards. It is dropped when no step holds the mark any
     more, or the project closes while it waits; approving the document then
     marks the places, as it always has.
 *   **A download, and closing the project,** wait for a spread under way, so
-    neither leaves its places out. One that waits for a run or a findings
-    review is not under way: a preview downloaded then lacks its places. That
-    takes starting Auto before the places are found, about 0.1 seconds after
-    the mark on a 100-page file (measured 2026-12-22).
+    neither leaves its places out.
+*   **During a run and a findings review** a mark spreads at once, as at any
+    other time. Until 2026-12-23 it waited for their end
+    ([mark-during-review.md](./mark-during-review.md), section 1).
 
 ## 4. What the user sees
 

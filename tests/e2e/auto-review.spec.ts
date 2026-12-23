@@ -26,7 +26,7 @@ import {
   type PointBox,
   READER,
 } from "./app";
-import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton } from "./auto";
+import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
@@ -290,7 +290,7 @@ test("one undo, after a dialog, removes every mark the confirm made; the rejecte
   const undo = page.getByRole("button", { name: "Undo" });
   const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
   await undo.click();
-  await expect(asking.locator("p")).toHaveText(["2 marks for 2 values."]);
+  await expect(asking.locator("p")).toHaveText(["2 marks for 2 values. The findings do not come back."]);
   await asking.getByRole("button", { name: "Cancel" }).click();
   await expect(asking).toHaveCount(0);
   await expect(marks(page)).toHaveCount(2);
@@ -343,7 +343,7 @@ test("while the undo dialog asks, the undo and redo keys do nothing behind it", 
 
   await page.keyboard.press("ControlOrMeta+z");
   const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
-  await expect(asking.locator("p")).toHaveText(["3 marks for 3 values."]);
+  await expect(asking.locator("p")).toHaveText(["3 marks for 3 values. The findings do not come back."]);
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await asking.getByRole("button", { name: "Remove marks" }).click();
 
@@ -454,18 +454,17 @@ test("a finding widened to a full name stays when approving another document mar
 
 test("a marked place whose value is widened comes back into the finding, and focus stays on the handle being moved", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
-  // Held until Auto has run, the mark's spread waits for the review to end, so only this place is marked.
+  // While the search for its other places is held, the mark does not spread, so only this place is marked.
   const release = await holdApprovalSearch(page);
   await openApp(page);
   await openPdf(page, namesPdf);
   await chooseProfile(page, []);
   await markText(page, 1, surname, "Person");
   await runAuto(page, 1);
-  await release();
   await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
   await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true })).toBeFocused();
 
-  await page.locator('[id="finding-0-rizvi"]').click({ modifiers: ["ControlOrMeta"] });
+  await page.locator('[id="finding-0-rizvi"]').click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true }).focus();
 
   // Page 1's place, marked by hand, comes back before page 2's, which is picked and whose handle has focus.
@@ -491,32 +490,34 @@ test("a marked place whose value is widened comes back into the finding, and foc
   await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
 
   await confirmFindings(page, "Accept 1 finding?");
+  await release();
   await judge(namesPdf, await applyAndDownload(page), [{ check: "absent", values: ["Rizvi", "Hasan"] }, { check: "structure" }]);
 });
 
 test("a finding selected at its last place, which leaves it again, is selected at the last it still has, and is no longer picked", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
-  // Held until Auto has run, the mark's spread waits for the review to end, so only this place is marked.
+  // While the search for its other places is held, the mark does not spread, so only this place is marked.
   const release = await holdApprovalSearch(page);
   await openApp(page);
   await openPdf(page, namesPdf);
   await chooseProfile(page, []);
   await markText(page, 3, lastSurname, "Person");
   await runAuto(page, 1);
-  await release();
   await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
   await page.keyboard.press("ArrowLeft");
   const next = findingRows(page).getByRole("button", { name: /^Next place/ });
   await next.click();
   await next.click();
   await expect(findingRows(page).first()).toContainText("3 of 3");
-  await page.locator('[id="finding-2-rizvi"]').click({ modifiers: ["ControlOrMeta"] });
+  // From its row, as on the page the hand mark inside the widened value is the smaller of the two, and takes the click.
+  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click({ modifiers: ["ControlOrMeta"] });
   await expect(findingsPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(1);
   await page.getByRole("slider", { name: "Start of the finding, place 3 of 3", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(findingRows(page).first()).toContainText("2 of 2");
   await expect(page.locator("[data-picked]")).toHaveCount(0);
   await expect(findingsPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
+  await release();
 });
 
 test("Close, after a dialog, ends the findings review and keeps nothing: a later run offers the value again, ticked", async ({ page }) => {
@@ -529,7 +530,7 @@ test("Close, after a dialog, ends the findings review and keeps nothing: a later
 
   await findingsPanel(page).getByRole("button", { name: "Close" }).click();
   const dialog = page.getByRole("dialog", { name: "Close without accepting?" });
-  await expect(dialog).toContainText("1 finding stays in the file. Your unticks and edits will not be kept.");
+  await expect(dialog).toContainText("1 finding stays in the file. Your unticks and edits will not be kept. Marks you made by hand are kept.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(findingRows(page)).toHaveCount(1);
   await findingsPanel(page).getByRole("button", { name: "Close" }).click();

@@ -85,12 +85,18 @@ is listed in [engine/detect/README.md](../engine/detect/README.md).
 
 Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and
 13): while a run is going on the open document, or a findings review is open
-on it, hand marking and undo are off and Approve is disabled; Auto is Stop on
+on it, Approve is disabled; Auto is Stop on
 the run's document, and disabled on every other while the run goes. Each
 control the lock disables carries the lock's sentence (`errors.ts:lockText`)
 as its description for a screen reader and in its hover text (`title`); the
 message area says nothing of the lock (owner, 11 December 2026). Nothing is
 added to the top bar.
+
+Marking by hand works all the while (docs/designs/mark-during-review.md): a
+found value whose places marks cover leaves Findings, and is back once they do
+not. Undo takes back the latest step, mark or review change, and stops at the
+start of the run; with earlier steps left it is disabled with
+`errors.ts:earlierStepsText` as its description and hover text.
 
 The model stage (docs/designs/model-stage.md, Technical Plan, section 13, and
 appendix C, "One review for a run"): the findings panel shows while any stage's
@@ -329,7 +335,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   off; each such refusal shows the notice that the stand-ins file cannot be
   read again (`unreadable`, to `useMessages`). A page in view asks for its
   image again whenever other cleaned pages are shown (`usePageImages`'s
-  `round`), so one refused while its file was made is drawn.
+  `round`), so one refused while its file was made is drawn. Marks can be made
+  while a file is made: one still waiting for its type as the file lands keeps
+  the original pages up (`held`) until it is picked or cancelled.
   While the cleaned pages show, nothing changes the marks, the findings
   or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes
   `canMark` false and the findings panel `locked`, undo and redo are held
@@ -436,20 +444,28 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   handles the pages show, with the place gone to last: `select` puts focus on
   its first handle, as the row's link does, `show` leaves focus where it
   is, for a click on the page, a step through its places or its cross taking
-  focus, and `deselect` selects none, for its cross pressed or a click
-  elsewhere in the pages pane (`Workspace.tsx`); `findings.confirm` and `close` for the document. For a
+  focus, and `deselect` selects none, for its cross pressed; `findings.confirm` and `close` for the document. For a
   dropped findings review's notice `findings.dismissNotice` (`DroppedNotice`).
   `messageLines` decides which lines about a stage's last run the message area
   shows (none while the panel shows; one, the pattern stage's, when neither
   stage found anything), for both the message area and the end of a run's
   announcement. It keeps the sentence for a refused Run, Confirm or
   Close, and whether the popover must ask for a profile first.
+- `useSelected`, `Selecting`, `SelectedFinding` (useSelected.ts): the mark or
+  the finding selected, one state that `useFindings` and `useMarks` share, so
+  selecting either lets go of the other. A click on neither, on a page or
+  beside the pages (`Workspace.tsx`), lets go of both. A finding selected from
+  its row has its first edge handle take focus once (`takesFocus`), and not
+  again when its row leaves the list and comes back. It is known by its place as
+  found, not by its number, and a mark being made, or retyped, by hand lets go of
+  it, so that places leaving the row never move the pages.
 - `PanelTabs`, `usePanelTab` (PanelTabs.tsx, usePanelTab.ts): the two tabs over
   the side panel while a document has a findings panel, "Findings 23" and "Marks
   4" (docs/designs/panels-and-page.md, section 13), and which is in front:
   Findings each time the panel appears or the user comes back to the document,
   and when a found value is selected, or picked to merge, on its page. `Workspace.tsx:SidePanel`
-  keeps both panels in the page, the one behind `hidden`.
+  keeps both panels in the page, the one behind `hidden`; a press of Accept
+  starts the marks panel afresh, so the marks accepted show.
 - `FindingsPanel` (FindingsPanel.tsx): the findings panel, under the Findings
   tab, its heading for screen readers only: a checkbox that ticks or unticks every row of every section,
   "Findings" and its count, then each section: its header (a heading, naming a
@@ -494,8 +510,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   `RemoveDocumentDialog` (RemoveDocumentDialog.tsx) asks "Remove scan.pdf from
   this project?" with "Its marks go with it. This cannot be undone." and
   Remove (docs/designs/ocr-and-images.md, section 16). The undo
-  dialog, "Undo Auto's marks?", has one line, the counts of the run's Accept,
-  such as "43 marks for 23 values.". `ProjectView` opens it in place of
+  dialog, "Undo Auto's marks?", has one line: the counts of the run's Accept,
+  such as "43 marks for 23 values.", and that the findings do not come back. `ProjectView` opens it in place of
   undoing when the state's `nextUndo` is a run's Accept, from the Undo button
   and from the keys.
 - `namedStepOf`, `NamedStep`, `stepText`, `steppedText`, `showStepped`
@@ -631,8 +647,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   how many places and documents each reaches. Delete on a row removes it while
   marks can be changed (`MarksPanel.tsx:removeOnDelete`). Under its tab, while a
   document has a findings panel, its heading is for screen readers only. With no
-  marks it says how to make one, or, while a run or a review locks them, the
-  lock's sentence.
+  marks it says how to make one.
 - `Tool`, `MIN_BOX_POINTS`, `Pending`, `pagesLabel` (marks.ts): the mark tool
   type, the smallest box size (3 pt), the shape of a mark that waits for its
   type, and the page-range label. `markShapes(target, page, text)`: where a mark
@@ -683,22 +698,30 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 
 - `PageList`, `PAGE_LIST_PADDING`, `PageView`, `PageLink`, `Thumbnails`,
   `thumbnailsWidth`: the page list, one page frame with its canvas and mark
-  layer, links to a page or mark, and the thumbnail strip. A click that does
-  not drag selects the mark under it, whose row it scrolls to the top of the
-  marks panel, or none (`usePointerMarking`); each
-  mark has a cross (`PlaceCross`) after the page's surface that removes its
-  value, as its row's remove button does. The cross takes no pointer: the
-  surface presses it on a click, and a drag that starts on it draws or
+  layer, links to a page or mark, and the thumbnail strip. One transparent surface over each page takes
+  the pointer (`usePointerMarking`), whenever the engine takes marks, a file
+  being made or the PDF worker stopped included. A click selects the mark or
+  the found value under it, whose row it scrolls to the top of its panel, or
+  none; each has a cross (`PlaceCross`) after the surface that removes the
+  mark's value, as its row's remove button does, or unticks the finding. The
+  surface presses a cross on a click, and a drag that starts on it draws or
   selects as anywhere else.
+- `targetUnder`, `foundOn`, `PageTargets`, `PageTarget`, `Under`, `CrossId`
+  (pageTargets.ts): what lies under a point of a page, in the order of
+  docs/designs/mark-during-review.md, section 4: a mark's cross, a found
+  value's, then the mark or found value whose box there is smallest.
 - `FoundValues` (FoundValues.tsx): the open findings review's ticked values
-  on a page, dashed; a click selects the finding at that place, brings the
-  Findings tab forward and scrolls its row to the top of the panel, and each place's cross unticks it, which takes
+  on a page, dashed, which only draw. `pressFound` is what the page's surface
+  does with a press on one: a click, or a drag with Select text, selects the
+  finding at that place, brings the
+  Findings tab forward and scrolls its row to the top of the panel; Cmd or Ctrl
+  with a click picks it to merge; and its cross unticks it, which takes
   it off the page.
 - `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
   diagonally above a mark's or found value's end, in a 24-pixel click area
   whose corner is on that of its first box, or below it on a page's first line
-  (`crossArea`); shown while it is pointed at, selected or focused; hidden, it
-  takes no clicks.
+  (`crossArea`); shown while it is pointed at, selected or focused. It takes no
+  pointer: the page's surface presses it, and only while it shows.
 - `useFindBar`, `FindBar` (useFindBar.ts), `useSearch`, `SearchBar`,
   `shownOf` (SearchBar.tsx), `search`, `SearchMatch` (search.ts) and
   `SearchMatches` (SearchMatches.tsx): search and mark
@@ -735,7 +758,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   and DOM ids; `quadStyle` places a leaning box by its upper start, turned with its line;
   `drawingScale` is the pixels a point a page is drawn at for a detail.
 - `newBox`, `boxStep` (keyboardMarking.ts), `useKeyboardMarking`,
-  `usePointerMarking`: box marking by keyboard and pointer.
+  `usePointerMarking`: box marking by keyboard and pointer, and what a press
+  of the pointer on a page means, decided by what is under it as the button
+  goes down.
 - `useTextSelection`, `TextSelecting` (useTextSelection.ts) and `missingPages`,
   `selectionTarget`, `wordAround`, `nextWord`, `wordOnNextLine`, `firstWordIn`,
   `extend` (selection.ts): one text selection for the whole document, which can

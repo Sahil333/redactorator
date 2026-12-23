@@ -23,7 +23,7 @@ const undoDialog = (page: Page) => page.getByRole("dialog", { name: "Undo Auto's
 /** Presses Undo and agrees to the undo dialog, once it holds `line` and nothing else. */
 async function undoAfterDialog(page: Page, line: string): Promise<void> {
   await undoButton(page).click();
-  await expect(undoDialog(page).locator("p")).toHaveText([line]);
+  await expect(undoDialog(page).locator("p")).toHaveText([`${line} The findings do not come back.`]);
   await undoDialog(page).getByRole("button", { name: "Remove marks" }).click();
   await expect(undoDialog(page)).toHaveCount(0);
 }

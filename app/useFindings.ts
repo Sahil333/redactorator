@@ -10,6 +10,7 @@ import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { errorText, everythingMarked, reviewWaits, runAnnouncements, type Lock } from "./errors";
 import { plural } from "./marks";
 import { reviewLine, runLine, type Line } from "./RunNotices";
+import type { SelectedFinding, Selecting } from "./useSelected";
 
 /**
  * The open document's findings review as the findings panel shows it: the rows of every stage's
@@ -28,12 +29,16 @@ export interface OpenReview {
   readonly setAllTicked: (ticked: boolean) => void;
   /** The finding whose edges the pages show handles for; undefined while none is selected. */
   readonly selected: Finding | undefined;
-  /** Selects no finding: its edge handles go. */
+  /** Selects nothing: the finding's edge handles go. */
   readonly deselect: () => void;
   /** Which of the selected finding's places was gone to last. */
   readonly selectedPlace: number;
-  /** Counts the selections that put focus on the selected finding's first handle; undefined after one that left focus where it was. */
-  readonly selections: number | undefined;
+  /** Whether that place is the one gone to, not one that stands in for it since a mark or an edge took it off the finding. */
+  readonly isAtPlace: boolean;
+  /** Whether the selected finding's first handle is to take focus, until it has. */
+  readonly takesFocus: boolean;
+  /** The handle has taken focus. */
+  readonly focused: () => void;
   /** Selects the finding and puts focus on its first handle, as its row's link does. */
   readonly select: (key: string) => void;
   /** Selects the finding at its `place`th place and leaves focus where it is: a click on the page, a step through its places, or its cross on the page taking focus. */
@@ -295,34 +300,22 @@ function mergeRefusalOf(picks: readonly Pick[], placeOf: (pick: Pick) => { reado
   return typeof ends === "string" ? mergeReasons[ends] : undefined;
 }
 
-/** The selected finding of a document's findings review, the place gone to last, and whether its selection moved focus to its first handle. */
-interface Selection {
-  readonly document: DocumentId;
-  readonly run: string;
-  readonly key: string;
-  readonly place: number;
-  /** That place as found, once an edge of the finding was moved, which can take other places out of it or bring them back. */
-  readonly found: FindingPlace | undefined;
-  readonly count: number;
-  readonly focus: boolean;
-}
-
 /** The number `found` has now among `finding`'s places; -1 when it is not known or is gone. */
 const numberOf = (found: FindingPlace | undefined, { places }: Finding): number =>
   places.findIndex(({ page, start, end }) => page === found?.page && start === found.start && end === found.end);
 
 /** Which of `finding`'s places `selection` names now; where its place is not known or is gone, the number it had, or the last there is. */
-function selectedNow({ place, found }: Selection, finding: Finding): number {
+function selectedNow({ place, found }: SelectedFinding, finding: Finding): number {
   const at = numberOf(found, finding);
   return at === -1 ? Math.min(place, finding.places.length - 1) : at;
 }
 
-/** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands. */
-export function useFindings(session: Session, detection: SessionState["detection"], active: DocumentId | undefined, documents: readonly ProjectDocument[]): Findings {
+/** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands; `selected` holds the finding selected. */
+export function useFindings(session: Session, detection: SessionState["detection"], active: DocumentId | undefined, documents: readonly ProjectDocument[], { selected: chosen, setSelected }: Selecting): Findings {
   const [refused, setRefused] = useState<{ readonly document: DocumentId; readonly text: string } | undefined>(undefined);
   const [asking, setAsking] = useState(false);
-  const [selection, setSelection] = useState<Selection | undefined>(undefined);
   const [picking, setPicking] = useState<Picking | undefined>(undefined);
+  const selection = chosen?.kind === "finding" ? chosen : undefined;
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
   const announcement = useAnnouncement(detection, active);
@@ -370,7 +363,7 @@ export function useFindings(session: Session, detection: SessionState["detection
     const selected = selectedKey === undefined ? undefined : findings.find(({ key }) => key === selectedKey);
     const selectedPlace = selection === undefined || selected === undefined ? 0 : selectedNow(selection, selected);
     const selectAt = (key: string, place: number, focus: boolean) => {
-      if (run !== undefined) setSelection((was) => ({ document, run, key, place, found: undefined, count: (was?.count ?? 0) + Number(focus), focus }));
+      if (run !== undefined) setSelected({ kind: "finding", document, run, key, place, found: undefined, focus });
     };
     // A pick belongs to its findings review, and to the rows and places it still has.
     const picksOf = (held: Picking | undefined): Pick[] => {
@@ -399,18 +392,17 @@ export function useFindings(session: Session, detection: SessionState["detection
       setAllTicked: (ticked) => session.findings.setAllTicked(document, ticked),
       selected,
       selectedPlace,
-      selections: selection?.focus === true ? selection.count : undefined,
+      isAtPlace: selected !== undefined && (selection?.found === undefined || numberOf(selection.found, selected) !== -1),
+      takesFocus: selection?.focus === true,
+      focused: () => setSelected((was) => (was?.kind === "finding" ? { ...was, focus: false } : was)),
       select: (key) => {
         clearPicks();
         selectAt(key, 0, true);
       },
       show: (key, place) => selectAt(key, place, false),
-      deselect: () => setSelection(undefined),
+      deselect: () => setSelected(undefined),
       choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
-      setEdges: (key, place, start, end, nudged) => {
-        setSelection((was) => was && { ...was, place: selectedPlace, found: selected?.places[selectedPlace] });
-        onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged));
-      },
+      setEdges: (key, place, start, end, nudged) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged)),
       picks,
       pick: (key, place = selectedKey === key ? selectedPlace : 0) => {
         const finding = byKey.get(key);
@@ -458,6 +450,10 @@ export function useFindings(session: Session, detection: SessionState["detection
   }
 
   const panel = active !== undefined && here !== undefined && showsPanel(here) ? panelOf(active, here) : undefined;
+
+  // Known from the rows as next drawn, since an undo or a merge selects before its step has changed them.
+  const selectedAt = panel?.review.selected?.places[panel.review.selectedPlace];
+  if (selection !== undefined && selection.found === undefined && selectedAt !== undefined) setSelected({ ...selection, found: selectedAt });
 
   const dropped = stages.flatMap((stage): DroppedNotice[] => {
     const notice: RunNotice | undefined = here?.notices[stage];

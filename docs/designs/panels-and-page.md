@@ -78,15 +78,25 @@ takes precedence; each of those says so where it changed.
 *   **A drag still marks.** A drag that starts on a mark selects text or
     draws a box, as before. A press and release within 3 CSS pixels is a
     click.
+*   **From a found value** ([mark-during-review.md](./mark-during-review.md),
+    section 4), a drag with Select text selects the finding, as a click does,
+    and marks nothing; so does a double-click on one. With Draw box a box can
+    start on one.
+*   **Where a mark and a found value lie over each other,** the one whose box
+    under the pointer is smaller takes the press, or the mark if they are the
+    same size.
 *   **In a findings review,** a click on a found value selects its row at
     the place clicked, as the row's link does at the first place: the row is
     current, tinted and scrolled to the top of the list, the edge handles
     show, and the place clicked is filled. If the Marks tab was in front, the
     Findings tab comes forward (section 13). Focus stays where it was, so a
     click on the page never jumps to the first place's handle.
-*   **A click anywhere else in the page view** unselects it: its edge handles
+*   **One thing is selected at a time,** a mark or a found value: selecting
+    either lets go of the other. **A click anywhere else in the page view**
+    lets go of both: a found value's edge handles
     go, and its row is no longer current. So does a press on a found value's
-    cross. Its tick stays as it is, and so do findings picked to merge.
+    cross, and a mark made or retyped by hand, which can take places off the
+    finding and must not move the pages. Its tick stays as it is, and so do findings picked to merge.
 *   **A click on a row's value** in the marks panel selects its mark at the
     first place in page order, as a click on that mark on the page does, and
     brings it into view. One row is selected at a time: a click on another
@@ -134,16 +144,18 @@ takes precedence; each of those says so where it changed.
     anywhere on a handle moves the edge, and a click on the cross unticks the
     value. Where the cross of another place, a line below, reaches a handle,
     the handle takes the pointer.
-*   **A drag that starts on a mark's cross** selects text or draws a box,
+*   **A drag that starts on a cross** selects text or draws a box,
     as anywhere else on the page; only a click on it presses it. The page
     under the cross takes the pointer for it, and shows the pointer's hand
-    over it. A found value's cross, on pages that take no marks while a
-    review is open, takes the pointer itself.
+    over it. Where a mark's cross and a found value's show at one spot, the
+    mark's is pressed.
 *   **After a removal** by a cross from the keyboard, focus goes to the page
     it was on; after an untick, to the finding's tick in its row, as the
     cross is gone with the value.
-*   **None while marks can't be changed:** on the cleaned pages, while the
-    engine is busy, or while a review locks hand marking.
+*   **None while marks can't be changed:** on the cleaned pages. While an
+    approval is worked out or asks, the page takes no press. While a cleaned
+    file is made, and once the PDF worker has stopped, marks and found values
+    can be clicked, and their crosses show and can be pressed.
 
 ## 11. Stepping through a row's places
 

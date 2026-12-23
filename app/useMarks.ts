@@ -4,6 +4,7 @@ import type { DocumentHandle } from "../engine/api/state";
 import type { Mark } from "../engine/model/marks";
 import { builtInMarkTypes, customMarkType, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import type { Pending } from "./marks";
+import type { Selecting } from "./useSelected";
 
 export type Marks = ReturnType<typeof useMarks>;
 
@@ -12,13 +13,12 @@ export type MarkFocus = Pick<Marks, "highlighted" | "selected" | "highlight" | "
 
 /**
  * The open document's marks, the new mark waiting for its type, and the types on offer.
- * The marks belong to the project; the Session changes them.
+ * The marks belong to the project; the Session changes them. `selected` holds the mark clicked on
+ * its page or stepped to from its row, which stays chosen until another mark or a finding is.
  */
-export function useMarks(session: Session, handle: DocumentHandle | undefined, marks: readonly Mark[], customTypes: readonly string[]) {
+export function useMarks(session: Session, handle: DocumentHandle | undefined, marks: readonly Mark[], customTypes: readonly string[], { selected, setSelected }: Selecting) {
   const [pending, setPending] = useState<Pending | undefined>(undefined);
   const [highlighted, setHighlighted] = useState<Mark["id"] | undefined>(undefined);
-  // The mark clicked on its page or stepped to from its row; it stays chosen until another is.
-  const [selected, setSelected] = useState<Mark["id"] | undefined>(undefined);
   // Redacted, so a project's first mark of free-form text needs only Enter.
   const [lastType, setLastType] = useState<MarkType>("other");
   const documentKey = handle?.document;
@@ -27,8 +27,10 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     setShownKey(documentKey);
     setPending(undefined);
     setHighlighted(undefined);
-    setSelected(undefined);
+    setSelected((was) => (was?.kind === "mark" ? undefined : was));
   }
+  /** A mark being made, or retyped, lets go of the finding selected: its handles could still take focus from the type picker, and a place it loses and gets back would move the pages. */
+  const letGoOfFinding = () => setSelected((was) => (was?.kind === "finding" ? undefined : was));
   const typeOptions = [...builtInMarkTypes, ...customTypes.map(customMarkType)];
 
   function add(type: MarkTypeOption) {
@@ -45,6 +47,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     if (handle === undefined) return 0;
     setLastType(type.id);
     const added = session.marks.addAll({ handle, type: type.id, targets });
+    letGoOfFinding();
     return added.ok ? added.value.marks : 0;
   }
 
@@ -52,16 +55,20 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
     marks,
     pending,
     highlighted,
-    selected: marks.some((mark) => mark.id === selected) ? selected : undefined,
+    selected: marks.find(({ id }) => selected?.kind === "mark" && selected.mark === id)?.id,
     typeOptions,
     lastType,
-    propose: setPending,
+    propose: (proposed: Pending) => {
+      letGoOfFinding();
+      setPending(proposed);
+    },
     cancel: () => setPending(undefined),
     add,
     addAll,
     /** A value has one type, so retyping a mark retypes its item. */
     retype: (mark: Mark, type: MarkTypeOption) => {
       setLastType(type.id);
+      letGoOfFinding();
       if (documentKey !== undefined) session.marks.retype(documentKey, mark.id, type.id);
     },
     /** Stops hiding a mark's item here, every place of it; approving stops it everywhere. */
@@ -72,6 +79,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, m
       if (documentKey !== undefined) session.labelling.link(documentKey, mark.id, linkId);
     },
     highlight: setHighlighted,
-    select: setSelected,
+    /** Selects the mark, or nothing, a finding included. */
+    select: (mark: Mark["id"] | undefined) => setSelected(mark === undefined ? undefined : { kind: "mark", mark }),
   };
 }

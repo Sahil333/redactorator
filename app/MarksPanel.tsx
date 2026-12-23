@@ -26,8 +26,6 @@ interface MarksPanelProps {
   readonly marks: readonly Mark[];
   /** Whether the marks can be changed: removed, retyped, kept visible here or linked. */
   readonly canMark: boolean;
-  /** Why a run or a review locks the marks, said where there are none; undefined while neither does. */
-  readonly lockedByRun: string | undefined;
   /** The values hidden in the whole project, and how far each reaches. */
   readonly hidden: readonly HiddenValue[];
   readonly reach: ReadonlyMap<string, Reach>;
@@ -402,9 +400,8 @@ function itemRowProps(item: Item, index: number, context: RowContext): ItemRowPr
   };
 }
 
-/** What a view with no marks says: that none is new, or how to make one, or why a run or a review does not let the user. */
-const emptyText = (view: View, lockedByRun: string | undefined) =>
-  view === "new" ? "No marks are new here." : (lockedByRun ?? "Select text or draw a box on a page to mark it.");
+/** What a view with no marks says: that none is new, or how to make one. */
+const emptyText = (view: View) => (view === "new" ? "No marks are new here." : "Select text or draw a box on a page to mark it.");
 
 /** The panel's name and its count of marks; the name is for screen readers only while the tab says it (`tabbed`). */
 function Heading({ headingRef, tabbed, count }: { readonly headingRef: Ref<HTMLHeadingElement>; readonly tabbed: boolean; readonly count: number }) {
@@ -418,7 +415,7 @@ function Heading({ headingRef, tabbed, count }: { readonly headingRef: Ref<HTMLH
   );
 }
 
-export function MarksPanel({ id, front, marks, lockedByRun, hidden, reach, images, focus, lost, onRetype, onKeepHere, children, ...row }: MarksPanelProps) {
+export function MarksPanel({ id, front, marks, hidden, reach, images, focus, lost, onRetype, onKeepHere, children, ...row }: MarksPanelProps) {
   const [view, setView] = useState<View>("document");
   const { listRef, headingRef, ...refocus } = useFocusAfterChange(marks);
   const chosen = marks.find((mark) => mark.id === focus.selected);
@@ -437,7 +434,7 @@ export function MarksPanel({ id, front, marks, lockedByRun, hidden, reach, image
       {view === "project" ? (
         <ProjectList hidden={hidden} reach={reach} folded={folded} />
       ) : groups.length === 0 ? (
-        <p className="px-4 text-ink-muted">{emptyText(view, lockedByRun)}</p>
+        <p className="px-4 text-ink-muted">{emptyText(view)}</p>
       ) : (
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
           <TypeGroups groups={groups} folded={folded} heading="h3">

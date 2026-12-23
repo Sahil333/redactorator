@@ -33,10 +33,14 @@ this one takes precedence; each of those says so where it changed.
     text field keeps its own undo, as before. While a dialog is open, such as
     Accept's, which counts the ticked rows, the keys do nothing.
 *   **The review's steps are its own.** They live while the review is open,
-    in either section, also while the model stage still reads. At the bottom
-    of them Undo is disabled and says the lock's sentence, as before: the
-    marks made before the run are not reached until the review is accepted
-    or closed.
+    in either section, also while the model stage still reads. Marks made by
+    hand during the run and the review are undone among them, latest step
+    first ([mark-during-review.md](./mark-during-review.md), section 3; since
+    2026-12-23). Undo stops at the start of the run: the
+    marks made before it are not reached until the review is accepted
+    or closed, and Undo is then disabled and says "Earlier steps can be undone
+    once the findings are accepted or closed." With no earlier step it says
+    nothing.
 *   **Accept and Close end the review's steps.** Close is not a step. Undo
     after an Accept is the Accept's, as before: it asks first, then removes
     all its marks in one step; the rejected values stay rejected
@@ -123,7 +127,7 @@ this one takes precedence; each of those says so where it changed.
 | # | Point | Choice | Decided by |
 |---|---|---|---|
 | U1 | Which actions are steps | Every change of a row, from the panel or the page; Tick all and Untick all as one step over both sections; edges moved from the keyboard joined into one step per run of presses on one edge | owner, 2026-12-19 |
-| U2 | The review's stack, and its bottom | Its own stack while the review is open; at its bottom undo does nothing and never reaches the marks from before the run | owner, 2026-12-19 |
+| U2 | The review's stack, and its bottom | Its own stack while the review is open; at its bottom undo does nothing and never reaches the marks from before the run. Since 2026-12-23 the marks made by hand during the run and the review are undone with its steps, in one order ([mark-during-review.md](./mark-during-review.md)) | owner, 2026-12-19 and 2026-12-23 |
 | U3 | Accept and Close | The undo of an Accept stays as it was, with its dialog; Accept and Close end the review's steps; Close is not a step | owner, 2026-12-19 |
 | U4 | A reload | Keeps the review, loses its steps, as marks lose theirs | owner, 2026-12-19 |
 | U5 | The buttons and a screen reader | Names "Undo" and "Redo"; hover text and description name the step; a live region says each step undone or redone | owner, 2026-12-19 |

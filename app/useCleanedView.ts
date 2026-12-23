@@ -79,12 +79,13 @@ function useLastShown(id: DocumentId | undefined, mode: Mode, current: DocumentH
  * again after an approval, or the new mode's file is made after a switch; those of the other mode
  * are `outdated`.
  */
-function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHandle | undefined, { tabs, away }: Tabs) {
+function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHandle | undefined, { tabs, away, held }: Tabs) {
   const [on, setOn] = useState<ReadonlySet<DocumentId>>(() => new Set());
   if ([...on].some((document) => !tabs.includes(document))) setOn(new Set([...on].filter((document) => tabs.includes(document))));
   const here = id !== undefined && on.has(id);
   const current = output?.document === id ? output : undefined;
-  const kept = useLastShown(id, mode, current, { here, away });
+  // Pages held back were never shown, so they are not kept as those last shown.
+  const kept = useLastShown(id, mode, current, { here: here && !held, away });
 
   const turn = (document: DocumentId, eye: boolean) =>
     setOn((now) => {
@@ -97,7 +98,7 @@ function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHand
   return {
     on: here,
     current,
-    pages: here ? (current ?? kept?.pages) : undefined,
+    pages: here && !held ? (current ?? kept?.pages) : undefined,
     outdated: current === undefined && kept !== undefined && kept.mode !== mode,
     turnOn: (document: DocumentId) => turn(document, true),
     turnOff: (document: DocumentId) => turn(document, false),
@@ -169,10 +170,11 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, madeBytes:
   return { saving, saveProblem, download: () => void download() };
 }
 
-/** The documents whose tabs are open, and whether another kind of tab is in front of the document's. */
+/** The documents whose tabs are open, whether another kind of tab is in front of the document's, and whether the original pages stay, as while a mark made on them waits for its type. */
 interface Tabs {
   readonly tabs: readonly DocumentId[];
   readonly away: boolean;
+  readonly held: boolean;
 }
 
 /**
