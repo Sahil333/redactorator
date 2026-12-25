@@ -152,6 +152,15 @@ test("Hide marks every place of the value as one step of undo, and the file not 
   ]);
 });
 
+test("Hide on an approved document takes it back to In review", async ({ page }) => {
+  await approveBThenA(page);
+  await show(page, "letter-b.pdf");
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Approved");
+  await gateRow(page, "Jane Roe").getByRole("button", { name: "Hide Jane Roe" }).click();
+  await expect(marks(page)).toHaveText([/JANE ROE.*· 2 places/]);
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
+});
+
 test("Hide all answers every value at once, in one step of undo", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aJaneRoe, "Person");
