@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { EngineError, Result } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
-import type { FileWarnings } from "../engine/model/check";
+import type { CheckReport, FileWarnings } from "../engine/model/check";
 import type { Mode } from "../engine/model/document";
 import { fileKindOf, phaseOf, type DocumentId, type ProjectDocument } from "../engine/model/project";
 import { saveCleaned } from "./download";
@@ -192,6 +192,16 @@ interface ShownVersion {
   readonly pages: DocumentHandle;
 }
 
+/** Says what the check found in a version's file just made or read, with its document, or that it found nothing. */
+type Warn = (document: DocumentId, mode: Mode, report: CheckReport | undefined) => void;
+
+/** The warnings of the version's file last made, shown or downloaded, kept with its document's id until the next. */
+function useVersionWarnings(id: DocumentId | undefined) {
+  const [warned, setWarned] = useState<{ readonly document: DocumentId; readonly file: FileWarnings } | undefined>(undefined);
+  const warn: Warn = (document, mode, report) => setWarned(report !== undefined && (report.findings.length > 0 || report.more > 0) ? { document, file: { mode, ...report } } : undefined);
+  return { warn, versionWarnings: warned?.document === id ? warned?.file : undefined };
+}
+
 /**
  * The pages of the kept file of `number`, the approved document's last version, while the engine
  * holds them to draw (`held`: writing any other file in the PDF worker drops them), and the maker
@@ -202,6 +212,7 @@ function useVersionShown(
   { open, held, mode }: { readonly open: DocumentHandle | undefined; readonly held: DocumentHandle | undefined; readonly mode: Mode },
   id: DocumentId | undefined,
   number: number | undefined,
+  warn: Warn,
 ): { readonly pages: DocumentHandle | undefined; readonly maker: Maker } {
   const [shown, setShown] = useState<ShownVersion | undefined>(undefined);
   const current = shown !== undefined && shown.pages === held && shown.open === open && shown.number === number && shown.mode === mode;
@@ -210,26 +221,26 @@ function useVersionShown(
   const maker: Maker = {
     ready: () => pages !== undefined,
     make: async () => {
+      // A pseudonymised file not made yet is made now, and warns as its check found.
       const result = await session.versions.show(id, number, mode);
-      if (result.ok) setShown({ open, number, mode, pages: result.value });
-      return result.ok ? { ok: true, value: undefined } : result;
+      if (!result.ok) return result;
+      setShown({ open, number, mode, pages: result.value.pages });
+      if (result.value.warnings !== undefined) warn(id, mode, result.value.warnings);
+      return { ok: true, value: undefined };
     },
   };
   return { pages, maker };
 }
 
-/** Saves a version's file in the mode shown, made at its first download when it is the pseudonymised one; it warns as its check did, until the next download. */
-function useVersionDownload(session: Session, save: ReturnType<typeof useSaving>["save"], id: DocumentId | undefined, mode: Mode) {
-  const [warned, setWarned] = useState<{ readonly document: DocumentId; readonly file: FileWarnings } | undefined>(undefined);
-  const downloadVersion = (number: number) =>
+/** Saves a version's file in the mode shown, made now when it is the pseudonymised one not made yet; it warns as its check did. */
+function versionDownloader(session: Session, save: ReturnType<typeof useSaving>["save"], id: DocumentId | undefined, mode: Mode, warn: Warn) {
+  return (number: number) =>
     save(async () => {
       if (id === undefined) return { bytes: { ok: false, error: { code: "unknown-document" } }, ending: "" };
       const file = await session.versions.file(id, number, mode);
-      const warnings = file.ok ? file.value.warnings : undefined;
-      setWarned(warnings !== undefined && (warnings.findings.length > 0 || warnings.more > 0) ? { document: id, file: { mode, ...warnings } } : undefined);
+      warn(id, mode, file.ok ? file.value.warnings : undefined);
       return { bytes: file.ok ? { ok: true, value: file.value.bytes } : file, ending: versionEnding(number, mode) };
     });
-  return { downloadVersion, versionWarnings: warned?.document === id ? warned?.file : undefined };
 }
 
 /** The documents whose tabs are open, whether another kind of tab is in front of the document's, and whether the original pages stay, as while a mark made on them waits for its type. */
@@ -257,7 +268,8 @@ export function useCleanedView(
   const id = document?.id;
   // An approved document shows its last version's kept file, whatever the settings are now.
   const latest = document !== undefined && phaseOf(document) === "approved" ? document.versions.at(-1) : undefined;
-  const { pages: versionPages, maker } = useVersionShown(session, { open, held, mode }, id, latest?.number);
+  const { warn, versionWarnings } = useVersionWarnings(id);
+  const { pages: versionPages, maker } = useVersionShown(session, { open, held, mode }, id, latest?.number, warn);
   const eye = useEyeView(id, mode, latest === undefined ? output : versionPages, tabs);
   // The notice that the stand-ins file can't be read says why such a refusal turned the eye off.
   const [unreadable, setUnreadable] = useState(0);
@@ -267,7 +279,7 @@ export function useCleanedView(
     if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
   });
   const { saving, saveProblem, save } = useSaving(document, mode, failure);
-  const { downloadVersion, versionWarnings } = useVersionDownload(session, save, id, mode);
+  const downloadVersion = versionDownloader(session, save, id, mode, warn);
 
   // Only the document the engine has open can be asked for its file: until then the one left is.
   const inEngine = id !== undefined && open?.document === id;

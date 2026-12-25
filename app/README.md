@@ -933,10 +933,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   version's kept file (`versions.show`), whatever the settings are now, and
   Download saves that version's file in the mode shown (`versions.file`),
   named `<file>-v2-redacted` or `-pseudonymised`; the pseudonymised file is
-  made at its first download, and until then the eye says "Made at its first
-  download." Each version in the menu downloads the same way, the latest
+  made the first time it is shown or downloaded, and kept, so the eye shows it
+  at once and a download afterwards gives back the same file. Each version in the menu downloads the same way, the latest
   asking first as the band's Download does. A pseudonymised file's warnings
-  show as messages at its download (`versionWarnings`, `useFileWarnings`),
+  show as messages as it is made or downloaded (`versionWarnings`, `useFileWarnings`),
   beside the preview's own. The pages shown are the kept
   file's only while the engine still holds it (`shownVersion`): making
   another version's file drops it, and it is shown again. New version turns

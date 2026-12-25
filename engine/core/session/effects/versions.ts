@@ -1,9 +1,11 @@
 // A document's versions (docs/designs/phased-workbench.md, sections 2 and 8): New version, Discard
 // draft, a version's file, and a version's kept file on show. A kept file is read and checked
-// against its hash with no document open; the pseudonymised file is made at its first download,
+// against its hash with no document open; the pseudonymised file is made the first time it is
+// downloaded or shown,
 // kept, read back and recorded before it is handed over.
 import type { Result } from "../../../api/errors";
-import type { Session } from "../../../api/facade";
+import type { Session, VersionShown } from "../../../api/facade";
+import type { CheckReport } from "../../../model/check";
 import type { DocumentHandle } from "../../../api/state";
 import type { Mode, PageModel } from "../../../model/document";
 import { isPageIndex } from "../../../model/geometry";
@@ -97,7 +99,8 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
       return { ok: false, error: { code: "save-failed" } } as const;
     }
     if (!(await host.giving.flush())) return { ok: false, error: { code: "save-failed" } } as const;
-    return { ok: true, value: { bytes: image ?? bytes, warnings } } as const;
+    // For an image document the file is the image, and its pages are drawn from the PDF it was made from.
+    return { ok: true, value: { bytes: image ?? bytes, drawn: bytes, warnings } } as const;
   }
 
   /** `work` done while the PDF worker is held for a version's file: no apply or approval writes in it meanwhile. */
@@ -110,9 +113,9 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     }
   }
 
-  /** Shows `version`'s kept file in `mode` in the PDF worker, as the output to draw. */
-  async function showing(record: ProjectDocument, version: Version, mode: Mode): Promise<Result<DocumentHandle>> {
-    const [bytes, facts] = await Promise.all([shownBytes(record, version, mode), readFacts(store, folder, record.id, version)]);
+  /** Shows `version`'s kept file in `mode` in the PDF worker, as the output to draw: `drawn`, the bytes of one made just now, else those kept. */
+  async function showing(record: ProjectDocument, version: Version, mode: Mode, drawn?: Uint8Array<ArrayBuffer>): Promise<Result<DocumentHandle>> {
+    const [bytes, facts] = await Promise.all([drawn === undefined ? shownBytes(record, version, mode) : ({ ok: true, value: drawn } as const), readFacts(store, folder, record.id, version)]);
     if (!bytes.ok) return bytes;
     const [first, ...rest] = (facts?.pages ?? []).flatMap(({ width, height }, index): PageModel[] => (isPageIndex(index) ? [{ index, width, height }] : []));
     if (first === undefined) return changed;
@@ -127,7 +130,7 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
   async function shownBytes(record: ProjectDocument, version: Version, mode: Mode): Promise<Result<Uint8Array<ArrayBuffer>>> {
     const kind = fileKindOf(mode);
     const file = version.files.find((each) => each.kind === kind);
-    if (file === undefined) return { ok: false, error: { code: "not-made-yet" } };
+    if (file === undefined) return changed;
     const kept = await readKept(store, folder, record.id, version, file);
     if (kept === "changed") return changed;
     if (record.format === undefined) return { ok: true, value: kept };
@@ -177,7 +180,9 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
       }
       if (mode === "redact") return changed;
       const making = allowed("versionMade", document);
-      return making.ok ? holdingWorker(() => made(making.value, record, version)) : making;
+      if (!making.ok) return making;
+      const file = await holdingWorker(() => made(making.value, record, version));
+      return file.ok ? { ok: true, value: { bytes: file.value.bytes, warnings: file.value.warnings } } : file;
     },
     async show(document, number, mode) {
       const at = allowed("versionShow", document);
@@ -186,7 +191,15 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
       const found = versionOf(at.value, document, number);
       if (!found.ok) return found;
       const { record, version } = found.value;
-      return holdingWorker(() => showing(record, version, mode));
+      const shown = (result: Result<DocumentHandle>, warnings?: CheckReport): Result<VersionShown> => (result.ok ? { ok: true, value: { pages: result.value, ...(warnings && { warnings }) } } : result);
+      if (mode === "redact" || version.files.some(({ kind }) => kind === "pseudonymised")) return shown(await holdingWorker(() => showing(record, version, mode)));
+      // The pseudonymised file not made yet is made now, kept and recorded, then shown: a later download gives back the same file.
+      const making = allowed("versionMade", document);
+      if (!making.ok) return making;
+      return holdingWorker(async () => {
+        const file = await made(making.value, record, version);
+        return file.ok ? shown(await showing(record, version, mode, file.value.drawn), file.value.warnings) : file;
+      });
     },
   };
 }

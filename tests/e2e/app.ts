@@ -606,10 +606,7 @@ export async function applyAndDownload(page: Page): Promise<string> {
   return saveFile(page, () => downloadButton(page).click());
 }
 
-/**
- * Saves the cleaned file to a temporary file, then shows its pages: an approved document's
- * pseudonymised file is made at its first download, and only then shown (docs/designs/phased-workbench.md, section 8).
- */
+/** Saves the cleaned file to a temporary file, then shows its pages (docs/designs/phased-workbench.md, section 8). */
 export async function downloadAndShow(page: Page): Promise<string> {
   const saved = await saveFile(page, () => downloadButton(page).click());
   await showCleaned(page);

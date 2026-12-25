@@ -77,7 +77,6 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "newer-release": () => "This project was changed in a newer version. Those changes aren't shown here.",
   "approved": () => "Start a new version to make changes.",
   "version-file-changed": () => "This file was changed or removed outside the app.",
-  "not-made-yet": () => "Made at its first download.",
   "earlier-release": () => "This project was changed in an earlier version. Those changes aren't shown here.",
   "approve-again": () => "Approve each document once more to keep its file.",
   "spread-failed": () => "The other places of this value couldn't be marked. Approving the document marks them.",

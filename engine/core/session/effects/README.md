@@ -117,8 +117,9 @@ records that the [slices](../slices/README.md) reduce.
     pseudonymised file read again comes with the warnings its
     `pseudonymised.json` recorded, as a file made now comes with its check's. `show` opens a kept file in the PDF worker as
     the output (for an image document the PDF it was drawn from), and gives its
-    pages from `version.json` (`not-made-yet`, `version-file-changed`,
-    `stale-handle`). Making a file and showing one hold the worker between
+    pages from `version.json` (`version-file-changed`, `stale-handle`); a
+    pseudonymised file not made yet is made, kept and recorded first, as `file`
+    does, and comes with its check's warnings. Making a file and showing one hold the worker between
     `versionWriting` and `versionWritten`, so no apply or approval writes in it
     meanwhile.
 - `spreadHere.ts`

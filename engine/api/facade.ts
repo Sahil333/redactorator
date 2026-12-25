@@ -147,14 +147,18 @@ export interface Session {
     /** Goes back to the last version: ends the draft, its findings with their files, and the document's undo. Refused with `no-version` and `no-draft`. */
     discard(document: DocumentId): Result<void>;
     /**
-     * A version's file in `mode`, checked against its hash, which needs no document open; the
-     * pseudonymised file is made at its first download, kept and recorded first, for the open
+     * A version's file in `mode`, checked against its hash, which needs no document open; a
+     * pseudonymised file not made yet is made now, kept and recorded first, for the open
      * document only. Refused with `version-file-changed`, and for a file made now with `mark-lost`,
      * `stand-ins-unreadable`, `save-failed` and `stale-handle`.
      */
     file(document: DocumentId, number: number, mode: Mode): Promise<Result<VersionDownload>>;
-    /** Opens a version's kept file in `mode` as the open document's output, to draw. Refused with `stale-handle`, `version-file-changed` and `not-made-yet`. */
-    show(document: DocumentId, number: number, mode: Mode): Promise<Result<DocumentHandle>>;
+    /**
+     * Opens a version's kept file in `mode` as the open document's output, to draw. A pseudonymised
+     * file not made yet is made, kept and recorded first, as `file` does, and comes with what its
+     * check found. Refused with `stale-handle` and `version-file-changed`, and for a file made now as `file` is.
+     */
+    show(document: DocumentId, number: number, mode: Mode): Promise<Result<VersionShown>>;
   };
   readonly documents: {
     /**
@@ -306,6 +310,12 @@ export interface Session {
 /** A version's file to download: its bytes, and for one made now what its check found. */
 export interface VersionDownload {
   readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly warnings?: CheckReport;
+}
+
+/** A version's kept file open to draw: its pages, and for one made now what its check found. */
+export interface VersionShown {
+  readonly pages: DocumentHandle;
   readonly warnings?: CheckReport;
 }
 

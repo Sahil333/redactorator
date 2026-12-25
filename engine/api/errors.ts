@@ -66,7 +66,7 @@ export type ErrorCode =
   // no draft, so it is not changed or approved; it has a draft already; it has no version to start
   // from or go back to; it has no draft to discard; the approval's file is still being made; the
   // approval's record is being written, so it can't be cancelled; a version's kept file is missing
-  // or not the one recorded; its pseudonymised file is made at its first download.
+  // or not the one recorded.
   | "approved"
   | "has-draft"
   | "no-version"
@@ -74,7 +74,6 @@ export type ErrorCode =
   | "not-checked-yet"
   | "committing"
   | "version-file-changed"
-  | "not-made-yet"
   // A notice as a project opens: an earlier release changed it on its own since this one took it
   // over; and one taken over now with approved documents, each to be approved once more
   // (docs/designs/phased-workbench.md, section 10).

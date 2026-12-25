@@ -90,7 +90,7 @@ screens least.
 *   **G2. The list is the file.** Every place of a listed value is in the list, ticked or not. The ticked
     places are hidden, in the preview and in the approved file, and approving hides nothing else.
 *   **G3. A version gives back exactly any file made from it,** whatever later builds do. The redacted file is
-    made at approval, the pseudonymised one at its first download.
+    made at approval, the pseudonymised one the first time it is shown or downloaded.
 *   **G4. Nothing is reworked.** A new version starts with everything the last one had. What is new is flagged
     and listed first.
 *   **G5. The user's choice wins.** Without saying so, the app never hides a place the user left visible, and
@@ -468,7 +468,8 @@ It sits beside the reader tags' folders, as OCR words do, since a build may make
 The project's copies, moves and imports take it with them. A downloaded file's name carries its version:
 `Lease-v2-redacted.pdf`.
 
-**The pseudonymised file** is made at its first download, from the version's marks, always placed again on the
+**The pseudonymised file** is made the first time it is shown or downloaded (owner, 25 December 2026: the
+preview shows at once, with no "Made at its first download."), from the version's marks, always placed again on the
 current working copy's text, in the version's colour. It is kept, read back and recorded before it is handed
 over, so no file is out that can't be had again. If a mark is lost or the table of stand-ins can't be read,
 the app says that this version can't be pseudonymised, and offers New version. Its warnings show as a file's
@@ -479,7 +480,8 @@ Only making the pseudonymised file, and showing pages, need the document. A docu
 when its original is gone, still offers its versions, and counts as not checked for proposals.
 
 **Showing a version.** In Approved, the preview button shows the kept file, whatever the settings are now.
-With no pseudonymised file yet it says "Made at its first download."
+With no pseudonymised file yet it makes it, keeps it and shows it, so a download afterwards gives back that
+file.
 
 **A kept file that is missing or whose hash differs** is never made again under its number. The app says "This
 file was changed or removed outside the app", and offers New version.
@@ -848,7 +850,7 @@ Each returns a `Result`. "Busy" stands for the refusals the gate gives today whi
 | `versions.start(document)` | 2 | Nothing | Busy; `has-draft`; `no-version` |
 | `versions.discard(document)` | 2 | Nothing | Busy; `busy-detecting`; `no-version`; `no-draft` |
 | `versions.file(document, number, mode)` | 2 | The bytes, and the check's warnings for a file made now | `version-file-changed`. For a file made now also busy, `mark-lost`, `stand-ins-unreadable`, `save-failed`, and `stale-handle` when the document is not the open one |
-| `versions.show(document, number, mode)` | 2 | The pages to show | Busy; `stale-handle`; `version-file-changed`; `not-made-yet` |
+| `versions.show(document, number, mode)` | 2 | The pages to show | Busy; `stale-handle`; `version-file-changed`; for a pseudonymised file made now, as `versions.file` |
 | `marks.add`, `marks.addAll` | 3 | As today, with `reach` | As today, and `approved` from slice 2 |
 | `marks.setHidden(document, places, hidden)` | 3 | Nothing. `places` are mark ids, of `marks` or `visible` | Busy; `approved`; `unknown-mark` |
 | `marks.setReach(document, key, reach)` | 3 | Nothing. "Every place" ticks all; "only here" changes no tick | Busy; `approved`; `unknown-mark` |

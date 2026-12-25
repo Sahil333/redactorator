@@ -1,7 +1,7 @@
 // Versions (docs/designs/phased-workbench.md, slice 2): approving writes and checks the redacted
 // file while its dialog is open and keeps that exact file as a version; an approved document is
 // read-only; New version starts a draft from the last one, Discard draft goes back to it; older
-// versions can always be downloaded; the pseudonymised file is made at its first download.
+// versions can always be downloaded; the pseudonymised file is made the first time it is shown or downloaded.
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
@@ -405,9 +405,6 @@ test("version 1 gives back its file after version 2, and after an update; an upd
 test("the pseudonymised file is made at its first download, kept, judged, and shown; after a reader change too", async ({ page }) => {
   await versionOne(page);
   await setMode(page, "Pseudonymise");
-  await eyeButton(page).click();
-  await expect(messageWith(page, "Made at its first download.")).toBeVisible();
-  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   const made = await saveFile(page, () => downloadButton(page).click());
   expect(made).toMatch(/letter-a-v1-pseudonymised\.pdf$/);
   await judge(letterA, made, [{ check: "absent", values: ["Jane Roe"] }, { check: "present", text: "PERSON_1" }, { check: "metadata" }]);
@@ -438,7 +435,7 @@ test("a version's pseudonymised file made while a draft's preview shows is that 
   await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
-  // Made at its first download, from version 1's marks: the preview waits meanwhile.
+  // Made now, from version 1's marks: the preview waits meanwhile.
   const made = await downloadVersion(page, 1);
   expect(made).toMatch(/letter-a-v1-pseudonymised\.pdf$/);
   await judge(letterA, made, [{ check: "absent", values: ["Jane Roe"] }, { check: "present", text: "PERSON_1" }, { check: "metadata" }]);
@@ -525,6 +522,25 @@ test("a version's warnings show at its download in a draft, beside the preview's
   await showCleaned(page);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await expect(warned).toBeVisible();
+});
+
+test("in Approved, the eye shows the pseudonymised file at once, made and kept the first time it is shown; a download then gives back that file", async ({ page }) => {
+  await versionOne(page);
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await expect(messageWith(page, "Made at its first download.")).toHaveCount(0);
+  await saved(page);
+  expect(await storedJson(page, await keptPath(page, "pseudonymised.json"))).toMatchObject({ format: "redactorator-pseudonymised" });
+  const first = await saveFile(page, () => downloadButton(page).click());
+  expect(first).toMatch(/letter-a-v1-pseudonymised\.pdf$/);
+  await judge(letterA, first, [{ check: "absent", values: ["Jane Roe"] }, { check: "present", text: "PERSON_1" }, { check: "metadata" }]);
+  // Kept: after a reload it shows and downloads the same file.
+  await page.reload();
+  await expect(currentStep(page)).toContainText("Version 1");
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  expect(await hashOf(await saveFile(page, () => downloadButton(page).click()))).toBe(await hashOf(first));
 });
 
 test("a duplicate and an import with a new id carry the versions, and leave out every project.json", async ({ page }) => {

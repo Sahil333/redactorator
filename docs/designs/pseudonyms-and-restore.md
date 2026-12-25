@@ -12,7 +12,7 @@
 
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 2.** Making a file gives
 > stand-ins to the values of its own document only, not to every document's. A version's
-> pseudonymised file is made at its first download, from the version's marks, and kept.
+> pseudonymised file is made the first time it is shown or downloaded, from the version's marks, and kept.
 
 > **The check warns, and never refuses** (owner, 16 December 2026;
 > [warn-never-refuse.md](warn-never-refuse.md)). Every rule of the check below

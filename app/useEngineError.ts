@@ -5,7 +5,7 @@ import { restoreErrorCodes, writerErrorCodes } from "../engine/model/errors";
 
 // Why a cleaned file or a restore of a PDF was refused, which the app words itself, and why a
 // version's file was (docs/designs/phased-workbench.md, section 8).
-const refusals = new Set<string>([...writerErrorCodes, ...restoreErrorCodes, "version-file-changed", "not-made-yet"]);
+const refusals = new Set<string>([...writerErrorCodes, ...restoreErrorCodes, "version-file-changed"]);
 
 /**
  * What went wrong with the PDF worker: its latest error, or a request's that the worker explained.

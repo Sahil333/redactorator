@@ -468,7 +468,7 @@ test("the eye's and Download's names, and the file saved, follow the mode, befor
   await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
   await expect(page.getByText("Showing the pseudonymised pages.")).toBeAttached();
   await approve(page, undefined);
-  // Approved, Download is the band's, of the version, in the mode shown; the pseudonymised file is made at its first download.
+  // Approved, Download is the band's, of the version, in the mode shown; the pseudonymised file is made the first time it is shown or downloaded.
   await expect(downloadButton(page)).toHaveAccessibleName("Download");
   const approved = await saveFile(page, () => downloadButton(page).click());
   expect(approved).toMatch(/pseudonym-two-values-v1-pseudonymised\.pdf$/);

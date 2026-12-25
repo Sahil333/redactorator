@@ -125,7 +125,7 @@ parts into the published `SessionState`.
   goes back to it, ending the draft's findings with their files and the
   document's undo, its lost marks those of what the draft began with
   (`effects/versions.ts`). A version's kept file is read against its hash with
-  no document open; its pseudonymised file is made at its first download, for
+  no document open; its pseudonymised file is made the first time it is shown or downloaded, for
   the open document, from the version's marks placed again on the current
   text, kept, read back and recorded before it is handed over.
 - `history`, `open`, `apply`, `approve`, `findings.confirm`, `profile.set`

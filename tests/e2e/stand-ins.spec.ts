@@ -90,7 +90,7 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await approve(page, asks());
   await show(page, "pseudonym-overlap-h-2.pdf");
   await hideAll(page);
-  // Each document's file gives its own values stand-ins: the draft's preview, then version 1's file, made at its first download.
+  // Each document's file gives its own values stand-ins: the draft's preview, then version 1's file, made the first time it is shown or downloaded.
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   await show(page, "pseudonym-overlap-h-1.pdf");
