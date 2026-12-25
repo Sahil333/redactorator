@@ -574,8 +574,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   found nothing more.", and the sentences for a model that could not be used,
   a stored model that was incomplete or damaged, and a stage cut off before it
   read a page.
-- `Menu`, `MenuItem` (Menu.tsx): a ⋯ button and its menu of items, for
-  projects on Home and for a later draft in the band. An item may have lines
+- `Menu`, `MenuItem`, `MenuSwitch` (Menu.tsx): a ⋯ button and its menu of items, for
+  projects on Home, a marks row and a later draft in the band. `MenuSwitch` is a switch with an "i"
+  (`InfoHint`), and leaves the menu open. `SwitchTrack` (SwitchTrack.tsx) draws it, and the settings' switches. An item may have lines
   under its label (`detail`), and a reason it is off (`why`), shown and described.
 - `PhaseBand`, `stepsOf` (PhaseBand.tsx): the band under the top bar
   (docs/designs/phased-workbench.md, section 2, and the owner's decisions of
@@ -742,17 +743,17 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   blurring hides them.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, one row per value with every
   place of it, hidden or left visible (docs/designs/phased-workbench.md, slice 3), with
-  retype, remove and link controls, its rows under a heading per
-  type; an approved document's rows have no tick, menu or remove cross. A row's line says its type
-  and "3 places", "1 of 3 places" while some are left visible, "3 places, left visible" while none is
-  ticked, or "Place 2 of 3" while one is shown; the arrows step through them, and "Hide all 3" shows
-  while some places are hidden and some not. "Hidden only here." and "Partly hidden by …" stand under
-  it when they hold. The row's box, its list of places with a box each, and its ⋯ menu ("Only the
-  ticked places", "Hide every place") are in `PlaceTicks.tsx`. Pointing at or
+  link controls, its rows under a heading per
+  type, in the order their values were marked; an approved document's rows have no box, menu or list. A row's parts are in
+  `PlaceTicks.tsx`: `RowTick`, its box; `PlacesLine`, "3 places", "1 of 3 places" while some are left
+  visible, or "3 places, left visible" while none is ticked, which opens the list, the "Not spread" mark, and
+  "‹ 2 / 3 ›", the arrows that go through the places, at the line's end; `PlaceList`, each place with a box and the
+  words around it (`surroundings.ts`), or its page until its text is here; and `RowMenu`, with Spread, Change type and Remove.
+  "Partly hidden by …" stands under the line when it holds. Pointing at or
   focusing a row draws one place strong on its page, the one selected or else
   its first, and a step or a press on its title moves it there. The row of the
   mark clicked on its page, or stepped to, is tinted and brought into view;
-  a retyped row moves to its new group with focus on its type. Delete on a row removes it while
+  a retyped row moves to its new group with focus on its ⋯ button. Delete on a row removes it while
   marks can be changed (`MarksPanel.tsx:removeOnDelete`). Under its tab, while a
   document has a findings panel, its heading is for screen readers only. With no
   marks it says how to make one.
@@ -815,8 +816,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   the pointer (`usePointerMarking`), whenever the engine takes marks, a file
   being made or the PDF worker stopped included. A click selects the mark or
   the found value under it, whose tab it brings forward and whose row it scrolls to the top of its panel, or
-  none; each has a cross (`PlaceCross`) after the surface that unticks that place of a mark ("Untick
-  …"), which stays drawn with a thin outline and a tick that takes it back ("Tick …"), or unticks the
+  none; each has a cross (`PlaceCross`) after the surface that unticks every place of a mark ("Untick
+  …"), which stay drawn with a thin outline and a tick that takes them back ("Tick …", `useMarks.ts:toggle`), or unticks the
   finding. The
   surface presses a cross on a click, and a drag that starts on it draws or
   selects as anywhere else.
@@ -862,9 +863,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   keyboard focus is a thicker bar, with no box around it.
 - `Splitter`, `PanelWidth`: resize a side panel by drag or arrow keys.
 - `TypePicker`, `PICKER_WIDTH`: the combobox that picks a mark type or adds a
-  custom one. For a new mark each type has "Only here" beside it, which Shift+Enter takes, and its foot
-  says "Also at 3 more places." once known, "Nowhere else here." or "Already hidden."
-  (`useMarks.ts:useFoot`); a type's name alone is its `data-type-name`, which the tour looks for.
+  custom one. For a new mark (`here`, `PickHere`) "Hide where?" stands above the types: one pill, "All 4
+  places" or "Only this", which Shift+Enter takes too; "Already hidden." shows under them when it holds
+  (`useMarks.ts:useStanding`).
 - `useZoom`, `MIN_ZOOM`, `MAX_ZOOM`, `ZoomControls`: zoom from 0.25 to 3, fit to
   width, Ctrl or Cmd with + - 0, and Ctrl+wheel or pinch.
 - `usePageImages`, `RenderDetail`, `useImages`, `useWhenVisible`: request page

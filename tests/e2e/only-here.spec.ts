@@ -1,4 +1,4 @@
-// "Only here" (docs/designs/phased-workbench.md, slice 3): the type picker's second target hides
+// "Only here" (docs/designs/phased-workbench.md, slice 3): "Only this" in the type picker hides
 // one place of a value; a row lists every place of its value, ticked or not; a value that reaches
 // only here never spreads, in its document, at its approval or to other documents. Every file is
 // judged by the outside checker.
@@ -17,6 +17,7 @@ import {
   fixturePath,
   inExplorer,
   letterB,
+  literally,
   logoB,
   marks,
   newVersion,
@@ -33,6 +34,7 @@ import {
   storeUnderOlderReader,
   writeStored,
   type PointBox,
+  removeMark,
 } from "./app";
 import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { fakeDetection } from "./fakes";
@@ -60,7 +62,22 @@ const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("
 const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
 const picker = (page: Page) => page.getByRole("combobox", { name: "Type for this mark" });
 const option = (page: Page, type: string) => page.getByRole("listbox", { name: "Types" }).getByRole("option", { name: type, exact: true });
-const pickerFoot = (page: Page) => picker(page).locator("xpath=..").locator("p[aria-live]");
+/** "Hide where?" in the open picker. */
+const where = (page: Page) => page.getByRole("group", { name: "Hide where?" });
+/** The mark on a row whose value isn't spread. */
+const notSpread = (row: Locator) => row.getByRole("img", { name: "Not spread" });
+
+/** Switches Spread in the row's ⋯ menu, which stays open for it, then closes the menu. */
+async function switchSpread(page: Page, value: string, on: boolean): Promise<void> {
+  await row(page, value).getByRole("button", { name: `More for ${value}` }).click();
+  const spread = page.getByRole("menuitemcheckbox", { name: "Spread" });
+  await expect(spread).toHaveAttribute("aria-checked", String(!on));
+  // On its label: its "i" is in the middle of the line.
+  await spread.click({ position: { x: 20, y: 10 } });
+  await expect(spread).toHaveAttribute("aria-checked", String(on));
+  await page.keyboard.press("Escape");
+  await expect(spread).toBeHidden();
+}
 
 /** Selects the text inside `box` by a drag along it: "30" is taller than it is wide, which `selectText` would drag down. */
 async function selectAlong(page: Page, [x0, y0, x1, y1]: PointBox): Promise<void> {
@@ -73,9 +90,11 @@ async function markAlong(page: Page, box: PointBox, type: string): Promise<void>
   await pickType(page, type);
 }
 
-/** Presses "Only here" beside `type` in the open picker. */
+/** Chooses "Only this" in the open picker, then `type`. */
 async function onlyHere(page: Page, type: string): Promise<void> {
-  await option(page, type).locator("[data-only-here]").click();
+  await where(page).getByRole("button", { name: "Only this" }).click();
+  await expect(picker(page)).toBeFocused();
+  await option(page, type).click();
   await expect(picker(page)).toHaveCount(0);
 }
 
@@ -129,13 +148,13 @@ test("CUJ 2: the age alone is hidden by Only here, which answers the gate, and n
   const invoiceBefore = await storedDocument(page, "age-invoice.pdf");
 
   await selectAlong(page, age);
-  await expect(option(page, "Redacted").locator("[data-only-here]")).toHaveText("Only here");
-  await expect(pickerFoot(page)).toHaveText("Also at 3 more places.");
+  await expect(where(page).getByRole("button", { name: "All 4 places", pressed: true })).toBeVisible();
+  await expect(where(page).getByRole("button", { name: "Only this", pressed: false })).toBeVisible();
+  await expect(where(page).getByRole("button", { name: "All 4 places" })).toBeVisible();
   await onlyHere(page, "Redacted");
 
   await expect(row(page, "30")).toContainText("Redacted · 1 of 4 places");
-  await expect(row(page, "30")).toContainText("Hidden only here.");
-  await expect(row(page, "30").getByRole("button", { name: "Hide all 4 places of 30" })).toBeVisible();
+  await expect(notSpread(row(page, "30"))).toBeVisible();
   await expect(page.locator("#page-1 [data-visible]")).toHaveCount(3);
   await expect(proposalGate(page)).toHaveCount(0);
 
@@ -160,14 +179,25 @@ test("CUJ 2 by keyboard: Shift+Enter in the picker hides only this place, and th
   await openApp(page);
   await openPdf(page, lease);
   await selectAlong(page, age);
-  await expect(picker(page)).toHaveAccessibleDescription("Enter hides every place. Shift+Enter hides only this one.");
+  await expect(picker(page)).toHaveAccessibleDescription("Shift+Enter hides only this place.");
   await picker(page).fill("Age");
-  await expect(pickerFoot(page)).toHaveText("Also at 3 more places.");
+  await expect(where(page).getByRole("button", { name: "All 4 places" })).toBeVisible();
   await picker(page).press("Shift+Enter");
   await expect(picker(page)).toHaveCount(0);
   await expect(row(page, "30")).toContainText("Age · 1 of 4 places");
 
-  // Enter takes the type's name: every place.
+  // The pill by keyboard, before the field: Escape from it closes the picker, and a new mark starts from all places.
+  await selectAlong(page, signedWhitlock);
+  await page.keyboard.press("Shift+Tab");
+  const onlyThis = where(page).getByRole("button", { name: "Only this" });
+  await expect(onlyThis).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(onlyThis).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(1);
+
+  // Enter with all places chosen hides every place.
   await selectAlong(page, dana);
   await pickType(page, "Person");
   await expect(row(page, "Dana Whitlock")).toContainText("Person · 1 place");
@@ -178,10 +208,13 @@ test("a box on an image hides that copy alone, the other copies listed unticked"
   await openApp(page);
   await openPdf(page, logoB);
   await drawOnly(page, 1, mostOfHalfLogo);
-  await expect(pickerFoot(page)).toHaveText("Also at 2 more places.");
+  await expect(where(page).getByRole("button", { name: "All 3 places" })).toBeVisible();
   await onlyHere(page, "Redacted");
   await expect(marks(page)).toHaveCount(1);
   await expect(marks(page).first()).toContainText("Redacted · 1 of 3 places");
+  // A part of an image has no words around it: its line says where it is.
+  await marks(page).first().getByRole("button", { name: "places of" }).click();
+  await expect(marks(page).first().getByRole("listitem")).toHaveText(["Place 1, page 1", "Place 2, page 1", "Place 3, page 1"]);
 
   await judge(logoB, await approveAndDownload(page), [
     { check: "pixels", at: logoHalf, region: [100, 550, 231, 646] },
@@ -206,9 +239,8 @@ test("a value hidden everywhere in version 1 and only at its ticked place in ver
   const places = row(page, "30").getByRole("list", { name: "Places of 30" });
   for (const at of [2, 3, 4]) await places.getByRole("checkbox", { name: `Hide 30, Place ${at}, page 1` }).uncheck();
   await expect(row(page, "30")).toContainText("Redacted · 1 of 4 places");
-  await row(page, "30").getByRole("button", { name: "More for 30" }).click();
-  await page.getByRole("menuitem", { name: "Only the ticked places" }).click();
-  await expect(row(page, "30")).toContainText("Hidden only here.");
+  await switchSpread(page, "30", false);
+  await expect(notSpread(row(page, "30"))).toBeVisible();
 
   await approveButton(page).click();
   const dialog = page.getByRole("dialog", { name: /^Approve/ });
@@ -221,24 +253,25 @@ test("a value hidden everywhere in version 1 and only at its ticked place in ver
   await judge(lease, await approveAndDownload(page), onlyGone(age));
 });
 
-test("Only here on a listed value ticks its one place and unticks nothing; on a place hidden everywhere it changes nothing; a type's name ticks them all", async ({ page }) => {
+test("Only here on a listed value ticks its one place and unticks nothing; on a place hidden everywhere it changes nothing; a type picked for all places ticks them all", async ({ page }) => {
   await openApp(page);
   await openPdf(page, lease);
   await selectAlong(page, rent);
   await onlyHere(page, "Redacted");
   await expect(row(page, "30")).toContainText("1 of 4 places");
   await selectAlong(page, age);
-  await expect(pickerFoot(page)).toHaveText("Also at 3 more places.");
+  await expect(where(page).getByRole("button", { name: "All 4 places" })).toBeVisible();
   await onlyHere(page, "Redacted");
   await expect(row(page, "30")).toContainText("2 of 4 places");
-  await expect(row(page, "30")).toContainText("Hidden only here.");
+  await expect(notSpread(row(page, "30"))).toBeVisible();
 
-  // Hide all ticks every place, and the row reaches every place.
-  await row(page, "30").getByRole("button", { name: "Hide all 4 places of 30" }).click();
+  // Spread on ticks every place, and the row reaches every place.
+  await switchSpread(page, "30", true);
   await expect(row(page, "30")).toContainText("Redacted · 4 places");
-  await expect(row(page, "30")).not.toContainText("Hidden only here.");
+  await expect(notSpread(row(page, "30"))).toHaveCount(0);
   await selectAlong(page, rent);
-  await expect(pickerFoot(page)).toHaveText("Already hidden.");
+  await expect(page.getByText("Already hidden.", { exact: true })).toBeVisible();
+  await expect(picker(page)).toHaveAccessibleDescription("Already hidden. Shift+Enter hides only this place.");
   await onlyHere(page, "Redacted");
   await expect(row(page, "30")).toContainText("Redacted · 4 places");
   await expect(marks(page)).toHaveCount(1);
@@ -249,7 +282,7 @@ test("Only here on a listed value ticks its one place and unticks nothing; on a 
   await places.getByRole("checkbox", { name: "Hide 30, Place 1, page 1" }).uncheck();
   await places.getByRole("checkbox", { name: "Hide 30, Place 2, page 1" }).uncheck();
   await expect(row(page, "30")).toContainText("2 of 4 places");
-  // The type's name ticks every place, those left visible too.
+  // A type picked for all places ticks every place, those left visible too.
   await selectAlong(page, age);
   await pickType(page, "Redacted");
   await expect(row(page, "30")).toContainText("Redacted · 4 places");
@@ -283,54 +316,128 @@ test("an unticked place holds back only its own value: where a ticked value cove
   await judge(lease, await approveAndDownload(page), onlyGone(dana, signedWhitlock));
 });
 
-test("undo takes back the ticks with the marks, and the cross on the page unticks and ticks one place", async ({ page }) => {
+test("a cross on the page unticks every place of its value, and a tick takes them back; undo takes back ticks and reach", async ({ page }) => {
+  const outlined = page.locator("#page-1 [data-visible]");
   await openApp(page);
   await openPdf(page, lease);
   await markAlong(page, age, "Redacted");
   await expect(row(page, "30")).toContainText("Redacted · 4 places");
-  // A place's cross unticks it alone; the place stays, outlined, with a tick to take it back.
-  await row(page, "30").hover();
   const untick = page.getByRole("button", { name: "Untick 30" }).first();
   await untick.focus();
   await untick.press("Enter");
-  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(1);
+  await expect(outlined).toHaveCount(4);
   const tick = page.getByRole("button", { name: "Tick 30", exact: true });
-  await expect(tick).toBeFocused();
-  await tick.press("Enter");
-  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(0);
-  // Unselected, the row says how many places are hidden.
-  await letGo(page);
-  await expect(row(page, "30")).toContainText("Redacted · 4 places");
-  await untick.focus();
-  await untick.press("Enter");
-  await letGo(page);
-  await expect(row(page, "30")).toContainText("3 of 4 places");
+  await expect(tick.first()).toBeFocused();
+  await tick.first().press("Enter");
+  await expect(outlined).toHaveCount(0);
+
+  // One place unticked in the panel: its tick on the page takes it alone.
+  await row(page, "30").getByRole("button", { name: "Places of 30" }).click();
+  const second = row(page, "30").getByRole("checkbox", { name: "Hide 30, Place 2, page 1" });
+  await second.uncheck();
+  await expect(outlined).toHaveCount(1);
   await tick.focus();
   await tick.press("Enter");
-  await letGo(page);
-  await expect(row(page, "30")).toContainText("Redacted · 4 places");
+  await expect(second).toBeChecked();
+  await second.uncheck();
 
-  await row(page, "30").getByRole("button", { name: "More for 30" }).click();
-  await page.getByRole("menuitem", { name: "Only the ticked places" }).click();
-  await expect(row(page, "30")).toContainText("Hidden only here.");
-  await expect(undoButton(page)).toHaveAccessibleDescription("only the ticked places of 30");
+  await switchSpread(page, "30", false);
+  await expect(notSpread(row(page, "30"))).toBeVisible();
+  // In a row that reaches only here, the cross still unticks what is hidden, and a tick takes one place.
+  await untick.focus();
+  await untick.press("Enter");
+  await expect(outlined).toHaveCount(4);
+  await tick.first().focus();
+  await tick.first().press("Enter");
+  await expect(outlined).toHaveCount(3);
   await undoButton(page).click();
-  await expect(row(page, "30")).not.toContainText("Hidden only here.");
-  await expect(undoButton(page)).toHaveAccessibleDescription("tick 30");
   await undoButton(page).click();
-  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(1);
+  await expect(outlined).toHaveCount(1);
+  await expect(undoButton(page)).toHaveAccessibleDescription("stop spreading 30");
+  await undoButton(page).click();
+  await expect(notSpread(row(page, "30"))).toHaveCount(0);
   await expect(undoButton(page)).toHaveAccessibleDescription("untick 30");
   await undoButton(page).click();
-  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(0);
+  await expect(outlined).toHaveCount(0);
   await redoButton(page).click();
-  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(1);
+  await expect(outlined).toHaveCount(1);
   await letGo(page);
   await expect(row(page, "30")).toContainText("3 of 4 places");
-  // The first cross on the page was the age's, then the rent's, once the age, ticked again, was drawn last.
   await judge(lease, await approveAndDownload(page), onlyGone(age, thirtyAt(2), thirtyAt(3)));
 });
 
-test("Keep visible at the gate lists the value with its places unticked, so it is answered, and a later Hide all ticks them", async ({ page }) => {
+test("unticking a value leaves its row where it is among the others of its type", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, lease);
+  await markAlong(page, age, "Redacted");
+  await markAlong(page, dana, "Redacted");
+  const rows = [/^30/, /^Dana Whitlock/];
+  await expect(marks(page)).toHaveText(rows);
+  const tick = row(page, "30").getByRole("checkbox", { name: /^Hide 30/ });
+  await tick.uncheck();
+  await expect(row(page, "30")).toContainText("left visible");
+  await expect(marks(page)).toHaveText(rows);
+  await tick.check();
+  await expect(marks(page)).toHaveText(rows);
+});
+
+test("a row's places open as a list with the words around each, the arrows go through them without moving, and Spread says what it does", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, lease);
+  await markAlong(page, age, "Redacted");
+  const thirty = row(page, "30");
+  const next = thirty.getByRole("button", { name: "Next place of 30" });
+  await thirty.hover();
+  const before = await next.boundingBox();
+  await next.click();
+  await next.click();
+  await expect(thirty).toContainText("2 / 4");
+  await thirty.getByRole("button", { name: "Places of 30" }).click();
+  const lines = thirty.getByRole("list", { name: "Places of 30" }).getByRole("listitem");
+  await expect(lines).toHaveText(["…Dana Whitlock, aged 30, of Flat 2.", "…due on day 30 of each month.", "…Either side gives 30 days of notice.", "…is kept for 30 weeks."].map((words) => new RegExp(`^${literally(words)}`)));
+  // The line of the place stepped to is the current one, and a press on another goes there.
+  const current = thirty.locator("[aria-current]");
+  await expect(current).toContainText("on day 30");
+  await lines.nth(2).getByRole("button").click();
+  await expect(thirty).toContainText("3 / 4");
+  await next.click();
+  await next.click();
+  await expect(current).toContainText("aged 30");
+  await lines.nth(1).getByRole("checkbox").uncheck();
+  expect(await next.boundingBox()).toEqual(before);
+
+  await thirty.getByRole("button", { name: "More for 30" }).click();
+  await page.getByRole("menuitem", { name: /^On: Hides everywhere in this document/ }).hover();
+  const hint = page.getByRole("tooltip", { includeHidden: true }).filter({ hasText: "On: Hides everywhere" });
+  await expect(hint).toContainText("Off: Hides only the ticked places in this document, doesn't spread to other documents.");
+  await expect(hint).toBeInViewport({ ratio: 1 });
+});
+
+test("the list says the words around places on pages not read yet, and the arrows stay put with every place unticked in a narrow panel", async ({ page }) => {
+  // auto-pages.pdf (tests/oracle/README.md): "Statement page N" on each of its twelve pages.
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+  await markAlong(page, [72, 79.1, 126.7, 95.6], "Company");
+  const statement = row(page, "Statement");
+  await expect(statement).toContainText("Company · 12 places");
+  await statement.getByRole("button", { name: "places of Statement" }).click();
+  await expect(statement.getByRole("list", { name: "Places of Statement" }).getByRole("listitem").last()).toHaveText(/^Statement page 12/);
+
+  // The panel at its narrowest.
+  const splitter = page.getByRole("separator", { name: "Resize the marks panel" });
+  await splitter.focus();
+  await page.keyboard.press("Home");
+  const next = statement.getByRole("button", { name: "Next place of Statement" });
+  await next.focus();
+  const before = await next.boundingBox();
+  await statement.getByRole("checkbox", { name: /^Hide Statement on/ }).uncheck();
+  await expect(statement).toContainText("12 places, left visible");
+  await switchSpread(page, "Statement", false);
+  await expect(notSpread(statement)).toBeVisible();
+  expect(await next.boundingBox()).toEqual(before);
+});
+
+test("Keep visible at the gate lists the value with its places unticked, so it is answered, and Spread ticks them", async ({ page }) => {
   await invoiceHidesThirty(page);
   await proposalGate(page).getByRole("button", { name: "Keep 30 visible" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
@@ -338,7 +445,7 @@ test("Keep visible at the gate lists the value with its places unticked, so it i
   const lease = await storedDocument(page, "age-lease.pdf");
   expect(Reflect.get(Object(lease), "shown")).toEqual([]);
   // Removing the row asks again.
-  await row(page, "30").getByRole("button", { name: /^Remove mark 30/ }).click();
+  await removeMark(row(page, "30"), /^Remove mark 30/);
   await expect(proposalGate(page).getByRole("listitem").filter({ hasText: "30" })).toBeVisible();
 });
 
@@ -397,7 +504,7 @@ test("a value with an open finding counts as listed: Only here on another place 
   await accept(page, 1);
   await expect(row(page, "1234-5678")).toContainText("2 places");
   // Accept's marks reach every place, so the row does again, and the value is hidden across the project.
-  await expect(row(page, "1234-5678")).not.toContainText("Hidden only here.");
+  await expect(notSpread(row(page, "1234-5678"))).toHaveCount(0);
   const output = await approveAndDownload(page);
   expect(await hiddenValues(page)).toEqual([expect.objectContaining({ documents: [await documentId(page, firstProject, "letter-b.pdf")] })]);
   await judge(letterB, output, [{ check: "absent", values: ["1234-5678", "1234.5678"] }, { check: "present", text: "Monroe Street" }]);

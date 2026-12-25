@@ -4,7 +4,8 @@ import type { DocumentHandle } from "../engine/api/state";
 import { itemKey, type Mark } from "../engine/model/marks";
 import { builtInMarkTypes, customMarkType, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { hiddenAt, reachesHere, type Places, type RowReach } from "../engine/model/places";
-import { plural, type Pending } from "./marks";
+import type { Pending } from "./marks";
+import type { PickHere } from "./TypePicker";
 import type { Selecting } from "./useSelected";
 
 export type Marks = ReturnType<typeof useMarks>;
@@ -16,11 +17,11 @@ export type Marks = ReturnType<typeof useMarks>;
 export type MarkFocus = Pick<Marks, "highlighted" | "selected" | "highlight" | "select" | "remove" | "toggle" | "visibleIds">;
 
 /**
- * What the type picker's foot says of a new mark's place (docs/designs/phased-workbench.md,
- * section 4): "Already hidden." when a mark of a value that reaches every place hides it; else,
- * once the search has answered, how many other places its value has here. It never waits.
+ * What the type picker says of a new mark's place (docs/designs/phased-workbench.md, section 4):
+ * how many places its value has in the document, once the search has answered, and whether a mark
+ * of a value that reaches every place hides it already. It never waits.
  */
-function useFoot(session: Session, handle: DocumentHandle | undefined, pending: Pending | undefined, places: Places): string | undefined {
+function useStanding(session: Session, handle: DocumentHandle | undefined, pending: Pending | undefined, places: Places): Pick<PickHere, "count" | "isHidden"> {
   const [counted, setCounted] = useState<{ readonly pending: Pending; readonly others: number } | undefined>(undefined);
   useEffect(() => {
     if (pending === undefined || handle === undefined) return;
@@ -32,11 +33,11 @@ function useFoot(session: Session, handle: DocumentHandle | undefined, pending: 
       current = false;
     };
   }, [session, handle, pending]);
-  if (pending === undefined) return undefined;
-  const hider = hiddenAt(places.marks, pending.target);
-  if (hider !== undefined && !reachesHere(places, itemKey(hider))) return "Already hidden.";
-  if (counted?.pending !== pending) return undefined;
-  return counted.others === 0 ? "Nowhere else here." : `Also at ${plural(counted.others, "more place")}.`;
+  const hider = pending && hiddenAt(places.marks, pending.target);
+  return {
+    count: pending !== undefined && counted?.pending === pending ? counted.others + 1 : undefined,
+    isHidden: hider !== undefined && !reachesHere(places, itemKey(hider)),
+  };
 }
 
 /**
@@ -47,6 +48,12 @@ function useFoot(session: Session, handle: DocumentHandle | undefined, pending: 
  */
 export function useMarks(session: Session, handle: DocumentHandle | undefined, { marks, visible }: Places, customTypes: readonly string[], { selected, setSelected }: Selecting, say: (text: string) => void) {
   const [pending, setPending] = useState<Pending | undefined>(undefined);
+  // Whether the new mark is to hide its one place alone, the picker's "Only this": afresh for each new mark.
+  const [onlyThis, setOnlyThis] = useState(false);
+  const endPending = () => {
+    setPending(undefined);
+    setOnlyThis(false);
+  };
   const [highlighted, setHighlighted] = useState<Mark["id"] | undefined>(undefined);
   // Redacted, so a project's first mark of free-form text needs only Enter.
   const [lastType, setLastType] = useState<MarkType>("other");
@@ -54,7 +61,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
   const [shownKey, setShownKey] = useState(documentKey);
   if (shownKey !== documentKey) {
     setShownKey(documentKey);
-    setPending(undefined);
+    endPending();
     setHighlighted(undefined);
     setSelected((was) => (was?.kind === "mark" ? undefined : was));
   }
@@ -62,14 +69,14 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
   const letGoOfFinding = () => setSelected((was) => (was?.kind === "finding" ? undefined : was));
   const typeOptions = [...builtInMarkTypes, ...customTypes.map(customMarkType)];
 
-  const foot = useFoot(session, handle, pending, { marks, visible });
+  const standing = useStanding(session, handle, pending, { marks, visible });
 
   /** Marks the new mark's place as `type`: every place of its value, or with `reach` "here" this one alone. */
   function add(type: MarkTypeOption, reach: RowReach = "every") {
     if (pending === undefined || handle === undefined) return;
     setLastType(type.id);
     const added = session.marks.add({ handle, type: type.id, target: pending.target, reach });
-    setPending(undefined);
+    endPending();
     if (!added.ok) return;
     // "Only here" on a place a mark hides already changes nothing, and gives that mark.
     const already = [...marks, ...visible].some(({ id }) => id === added.value.markId);
@@ -78,7 +85,8 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
     say(already ? "Already hidden." : `Marked ${pending.target.kind === "text" ? pending.target.text : "a box"}${reach === "here" ? " here" : ""}`);
   }
 
-  const places = [...marks, ...visible];
+  // In the order they were made, so ticking and unticking, which moves a place between the two lists, moves no row.
+  const places = [...marks, ...visible].toSorted((a, b) => a.id - b.id);
   const visibleIds = new Set(visible.map(({ id }) => id));
 
   /** Marks every one of `targets` as `type`, one step of undo; how many it marked. */
@@ -97,7 +105,6 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
     places,
     visibleIds,
     pending,
-    foot,
     highlighted,
     selected: places.find(({ id }) => selected?.kind === "mark" && selected.mark === id)?.id,
     typeOptions,
@@ -106,9 +113,10 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
       letGoOfFinding();
       setPending(proposed);
     },
-    cancel: () => setPending(undefined),
+    cancel: endPending,
     add,
-    addHere: (type: MarkTypeOption) => add(type, "here"),
+    /** What the type picker needs to offer hiding the new mark's one place. */
+    pickHere: { ...standing, onlyThis, onChoose: setOnlyThis, onPick: (type: MarkTypeOption) => add(type, "here") } satisfies PickHere,
     addAll,
     /** A value has one type, so retyping a mark retypes its item. */
     retype: (mark: Mark, type: MarkTypeOption) => {
@@ -120,15 +128,28 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
     remove: (removed: Mark) => {
       if (documentKey !== undefined) session.marks.remove(documentKey, removed.id);
     },
-    /** Unticks a hidden place, or ticks a visible one: what its cross on the page does. */
+    /**
+     * What a place's cross on the page does. On a hidden place it unticks every place of the value.
+     * The tick of a visible place undoes that: with no place hidden, in a row that reaches every
+     * place, it ticks them all; else that place alone.
+     */
     toggle: (place: Mark) => {
+      if (documentKey === undefined) return;
+      const row = places.filter((each) => itemKey(each) === itemKey(place));
+      const hidden = row.filter(({ id }) => !visibleIds.has(id));
+      const isVisible = visibleIds.has(place.id);
+      const alone = isVisible && (hidden.length > 0 || reachesHere({ marks, visible }, itemKey(place)));
+      session.marks.setHidden(documentKey, (alone ? [place] : isVisible ? row : hidden).map(({ id }) => id), isVisible);
+    },
+    /** Ticks or unticks one place alone, its box in the row's list. */
+    tickPlace: (place: Mark) => {
       if (documentKey !== undefined) session.marks.setHidden(documentKey, [place.id], visibleIds.has(place.id));
     },
     /** Ticks or unticks every place of `row`, the row's own box. */
     tickRow: (row: readonly Mark[], hidden: boolean) => {
       if (documentKey !== undefined) session.marks.setHidden(documentKey, row.filter(({ id }) => visibleIds.has(id) === hidden).map(({ id }) => id), hidden);
     },
-    /** The row of `place` reaching every place, all ticked ("Hide all"), or only here, its ticks kept. */
+    /** The row of `place` reaching every place, all ticked (Spread on), or only here, its ticks kept (Spread off). */
     setReach: (place: Mark, reach: RowReach) => {
       if (documentKey !== undefined) session.marks.setReach(documentKey, itemKey(place), reach);
     },

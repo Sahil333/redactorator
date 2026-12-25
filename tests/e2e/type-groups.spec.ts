@@ -3,7 +3,7 @@
 // and focus goes with it (owner's feedback of 2026-12-19, item 1; docs/designs/panels-and-page.md,
 // section 1).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { dear, fixturePath, janeRoe, markText, oneWordPdf, openApp, openPdf, openStandIns, pickType, setMode, showCleaned, standInRows, toScreen, type PointBox } from "./app";
+import { dear, fixturePath, janeRoe, markText, oneWordPdf, openApp, openPdf, openStandIns, pickType, setMode, showCleaned, standInRows, toScreen, type PointBox, changeType } from "./app";
 import { checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
@@ -38,12 +38,12 @@ test("a mark retyped in the marks panel moves to its new type's group, opened if
   await markText(page, 1, dear, "Redacted");
   await marksPanel(page).getByRole("button", { name: "Person · 1" }).click();
 
-  await marksPanel(page).getByRole("button", { name: "Change type of Dear on page 1" }).click();
+  await changeType(marksPanel(page), "Change type of Dear on page 1");
   await pickType(page, "Person");
 
   await expect(groupButtons(marksPanel(page))).toHaveText(["Person · 2"]);
   await expect(marksPanel(page).getByRole("button", { name: "Person · 2" })).toHaveAttribute("aria-expanded", "true");
-  await expect(marksPanel(page).getByRole("button", { name: "Change type of Dear on page 1" })).toBeFocused();
+  await expect(marksPanel(page).getByRole("button", { name: "More for Dear" })).toBeFocused();
 });
 
 test("a folded group opens again when a click on the page goes to one of its marks, and the row comes into view", async ({ page }) => {

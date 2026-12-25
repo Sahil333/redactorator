@@ -5,10 +5,10 @@
     from mockups, after testing the app by hand.
 *   **Date:** 2026-12-19
 
-> **Changed by [phased-workbench.md](./phased-workbench.md), slice 3 (section 3, rule 6).** The cross on
-> a mark unticks that place alone ("Untick Jane Roe"): the place stays listed, drawn with a thin
-> outline, and its own cross, a tick ("Tick Jane Roe"), ticks it again. The cross of a found value is
-> as before.
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 3 (section 3).** The cross on a mark
+> unticks every place of its value ("Untick Jane Roe") in place of removing it: the places stay listed,
+> drawn with a thin outline, each with a tick that takes them back. A marks row's arrows are "‹ 2 / 4 ›" at
+> the end of its line, and its type is changed and it is removed from its ⋯ menu. Findings are as before.
 
 Four pieces of the owner's feedback of 2026-12-19 about the marks panel, the
 findings panel, the Stand-ins tab and the page view. In the owner's words:

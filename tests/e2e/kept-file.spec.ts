@@ -42,6 +42,8 @@ import {
   hideAll,
   approveAndDownload,
   newVersion,
+  removeMark,
+  changeType,
 } from "./app";
 import { test } from "./coverage";
 import { delayApplied } from "./fakes";
@@ -151,11 +153,11 @@ test("a mark added, removed or retyped is never served from the file kept before
   // Each file is had by approving, so each change is a draft of the next version.
   await newVersion(page);
 
-  await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
+  await removeMark(page, "Remove mark Dear on page 1");
   await judge(oneWordPdf, await madeAndSaved(page, "pseudonymised"), [{ check: "kept", values: ["Dear"] }, standInAt(janeRoe, "PERSON_1")]);
   await newVersion(page);
 
-  await page.getByRole("complementary", { name: "Marks" }).getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await changeType(page.getByRole("complementary", { name: "Marks" }), "Change type of Jane Roe on page 1");
   await pickType(page, "Email");
   await judge(oneWordPdf, await madeAndSaved(page, "pseudonymised"), [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "EMAIL_1")]);
 });

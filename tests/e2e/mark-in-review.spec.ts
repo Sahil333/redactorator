@@ -35,6 +35,8 @@ import {
   type PointBox,
   asks,
   hideAll,
+  removeMark,
+  changeType,
 } from "./app";
 import {
   accept,
@@ -189,7 +191,7 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
   ]);
 });
 
-test("Mark all on a found value takes its row off Findings; undo and its row's Remove each bring it back with its tick, type and edges, and the mark's cross leaves its place visible", async ({ page }) => {
+test("Mark all on a found value takes its row off Findings; undo and its row's Remove each bring it back with its tick, type and edges, and the mark's cross leaves its places visible", async ({ page }) => {
   await namesRun(page, { 0: [rizvi, shams], 1: [rizvi], 2: [rizvi] });
   await rowOf(page, "Rizvi").getByRole("button", { name: "Change the type of Rizvi" }).focus();
   await page.keyboard.press("Enter");
@@ -224,17 +226,17 @@ test("Mark all on a found value takes its row off Findings; undo and its row's R
   await expect(undoButton(page)).toBeFocused();
   await isBack();
 
-  // The mark's cross unticks its place alone: it stays in the marks, left visible, and is not offered again.
+  // The mark's cross unticks every place of it: they stay in the marks, left visible, and are not offered again.
   await markIt();
   await pressCross(page, "Hasan Rizvi", 1, [122.7, 79.1, 186.7, 95.6]);
-  await expect(markRow(page, "Hasan Rizvi")).toContainText("2 of 3 places");
+  await expect(markRow(page, "Hasan Rizvi")).toContainText("3 places, left visible");
   await expect(tab(page, "Findings")).toHaveText("Findings 2");
   await undo(page, "untick Hasan Rizvi");
   await undo(page, "mark 3 places");
   await isBack();
 
   await markIt();
-  await markRow(page, "Hasan Rizvi").getByRole("button", { name: /^Remove mark Hasan Rizvi/ }).click();
+  await removeMark(markRow(page, "Hasan Rizvi"), /^Remove mark Hasan Rizvi/);
   await isBack();
   await undo(page, "remove Hasan Rizvi");
   await expect(rowOf(page, "Rizvi")).toHaveCount(0);
@@ -279,7 +281,7 @@ test("the last finding marked by hand leaves an empty review; it is back after U
   await page.reload();
   await expect(findingsPanel(page)).toContainText(everythingMarked);
   await tab(page, "Marks").click();
-  await markRow(page, account).getByRole("button", { name: /^Remove mark/ }).click();
+  await removeMark(markRow(page, account), /^Remove mark/);
   await tab(page, "Findings").click();
   await expect(rowOf(page, account)).toHaveAttribute("data-places", "3");
   await expect(tickOf(page, account)).toBeChecked();
@@ -306,7 +308,7 @@ test("a mark from before the run can be retyped during the review, and once remo
   }, 1);
   await tab(page, "Marks").click();
   await expect(markRow(page, account)).toContainText("Person · 3 places");
-  await markRow(page, account).getByRole("button", { name: /^Change type of/ }).click();
+  await changeType(markRow(page, account), /^Change type of/);
   await pickType(page, "Address");
   await expect(markRow(page, account)).toContainText("Address · 3 places");
   await expect(tab(page, "Findings")).toHaveText("Findings 1");
@@ -510,7 +512,7 @@ test("marking by hand never moves the pages: not as it takes a place off the fin
   await expect(page.getByRole("slider")).toHaveCount(0);
   expect(await scrolled()).toBe(before);
 
-  // Selected on page 2, then marked everywhere; on page 3 its cross leaves that place visible, and the pages stay.
+  // Selected on page 2, then marked everywhere; on page 3 its cross leaves every place visible, and the pages stay.
   await page.mouse.click(...(await toScreen(page, 2, 100, 87)));
   await expect(page.getByRole("slider").first()).toBeVisible();
   await markAll(page, "Statement", "Person");
@@ -555,7 +557,7 @@ for (const [typing, open] of [
     "a mark's new type, in the Marks tab",
     async (page: Page) => {
       await tab(page, "Marks").click();
-      await marks(page).getByRole("button", { name: /^Change type of/ }).click();
+      await changeType(marks(page), /^Change type of/);
     },
   ],
 ] as const) {

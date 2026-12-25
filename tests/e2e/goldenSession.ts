@@ -26,6 +26,7 @@ import {
   show,
   showCleaned,
   showOriginal,
+  changeType,
 } from "./app";
 
 export async function goldenSession(page: Page): Promise<void> {
@@ -45,7 +46,7 @@ export async function goldenSession(page: Page): Promise<void> {
   await pickType(page, "Person");
 
   await show(page, "one-word.pdf");
-  await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await changeType(page, "Change type of Jane Roe on page 1");
   await pickType(page, "Redacted");
   await page.getByRole("textbox", { name: "Link id for Jane Roe on page 1" }).fill("p1");
   await page.getByRole("button", { name: "Undo" }).click();

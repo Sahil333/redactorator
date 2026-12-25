@@ -2,24 +2,33 @@ import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent
 import { packNames, packOrder, type PackId } from "../engine/model/detection";
 import { identifierPacks } from "../engine/model/identifiers";
 import { customMarkType, generalTypeIds, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
+import { plural } from "./marks";
 
 interface TypePickerProps {
   /** The name of its text field; "Type for this mark" unless given. */
   readonly label?: string;
   readonly options: readonly MarkTypeOption[];
   readonly initial: MarkType;
-  /** A type's name: hides every place of the value. */
+  /** A type picked; for a new mark, with "All places" chosen, which hides every place of its value. */
   readonly onPick: (option: MarkTypeOption) => void;
-  /**
-   * Given for a new mark: each type has a second target, "Only here", which hides this place alone
-   * (docs/designs/phased-workbench.md, section 4). Shift+Enter takes it from the keyboard.
-   */
-  readonly onPickHere?: (option: MarkTypeOption) => void;
-  /** Under the list, for a new mark: what is known of its value's other places, once it is. */
-  readonly foot?: string | undefined;
+  /** Given for a new mark: "Hide where?" stands above the types, whose "Only this" hides this place alone. */
+  readonly here?: PickHere;
   readonly onCancel: () => void;
   /** Shift with an arrow: move the end of the selection the new mark came from. */
   readonly onAdjust?: (event: KeyboardEvent) => void;
+}
+
+/** What the picker of a new mark needs to offer hiding its one place (docs/designs/phased-workbench.md, section 4). */
+export interface PickHere {
+  /** How many places the value has in the document, once the search has answered. */
+  readonly count: number | undefined;
+  /** Whether a mark of a value that reaches every place hides this one already. */
+  readonly isHidden: boolean;
+  /** Whether "Only this" is chosen; kept with the new mark, as the picker moves when its selection ends on another page. */
+  readonly onlyThis: boolean;
+  readonly onChoose: (onlyThis: boolean) => void;
+  /** A type picked with "Only this" chosen, or by Shift+Enter. */
+  readonly onPick: (option: MarkTypeOption) => void;
 }
 
 /** The picker's width in CSS pixels, so it can be kept on the page. */
@@ -71,18 +80,19 @@ function listFor(options: readonly MarkTypeOption[], query: string): Listed {
   return { ungrouped, groups, added, choices, picked: Math.max(0, choices.findIndex((choice) => choice === exact)) };
 }
 
-/** What a screen reader is told of the picker's keys while it has "Only here". */
-const hereHelp = "Enter hides every place. Shift+Enter hides only this one.";
+/** What a screen reader is told of the picker's keys while it offers "Only this". */
+const hereHelp = "Shift+Enter hides only this place.";
 
 /**
  * A combobox: type to filter, arrows to move, Enter to pick. A name no type has, ignoring case,
  * gets a row that adds it; Enter alone still picks the highlighted type when any type matches.
- * With `onPickHere`, Shift+Enter picks it to hide this place only. Escape, a click outside or a
- * Tab out of it cancels.
+ * With `here`, a pill above the types says where to hide, every place as it opens, and Shift+Enter
+ * picks the type for this place only. Escape, a click outside or a Tab out of it cancels.
  */
-export function TypePicker({ label = "Type for this mark", options, initial, onPick, onPickHere, foot, onCancel, onAdjust }: TypePickerProps) {
+export function TypePicker({ label = "Type for this mark", options, initial, onPick, here, onCancel, onAdjust }: TypePickerProps) {
   const listId = useId();
   const helpId = useId();
+  const onlyThis = here?.onlyThis ?? false;
   const [query, setQuery] = useState("");
   const { ungrouped, groups, added, choices } = listFor(options, query);
   const [active, setActive] = useState(() => Math.max(0, choices.findIndex((option) => option.id === initial)));
@@ -106,12 +116,11 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
     closed.current = true;
     if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
   };
-  const pick = (choice: MarkTypeOption, here = false) => {
+  const pick = (choice: MarkTypeOption, alone = onlyThis) => {
     close();
-    if (here && onPickHere !== undefined) onPickHere(choice);
+    if (alone && here !== undefined) here.onPick(choice);
     else onPick(choice);
   };
-  const pickHere = onPickHere && ((choice: MarkTypeOption) => pick(choice, true));
 
   // Focus went elsewhere, by a click or a Tab: it stays where the user put it.
   function onBlur(event: FocusEvent<HTMLDivElement>) {
@@ -131,12 +140,15 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
     } else if (event.key === "Enter") {
       event.preventDefault();
       const choice = choices[activeIndex];
-      if (choice !== undefined) pick(choice, event.shiftKey);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-      onCancel();
+      if (choice !== undefined) pick(choice, onlyThis || event.shiftKey);
     }
+  }
+
+  function onEscape(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    close();
+    onCancel();
   }
 
   // A click anywhere in the picker leaves focus in its input, where the keys work.
@@ -145,7 +157,13 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
   }
 
   return (
-    <div onBlur={onBlur} onMouseDown={onMouseDown} style={{ width: PICKER_WIDTH }} className="rounded-md border border-rule bg-paper-raised p-2 shadow-[0_4px_16px_rgb(31_27_22/0.16)]">
+    <div onBlur={onBlur} onMouseDown={onMouseDown} onKeyDown={onEscape} style={{ width: PICKER_WIDTH }} className="rounded-md border border-rule bg-paper-raised p-2 shadow-[0_4px_16px_rgb(31_27_22/0.16)]">
+      {here && (
+        <>
+          <HideWhere count={here.count} onlyThis={onlyThis} onChoose={here.onChoose} />
+          <p className={pickerHeading}>Mark type?</p>
+        </>
+      )}
       <input
         autoFocus
         role="combobox"
@@ -153,7 +171,7 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
         aria-expanded="true"
         aria-controls={listId}
         aria-activedescendant={choices.length > 0 ? optionId(activeIndex) : undefined}
-        aria-describedby={pickHere && helpId}
+        aria-describedby={here && helpId}
         value={query}
         placeholder="Person, or a new type"
         onChange={(event) => {
@@ -166,7 +184,7 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
       {/* Not a Tab stop of its own, though it scrolls: the arrow keys move through it. */}
       <div id={listId} role="listbox" aria-label="Types" tabIndex={-1} className="mt-1 max-h-56 overflow-y-auto">
         {ungrouped.map(({ option, index }) => (
-          <TypeOption key={option.id} id={optionId(index)} label={option.label} active={index === activeIndex} onPick={() => pick(option)} onPickHere={pickHere && (() => pickHere(option))} />
+          <TypeOption key={option.id} id={optionId(index)} label={option.label} active={index === activeIndex} onPick={() => pick(option)} />
         ))}
         {groups.map(({ pack, rows }) => (
           <div key={pack} role="group" aria-labelledby={labelId(pack)}>
@@ -174,32 +192,70 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
               {packNames[pack]}
             </div>
             {rows.map(({ option, index }) => (
-              <TypeOption key={option.id} id={optionId(index)} label={option.label} active={index === activeIndex} onPick={() => pick(option)} onPickHere={pickHere && (() => pickHere(option))} />
+              <TypeOption key={option.id} id={optionId(index)} label={option.label} active={index === activeIndex} onPick={() => pick(option)} />
             ))}
           </div>
         ))}
         {added !== undefined && (
-          <TypeOption
-            id={optionId(added.index)}
-            label={`Add “${added.option.label}” as a new type`}
-            active={added.index === activeIndex}
-            onPick={() => pick(added.option)}
-            onPickHere={pickHere && (() => pickHere(added.option))}
-          />
+          <TypeOption id={optionId(added.index)} label={`Add “${added.option.label}” as a new type`} active={added.index === activeIndex} onPick={() => pick(added.option)} />
         )}
       </div>
-      {pickHere && (
-        <>
-          <p id={helpId} className="sr-only">
-            {hereHelp}
-          </p>
-          {/* Its line is kept while the count is awaited, so the list does not move when it comes. */}
-          <p aria-live="polite" className="mt-1 min-h-5 border-t border-rule px-2 pt-1 text-xs text-ink-muted">
-            {foot}
-          </p>
-        </>
+      {here && (
+        <p id={helpId} className="sr-only">
+          {here.isHidden && "Already hidden. "}
+          {hereHelp}
+        </p>
       )}
+      {here && (
+        <p aria-live="polite" className="sr-only">
+          {here.count !== undefined && here.count > 1 && `Also at ${plural(here.count - 1, "more place")}.`}
+        </p>
+      )}
+      {here?.isHidden && <p aria-hidden="true" className="mt-1 border-t border-rule px-2 pt-1 text-xs text-ink-muted">Already hidden.</p>}
     </div>
+  );
+}
+
+const pickerHeading = "px-0.5 pb-1 text-xs font-semibold text-ink-muted";
+
+interface HideWhereProps {
+  readonly count: number | undefined;
+  readonly onlyThis: boolean;
+  readonly onChoose: (onlyThis: boolean) => void;
+}
+
+/** "Hide where?": one pill of two halves, every place of the value or only this one, the chosen half filled and ticked. */
+function HideWhere({ count, onlyThis, onChoose }: HideWhereProps) {
+  const headingId = useId();
+  const half = (label: string, only: boolean) => {
+    const chosen = onlyThis === only;
+    return (
+      <button
+        type="button"
+        aria-pressed={chosen}
+        onClick={() => onChoose(only)}
+        className={`flex min-h-7 items-center justify-center gap-1 rounded-full px-2 whitespace-nowrap ${only ? "flex-1" : "flex-[1.25]"} ${chosen ? "bg-ink font-semibold text-paper" : "text-ink hover:bg-rule"}`}
+      >
+        {chosen && (
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3 shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+            <path d="M3.5 8.5l3 3 6-7" />
+          </svg>
+        )}
+        {label}
+      </button>
+    );
+  };
+  return (
+    <>
+      <p id={headingId} className={pickerHeading}>
+        Hide where?
+      </p>
+      <div role="group" aria-labelledby={headingId} className="mb-2.5 flex items-center rounded-full border border-field bg-paper-sunk p-0.5 text-[0.8125rem]">
+        {half(count === undefined || count < 2 ? "All places" : `All ${count} places`, false)}
+        <span className="px-1.5 text-xs text-ink-muted">or</span>
+        {half("Only this", true)}
+      </div>
+    </>
   );
 }
 
@@ -208,30 +264,12 @@ interface TypeOptionProps {
   readonly label: string;
   readonly active: boolean;
   readonly onPick: () => void;
-  /** The second target, "Only here", for a pointer; the keyboard takes it with Shift+Enter, which the picker's help says. */
-  readonly onPickHere: (() => void) | undefined;
 }
 
-/** One type: its name, and for a new mark "Only here" beside it. The name alone is the type's text (`data-type-name`), which the tour looks for. */
-function TypeOption({ id, label, active, onPick, onPickHere }: TypeOptionProps) {
+function TypeOption({ id, label, active, onPick }: TypeOptionProps) {
   return (
-    <div id={id} role="option" aria-selected={active} onClick={onPick} className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1 ${active ? "bg-accent-wash text-accent" : ""}`}>
-      <span data-type-name="" className="min-w-0 flex-1 truncate">
-        {label}
-      </span>
-      {onPickHere !== undefined && (
-        <span
-          aria-hidden="true"
-          data-only-here=""
-          onClick={(event) => {
-            event.stopPropagation();
-            onPickHere();
-          }}
-          className="shrink-0 rounded border border-rule px-1.5 text-xs text-ink-muted hover:border-ink-muted hover:text-ink"
-        >
-          Only here
-        </span>
-      )}
+    <div id={id} role="option" aria-selected={active} onClick={onPick} className={`cursor-pointer rounded px-2 py-1 ${active ? "bg-accent-wash text-accent" : ""}`}>
+      {label}
     </div>
   );
 }

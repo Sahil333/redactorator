@@ -1,6 +1,6 @@
 // A click on a mark or a found value on its page highlights its row in the panel and brings the row
-// into view; the cross above its end unticks that place of the mark, which stays listed and outlined
-// with a tick that takes it back (docs/designs/phased-workbench.md, slice 3), or unticks the found
+// into view; the cross above its end unticks every place of the mark, which stay listed and outlined
+// with a tick that takes them back (docs/designs/phased-workbench.md, slice 3), or unticks the found
 // value at every place, as its row does, and an unticked found value leaves the page; by keyboard,
 // Tab reaches each cross, which highlights its row too (owner's feedback of 2026-12-19, items 5 and
 // 7, and the fixes after it; docs/designs/panels-and-page.md, sections 5 and 7).
@@ -102,7 +102,7 @@ async function middleOf(cross: Locator): Promise<[number, number]> {
   return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
-test("the cross over a mark shows while it is pointed at, and a click on it unticks that place, which stays listed and outlined", async ({ page }) => {
+test("the cross over a mark shows while it is pointed at, and a click on it unticks the value, which stays listed and outlined", async ({ page }) => {
   await twoMarks(page);
   const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "0");
@@ -196,7 +196,9 @@ test("the hand over a mark's cross goes once the mark goes another way, with the
   const surface = page.getByRole("application", { name: /^Page 1, / });
   await expect(surface).toHaveCSS("cursor", "pointer");
 
-  await marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" }).focus();
+  await marksPanel(page).getByRole("button", { name: "More for Jane Roe" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Remove mark Jane Roe on page 1" }).focus();
   await page.keyboard.press("Enter");
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
   await expect(surface).toHaveCSS("cursor", "text");
@@ -534,7 +536,8 @@ test("on a page's first line the cross of a mark goes below its box, and at a pa
   await expect(cross.last()).toHaveCSS("opacity", "1");
   await expectOnPage(page, cross.last());
   await page.mouse.click(...(await middleOf(cross.last())));
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^7788 2211.*1 of 2 places/]);
+  // Pressed at one place, it unticks both.
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^7788 2211.*2 places, left visible/]);
 
   // At the page's left side, a box too narrow for the cross.
   await drawBox(page, 1, [1, 300, 8, 340], "Redacted");
@@ -543,7 +546,7 @@ test("on a page's first line the cross of a mark goes below its box, and at a pa
   await expect(boxCross).toHaveCSS("opacity", "1");
   await expectOnPage(page, boxCross);
   await page.mouse.click(...(await middleOf(boxCross)));
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Box.*1 place, left visible/, /^7788 2211.*1 of 2 places/]);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Box.*1 place, left visible/, /^7788 2211.*2 places, left visible/]);
 });
 
 test("on a page's first line the cross of a found value goes below its box, and at a page's side it is moved in", async ({ page }, testInfo) => {

@@ -38,6 +38,7 @@ import {
   newVersion,
   approveAndDownload,
   pickDownload,
+  removeMark,
 } from "./app";
 import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, holdReadFromStart, readAs } from "./fakes";
@@ -433,7 +434,7 @@ test("a value that one document stops hiding stays hidden while another hides it
   await newVersion(page);
   // Removing its row takes every place off the list, so the value hidden in letter-b.pdf is asked
   // about again; unticking keeps it listed and readable, which answers it (docs/designs/phased-workbench.md, section 3).
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await marks(page).getByRole("checkbox", { name: "Hide Jane Roe on page 1" }).uncheck();

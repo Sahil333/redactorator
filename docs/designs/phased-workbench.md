@@ -95,7 +95,8 @@ screens least.
     and listed first.
 *   **G5. The user's choice wins.** Without saying so, the app never hides a place the user left visible, and
     never shows one they hid.
-*   **G6. One press marks by hand.** The press on a type hides every place. "Only here" beside it hides one.
+*   **G6. One press marks by hand.** The press on a type hides every place. "Only this", chosen first, or
+    Shift+Enter hides one.
 *   **G7. Another document changes only by an answer given in it.**
 *   **G8. A document not approved can't be downloaded while it shows a value hidden elsewhere that the user
     has not answered. An approved one says so in the document list and the gate, and its download asks once
@@ -142,8 +143,8 @@ The last column of the build plan says in which slice each journey is tested as 
 
 *   **Given** "30" at four places, one of them the tenant's age, in a project where another document hides
     "30".
-*   **When** the user selects the age and presses "Only here" beside a type, and approves.
-*   **Then** that place alone is hidden. The row says "1 of 4 places" and offers "Hide all 4". No other
+*   **When** the user selects the age, chooses "Only this" and picks a type, and approves.
+*   **Then** that place alone is hidden. The row says "1 of 4 places" and is not spread. No other
     document changes, and none is asked because of this one.
 
 ### CUJ 3: A name that is also a word
@@ -342,16 +343,19 @@ One panel takes the place of the findings panel and the marks panel. A row is on
     and `visible`.
 2.  **Section.** Pattern if the patterns found it, else Model, else Manual. Under Manual, a value from the
     gate says "From another document", and one with no source "Made before versions".
-3.  **The type's name, and "Hide all",** tick every place, those left visible before too, and set the reach to
+3.  **A type picked for all places, and Spread switched on,** tick every place, those left visible before too, and set the reach to
     every place.
-4.  **"Only here"** ticks its one place and unticks nothing. If the value was not listed, its other places
+4.  **"Only this"** in the picker, "only here" in the rest of this design, ticks its one place and unticks nothing. If the value was not listed, its other places
     join unticked and the reach is only here. If the value already reaches every place, it stays so, and the
     picker says that the place is already hidden when it is.
-5.  **"Only the ticked places",** in the row's menu, sets the reach to only here and changes no tick.
+5.  **Spread switched off,** in the row's ⋯ menu, sets the reach to only here and changes no tick. A row that
+    reaches only here has a mark for "Not spread", a crossed-out signal.
 6.  **Unticking** a place moves it to `visible`; ticking moves it back, each keeping its id: marks and visible
-    places share one run of ids. The cross on the page does so for its place ("Untick Jane Roe"; on a place
-    left visible a tick, "Tick Jane Roe"); from slice 6, for all with the row selected. The row's box does
-    so for all of them, and each place has a box of its own in the row's list of places.
+    places share one run of ids. The cross on the page ("Untick Jane Roe") unticks every place of its
+    value, as the cross of a found value does (owner, 25 December 2026). A place left visible has a tick
+    ("Tick Jane Roe"): with no place hidden, in a row that reaches every place, it takes them all back; else
+    that place alone. The row's box ticks or unticks all of them, and one place alone is unticked in the
+    row's list of places. Ticking and unticking never move a row.
 7.  **Remove,** in the menu of a row with no finding, takes the row away with all its places.
 8.  **Overlaps.** An unticked place holds back only its own value. Where a ticked value overlaps it, hiding
     wins, and the unticked row says "Partly hidden by Dana Whitlock".
@@ -375,16 +379,17 @@ itself. A value is searched once, as its first page is read.
 
 ### 4. Marking by hand
 
-The type picker has two targets for each type: its name, for every place, and "Only here". Enter takes the
-first and Shift+Enter the second. The key help is for screen readers only.
+The type picker of a new mark has two headed parts (owner, 25 December 2026). "Hide where?" is one pill, "All
+4 places" or "Only this", the chosen half filled and ticked; it opens on all places each time. "Mark type?" is
+the text field and the types. A type is picked with one press, or Enter; Shift+Enter picks it for this place
+only, whatever the pill says. The key help is for screen readers only.
 
-*   "Only here" shows beside every type for a new mark, text or box; for a box on no image it hides the same
-    one place as the type's name. Retyping and Mark all use the picker without it. The picker's foot says
-    "Also at 3 more places." once the search has answered, "Nowhere else here." when there are none, and
-    "Already hidden." at once when a mark of a value that reaches every place hides the place. It never
-    waits. Other documents are not counted: the prototype showed that "and in 2 other documents" reads as
-    "will be hidden there too" (owner, 25 December 2026).
-*   "Only here" on a place a mark already hides changes nothing.
+*   The pill says "All places" until the search has answered, and when the value stands nowhere else. It never
+    waits. Under the types, "Already hidden." shows at once when a mark of a value that reaches every place
+    hides the place. Other documents are not counted: the prototype showed that "and in 2 other documents"
+    reads as "will be hidden there too". Retyping and Mark all use the picker without either.
+*   "Only this" on a place a mark already hides changes nothing. For a box on no image both choices hide the
+    same one place.
 *   One Undo takes back the mark and every place that came with it. Mark all in the search bar hides every
     match and reaches every place.
 
@@ -685,7 +690,7 @@ notice, when one it waits for is not there. So it changes in the same slice as e
 |---|---|---|
 | 1 | "Hide a name once, and it's hidden in all", and Approve's words, are no longer true | New words for the first and last step |
 | 2 | The approval's dialog now always comes, and its button works only once the file is checked. The tour waits 1.2 seconds for a dialog that may not come. After the approval, Approve is gone | It waits for the dialog, for its button, then for Approved, and lights whichever of Download and Approve is there |
-| 3 | It finds "Person" by the whole text of its row in the picker, which gains "Only here" | "Only here" is kept out of the text it looks for |
+| 3 | Nothing: "Hide where?" stands above the types, whose rows keep their text | Nothing |
 | 4 | It unticks a row by the row's first tick box | The row's own box stays first |
 | 5 | Accept is gone | Its step goes: nine steps until slice 6 |
 | 6 | The two panels go. It marks by hand first, which would leave the Auto phase before the tour shows it | The order below. The demo project is made in the step on patterns |
@@ -848,7 +853,7 @@ gate, which needs a second document, nor merging.
 |---|---|---|---|
 | **1. Proposals** | Other documents ask, in a strip at the top of the Marks panel, and no longer change. Download off until answered, and one line before an approved file's | A value stays readable elsewhere until it is answered, in each document | 5, but for the version it starts |
 | **2. Versions** | Approve keeps the file. Approved documents are read-only, with New version, Discard draft and older versions. The phase band | Approved documents need approving once more. Approving waits for the file | 5, 6, 7, 9 |
-| **3. Only here** | The second target in the type picker. Visible places in the Marks panel, with ticks | Nothing more | 2 |
+| **3. Only here** | "Hide where?" in the type picker. Visible places in the Marks panel, with ticks, and Spread | Nothing more | 2 |
 | **4. More places** | "9 more places" in a finding's row. Findings survive an app update | Nothing more | 3, 8 |
 | **5. One confirmation** | Approve takes the findings with it, and the preview hides the ticked ones. Accept and Close are gone; the tabs stay | A run's findings can be unticked, not thrown away together | 1, 4, 10 |
 | **6. One panel and the phases** | The bar of each phase, one list, the gate in it | A file may need Approve first (Open Questions) | 1 and 4 again, in the new screens |
@@ -999,10 +1004,9 @@ and `remove`; `golden.spec.ts` must hide each file's hash; the tests in `engine/
 | `engine/core/session/slices/marks.ts`, `slices/index.ts`, `changes.ts`, `facade.ts`, `selectors.ts`, `engine/api/*.ts` | The commands, through the gate's `mark` and `add`, so an approved document takes none. Each undo step holds `visible` beside the marks. Removing a row no longer adds its key to `shown` |
 | `engine/core/session/effects/proposals.ts` | "Keep visible" makes unticked places, and adds no key to `shown` |
 | `engine/core/session/effects/reprepare.ts`, `selectors.ts` | A lost visible place is listed as lost, and blocks nothing |
-| `app/TypePicker.tsx`, `app/PageList.tsx`, `app/useMarks.ts`, `app/Workspace.tsx` | The second target, Shift+Enter, and the foot. Retyping and Mark all use the picker without either |
-| `app/MarksPanel.tsx`, `app/PlaceTicks.tsx` (new), `app/PlaceSteps.tsx`, `app/PageView.tsx`, `app/PlaceCross.tsx`, `app/undoSteps.ts` | Ticks for rows and places, "1 of 4 places", "Hide all 4", the row's menu with "Only the ticked places" and "Hide every place", "Hidden only here.", "Partly hidden by". Hidden places solid, visible ones with a thin outline. A cross on a mark acts on its place, on a finding as today. An approved document shows no ticks, menu or crosses |
+| `app/TypePicker.tsx`, `app/PageList.tsx`, `app/useMarks.ts`, `app/Workspace.tsx` | "Hide where?", Shift+Enter and "Already hidden.". Retyping and Mark all use the picker without them |
+| `app/MarksPanel.tsx`, `app/PlaceTicks.tsx`, `app/surroundings.ts`, `app/SwitchTrack.tsx` (new), `app/Menu.tsx`, `app/InfoHint.tsx`, `app/PageView.tsx`, `app/PlaceCross.tsx`, `app/undoSteps.ts` | A box for the row. "1 of 4 places" opens the list of places, each with a box and the words around it. "‹ 2 / 4 ›" at the line's end goes through them. The ⋯ menu has Spread, a switch with an "i" that says what it does, Change type and Remove. "Not spread", "Partly hidden by". Hidden places solid, visible ones with a thin outline. An approved document shows no boxes, menu or crosses |
 | `app/ProposalGate.tsx` | Keep visible beside Hide for a value partly hidden here |
-| `app/tourSteps.ts` | The tour finds a type by its name alone (section 11) |
 
 **Tests.** New: `only-here.spec.ts`: CUJ 2, by mouse and keyboard, for text and for a box on an image; a value
 hidden in version 1 and made "Only here" in version 2; "Only here" on a value already listed and on a place
@@ -1118,6 +1122,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the owner tried slice 1 (25 December 2026) | The Marks panel loses its views, "This document", "Whole project" and "New", with nothing in their place. Each row of the gate has its own arrows through its places, in place of one set for the gate. The page outlines every proposed place, the one stepped to stronger. Hide and Keep visible side by side, alike in outline, Hide filled. The gate's values under a heading per type. An accent bar down its left edge, chosen from four drawings, sets the gate apart; the place counts keep their room so the arrows stay put |
 
 | After the owner tried slice 2 (25 December 2026) | A version's pseudonymised file is made the first time it is shown or downloaded. Download is a menu of Redacted, Pseudonymised and Both (.zip), never following the switch. A later draft's band has Discard draft beside Approve. No "Replaced by version 2". No remove crosses in Approved, and its marks panel's type and places are plain readable text. Thick step lines in the done colour. The Stand-ins and Restore tabs keep the band's height with their own line. The stand-in helper shows in Approved. No preview download anywhere. Gate answers alone leave a new document at Auto |
+| After the owner tried slice 3 (25 December 2026) | In the picker one pill, "All 4 places" or "Only this", under "Hide where?", with the types under "Mark type?", in place of "Only here" on every row. A cross on the page unticks every place of its value again. In the panel, no "hidden" or "visible" beside each place, no "Hidden only here." and no "Hide all 4"; the places open as a list with the words around each, and "‹ 2 / 4 ›" goes through them, always in one spot. "Spread", a switch in the ⋯ menu, in place of "Only the ticked places" and "Hide every place"; its "i" reads "On: Hides everywhere in this document, and spreads to other documents. Off: Hides only the ticked places in this document, doesn't spread to other documents." A crossed-out signal marks a row that isn't spread. Remove is in the ⋯ menu, with a cross. A row keeps its place as it is unticked |
 | After the prototype of slice 2 (25 December 2026) | The approval dialog counts and lists nothing: "3 newly hidden, 1 no longer hidden", "3 values hidden" for a first version, "Nothing has changed." A control the document's phase can't use is not shown; one only off for the moment stays greyed with its reason. No "Your draft hides more" label. The versions are a menu in the top bar. The phase band comes with slice 2, not slice 6. A later draft keeps its version's Download beside Approve, and a "⋯" menu with the preview's download and Discard draft. An approved document's Download is always on, with slice 1's line while values wait |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":

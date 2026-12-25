@@ -45,6 +45,7 @@ import {
   downloadVersionFile,
   newVersion,
   pickDownload,
+  removeMark,
 } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
@@ -112,7 +113,7 @@ test("an approval right after a mark changes is made from the marks as they are 
   await judge(oneWordPdf, afterAMark, [{ check: "absent", values: ["Jane Roe", "Dear"] }]);
 
   await newVersion(page);
-  await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
+  await removeMark(page, "Remove mark Dear on page 1");
   const afterARemoval = await approveAndDownload(page);
   expect(afterARemoval).toMatch(/one-word-v2-redacted\.pdf$/);
   await judge(oneWordPdf, afterARemoval, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
@@ -159,8 +160,7 @@ test("while the cleaned pages show the marks can't change: the Marks panel's con
   await showCleaned(page);
 
   await expect(marksPanel(page)).toContainText("Marks can be changed on the original pages.");
-  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Dear on page 1" })).toBeDisabled();
-  await expect(marksPanel(page).getByRole("button", { name: "Change type of Dear on page 1" })).toBeDisabled();
+  await expect(marksPanel(page).getByRole("button", { name: "More for Dear" })).toBeDisabled();
   await expect(banner(page).getByRole("button", { name: "Undo" })).toBeDisabled();
   await expect(banner(page).getByRole("button", { name: "Redo" })).toBeDisabled();
   await marksPanel(page).getByRole("link", { name: "Dear" }).focus();
@@ -177,7 +177,7 @@ test("while the cleaned pages show the marks can't change: the Marks panel's con
   await expect(making(page)).toHaveCount(0);
 
   await showOriginal(page);
-  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Dear on page 1" })).toBeEnabled();
+  await expect(marksPanel(page).getByRole("button", { name: "More for Dear" })).toBeEnabled();
   await expect(marksPanel(page)).not.toContainText("Marks can be changed on the original pages.");
   await banner(page).getByRole("button", { name: "Redo" }).click();
   await expect(marks(page)).toHaveCount(2);
@@ -271,7 +271,7 @@ test("Approve stays on in the cleaned view: once approved the pages show version
   await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
-  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" })).toHaveCount(0);
+  await expect(marksPanel(page).getByRole("button", { name: "More for Jane Roe" })).toHaveCount(0);
   // An approved document shows no undo, and its Download is the band's.
   await expect(banner(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(page.getByText("Showing the original pages.")).toHaveCount(0);
@@ -478,8 +478,8 @@ test("in Pseudonymise the line after the check counts the values replaced and th
   await showOriginal(page);
 
   // A mark of the type Redacted is a box too.
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
-  await page.getByRole("button", { name: "Remove mark 0161 496 0123 on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
+  await removeMark(page, "Remove mark 0161 496 0123 on page 1");
   await markText(page, 1, twoJaneRoe, "Redacted");
   await showCleaned(page);
   await expect(notifications(page)).toContainText("Checked: no text is left under the 2 boxes, and the file's metadata is gone.");

@@ -25,7 +25,7 @@ function editText(step: EditStep): string {
     case "unticked":
       return `untick ${what}`;
     case "reach":
-      return step.reach === "every" ? `hide every place of ${what}` : `only the ticked places of ${what}`;
+      return step.reach === "every" ? `spread ${what}` : `stop spreading ${what}`;
   }
 }
 

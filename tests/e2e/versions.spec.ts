@@ -61,6 +61,7 @@ import {
   pickDownload,
   pickFromVersions,
   versionRow,
+  removeMark,
 } from "./app";
 import { judge } from "./oracle";
 import { fakeDetection, type DetectionWorkerScope, failWritesTo, holdApplied, holdWrites, refuseApply, restoreWrites, warnApply } from "./fakes";
@@ -389,7 +390,7 @@ test("version 1 gives back its file after version 2, and after an update; an upd
   await markText(page, 1, aAccount, "Financial account");
   await approve(page, /1 newly hidden/);
   await newVersion(page);
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
   await expect(marks(page)).toHaveCount(1);
   await saved(page);
   await storeUnderOlderReader(page, firstProject);
@@ -433,7 +434,7 @@ test("the pseudonymised file is made at its first download, kept, judged, and sh
 test("a version's pseudonymised file made while a draft's preview shows is that version's, and the preview shows again", async ({ page }) => {
   await versionOne(page);
   await newVersion(page);
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   // Made now, from version 1's marks: the preview waits meanwhile.

@@ -5,8 +5,8 @@
 *   **Date:** 2026-12-21
 
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 3 (sections 3 and 4).** A mark made
-> by a type's name still spreads at once, and now also ticks every place of its value left visible
-> before. The type picker has a second target, "Only here", which hides the one place: a value not
+> for all places still spreads at once, and now also ticks every place of its value left visible
+> before. The type picker offers "Only this" too, which hides the one place: a value not
 > listed before has its other places listed unticked, and it never spreads, in the document, at
 > approval or to other documents. Every place of a listed value is in the list, ticked or not.
 

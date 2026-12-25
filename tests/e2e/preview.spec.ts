@@ -29,6 +29,7 @@ import {
   type PointBox,
   approveAndDownload,
   proposalGate,
+  removeMark,
 } from "./app";
 import { test } from "./coverage";
 import { refuseApply, warnApply } from "./fakes";
@@ -111,7 +112,7 @@ test("a box over part of a drawing gives out the file with a warning that stays 
   // one-word.pdf's approval asks here about its value, which stays visible, so this document can be approved.
   await proposalGate(page).getByRole("button", { name: /^Keep .+ visible$/ }).click();
   await expect(proposalGate(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Remove mark Box on page 2" }).click();
+  await removeMark(page, "Remove mark Box on page 2");
   await drawBox(page, 2, allOfSignature, "Signature");
   await expect(page.getByRole("alert")).toHaveText([warning]);
   await expect(warnedPlaces(page, 2)).toHaveCount(1);
@@ -147,7 +148,7 @@ test("a box over part of a drawing outlines the area a box must cover, and a box
   outline.forEach((edge, index) => expect(edge).toBeCloseTo(signatureReach[index] ?? NaN, 0));
 
   // The user draws over the outline, edge to edge, in place of the partial box.
-  await page.getByRole("button", { name: "Remove mark Box on page 2" }).click();
+  await removeMark(page, "Remove mark Box on page 2");
   await drawBox(page, 2, outline, "Signature");
   const output = await applyAndDownload(page);
   await expect(page.getByRole("alert")).toHaveCount(0);

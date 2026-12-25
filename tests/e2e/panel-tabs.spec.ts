@@ -7,7 +7,7 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { addDocuments, approve, dear, drawBox, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, pickType, setMode, show, tabTo, type PointBox, asks, hideAll, proposalGate } from "./app";
+import { addDocuments, approve, dear, drawBox, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, pickType, setMode, show, tabTo, type PointBox, asks, hideAll, proposalGate, removeMark, changeType } from "./app";
 import { accept, announced, checked, chooseProfile, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, statement, stopButton, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
@@ -168,7 +168,7 @@ test("a type picker opened under Marks while the model reads stays open as the r
   await runButton(page).click();
   await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 1 of 1");
   await marksTab(page).click();
-  await marksPanel(page).getByRole("button", { name: /^Change type of Dear/ }).click();
+  await changeType(marksPanel(page), /^Change type of Dear/);
   const picker = marksPanel(page).getByRole("combobox", { name: "Type for this mark" });
   await picker.fill("Pers");
   await model.release();
@@ -304,7 +304,7 @@ test("a click on a mark on the page brings Marks forward with its row at the top
   }
 
   await drawn.nth(150).hover(throughSurface);
-  // The cross unticks that place, which stays in the marks, left visible, and is not offered again
+  // The cross unticks that value, which stays in the marks, left visible, and is not offered again
   // (docs/designs/phased-workbench.md, section 3).
   await page.locator("#page-2 [data-place-cross]:not(.opacity-0)").first().click(throughSurface);
   await expect(page.locator("#page-2 [data-visible]")).toHaveCount(1);
@@ -347,11 +347,11 @@ test("undo and redo of a step on marks bring Marks forward when the mark is ther
   await steps(page, "Undo", "mark a box", "Findings", "Findings");
   await steps(page, "Redo", "mark a box", "Findings", "Marks", "Box");
 
-  await marksPanel(page).getByRole("button", { name: /^Change type of Ref/ }).click();
+  await changeType(marksPanel(page), /^Change type of Ref/);
   await pickType(page, "Company");
   await steps(page, "Undo", "type of Ref", "Findings", "Marks", "Ref");
   await steps(page, "Redo", "type of Ref", "Findings", "Marks", "Ref");
-  await marksPanel(page).getByRole("button", { name: /^Remove mark Ref/ }).click();
+  await removeMark(marksPanel(page), /^Remove mark Ref/);
   await steps(page, "Undo", "remove Ref", "Findings", "Marks", "Ref");
   await steps(page, "Redo", "remove Ref", "Findings", "Findings");
 });

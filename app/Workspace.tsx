@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PageModel, PlacedImage } from "../engine/model/document";
+import type { PageModel, PageText, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
@@ -191,8 +191,7 @@ export function Workspace(props: WorkspaceProps) {
                 onVisible={(page, detail) => viewer.show(source, page, detail)}
                 onMark={marks.propose}
                 onPick={(type) => marks.add(type)}
-                onPickHere={marks.addHere}
-                foot={marks.foot}
+                pickHere={marks.pickHere}
                 onCancel={marks.cancel}
                 checked={checked}
                 standIns={props.standIns}
@@ -205,7 +204,7 @@ export function Workspace(props: WorkspaceProps) {
         <ZoomControls zoom={zoom} find={props.find} />
         {props.find.open && <SearchBar bar={props.find} locked={props.locked} search={search} marks={marks} canMark={editing} />}
       </div>
-      <SidePanel {...props} editable={editing} pageImages={viewer.images.original} step={step} />
+      <SidePanel {...props} editable={editing} pageImages={viewer.images.original} step={step} texts={viewer.texts} onNeedText={viewer.readText} />
     </div>
   );
 }
@@ -290,18 +289,26 @@ function FindingsSide({ panel, tabs, marks, cleaned, onAccept }: {
   );
 }
 
+/** The text of the pages read so far, and what asks for another's. */
+interface PageTexts {
+  readonly texts: ReadonlyMap<PageIndex, PageText>;
+  readonly onNeedText: (page: PageIndex) => void;
+}
+
 /** The marks panel, with the gate and the new marks strip under its heading. */
-function MarksSide({ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, front, pages }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling" | "approved"> & {
+function MarksSide({ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, front, pages, texts, onNeedText }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling" | "approved"> & {
   readonly editable: boolean;
   readonly cleaned: boolean;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
   readonly step: ProposedStep;
   readonly front: WorkspaceProps["tabs"]["front"] | undefined;
   readonly pages: DocumentHandle["pages"];
-}) {
+} & PageTexts) {
   return (
     <MarksPanel
       id={MARKS_PANEL_ID}
+      texts={texts}
+      onNeedText={onNeedText}
       front={front}
       marks={marks.places}
       canMark={editable}
@@ -310,6 +317,7 @@ function MarksSide({ marks, review, images, labelling, approved, editable, clean
       typeOptions={marks.typeOptions}
       focus={marks}
       onRetype={marks.retype}
+      onTickPlace={marks.tickPlace}
       onTickRow={marks.tickRow}
       onReach={marks.setReach}
       lost={review.lost}
@@ -341,7 +349,9 @@ function SidePanel({
   approved,
   pageImages,
   step,
-}: WorkspaceProps & {
+  texts,
+  onNeedText,
+}: WorkspaceProps & PageTexts & {
   /** Whether the marks, and the answers at the gate, can be changed now: on the original pages only. */
   readonly editable: boolean;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
@@ -360,7 +370,7 @@ function SidePanel({
       <Splitter label={label} panel={SIDE_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
       <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.marks }}>
         {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} onAccept={() => setAccepts((count) => count + 1)} />}
-        <MarksSide key={accepts} {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step }} front={front} pages={handle.pages} />
+        <MarksSide key={accepts} {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, texts, onNeedText }} front={front} pages={handle.pages} />
       </div>
     </>
   );

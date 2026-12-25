@@ -206,14 +206,14 @@ interface MarkCrossesProps {
   /** The marks and found values whose cross shows: pointed at a moment ago, highlighted from the panel, clicked or stepped to. */
   readonly shown: ReadonlySet<CrossId>;
   readonly onSelect: (mark: Mark["id"]) => void;
-  /** Unticks a hidden place, or ticks a visible one. */
+  /** Presses the cross of a hidden place, or the tick of a visible one. */
   readonly onToggle: (mark: Mark) => void;
 }
 
 /**
- * A cross on each place of the page, at its first box here, that unticks that place alone, or on a
- * place left visible a tick that ticks it again (docs/designs/phased-workbench.md, section 3,
- * rule 6). The page's surface takes the pointer for it (usePointerMarking); the keyboard reaches it
+ * A cross on each place of the page, at its first box here, that unticks every place of its value,
+ * or on a place left visible a tick that takes it back (`useMarks.ts:toggle`;
+ * docs/designs/phased-workbench.md, section 3, rule 6). The page's surface takes the pointer for it (usePointerMarking); the keyboard reaches it
  * by Tab, and keeps it: the place stays, drawn the other way.
  */
 function MarkCrosses({ page, marks, visible, shown, onSelect, onToggle }: MarkCrossesProps) {

@@ -33,6 +33,8 @@ import {
   hideAll,
   newVersion,
   approveAndDownload,
+  removeMark,
+  changeType,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -151,17 +153,17 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await showOriginal(page);
   await show(page, "letter-a.pdf");
   await newVersion(page);
-  await marks(page).getByRole("button", { name: /^Change type of / }).first().click();
+  await changeType(marks(page), /^Change type of /);
   await pickType(page, "Address");
   await approve(page, undefined);
   await show(page, spellings);
   // A was approved for its download, so its changes are a draft of version 2.
   await newVersion(page);
-  await marks(page).filter({ hasText: "Jane Roe" }).getByRole("button", { name: /^Change type of / }).click();
+  await changeType(marks(page).filter({ hasText: "Jane Roe" }), /^Change type of /);
   await pickType(page, "Address");
   // CUJ 10: "J. Roe" unmarked and marked again.
   await show(page, spellings);
-  await marks(page).filter({ hasText: "J. Roe" }).getByRole("button", { name: /^Remove mark / }).click();
+  await removeMark(marks(page).filter({ hasText: "J. Roe" }), /^Remove mark /);
   await markText(page, 1, jRoe, "Person");
   // CUJ 12: "Ms Roe" marked and given PERSON_3; then "J. Roe" linked into it.
   await markText(page, 1, msRoe, "Person");

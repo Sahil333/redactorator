@@ -4,29 +4,21 @@ import { plural } from "./marks";
 /** The place a step of `by` from `at` goes to among `count`, round from either end; the first step goes to the first place, or back to the last. */
 export const stepFrom = (at: number | undefined, by: number, count: number) => (at === undefined ? (by > 0 ? 0 : count - 1) : (at + by + count) % count);
 
-/**
- * "3 places", or "Place 2 of 3" while one of them is shown. With `hidden`, the places ticked: "1 of
- * 3 places" while some are left visible, and "3 places, left visible" while none is ticked.
- */
-function placesText(count: number, at: number | undefined, hidden = count): string {
-  if (at !== undefined) return `Place ${at + 1} of ${count}`;
-  if (hidden === count) return plural(count, "place");
-  return hidden === 0 ? `${plural(count, "place")}, left visible` : `${hidden} of ${plural(count, "place")}`;
-}
+/** "3 places", or "Place 2 of 3" while one of them is shown. */
+const placesText = (count: number, at: number | undefined) => (at === undefined ? plural(count, "place") : `Place ${at + 1} of ${count}`);
 
 /**
- * `placesText`, in the room its longest form takes, so what follows it, the arrows, stays under the
- * pointer as the text changes. The longest form is drawn hidden, beside the text and out of its
- * text content.
+ * `placesText`, in the room its longest form takes, "Place 3 of 3", so what follows it, the arrows,
+ * stays under the pointer as the text changes. The longest form is drawn hidden, beside the text and
+ * out of its text content.
  */
-export function PlacesCount({ count, at, hidden }: { readonly count: number; readonly at: number | undefined; readonly hidden?: number }) {
-  const [stepping, resting] = [placesText(count, count - 1), placesText(count, undefined, hidden)];
+export function PlacesCount({ count, at }: { readonly count: number; readonly at: number | undefined }) {
   return (
     <span
-      data-widest={stepping.length >= resting.length ? stepping : resting}
+      data-widest={placesText(count, count - 1)}
       className="inline-grid tabular-nums after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-widest)]"
     >
-      <span className="col-start-1 row-start-1">{placesText(count, at, hidden)}</span>
+      <span className="col-start-1 row-start-1">{placesText(count, at)}</span>
     </span>
   );
 }
