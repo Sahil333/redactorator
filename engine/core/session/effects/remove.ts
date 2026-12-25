@@ -14,6 +14,7 @@ import { sha256 } from "../../hash";
 import { everyFindingsFile } from "../../stored/findings";
 import { ocrDocumentFolder } from "../../stored/ocr";
 import { originalPath, preparedPaths, recordsIn } from "../../stored/projects";
+import { versionsPath } from "../../stored/versions";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 
@@ -69,7 +70,8 @@ export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"
     for (const path of queuedFiles(folder, id)) host.file(path, undefined);
     // Until the record has landed, the document's working copy and original stay, so a project
     // whose record could not be saved still opens with it.
-    if (await host.flush()) await Promise.allSettled([...preparedPaths(folder, READER_TAG, id), originalPath(folder, document)].map((path) => store.remove(path)));
+    // Its versions go with it; the entry of its file keeps the last one's number (docs/designs/phased-workbench.md, section 8).
+    if (await host.flush()) await Promise.allSettled([...preparedPaths(folder, READER_TAG, id), originalPath(folder, document), versionsPath(folder, id)].map((path) => store.remove(path)));
     return { ok: true, value: undefined };
   }
 
@@ -101,6 +103,6 @@ export async function clearRemoved(store: Store, folder: string, project: Projec
     const bytes = await store.read(path);
     if (bytes !== undefined && fingerprints.has(await sha256(bytes))) originals.push(path);
   }
-  const paths = held.flatMap(({ id }) => [...queuedFiles(folder, id), ...preparedPaths(folder, READER_TAG, id)]);
+  const paths = held.flatMap(({ id }) => [...queuedFiles(folder, id), ...preparedPaths(folder, READER_TAG, id), versionsPath(folder, id)]);
   await Promise.allSettled([...paths, ...originals].map((path) => store.remove(path)));
 }

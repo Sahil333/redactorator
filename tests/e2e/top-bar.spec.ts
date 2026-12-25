@@ -494,7 +494,8 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
     ["Projects", `Rename ${firstProject}`],
     ["Add documents"],
     ["Auto", "Patterns: Universal only", "Select text", "Draw box", "Undo", "Redo"],
-    ["Redact", "Pseudonymise", "Show cleaned pages", "Download preview", "Approve"],
+    // Approve stands in the phase band under the bar (docs/designs/phased-workbench.md, section 2).
+    ["Redact", "Pseudonymise", "Show cleaned pages", "Download preview"],
     ["Restore"],
     ["Settings"],
   ];

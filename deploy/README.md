@@ -779,10 +779,12 @@ it, with the host's scripts under `host/`; this is the recipe it follows,
 proven by hand in slice D1. `deploy/host/install` installs Node as below, and
 `deploy/host/place` the driver.
 
-On the developer's machine, from a clean checkout of the commit:
+On the developer's machine, from a clean checkout of the commit. The build
+takes the commit id as `VITE_BUILD`, which each version a user approves
+records (docs/designs/phased-workbench.md, section 8):
 
 ```sh
-pnpm build
+VITE_BUILD=$(git rev-parse --short=12 HEAD) pnpm build
 pnpm build:server
 release=$(mktemp -d)
 cp -R dist "$release/dist"

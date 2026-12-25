@@ -6,11 +6,11 @@ import { PickFiles } from "./PickFiles";
 import { Logo } from "./Logo";
 import { SettingsPanel, type AutoSettings, type ReadingSetting } from "./SettingsPanel";
 import type { Tool } from "./marks";
-import { projectName, type ReviewState } from "../engine/model/project";
+import { projectName, type Phase, type ProjectDocument } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
 import { checkedFile } from "./useCleanedView";
-import { lockText, type Lock } from "./errors";
 import { restoreIcon } from "./RestoreTab";
+import { VersionsMenu } from "./VersionsMenu";
 
 // A text cursor and a dashed square.
 const tools: readonly { readonly id: Tool; readonly label: string; readonly icon: string; readonly dashed: boolean }[] = [
@@ -29,13 +29,10 @@ export interface Editing {
   /** A new mark waits for its type, or the engine is at work: nothing can be applied or exported. */
   readonly busy: boolean;
   readonly cleaned: CleanedView;
-  readonly review: ReviewState;
-  /** Whether the Session takes an approval of the document now: not, for one, during its run of Auto mode. */
-  readonly canApprove: boolean;
-  /** Why it is refused, when values hidden in other documents wait for an answer here. */
-  readonly approveWhy?: string | undefined;
-  /** Approves the document; its values are proposed to the project's other documents. */
-  readonly onApprove: () => void;
+  /** Its phase, from its record (docs/designs/phased-workbench.md, section 2). */
+  readonly phase: Phase;
+  /** Whether it is a draft of a later version: its own Download is in the band's ⋯ menu then. */
+  readonly laterDraft: boolean;
   /** Labelling mode only. */
   readonly onExportLabels: () => void;
 }
@@ -60,6 +57,14 @@ export interface Restoring {
   readonly onOpen: () => void;
   /** Saves the result in front, with its button's name; undefined while no restore tab is in front. */
   readonly download: { readonly label: string; readonly onClick: () => void } | undefined;
+}
+
+/** The open document's versions: New version on an approved one, and the menu of its versions, which shows also when it can't be opened. */
+export interface Versions {
+  readonly document: Pick<ProjectDocument, "versions" | "file">;
+  /** Present on an approved document. */
+  readonly onNewVersion?: (() => void) | undefined;
+  readonly onDownload: (version: number) => void;
 }
 
 export interface History {
@@ -87,6 +92,7 @@ interface TopBarProps {
   /** Undefined while no document is open. */
   readonly history: History | undefined;
   readonly editing: Editing | undefined;
+  readonly versions: Versions | undefined;
   readonly auto: Auto;
   readonly appearance: Appearance;
   /** Absent while the cleaned pages show, where the appearance can't be changed. */
@@ -288,14 +294,17 @@ function EyeButton({ editing, mode }: { readonly editing: Editing; readonly mode
   );
 }
 
-/** Download: of the restore result in front, else of the open document's cleaned file, named for the mode. */
+/**
+ * Download: of the restore result in front, else of the open document's preview, named for the
+ * mode. An approved document's Download, and a later draft's, are in the band.
+ */
 function DownloadButton({ editing, mode, result }: { readonly editing: Editing | undefined; readonly mode: Mode; readonly result: Restoring["download"] }) {
   if (result !== undefined) return <IconButton label={result.label} icon="download" onClick={result.onClick} />;
-  if (editing === undefined) return null;
+  if (editing === undefined || editing.phase === "approved" || editing.laterDraft) return null;
   const { cleaned } = editing;
   return (
     <IconButton
-      label={checkedFile(mode, editing.review === "approved").download}
+      label={checkedFile(mode).download}
       icon="download"
       why={cleaned.off}
       aria-disabled={cleaned.making || cleaned.saving || undefined}
@@ -314,26 +323,17 @@ function ExportLabels({ editing }: { readonly editing: Editing }) {
   );
 }
 
-function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: Lock | undefined }) {
-  if (editing.review === "approved")
-    return (
-      <span data-tour="approve" className="rounded-md border border-pass/40 bg-pass-wash px-3 py-1.5 text-pass">
-        Approved
-      </span>
-    );
-  const why = lockText("approve", lock) ?? editing.approveWhy;
+/** New version, on an approved document, and the menu of its versions. */
+function VersionButtons({ versions }: { readonly versions: Versions }) {
   return (
-    <button
-      type="button"
-      aria-description={why}
-      title={why}
-      disabled={editing.busy || editing.away || !editing.canApprove}
-      onClick={editing.onApprove}
-      data-tour="approve"
-      className="rounded-md border border-ink px-3 py-1.5 hover:bg-paper-sunk disabled:opacity-40"
-    >
-      Approve
-    </button>
+    <>
+      {versions.onNewVersion !== undefined && (
+        <button type="button" onClick={versions.onNewVersion} className="h-8 rounded-md border border-rule px-3 hover:bg-paper-sunk">
+          New version
+        </button>
+      )}
+      <VersionsMenu document={versions.document} onDownload={versions.onDownload} />
+    </>
   );
 }
 
@@ -353,8 +353,9 @@ function Divider() {
  * decision 52). The keyboard's order is the same.
  */
 export function TopBar(props: TopBarProps) {
-  const { labelling, saveState, history, editing, restoring } = props;
-  const { lock } = props.auto.findings;
+  const { labelling, saveState, history, editing, restoring, versions } = props;
+  // An approved document takes no marks, undo or run: those controls are not shown (owner, 25 December 2026).
+  const marking = editing?.phase !== "approved";
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
       <Logo />
@@ -395,18 +396,22 @@ export function TopBar(props: TopBarProps) {
         </svg>
       </PickFiles>
       <Divider />
-      <Group>
-        <AutoControls {...props.auto} />
-        {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
-        {history && <HistoryButtons history={history} />}
-      </Group>
-      <Divider />
+      {marking && (
+        <>
+          <Group>
+            <AutoControls {...props.auto} />
+            {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+            {history && <HistoryButtons history={history} />}
+          </Group>
+          <Divider />
+        </>
+      )}
       <Group>
         {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
         <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
         {editing && <EyeButton editing={editing} mode={props.mode} />}
         <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
-        {editing && <Approve editing={editing} lock={lock} />}
+        {versions && <VersionButtons versions={versions} />}
         {editing && labelling && <ExportLabels editing={editing} />}
       </Group>
       <Divider />

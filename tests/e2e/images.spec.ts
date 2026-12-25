@@ -47,10 +47,10 @@ async function joins(page: Page, file: string): Promise<void> {
 
 // CUJ 11: a photo of a form, in each format; in JPEG one taken sideways, and one with location data and a thumbnail.
 const journeys = [
-  { fixture: "fixtures/picture-sideways.jpg", entry: "picture-sideways-jpeg", format: "jpeg", saved: "picture-sideways-redacted.jpg", size: [560, 280] },
-  { fixture: "fixtures/picture-meta.jpg", entry: "picture-meta-jpeg", format: "jpeg", saved: "picture-meta-redacted.jpg", size: [640, 240] },
-  { fixture: "fixtures/picture-meta.png", entry: "picture-meta-png", format: "png", saved: "picture-meta-redacted.png", size: [640, 240] },
-  { fixture: "fixtures/picture-meta.webp", entry: "picture-meta-webp", format: "webp", saved: "picture-meta-redacted.webp", size: [640, 240] },
+  { fixture: "fixtures/picture-sideways.jpg", entry: "picture-sideways-jpeg", format: "jpeg", saved: "picture-sideways-v1-redacted.jpg", size: [560, 280] },
+  { fixture: "fixtures/picture-meta.jpg", entry: "picture-meta-jpeg", format: "jpeg", saved: "picture-meta-v1-redacted.jpg", size: [640, 240] },
+  { fixture: "fixtures/picture-meta.png", entry: "picture-meta-png", format: "png", saved: "picture-meta-v1-redacted.png", size: [640, 240] },
+  { fixture: "fixtures/picture-meta.webp", entry: "picture-meta-webp", format: "webp", saved: "picture-meta-v1-redacted.webp", size: [640, 240] },
 ] as const;
 
 for (const journey of journeys) {

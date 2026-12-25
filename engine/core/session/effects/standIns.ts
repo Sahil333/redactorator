@@ -5,7 +5,8 @@ import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import type { PageText } from "../../../model/document";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
-import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
+import type { Mark } from "../../../model/marks";
+import type { DocumentId, ProjectDocument } from "../../../model/project";
 import { give, link, split, type LinkRefusal, type StandInTable } from "../../../model/standIns";
 import { needsPageText, stretchValues, type StretchValue } from "../../../model/stretches";
 import { standInsJson } from "../../formats/standIns";
@@ -34,15 +35,13 @@ export async function textsOf(source: Giving["source"], document: ProjectDocumen
 }
 
 /**
- * The values of a ready document's stretches, in the order stand-ins are given in, or undefined
- * when the document is not ready: its marks are not yet placed, preparing it failed, or it has two
- * marks that partly overlap and its stored page text cannot be read. Marks that lost their
- * position are left out.
+ * The values of the stretches `marks` make in a ready document, in the order stand-ins are given
+ * in, or undefined when the document is not ready: its marks are not yet placed, preparing it
+ * failed, or it has two marks that partly overlap and its stored page text cannot be read.
  */
-async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument): Promise<readonly StretchValue[] | undefined> {
+async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument, marks: readonly Mark[]): Promise<readonly StretchValue[] | undefined> {
   const status = view.parts.documents.get(document.id);
   if (status === undefined || status.failed !== undefined) return undefined;
-  const marks = document.marks.filter((mark) => !status.lost.includes(mark.id));
   const texts = needsPageText(marks) ? await textsOf(source, document) : { ok: true as const, value: new Map<PageIndex, PageText>() };
   if (!texts.ok) return undefined;
   const values = stretchValues(marks, texts.value);
@@ -50,19 +49,17 @@ async function valuesOf(view: SessionView, source: Giving["source"], document: P
 }
 
 /**
- * Steps 2 to 5 of "When a stand-in is given", for the marks of the state the gate allowed: every
- * value of every ready document gets a record if it has none, in the order of the documents, then
- * their pages, then their stretches. The records are added to the table as it is once the values
- * are found, so a link or a split made meanwhile is kept. The table, if it gained one, is queued
- * for saving; then every queued save must land, also when nothing was added, since an earlier save
- * may have failed. The table and its revision, or `save-failed`.
+ * Steps 2 to 5 of "When a stand-in is given", for the values `marks` make in `document`: each gets a
+ * record if it has none, in the order of its pages, then its stretches. Only that document's values
+ * are given, not the project's (docs/designs/phased-workbench.md, slice 2). The records are added to
+ * the table as it is once the values are found, so a link or a split made meanwhile is kept. The
+ * table, if it gained one, is queued for saving; then every queued save must land, also when nothing
+ * was added, since an earlier save may have failed. The table and its revision, or `save-failed`.
  */
-export async function giveStandIns(view: SessionView, giving: Giving): Promise<Result<{ readonly table: StandInTable; readonly revision: number }>> {
+export async function giveStandIns(view: SessionView, giving: Giving, document: ProjectDocument, marks: readonly Mark[]): Promise<Result<{ readonly table: StandInTable; readonly revision: number }>> {
   const found = new Map<DocumentId, readonly StretchValue[]>();
-  for (const document of joined(view.parts.record.present.project)) {
-    const values = await valuesOf(view, giving.source, document);
-    if (values !== undefined) found.set(document.id, values);
-  }
+  const values = await valuesOf(view, giving.source, document, marks);
+  if (values !== undefined) found.set(document.id, values);
   const now = giving.latest();
   if (now === undefined) return { ok: false, error: { code: "session-closed" } };
   const { table, revision } = now;

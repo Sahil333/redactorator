@@ -283,6 +283,8 @@ id=$(git rev-parse --short=12 HEAD)
 [[ $mode == emergency ]] && id="$id-emergency"
 
 # The pack, by the recipe of deploy/README.md, "The pack".
+# Each version a user approves records the build that made it (docs/designs/phased-workbench.md, section 8).
+export VITE_BUILD=$id
 if [[ $mode == emergency ]]; then pnpm build --mode remove-worker; else pnpm build; fi
 pnpm build:server
 release="$work/release"

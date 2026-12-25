@@ -112,6 +112,8 @@ export function createEngine(
     readonly lock: LockPort;
     readonly allowance: AllowancePort;
     readonly codec: ImageCodec;
+    /** The build's name, which each version records: its commit id, or "development". */
+    readonly build: string;
   },
 ): Engine {
   const client = pdfClient(start.startPdfWorker);
@@ -158,6 +160,7 @@ export function createEngine(
     // The OCR client starts its worker for a reading or a layer step, and the Session ends it when its queue is empty or it closes.
     ocr: ocrClient(start.startOcrWorker),
     intake: take,
+    build: start.build,
     allowance,
     addCustomType: (name) => addCustomType(name),
   };

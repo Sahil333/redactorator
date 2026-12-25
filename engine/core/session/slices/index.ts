@@ -1,7 +1,7 @@
 import type { EditStep, ProposalStep, ReviewStep, UndoStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
 import { byPlace, itemKey, type Mark } from "../../../model/marks";
-import { everyDocument, type DocumentId, type Project } from "../../../model/project";
+import { everyDocument, phaseOf, type DocumentId, type Project } from "../../../model/project";
 import { spreadHere } from "../../../model/spread";
 import type { StandInTable } from "../../../model/standIns";
 import type { Edits, ReviewEdits, SessionChange } from "../changes";
@@ -14,7 +14,7 @@ import { answerKind, firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
 import { firstProposals, proposals, type ProposalsPart } from "./proposals";
-import { kept, mode, output, warnings, type KeptPart, type OutputPart, type WarningsPart } from "./output";
+import { kept, mode, output, shownVersion, warnings, type KeptPart, type OutputPart, type ShownVersionPart, type WarningsPart } from "./output";
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstUndoOrder, undoOrder, type UndoOrderPart } from "./undoOrder";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
@@ -25,6 +25,8 @@ export interface SessionParts {
   readonly operation: OperationPart;
   readonly viewer: ViewerPart;
   readonly output: OutputPart | undefined;
+  /** A version's kept file the PDF worker holds as its output, to draw. */
+  readonly shownVersion: ShownVersionPart;
   readonly kept: KeptPart;
   readonly warnings: WarningsPart;
   readonly mode: Mode;
@@ -45,6 +47,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   operation: firstOperation,
   viewer: firstViewer,
   output: undefined,
+  shownVersion: undefined,
   kept: new Map(),
   warnings: new Map(),
   mode: "redact",
@@ -95,7 +98,8 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
  * name the value when it is one and has text.
  */
 function answerStep(change: Extract<SessionChange, { readonly type: "proposalsAnswered" }>, before: MarksPart): ProposalStep | undefined {
-  if (answerKind(change.answer, documentIn(before, change.document)?.review) === "note") return undefined;
+  const document = documentIn(before, change.document);
+  if (answerKind(change.answer, document && phaseOf(document)) === "note") return undefined;
   const [key] = change.keys;
   const value = change.keys.length === 1 ? before.project.hidden.find((each) => each.key === key && each.image === undefined) : undefined;
   const [first] = change.marks;
@@ -139,7 +143,8 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
   restored: (document, edits) => ({ type: "restored", document, ...edits }),
   // A new mark's other places are found after it lands: they belong to its step, whatever was done since.
   amended: (change) => (change.type === "markSpread" ? { document: change.document, amend: (edits) => ({ ...edits, marks: spreadHere(edits.marks, change) ?? edits.marks }) } : undefined),
-  ends: (change) => (change.type === "approved" || change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : []),
+  ends: (change) =>
+    change.type === "approved" || change.type === "draftDiscarded" || change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : [],
 };
 
 const marksHistory = history(marks, marksKeeping);
@@ -162,6 +167,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     operation: operation(parts.operation, change),
     viewer: viewer(parts.viewer, change),
     output: output(parts.output, change),
+    shownVersion: shownVersion(parts.shownVersion, change),
     kept: kept(parts.kept, change),
     warnings: warnings(parts.warnings, change),
     mode: mode(parts.mode, change),
@@ -177,6 +183,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.operation === parts.operation &&
     next.viewer === parts.viewer &&
     next.output === parts.output &&
+    next.shownVersion === parts.shownVersion &&
     next.kept === parts.kept &&
     next.warnings === parts.warnings &&
     next.mode === parts.mode &&

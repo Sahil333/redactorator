@@ -88,27 +88,30 @@ export async function recordNotifications(page: Page): Promise<() => Promise<str
   };
 }
 
+// The phase band's own announcements, as its step changes, are left out here: tests/e2e/phase-band.spec.ts hears them.
+const liveRegions = ".sr-only[aria-live=polite]:not([data-phase-said])";
+
 /** What the visually hidden live region tells a screen reader of the project's run, while it says `text`. */
-export const announced = (page: Page, text: string): Locator => page.locator(".sr-only[aria-live=polite]", { hasText: text });
+export const announced = (page: Page, text: string): Locator => page.locator(liveRegions, { hasText: text });
 
 /**
  * Records every text the visually hidden live regions say from now on, each change once, even one
  * said only for a moment; the returned function reads them.
  */
 export async function recordAnnouncements(page: Page): Promise<() => Promise<string[]>> {
-  await page.evaluate(() => {
+  await page.evaluate((selector) => {
     const said: string[] = [];
     Reflect.set(globalThis, "announcements", said);
     const shown = new Map<Element, string>();
     new MutationObserver(() => {
-      for (const region of document.querySelectorAll(".sr-only[aria-live=polite]")) {
+      for (const region of document.querySelectorAll(selector)) {
         const text = region.textContent;
         if (text === shown.get(region)) continue;
         shown.set(region, text);
         if (text !== "") said.push(text);
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
-  });
+  }, liveRegions);
   return async () => {
     const said: unknown = await page.evaluate(() => Reflect.get(globalThis, "announcements"));
     return Array.isArray(said) ? said.filter((text) => typeof text === "string") : [];

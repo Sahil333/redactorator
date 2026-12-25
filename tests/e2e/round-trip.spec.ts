@@ -32,6 +32,7 @@ import {
   standInRows,
   asks,
   hideAll,
+  newVersion,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -149,6 +150,7 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await show(page, spellings);
   await showOriginal(page);
   await show(page, "letter-a.pdf");
+  await newVersion(page);
   await marks(page).getByRole("button", { name: /^Change type of / }).first().click();
   await pickType(page, "Address");
   await approve(page, undefined);

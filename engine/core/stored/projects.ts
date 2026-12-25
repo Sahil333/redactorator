@@ -16,6 +16,7 @@ import {
   parseImages,
   parseProject,
   parseProject4,
+  PROJECT_4_VERSION,
   parseSettings,
   parseTexts,
   project4Json,
@@ -28,8 +29,8 @@ import {
   defaultSettings,
   everyDocument,
   RECORDS_FOLDER,
+  withDraft,
   type DocumentId,
-  type DraftStart,
   type Project,
   type ProjectDocument,
   type Settings,
@@ -40,7 +41,7 @@ import type { LockPort } from "../ports";
 import { sha256 } from "../hash";
 import type { Store } from "../../storage/store";
 import { parseState, stateJson } from "../formats/findings";
-import { everyFindingsFile, findingsFiles, modelFindingsFiles, readHits, readParsed } from "./findings";
+import { everyFindingsFile, findingsFiles, modelFindingsFiles, readHits, readParsed, type FindingsFormat } from "./findings";
 import { readModelHits } from "./modelFindings";
 
 const SETTINGS_FILE = `${RECORDS_FOLDER}/settings.json`;
@@ -166,21 +167,6 @@ async function findProjectFile(store: Store, folder: string, tag: ReaderTag): Pr
   return undefined;
 }
 
-const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
-
-/** `document` as a first draft, with nothing to go back to: what a document of today's build becomes when it was started. */
-const firstDraft = (document: ProjectDocument): ProjectDocument => ({ ...document, review: "in-review", draft: { start: emptyStart, runs: [] } });
-
-/**
- * A format-3 project as format 4 holds it (docs/designs/phased-workbench.md, section 10): a document
- * with marks, or in review or approved, is a first draft with the same marks and no source; any
- * other is not started. An approved one has to be approved once more, since no file of it was kept.
- */
-function takenOver(project: Project): Project {
-  const documents = everyDocument(project).map((document) => (document.marks.length > 0 || document.review !== "not-started" ? firstDraft(document) : { ...document, review: "not-started" as const }));
-  return { ...project, documents };
-}
-
 /** The project in `folder` as this build sees it now, or why it can't be read; undefined when there is none. */
 export async function readProject(store: Store, folder: string, tag: ReaderTag): Promise<ReadProject | UnreadableProject | undefined> {
   if (!(await store.folders(folder)).includes(RECORDS_FOLDER)) return undefined;
@@ -192,10 +178,9 @@ export async function readProject(store: Store, folder: string, tag: ReaderTag):
     return { folder, project: read.project, record: { kind: "4", reader: read.reader, ...(current && { current }) } };
   }
   if (three === undefined || current === undefined) return undefined;
-  const project = parseProject(decoder.decode(three.file));
-  if (typeof project === "string") return { folder, problem: project };
-  const approved = everyDocument(project).some(({ review }) => review === "approved");
-  return { folder, project: takenOver(project), record: { kind: "3", source: three.source, from: current, approved } };
+  const taken = parseProject(decoder.decode(three.file));
+  if (typeof taken === "string") return { folder, problem: taken };
+  return { folder, project: taken.project, record: { kind: "3", source: three.source, from: current, approved: taken.approved } };
 }
 
 export type ProjectEntries = readonly (ReadProject | UnreadableProject)[];
@@ -204,6 +189,13 @@ export async function listProjects(store: Store, tag: ReaderTag): Promise<Projec
   const folders = (await store.folders("")).filter((folder) => folder !== RECORDS_FOLDER);
   const entries = await Promise.all(folders.map((folder) => readProject(store, folder, tag)));
   return entries.filter((entry) => entry !== undefined);
+}
+
+/** The project's record as `project-4.json` holds it on disk now, or undefined when it is missing or can't be read. */
+export async function storedRecord(store: Store, folder: string): Promise<Project | undefined> {
+  const file = await store.read(record4File(folder)).catch(() => undefined);
+  const read = file === undefined ? undefined : parseProject4(decoder.decode(file));
+  return read === undefined || typeof read === "string" ? undefined : read.project;
 }
 
 /** Writes the project's record, `project-4.json`, as last written by this build; no `project.json` is written again. */
@@ -223,7 +215,7 @@ const dropped = stateJson({ kind: "dropped", reason: "reader-changed" });
  * Leaves in `own`, a reader folder, only the notice that a reader change dropped `document`'s
  * findings, for each stage whose hits `other` holds in `format`: its positions belong to another reader.
  */
-async function droppedFindings(store: Store, other: string, own: string, document: DocumentId, format: "4" | "3"): Promise<void> {
+async function droppedFindings(store: Store, other: string, own: string, document: DocumentId, format: FindingsFormat): Promise<void> {
   await Promise.all(everyFindingsFile(own, document).map((path) => store.remove(path)));
   if ((await readHits(store, other, document, format)) !== undefined) await store.write(findingsFiles(own, document).state, dropped);
   if ((await readModelHits(store, other, document, format)) !== undefined) await store.write(modelFindingsFiles(own, document).state, dropped);
@@ -259,8 +251,8 @@ async function takeOver(store: Store, { folder, project }: ReadProject, source: 
         const texts = await oldTexts(store, folder, source, document);
         return { ...document, marks: document.marks.map((mark): Mark => (mark.target.kind === "text" ? { ...mark, target: migratePieces(mark.target, texts) } : mark)) };
       }
-      const open = await copiedFindings(store, own, document.id);
-      return open && document.draft === undefined ? firstDraft(document) : document;
+      // A document with findings open is a first draft too.
+      return (await copiedFindings(store, own, document.id)) ? withDraft(document) : document;
     }),
   );
   const taken = { ...project, documents, takenFrom: from };
@@ -351,7 +343,6 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
         pages: reading.texts.length,
         marks: [],
         visible: [],
-        review: "not-started",
         versions: [],
         shown: [],
         removedSeen: [],
@@ -442,7 +433,7 @@ export function createProject(
  */
 export async function hasNewerRecord(store: Store, folder: string): Promise<boolean> {
   const files = await store.files(inFolder(folder, RECORDS_FOLDER)).catch(() => undefined);
-  return files === undefined || files.some((name) => Number(LATER_RECORD.exec(name)?.[1] ?? 0) > 4);
+  return files === undefined || files.some((name) => Number(LATER_RECORD.exec(name)?.[1] ?? 0) > PROJECT_4_VERSION);
 }
 
 /**

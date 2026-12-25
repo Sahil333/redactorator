@@ -8,7 +8,7 @@ import type { PageIndex } from "../../model/geometry";
 import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
-import type { DocumentId, DraftStart, HeldFile, Project, ProjectDocument } from "../../model/project";
+import type { DocumentId, DraftStart, HeldFile, HiddenValue, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
 import type { ProposalAnswer, Standing } from "../../model/proposals";
 import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
@@ -69,15 +69,41 @@ export type SessionChange =
   | { readonly type: "redo"; readonly document: DocumentId }
   /** What an undo or redo brings back; history passes it to the slice it wraps. */
   | ({ readonly type: "restored"; readonly document: DocumentId } & Edits)
-  /** Approval works out what approving `document` spreads. */
+  /** Approval completes the list and works out its plan: the hold begins (docs/designs/phased-workbench.md, section 7). */
   | { readonly type: "planning"; readonly document: DocumentId }
-  /** An approval waits for its heads-up: the record it was worked out from, and the record it would make. */
+  /**
+   * The approval's dialog opens, its file being written behind it: the plan, the record it was
+   * worked out from, and the record the plan makes, whose document still has its draft.
+   */
   | { readonly type: "planned"; readonly plan: ApprovalPlan; readonly from: Project; readonly project: Project }
-  /** An approval landed: the project it made, which changes `document` and the hidden values only. */
-  | { readonly type: "approved"; readonly project: Project; readonly document: DocumentId }
+  /** The approval's file was written and checked, or could not be written. */
+  | { readonly type: "approvalFile"; readonly planId: number; readonly file: ApprovalPlan["file"] }
+  /** The approval's project record is being written, from when Cancel no longer works; or it failed, and the dialog stays open. */
+  | { readonly type: "approvalCommitting"; readonly planId: number; readonly committing: boolean }
+  /**
+   * An approval landed: `planned`, the document as its plan made it, now with `version` and no
+   * draft, and the plan's hidden values, applied to the record as it is (`withVersion`).
+   */
+  | { readonly type: "approved"; readonly document: DocumentId; readonly from: Project; readonly planned: ProjectDocument; readonly hidden: readonly HiddenValue[]; readonly version: Version }
   /** Nothing was approved: the readings could not be had or searched, or the record changed since the plan. */
   | { readonly type: "approvalFailed" }
   | { readonly type: "approvalCancelled" }
+  /** A file for an approval or a version is written or shown in the PDF worker, which holds one: the preview's output is dropped. */
+  | { readonly type: "outputDropped" }
+  /**
+   * A version's file is made or shown in the PDF worker: the preview's output is dropped, and no
+   * apply or approval writes in the worker until `versionWritten`.
+   */
+  | { readonly type: "versionWriting" }
+  | { readonly type: "versionWritten" }
+  /** A version's kept file is open in the PDF worker as the output, to draw: `shown`, its pages. */
+  | { readonly type: "versionShown"; readonly shown: DocumentHandle }
+  /** A new version's draft starts from the last one (docs/designs/phased-workbench.md, section 2). */
+  | { readonly type: "draftStarted"; readonly document: DocumentId }
+  /** The draft is discarded: the document is back at its last version, its findings ended and its undo too. */
+  | { readonly type: "draftDiscarded"; readonly document: DocumentId }
+  /** A version's file made later, its pseudonymised file, was kept and checked: it joins the version's entry, and what its check found shows as a file's does. */
+  | { readonly type: "versionFileKept"; readonly document: DocumentId; readonly number: number; readonly file: VersionFile }
   /** Chosen files are being added to the project: `files`, the PDFs among them, by name. */
   | { readonly type: "addStarted"; readonly files: readonly string[] }
   /** Documents joined the project, with no marks, or were written still to be read (`ocr`). */

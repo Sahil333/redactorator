@@ -16,6 +16,7 @@ import {
   logoB,
   markText,
   mostOfLogo,
+  newVersion,
   oneWordPdf,
   openApp,
   openPdf,
@@ -67,7 +68,8 @@ export async function goldenSession(page: Page): Promise<void> {
   await proposalGate(page).getByRole("button", { name: "Keep Part of an image visible" }).click();
   await applyAndDownload(page);
   await showOriginal(page);
-  // The eye in Pseudonymise gives every value its stand-in and stores the table; nothing is downloaded.
+  // The eye in Pseudonymise gives that document's values their stand-ins and stores the table; nothing is downloaded.
+  await show(page, "one-word (2).pdf");
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   await showOriginal(page);
@@ -76,6 +78,7 @@ export async function goldenSession(page: Page): Promise<void> {
   await saved(page);
   await page.reload();
   await show(page, "one-word.pdf");
+  await newVersion(page);
   await markText(page, 1, dear, "Redacted");
   await saved(page);
   await expect(page.getByRole("alert")).toHaveCount(0);

@@ -69,16 +69,38 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
   );
 }
 
-/** One item of a menu; `icon` is the path of a 20-unit icon drawn before its label. */
-export function MenuItem({ label, icon, onSelect }: { readonly label: string; readonly icon?: string; readonly onSelect: () => void }) {
+/**
+ * One item of a menu; `icon` is the path of a 20-unit icon drawn before its label, `detail` lines
+ * under it, and `why` the reason it is off, when it is, shown and described.
+ */
+export function MenuItem({ label, icon, detail, why, onSelect }: { readonly label: string; readonly icon?: string; readonly detail?: readonly string[]; readonly why?: string | undefined; readonly onSelect: () => void }) {
+  const lines = [...(detail ?? []), ...(why === undefined ? [] : [why])];
   return (
-    <button type="button" role="menuitem" onClick={onSelect} className="flex w-full items-center gap-2.5 rounded px-3 py-1.5 text-left hover:bg-paper-sunk focus:bg-paper-sunk">
+    <button
+      type="button"
+      role="menuitem"
+      disabled={why !== undefined}
+      aria-description={why}
+      onClick={onSelect}
+      className="flex w-full items-center gap-2.5 rounded px-3 py-1.5 text-left enabled:hover:bg-paper-sunk focus:bg-paper-sunk disabled:text-ink-muted"
+    >
       {icon !== undefined && (
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0 fill-none stroke-ink-muted stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
           <path d={icon} />
         </svg>
       )}
-      {label}
+      {lines.length === 0 ? (
+        label
+      ) : (
+        <span className="flex flex-col">
+          <span>{label}</span>
+          {lines.map((line) => (
+            <span key={line} className="text-xs text-ink-muted">
+              {line}
+            </span>
+          ))}
+        </span>
+      )}
     </button>
   );
 }

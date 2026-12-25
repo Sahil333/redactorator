@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { crossPagePdf, dragAcrossPages, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saveDownload, selectText, type PointBox, hideAll } from "./app";
+import { approve, crossPagePdf, dragAcrossPages, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saveDownload, selectText, type PointBox, hideAll } from "./app";
 import { validateTruth } from "./oracle";
 
 const signature: PointBox = [300, 400, 420, 440];
@@ -124,8 +124,7 @@ test("labels exported from a document include the marks Hide made there, of a va
   await openPdf(page, letterA, letterB);
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/letter-a\.pdf/);
   await markText(page, 1, [72, 79.1, 123.4, 95.6], "Person");
-  await page.getByRole("banner").getByRole("button", { name: "Approve", exact: true }).click();
-  await page.getByRole("dialog", { name: /^Approve/ }).getByRole("button", { name: "Approve" }).click();
+  await approve(page, undefined);
   await page.getByRole("navigation", { name: "Documents" }).getByRole("button", { name: /^letter-b\.pdf/ }).click();
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/letter-b\.pdf/);
   await hideAll(page);

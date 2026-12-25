@@ -28,7 +28,7 @@ function textMark(id: number, text: PageText, start: number, end: number, type =
 }
 
 const documentOf = (id: DocumentId, marks: Mark[], shown: string[] = []): ProjectDocument => ({
-  id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, review: "approved", shown, removedSeen: [], rejected: [], visible: [], versions: [],
+  id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, shown, removedSeen: [], rejected: [], visible: [], versions: [],
 });
 
 const projectOf = (documents: ProjectDocument[], hidden: HiddenValue[]): Project => ({ id: "p", name: "Letters", created: "2026-12-25T00:00:00.000Z", archived: false, documents, hidden });

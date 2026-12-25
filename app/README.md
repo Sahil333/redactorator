@@ -313,8 +313,13 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   project (logo, breadcrumb, save state, status); Add documents; mark (Auto
   mode's controls, the two tool icons "Select text" and "Draw box", each
   named on hover and for a screen reader, then undo and redo); make the file
-  (the switch, the eye, Download, Approve, and in the labelling build Export
-  labels); Restore; and Settings (whenever a project is open). Tab follows
+  (the switch, the eye, the preview's Download, New version and the versions
+  menu, and in the labelling build Export labels); Restore; and Settings
+  (whenever a project is open). An approved document shows no marking tools,
+  undo, redo or Auto (docs/designs/phased-workbench.md, section 2); a control
+  only off for the moment stays, greyed, with its reason. The preview's
+  Download shows for a document not started or a first draft; an approved
+  document's, and a later draft's, are in the phase band. Tab follows
   the same order. The output switch
   (`ModeSwitch`, two icon radio buttons, Redact and Pseudonymise, named on
   hover and for a screen reader, that call `output.setMode` and hold still
@@ -366,9 +371,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   be made on the original pages. Approve stays: an approval leaves the file
   out of date, and it is made again while the cleaned pages keep showing. Download takes `session.output.bytes()`, making the
   file first while there is none, and again while a change made during the
-  apply left it out of date; it saves `<base>-preview.pdf` or
-  `<base>-redacted.pdf`, in Pseudonymise `<base>-pseudonymised-preview.pdf` or
-  `<base>-pseudonymised.pdf` (`checkedFile`); a document made from an image
+  apply left it out of date; it saves `<base>-preview.pdf`, in Pseudonymise
+  `<base>-pseudonymised-preview.pdf` (`checkedFile`); a version's file saves
+  `<base>-v<n>-redacted.pdf` or `<base>-v<n>-pseudonymised.pdf`; a document made from an image
   file saves an image in its own format, with its ending in place of `.pdf`
   (`download.ts:saveCleaned`). `checkedText` is the "Checked…"
   line for the notification area: in Redact it counts the marks; in
@@ -571,14 +576,40 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   a stored model that was incomplete or damaged, and a stage cut off before it
   read a page.
 - `Menu`, `MenuItem` (Menu.tsx): a ⋯ button and its menu of items, for
-  projects on Home.
-- `ApproveDialog` (ApproveDialog.tsx): the heads-up shown while an
-  `ApprovalPlan` waits: how many more places it hides in this document, how
-  many other documents will need checking ("2 other documents will need
-  checking."), and under "Removed from this file" the plan's `removed` kinds,
-  one line each in the design's Appendix A.3 words and order. It confirms or
-  cancels the plan; once a confirm lands it gives `onApproved` the plan's
-  document, for the message.
+  projects on Home and for a later draft in the band. An item may have lines
+  under its label (`detail`), and a reason it is off (`why`), shown and described.
+- `PhaseBand`, `stepsOf` (PhaseBand.tsx): the band under the top bar
+  (docs/designs/phased-workbench.md, section 2, and the owner's decisions of
+  25 December 2026): the open document's name, one line of three steps, Auto,
+  In review and Approved, each step's state in words for a screen reader and
+  drawn with a mark (a tick, its number, or a dashed circle for "Marked by
+  hand"), a few words on the current step only, and the phase's buttons at
+  its end. The steps are not buttons. Each change of the current step is
+  announced, not each change of its words, so a run's pages are not read out.
+- `BandActions`, `Band` (BandActions.tsx): the band's buttons: in Approved,
+  Download, always on, with slice 1's line while values wait; otherwise
+  Approve, off with its reason while values wait, a check runs, a place is
+  lost or Auto holds it; and in a later draft its last version's "Download
+  version 1" beside it, always on, and a ⋯ menu with "Download preview" and
+  "Discard draft", which asks first, and waits, saying why, while Auto runs on
+  the draft.
+- `VersionsMenu`, `versionLabel` (VersionsMenu.tsx): the top bar's menu of a
+  document's versions, newest first, each a download with its date and size,
+  an older one labelled "Replaced by version 2". It shows also for a document
+  that can't be opened.
+- `ApproveDialog`, `changesText` (ApproveDialog.tsx): the approval's dialog
+  while a plan is open (docs/designs/phased-workbench.md, section 7): its title
+  names the version, one line counts what changes ("3 newly hidden, 1 no
+  longer hidden", "3 values hidden" for a first version, "Nothing has
+  changed."), then how many other documents will need checking, and under
+  "Removed from this file" the plan's `removed` kinds, one line each in the
+  design's Appendix A.3 words and order. A line says "Making the file…", with
+  no amount, while the file is made, then "The file is ready." or the check's
+  warnings, or why it couldn't be written, when only Cancel is left. Its
+  Approve works once the file is ready, and says so for a screen reader;
+  Cancel works until the record is being written. Once a confirm lands it
+  gives `onApproved` the plan's document, for the message; a failed save
+  keeps the dialog open with the reason.
 - `ProposalGate`, `focusGate` (ProposalGate.tsx): the gate at the top of the
   Marks panel, above the new marks strip, while the open document has
   proposals. Its heading says "These values are hidden in other documents",
@@ -894,7 +925,20 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 
 - `ApproveDialog.tsx:HeadsUp`: approval needs an explicit confirm, which calls
   `session.approval.confirm(planId)`. Approve has the focus when it opens, so
-  Enter confirms. Cancel or Escape calls `session.approval.cancel(planId)`.
+  Enter confirms once the file is ready. Cancel or Escape calls
+  `session.approval.cancel(planId)`, until the record is being written.
+- `useCleanedView.ts`: on an approved document the eye shows its last
+  version's kept file (`versions.show`), whatever the settings are now, and
+  Download saves that version's file in the mode shown (`versions.file`),
+  named `<file>-v2-redacted` or `-pseudonymised`; the pseudonymised file is
+  made at its first download, and until then the eye says "Made at its first
+  download." Each version in the menu downloads the same way, the latest
+  asking first as the band's Download does. A pseudonymised file's warnings
+  show as messages at its download (`versionWarnings`, `useFileWarnings`),
+  beside the preview's own. The pages shown are the kept
+  file's only while the engine still holds it (`shownVersion`): making
+  another version's file drops it, and it is shown again. New version turns
+  the eye off, so the draft can be marked.
 - `ApproveDialog.tsx:Removed` shows kinds only, from fixed sentences: never a
   value or a count.
 - `useCleanedView.ts:download`: the file saved is always the bytes
@@ -944,7 +988,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   runs, so they keep focus; they are `aria-disabled` then, and a press is
   ignored (Download's also waits, so only one save runs at a time). Focus
   stays on the eye when it is pressed; Download is the next control.
-- `TopBar.tsx:Approve`, `ExportLabels`: Approve and Export labels are disabled while
+- `BandActions.tsx` Approve, and `TopBar.tsx:ExportLabels`: both are disabled while
   busy. The eye, while off, and Download are too, and both work with no
   marks: the document then downloads as its working copy.
 - A file the check found something in is given out: Preview shows it and
@@ -965,7 +1009,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   `ProjectView.tsx:useEditing` defines busy as: a mark waits for its type, or
   the engine cannot apply. Approve is also disabled while the engine cannot
   approve, as during the document's run of Auto mode or while it has a
-  proposal to answer (`approveRefused`, `TopBar.tsx:Approve`); the eye and
+  proposal to answer (`approveRefused`, `BandActions.tsx`); the eye and
   Download are not.
 - The download warning names the values in the app only, in its dialog
   (`DownloadWarning.tsx:warningOf`).

@@ -77,8 +77,11 @@ function parseChoices(ticked: unknown, type: unknown): Pick<FindingChange, "tick
   return { ...(ticked !== undefined && { ticked }), ...(type !== undefined && { type }) };
 }
 
-function parsePlace(value: unknown): FindingPlace | undefined {
-  return isRecord(value) && isPageIndex(value.page) && isOffset(value.start) && isOffset(value.end) && value.start < value.end ? { page: value.page, start: value.start, end: value.end } : undefined;
+/** A found value's place on its page, or undefined when it is not one. */
+export function parsePlace(value: unknown): FindingPlace | undefined {
+  if (!isRecord(value)) return undefined;
+  const { page, start, end } = value;
+  return isPageIndex(page) && isOffset(start) && isOffset(end) && start < end ? { page, start, end } : undefined;
 }
 
 /** A change's reach, places unticked and "more places", which slice 4 fills and this build keeps; undefined when one is not what it should be. */

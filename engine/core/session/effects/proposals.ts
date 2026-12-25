@@ -18,7 +18,7 @@ import { documentReadings, findPlaces, type ReadingSource } from "./readings";
 interface ProposalsHost {
   readonly source: ReadingSource & { readonly client: Pick<PdfClient, "match"> };
   view(): SessionView | undefined;
-  allowed(command: "mark" | "search", document: DocumentId): Result<SessionView>;
+  allowed(command: "answer" | "search", document: DocumentId): Result<SessionView>;
   dispatch(change: SessionChange): void;
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
@@ -122,7 +122,7 @@ export function searcherOf({ source, view, allowed, dispatch, change }: Proposal
     },
     commands: {
       answer(document, keys, answer) {
-        const at = allowed("mark", document);
+        const at = allowed("answer", document);
         if (!at.ok) return at;
         const { record, proposals } = at.value.parts;
         const { project } = record.present;
@@ -136,7 +136,8 @@ export function searcherOf({ source, view, allowed, dispatch, change }: Proposal
         };
         if (found === undefined || unique.length === 0 || !unique.every(answerable)) return unknownProposal;
         const standing = proposals.get(document)?.standing ?? new Map();
-        const marks = answer === "hide" ? hideMarks(project, found.marks, standing, unique) : [];
+        // Hide's marks come from the gate (docs/designs/phased-workbench.md, section 1).
+        const marks = answer === "hide" ? hideMarks(project, found.marks, standing, unique).map((mark) => ({ ...mark, source: "project" as const })) : [];
         change({ type: "proposalsAnswered", document, keys: unique, answer, marks });
         return { ok: true, value: undefined };
       },

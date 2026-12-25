@@ -7,6 +7,7 @@ import { clearRemoved } from "../../session/effects/remove";
 import { openSession } from "../../session/facade";
 import { hasNewerRecord, inRecord, readProject, type Kept } from "../../stored/projects";
 import { readStandIns, standInsFile } from "../../stored/standIns";
+import { removeUnnamed } from "../../stored/versions";
 import type { LibraryHost } from "../host";
 import { readFailed, refresh } from "./refresh";
 
@@ -76,6 +77,8 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
       return raised(host, { code: "change-failed" });
     }
     const { project, migrated } = kept;
+    // A version folder a closed tab left, which no record names, goes; not while a newer record is there.
+    if (!newer) await removeUnnamed(store, listed.folder, project);
     const opened = openSession(host.session, { store, folder: listed.folder, project, migrated, standIns, newer }, hold, () => {
       host.dispatch({ type: "closed" });
       void refresh(host);

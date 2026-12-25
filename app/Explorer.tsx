@@ -1,19 +1,24 @@
 import type { ReactNode } from "react";
 import type { DocumentDetection, DocumentProposals, OcrState, SessionState } from "../engine/api/state";
-import type { DocumentId, ProjectDocument, ReviewState } from "../engine/model/project";
+import { phaseOf, type DocumentId, type Phase, type ProjectDocument } from "../engine/model/project";
+import { nextNumber } from "../engine/model/versions";
 import { Spinner } from "./Spinner";
 import type { PanelWidth } from "./Splitter";
 
 // With the splitter beside it, 224 pixels.
 export const explorerWidth: PanelWidth = { initial: 223, min: 160, max: 480 };
 
-const reviewLabel: Record<ReviewState, string> = { "not-started": "Not started", "in-review": "In review", approved: "Approved" };
+// The phases by the document list's words until slice 6 names Auto (docs/designs/phased-workbench.md, section 2).
+const phaseLabel: Record<Phase, string> = { auto: "Not started", review: "In review", approved: "Approved" };
 
-const reviewChip: Record<ReviewState, string> = {
-  "not-started": "border-rule text-ink-muted",
-  "in-review": "border-accent/40 bg-accent-wash text-accent",
+const phaseChip: Record<Phase, string> = {
+  auto: "border-rule text-ink-muted",
+  review: "border-accent/40 bg-accent-wash text-accent",
   approved: "border-pass/40 bg-pass-wash text-pass",
 };
+
+/** The chip's words: the phase, and for a draft of a later version which one. */
+const chipText = (document: ProjectDocument) => `${phaseLabel[phaseOf(document)]}${document.draft?.from === undefined ? "" : `, draft of version ${nextNumber(document)}`}`;
 
 /**
  * Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run
@@ -180,9 +185,10 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, pro
               <span className="text-xs text-ink-muted">
                 {document.pages === 1 ? "1 page" : `${document.pages} pages`}
                 {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
+                {document.versions.length > 0 && ` · version ${document.versions.at(-1)?.number}`}
               </span>
               <span className="flex flex-wrap items-center gap-1">
-                <span className={`rounded border px-1 text-[11px] leading-4 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
+                <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[phaseOf(document)]}`}>{chipText(document)}</span>
                 <ProposalsLabel proposals={proposals.get(document.id)} />
               </span>
               <AutoMark detection={detection.get(document.id)} />

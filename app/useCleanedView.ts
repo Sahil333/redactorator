@@ -2,8 +2,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { EngineError, Result } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
+import type { FileWarnings } from "../engine/model/check";
 import type { Mode } from "../engine/model/document";
-import type { DocumentId, ProjectDocument } from "../engine/model/project";
+import { fileKindOf, phaseOf, type DocumentId, type ProjectDocument } from "../engine/model/project";
 import { saveCleaned } from "./download";
 import { outputFile } from "./errors";
 import type { useEngineError } from "./useEngineError";
@@ -12,19 +13,16 @@ const notApproved = "This document isn't approved yet, so this is a preview.";
 
 export const makingText = (mode: Mode) => `Making and checking the ${outputFile[mode]}…`;
 
-/** What the checked file is, its download button's name, and the ending of its file name, in each mode. */
-const checkedFiles = {
-  redact: {
-    approved: { note: `This is the ${outputFile.redact}.`, download: "Download cleaned", ending: "redacted" },
-    preview: { note: notApproved, download: "Download preview", ending: "preview" },
-  },
-  pseudonymise: {
-    approved: { note: `This is the ${outputFile.pseudonymise}.`, download: "Download pseudonymised", ending: "pseudonymised" },
-    preview: { note: notApproved, download: "Download pseudonymised preview", ending: "pseudonymised-preview" },
-  },
+/**
+ * What the preview is, its download button's name, and the ending of its file name, in each mode.
+ * The file the engine checks is always a preview: an approved document's files are its versions'.
+ */
+const previews = {
+  redact: { note: notApproved, download: "Download preview", ending: "preview" },
+  pseudonymise: { note: notApproved, download: "Download pseudonymised preview", ending: "pseudonymised-preview" },
 } as const;
 
-export const checkedFile = (mode: Mode, approved: boolean) => checkedFiles[mode][approved ? "approved" : "preview"];
+export const checkedFile = (mode: Mode) => previews[mode];
 
 /** What the checked file was written from: in Redact its marks; in Pseudonymise its values replaced by stand-ins, and its boxes. */
 export type Checked = { readonly mode: "redact"; readonly marks: number } | { readonly mode: "pseudonymise"; readonly replaced: number; readonly boxes: number };
@@ -43,8 +41,8 @@ function checkedParts(checked: Checked): string[] {
 }
 
 /** REV-6's line once every check passed, for the notification area: what was checked, and what the file is. */
-export function checkedText(checked: Checked, approved: boolean): string {
-  return `Checked: ${[...checkedParts(checked), "and the file's metadata is gone"].join(", ")}. ${checkedFile(checked.mode, approved).note}`;
+export function checkedText(checked: Checked): string {
+  return `Checked: ${[...checkedParts(checked), "and the file's metadata is gone"].join(", ")}. ${checkedFile(checked.mode).note}`;
 }
 
 /** Why the last download saved nothing, for the notification area; a new object for each. */
@@ -105,18 +103,28 @@ function useEyeView(id: DocumentId | undefined, mode: Mode, output: DocumentHand
   };
 }
 
-/** Makes and checks the open document's cleaned file, one apply at a time; a refusal shows, and is handed to `onRefused`. */
-function useMaking(session: Session, failure: ReturnType<typeof useEngineError>, onRefused: (error: EngineError) => void) {
+/**
+ * What the eye shows of a document: the preview the engine makes from its marks, or, for an
+ * approved one, its last version's kept file, which the engine opens to draw.
+ */
+interface Maker {
+  /** Whether the engine already holds what would be made. */
+  readonly ready: () => boolean;
+  readonly make: () => Promise<Result<void>>;
+}
+
+/** Makes and checks the open document's cleaned file, or shows its kept one, one at a time; a refusal shows, and is handed to `onRefused`. */
+function useMaking(maker: Maker, failure: ReturnType<typeof useEngineError>, onRefused: (error: EngineError) => void) {
   const [making, setMaking] = useState(false);
   const inFlight = useRef<Promise<Result<void>> | undefined>(undefined);
 
   function make(): Promise<Result<void>> {
     if (inFlight.current !== undefined) return inFlight.current;
     // The engine may hold a file made since this render, by an apply that has just ended.
-    if (session.output.bytes().ok) return Promise.resolve({ ok: true, value: undefined });
+    if (maker.ready()) return Promise.resolve({ ok: true, value: undefined });
     failure.clear();
     setMaking(true);
-    const made = session.output.apply().then((applied) => {
+    const made = maker.make().then((applied) => {
       inFlight.current = undefined;
       setMaking(false);
       if (!applied.ok) {
@@ -129,36 +137,39 @@ function useMaking(session: Session, failure: ReturnType<typeof useEngineError>,
     return made;
   }
 
-  async function madeBytes(): Promise<Result<Uint8Array<ArrayBuffer>>> {
-    // A change during the apply leaves its file out of date, and the marks as they are now are applied.
-    for (;;) {
-      const bytes = session.output.bytes();
-      if (bytes.ok) return bytes;
-      const made = await make();
-      if (!made.ok) return made;
-    }
-  }
-
-  return { making, make, madeBytes };
+  return { making, make };
 }
 
-/** Saves the checked file where the user picks, one save at a time, and says why when nothing was saved. */
-function useSaving(document: ProjectDocument | undefined, mode: Mode, madeBytes: () => Promise<Result<Uint8Array<ArrayBuffer>>>) {
+/** The preview's bytes: made again while a change during the apply leaves its file out of date, so the marks as they are now are applied. */
+async function previewBytes(session: Session, make: () => Promise<Result<void>>): Promise<Result<Uint8Array<ArrayBuffer>>> {
+  for (;;) {
+    const bytes = session.output.bytes();
+    if (bytes.ok) return bytes;
+    const made = await make();
+    if (!made.ok) return made;
+  }
+}
+
+/** A file to save: its bytes or why there are none, and the ending of its name. */
+type ToSave = () => Promise<{ readonly bytes: Result<Uint8Array<ArrayBuffer>>; readonly ending: string }>;
+
+/** Saves a checked file where the user picks, one save at a time, and says why when nothing was saved; a refusal shows through `failure`. */
+function useSaving(document: ProjectDocument | undefined, mode: Mode, failure: ReturnType<typeof useEngineError>) {
   // The ref stops a second click before React renders again; the state shows that a save runs.
   const running = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveProblem, setSaveProblem] = useState<SaveProblem | undefined>(undefined);
 
-  async function download() {
+  async function save(file: ToSave) {
     // Chrome refuses a second save dialog while one is opening.
     if (document === undefined || running.current) return;
     running.current = true;
     setSaving(true);
     setSaveProblem(undefined);
-    const { ending } = checkedFile(mode, document.review === "approved");
     try {
-      const bytes = await madeBytes();
+      const { bytes, ending } = await file();
       if (bytes.ok) await saveCleaned(bytes.value, document.file, ending, document.format);
+      else failure.failed(bytes.error);
     } catch (error) {
       setSaveProblem(error instanceof DOMException && error.name === "SecurityError" ? dialogNotAllowed(mode) : { ...notSaved });
     } finally {
@@ -167,7 +178,58 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, madeBytes:
     }
   }
 
-  return { saving, saveProblem, download: () => void download() };
+  return { saving, saveProblem, save: (file: ToSave) => void save(file) };
+}
+
+/** A version's file name's ending: `v2-redacted`, `v2-pseudonymised` (docs/designs/phased-workbench.md, section 8). */
+const versionEnding = (number: number, mode: Mode) => `v${number}-${fileKindOf(mode)}`;
+
+/** The kept file on show for an approved document: what it was shown for, and its pages. */
+interface ShownVersion {
+  readonly open: DocumentHandle;
+  readonly number: number;
+  readonly mode: Mode;
+  readonly pages: DocumentHandle;
+}
+
+/**
+ * The pages of the kept file of `number`, the approved document's last version, while the engine
+ * holds them to draw (`held`: writing any other file in the PDF worker drops them), and the maker
+ * that shows it; with no such version, the maker of the preview.
+ */
+function useVersionShown(
+  session: Session,
+  { open, held, mode }: { readonly open: DocumentHandle | undefined; readonly held: DocumentHandle | undefined; readonly mode: Mode },
+  id: DocumentId | undefined,
+  number: number | undefined,
+): { readonly pages: DocumentHandle | undefined; readonly maker: Maker } {
+  const [shown, setShown] = useState<ShownVersion | undefined>(undefined);
+  const current = shown !== undefined && shown.pages === held && shown.open === open && shown.number === number && shown.mode === mode;
+  const pages = number !== undefined && current ? shown.pages : undefined;
+  if (number === undefined || id === undefined || open === undefined) return { pages, maker: { ready: () => session.output.bytes().ok, make: () => session.output.apply() } };
+  const maker: Maker = {
+    ready: () => pages !== undefined,
+    make: async () => {
+      const result = await session.versions.show(id, number, mode);
+      if (result.ok) setShown({ open, number, mode, pages: result.value });
+      return result.ok ? { ok: true, value: undefined } : result;
+    },
+  };
+  return { pages, maker };
+}
+
+/** Saves a version's file in the mode shown, made at its first download when it is the pseudonymised one; it warns as its check did, until the next download. */
+function useVersionDownload(session: Session, save: ReturnType<typeof useSaving>["save"], id: DocumentId | undefined, mode: Mode) {
+  const [warned, setWarned] = useState<{ readonly document: DocumentId; readonly file: FileWarnings } | undefined>(undefined);
+  const downloadVersion = (number: number) =>
+    save(async () => {
+      if (id === undefined) return { bytes: { ok: false, error: { code: "unknown-document" } }, ending: "" };
+      const file = await session.versions.file(id, number, mode);
+      const warnings = file.ok ? file.value.warnings : undefined;
+      setWarned(warnings !== undefined && (warnings.findings.length > 0 || warnings.more > 0) ? { document: id, file: { mode, ...warnings } } : undefined);
+      return { bytes: file.ok ? { ok: true, value: file.value.bytes } : file, ending: versionEnding(number, mode) };
+    });
+  return { downloadVersion, versionWarnings: warned?.document === id ? warned?.file : undefined };
 }
 
 /** The documents whose tabs are open, whether another kind of tab is in front of the document's, and whether the original pages stay, as while a mark made on them waits for its type. */
@@ -187,21 +249,25 @@ interface Tabs {
  */
 export function useCleanedView(
   session: Session,
-  { open, output, can, mode }: { readonly open: DocumentHandle | undefined; readonly output: DocumentHandle | undefined } & Pick<SessionState, "can" | "mode">,
+  { open, output, shownVersion: held, can, mode }: { readonly open: DocumentHandle | undefined; readonly output: DocumentHandle | undefined; readonly shownVersion: DocumentHandle | undefined } & Pick<SessionState, "can" | "mode">,
   document: ProjectDocument | undefined,
   tabs: Tabs,
   failure: ReturnType<typeof useEngineError>,
 ) {
   const id = document?.id;
-  const eye = useEyeView(id, mode, output, tabs);
+  // An approved document shows its last version's kept file, whatever the settings are now.
+  const latest = document !== undefined && phaseOf(document) === "approved" ? document.versions.at(-1) : undefined;
+  const { pages: versionPages, maker } = useVersionShown(session, { open, held, mode }, id, latest?.number);
+  const eye = useEyeView(id, mode, latest === undefined ? output : versionPages, tabs);
   // The notice that the stand-ins file can't be read says why such a refusal turned the eye off.
   const [unreadable, setUnreadable] = useState(0);
-  const { making, make, madeBytes } = useMaking(session, failure, (error) => {
+  const { making, make } = useMaking(maker, failure, (error) => {
     // Leaving the tab before its file showed opens another document, which is no refusal of the file.
     if (id !== undefined && error.code !== "stale-handle") eye.turnOff(id);
     if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
   });
-  const { saving, saveProblem, download } = useSaving(document, mode, madeBytes);
+  const { saving, saveProblem, save } = useSaving(document, mode, failure);
+  const { downloadVersion, versionWarnings } = useVersionDownload(session, save, id, mode);
 
   // Only the document the engine has open can be asked for its file: until then the one left is.
   const inEngine = id !== undefined && open?.document === id;
@@ -241,6 +307,14 @@ export function useCleanedView(
       eye.turnOn(id);
       if (eye.current === undefined) void make();
     },
-    download,
+    /** Shows the original pages again, as New version does, so the draft can be marked. */
+    showOriginal() {
+      if (id !== undefined) eye.turnOff(id);
+    },
+    /** The approved document's last version, or the preview of one not approved. */
+    download: () => (latest === undefined ? save(async () => ({ bytes: await previewBytes(session, make), ending: checkedFile(mode).ending })) : downloadVersion(latest.number)),
+    downloadVersion,
+    /** The warnings of the open document's version file last downloaded. */
+    versionWarnings,
   };
 }

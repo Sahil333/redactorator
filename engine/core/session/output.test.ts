@@ -8,7 +8,17 @@ import type { SessionChange } from "./changes";
 import { sessionState } from "./selectors";
 import { firstParts, session } from "./slices";
 
-const document = (file: string): ProjectDocument => ({ id: newDocumentId(), file, sha256: "00", pages: 1, marks: [], review: "in-review", shown: [], removedSeen: [], rejected: [], visible: [], versions: [] });
+const document = (file: string): ProjectDocument => ({ id: newDocumentId(), file, sha256: "00", pages: 1, marks: [], shown: [], removedSeen: [], rejected: [], visible: [], versions: [] });
+
+/** The approval of `approved` in `project` landing, with nothing else changed. */
+const approval = (project: Project, approved: ProjectDocument): SessionChange => ({
+  type: "approved",
+  document: approved.id,
+  from: project,
+  planned: approved,
+  hidden: project.hidden,
+  version: { number: 1, folder: "v1", approved: "2026-12-25T00:00:00.000Z", files: [] },
+});
 
 /** The Session's published state after `changes`, with the PDF worker ready. */
 function after(project: Project, changes: readonly SessionChange[]) {
@@ -40,13 +50,11 @@ describe("the output", () => {
 
   test("is dropped when its own document is approved, which may hide more places of its values", () => {
     expect(after(project, showing).output).toBe(handle);
-    const approved: SessionChange = { type: "approved", project, document: shown.id };
-    expect(after(project, [...showing, approved]).output).toBeUndefined();
+    expect(after(project, [...showing, approval(project, shown)]).output).toBeUndefined();
   });
 
   test("stays when another document is approved, which changes no other document", () => {
-    const approved: SessionChange = { type: "approved", project, document: other.id };
-    expect(after(project, [...showing, approved]).output).toBe(handle);
+    expect(after(project, [...showing, approval(project, other)]).output).toBe(handle);
   });
 
   test("is out of date once the mode changes, in both directions, and the mode is published", () => {

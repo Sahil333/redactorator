@@ -224,7 +224,7 @@ test("decision 56: a value with a bracket at its end is hidden across documents 
   await judge(brackets, own, [orderOf("PHONE_1", "Ring ", ", or write."), standInAt(1, ringPhone, "PHONE_1")]);
 });
 
-test("CUJ 17: setting the switch changes nothing; the first pseudonymised file gives every document's values stand-ins, in order, and saves them", async ({ page }) => {
+test("CUJ 17: setting the switch changes nothing; the first pseudonymised file gives its own document's values stand-ins, in order, and saves them", async ({ page }) => {
   const files = ["pseudonym-two-values.pdf", "pseudonym-short-value.pdf", "pseudonym-rise.pdf"];
   await openApp(page);
   await openPdf(page, ...files.map((file) => fixturePath(`fixtures/${file}`)));
@@ -247,15 +247,13 @@ test("CUJ 17: setting the switch changes nothing; the first pseudonymised file g
 
   await eyeButton(page).click();
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
-  // Documents as the project lists them (by name), then pages, then the place on the page.
+  // Its own document's values only (docs/designs/phased-workbench.md, slice 2), by page, then by place on the page.
   await expect
     .poll(async () => JSON.stringify(await storedText(page, `${folder}/.localguard/stand-ins.json`)))
-    .toContain("PERSON_3");
+    .toContain("PHONE_1");
   expect(await storedJson(page, `${folder}/.localguard/stand-ins.json`)).toMatchObject({
     given: [
-      { standIn: "PERSON_1", text: "Augustina Pemberton" },
-      { standIn: "PERSON_2", text: "Al" },
-      { standIn: "PERSON_3", text: "Jane Roe" },
+      { standIn: "PERSON_1", text: "Jane Roe" },
       { standIn: "PHONE_1", text: "0161 496 0123" },
     ],
   });

@@ -14,8 +14,8 @@ import {
   defaultSettings,
   everyDocument,
   isDocumentId,
+  emptyStart,
   ocrSettings,
-  reviewStates,
   versionFileKinds,
   type DocumentId,
   type Draft,
@@ -53,7 +53,7 @@ const PROJECT_VERSION = 3;
 // section 10): a document's draft, visible places and versions, a mark's source, reach and merge, a
 // removed file's last version, the reader tag it was last written with, and the `project.json` it
 // was taken over from. It holds no review or download state, and no `from` on a hidden value.
-const PROJECT_4_VERSION = 4;
+export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
 // one without them has none.
@@ -67,7 +67,7 @@ const SETTINGS_VERSION = 1;
 export type StoredFileProblem = "damaged" | "newer";
 
 export const oneOf = <T extends string>(options: readonly T[], value: unknown): T | undefined => options.find((option) => option === value);
-const parseStrings = (value: unknown) => parseAll(value, (each) => (isText(each) ? each : undefined));
+export const parseStrings = (value: unknown) => parseAll(value, (each) => (isText(each) ? each : undefined));
 
 function parsePiece(value: unknown): TextPiece | undefined {
   if (!isRecord(value) || !isPageIndex(value.page) || !isOffset(value.start) || !isOffset(value.end)) return undefined;
@@ -127,9 +127,15 @@ function parseMark(value: unknown, version: number): Mark | undefined {
   return target && extras && typeof isNew === "boolean" ? { id: value.id, type: value.type, target, linkId: value.linkId, isNew, ...extras } : undefined;
 }
 
-const parseMarks = (value: unknown, version: number) => parseAll(value, (mark) => parseMark(mark, version));
+/** A list of marks as the project's `version` writes them; a mark that can't be read makes it undefined. */
+export const parseMarks = (value: unknown, version: number) => parseAll(value, (mark) => parseMark(mark, version));
 
-/** A document's review fields. Version 1 had none: its marks stay its own, and a marked document is in review. Version 3's `download` is read and dropped. */
+
+
+// How far the user had got with a document in format 3; `download`, beside it, is read and dropped.
+const reviewStates = ["not-started", "in-review", "approved"] as const;
+
+/** A document's review fields. Version 1 had none: its marks stay its own, and a marked document is in review. */
 function parseReview(value: Record<string, unknown>, version: number, marks: readonly Mark[]) {
   if (version === 1) return { review: marks.length > 0 ? "in-review" : "not-started", shown: [], removedSeen: [] } as const;
   const review = oneOf(reviewStates, value.review);
@@ -151,15 +157,20 @@ function documentBase(value: Record<string, unknown>): Pick<ProjectDocument, "id
   return rejected && { id, file, sha256, pages, rejected, ...(value.ocr === "pending" && { ocr: "pending" as const }), ...(format !== undefined && { format }) };
 }
 
-function parseDocument(value: unknown, version: number): ProjectDocument | undefined {
+/** A format-3 document, taken over (section 10): one with marks, or in review or approved, is a first draft with the same marks and an empty start. */
+function parseDocument(value: unknown, version: number): { readonly document: ProjectDocument; readonly approved: boolean } | undefined {
   if (!isRecord(value)) return undefined;
   const base = documentBase(value);
   const marks = parseMarks(value.marks, version);
-  const review = marks && parseReview(value, version, marks);
-  return base && marks && review ? { ...base, marks, visible: [], versions: [], ...review } : undefined;
+  const fields = marks && parseReview(value, version, marks);
+  if (!base || !marks || !fields) return undefined;
+  const { review, shown, removedSeen } = fields;
+  const started = marks.length > 0 || review !== "not-started";
+  const document: ProjectDocument = { ...base, marks, visible: [], shown, removedSeen, ...(started && { draft: { start: emptyStart, runs: [] } }), versions: [] };
+  return { document, approved: review === "approved" };
 }
 
-function parseRun(value: unknown): Run | undefined {
+export function parseDraftRun(value: unknown): Run | undefined {
   if (!isRecord(value)) return undefined;
   const stage = oneOf(stages, value.stage);
   const ended = oneOf(runEndings, value.ended);
@@ -175,15 +186,15 @@ function parseDraftStart(value: unknown): DraftStart | undefined {
   return marks && visible && shown && { marks, visible, shown };
 }
 
-const isNumber = (value: unknown): value is number => isOffset(value) && value > 0;
+const isVersionNumber = (value: unknown): value is number => isOffset(value) && value > 0;
 
 /** An optional draft: absent, or one that parses. */
 function optionalDraft(value: unknown): { draft?: Draft } | undefined {
   if (value === undefined) return {};
-  if (!isRecord(value) || (value.from !== undefined && !isNumber(value.from))) return undefined;
+  if (!isRecord(value) || (value.from !== undefined && !isVersionNumber(value.from))) return undefined;
   const start = parseDraftStart(value.start);
-  const runs = parseAll(value.runs, parseRun);
-  return start && runs && { draft: { ...(isNumber(value.from) && { from: value.from }), start, runs } };
+  const runs = parseAll(value.runs, parseDraftRun);
+  return start && runs && { draft: { ...(isVersionNumber(value.from) && { from: value.from }), start, runs } };
 }
 
 function parseVersionFile(value: unknown): VersionFile | undefined {
@@ -197,10 +208,10 @@ function parseVersion(value: unknown): Version | undefined {
   if (!isRecord(value)) return undefined;
   const { number, folder, approved } = value;
   const files = parseAll(value.files, parseVersionFile);
-  return isNumber(number) && isName(folder) && isName(approved) && files ? { number, folder, approved, files } : undefined;
+  return isVersionNumber(number) && isName(folder) && isName(approved) && files ? { number, folder, approved, files } : undefined;
 }
 
-function parseDocument4(value: unknown): Omit<ProjectDocument, "review"> | undefined {
+function parseDocument4(value: unknown): ProjectDocument | undefined {
   if (!isRecord(value)) return undefined;
   const base = documentBase(value);
   const marks = parseMarks(value.marks, PROJECT_4_VERSION);
@@ -209,7 +220,11 @@ function parseDocument4(value: unknown): Omit<ProjectDocument, "review"> | undef
   const removedSeen = parseRemovedSeen(value.removedSeen);
   const draft = optionalDraft(value.draft);
   const versions = parseAll(value.versions, parseVersion);
-  return base && marks && visible && shown && removedSeen && draft && versions ? { ...base, marks, visible, shown, removedSeen, ...draft, versions } : undefined;
+  const { lastVersion } = value;
+  if (lastVersion !== undefined && !isVersionNumber(lastVersion)) return undefined;
+  return base && marks && visible && shown && removedSeen && draft && versions
+    ? { ...base, marks, visible, shown, removedSeen, ...draft, versions, ...(lastVersion !== undefined && { lastVersion }) }
+    : undefined;
 }
 
 export function parseProfile(value: unknown): Profile | undefined {
@@ -257,7 +272,7 @@ function withLists(stored: readonly StoredHiddenValue[], documents: readonly Pro
 function parseHeldFile(value: unknown): HeldFile | undefined {
   if (!isRecord(value) || !isText(value.sha256) || !isDocumentId(value.id)) return undefined;
   const { lastVersion } = value;
-  if (lastVersion !== undefined && !isNumber(lastVersion)) return undefined;
+  if (lastVersion !== undefined && !isVersionNumber(lastVersion)) return undefined;
   return { sha256: value.sha256, id: value.id, ...(lastVersion !== undefined && { lastVersion }) };
 }
 
@@ -281,17 +296,25 @@ export function versioned(text: string, format: string, newest: number): { data:
   return data.version >= 1 ? { data, version: data.version } : "damaged";
 }
 
-export function parseProject(text: string): Project | StoredFileProblem {
+/** A `project.json` of format 3 taken over in memory, and whether a document of it was approved: each such one has to be approved once more. */
+export interface Project3 {
+  readonly project: Project;
+  readonly approved: boolean;
+}
+
+/** An earlier build's `project.json`, read whole and taken over to format 4's shape in memory (docs/designs/phased-workbench.md, section 10). */
+export function parseProject(text: string): Project3 | StoredFileProblem {
   const stored = versioned(text, PROJECT_FORMAT, PROJECT_VERSION);
   if (typeof stored === "string") return stored;
   const { data, version } = stored;
-  const documents = parseAll(data.documents, (document) => parseDocument(document, version));
+  const read = parseAll(data.documents, (document) => parseDocument(document, version));
   const hidden = version === 1 ? [] : parseAll(data.hidden, parseHiddenValue);
   const profile = optionalProfile(data.profile);
   const held = optionalHeld(data.held);
   const { id, name, created, archived } = data;
-  if (!documents || !hidden || !profile || !held || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
-  return { id, name, created, archived, documents, hidden: withLists(hidden, documents), ...profile, ...held };
+  if (!read || !hidden || !profile || !held || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
+  const documents = read.map(({ document }) => document);
+  return { project: { id, name, created, archived, documents, hidden: withLists(hidden, documents), ...profile, ...held }, approved: read.some(({ approved }) => approved) };
 }
 
 function parseTakenFrom(value: unknown): { takenFrom?: TakenFrom } | undefined {
@@ -313,9 +336,6 @@ export interface Project4 {
   readonly reader: ReaderTag;
 }
 
-/** The review state the second pull request of slice 2 works out from the record instead. */
-const reviewOf = ({ draft, versions }: Omit<ProjectDocument, "review">): ProjectDocument["review"] => (draft !== undefined ? "in-review" : versions.length > 0 ? "approved" : "not-started");
-
 /** `project-4.json`, read whole; a field it does not know is dropped, and one it knows and can't read makes it damaged. */
 export function parseProject4(text: string): Project4 | StoredFileProblem {
   const stored = versioned(text, PROJECT_FORMAT, PROJECT_4_VERSION);
@@ -329,13 +349,13 @@ export function parseProject4(text: string): Project4 | StoredFileProblem {
   const takenFrom = parseTakenFrom(data.takenFrom);
   const { id, name, created, archived } = data;
   if (!documents || !hidden || !profile || !held || !takenFrom || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
-  const project: Project = { id, name, created, archived, documents: documents.map((document) => ({ ...document, review: reviewOf(document) })), hidden, ...profile, ...held, ...takenFrom };
+  const project: Project = { id, name, created, archived, documents, hidden, ...profile, ...held, ...takenFrom };
   return { project, reader: data.reader };
 }
 
 /** A document as format 4 stores it, its fields in a fixed order. */
-function storedDocument4({ id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ocr, format, draft, versions }: ProjectDocument) {
-  return { id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ...(ocr && { ocr }), ...(format && { format }), ...(draft && { draft }), versions };
+function storedDocument4({ id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ocr, format, draft, versions, lastVersion }: ProjectDocument) {
+  return { id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ...(ocr && { ocr }), ...(format && { format }), ...(draft && { draft }), versions, ...(lastVersion !== undefined && { lastVersion }) };
 }
 
 /** `project-4.json`, last written by the build of reader tag `reader`. */
@@ -355,20 +375,6 @@ export function project4Json(project: Project, reader: ReaderTag): string {
     ...(held && { held }),
     ...(takenFrom && { takenFrom }),
   });
-}
-
-/**
- * A hidden value as stored: its list as `documents`, and as `from`, for earlier builds, the first
- * document of the list that is still in the project.
- */
-function storedValue({ hiddenBy, ...value }: HiddenValue, present: ReadonlySet<DocumentId>) {
-  const from = hiddenBy.find((id) => present.has(id));
-  return { ...value, documents: hiddenBy, ...(from !== undefined && { from }) };
-}
-
-export function projectJson(project: Project): string {
-  const present = new Set(everyDocument(project).map(({ id }) => id));
-  return JSON.stringify({ format: PROJECT_FORMAT, version: PROJECT_VERSION, ...project, hidden: project.hidden.map((value) => storedValue(value, present)) });
 }
 
 // A page's text as stored: its characters, four numbers for the box of each that has one, and

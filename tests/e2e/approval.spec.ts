@@ -1,13 +1,14 @@
 // The approval dialog's list of what preparing a document removed (docs/designs/pdf-leak-suite.md,
-// part 8): kinds only, in Appendix A.3's words and order, each listed once per document.
+// part 8): kinds only, in Appendix A.3's words and order, each listed once per document. From slice
+// 2 of docs/designs/phased-workbench.md the dialog always opens, with the file made behind it.
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { holdReadFromStart } from "./fakes";
-import { addDocuments, approveButton, asks, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson, writeStored, READER } from "./app";
+import { addDocuments, approvalDialog, approvalLands, approveButton, asks, currentStep, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, newVersion, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson, writeStored } from "./app";
 
-const dialog = (page: Page) => page.getByRole("dialog", { name: /^Approve/ });
+const dialog = approvalDialog;
 const removedList = (page: Page) => dialog(page).getByRole("region", { name: "Removed from this file" }).getByRole("listitem");
-const approved = (page: Page) => page.getByRole("banner").getByText("Approved", { exact: true });
+const approved = (page: Page) => currentStep(page).filter({ hasText: "Approved" });
 // Preparing one-word.pdf removes its document information and an earlier revision.
 const oneWordRemoved = ["Document information and metadata: removed", "Earlier versions of the file: removed"];
 
@@ -41,6 +42,7 @@ test("the dialog lists every kind preparing removed, in the design's order, with
     "Earlier versions of the file: removed",
   ]);
   await expect(dialog(page).getByRole("button", { name: "Approve" })).toBeFocused();
+  await expect(dialog(page).getByRole("status")).toHaveText("The file is ready.");
   await page.keyboard.press("Enter");
   await expect(approved(page)).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
@@ -53,12 +55,13 @@ test("a form's and a signature's kinds are listed (CUJs 1 and 2)", async ({ page
   await expect(removedList(page)).toHaveText(["Form data: made part of the page", "Digital signature: removed; the cleaned file is not signed"]);
 });
 
-test("a document whose preparation removed nothing approves with no dialog", async ({ page }) => {
+test("a document whose preparation removed nothing lists nothing removed", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA);
   await approveButton(page).click();
-  await expect(approved(page)).toBeVisible();
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(dialog(page)).toContainText("Nothing is hidden.");
+  await expect(dialog(page).getByRole("region", { name: "Removed from this file" })).toHaveCount(0);
+  await approvalLands(page, undefined);
 });
 
 test("cancelling lists the kinds again next time; once approved, a later approval lists only kinds not listed before, across a reload", async ({ page }) => {
@@ -75,16 +78,19 @@ test("cancelling lists the kinds again next time; once approved, a later approva
   await dialog(page).getByRole("button", { name: "Approve" }).click();
   await expect(approved(page)).toBeVisible();
 
-  // A mark sends it back to review; its kinds were listed, so approving it lands at once.
+  // A second version: its kinds were listed, so its dialog lists none.
+  await newVersion(page);
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
   await page.reload();
   await approveButton(page).click();
-  await expect(approved(page)).toBeVisible();
-  await expect(dialog(page)).toHaveCount(0);
+  await expect(dialog(page)).toContainText("1 newly hidden");
+  await expect(dialog(page).getByRole("region", { name: "Removed from this file" })).toHaveCount(0);
+  await approvalLands(page, undefined);
 
   // As if an earlier approval had listed only its document information, and this build's
   // preparation had then found the earlier revision.
+  await newVersion(page);
   await markText(page, 1, dear, "Person");
   await saved(page);
   await changeStoredJson(page, `${await projectFolder(page, firstProject)}/.localguard/project-4.json`, (project) => withRemovedSeen(project, ["metadata"]));

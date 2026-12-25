@@ -102,7 +102,8 @@ const proposalOrder = (a: Proposal, b: Proposal) => {
 /**
  * `document`'s proposals: each value of `project.hidden` that another document hides, or whose
  * list is empty, and that stands here at a readable place that is not answered: its key is not in
- * `shown`. In the order of their first places.
+ * `shown`, and the place is not one the user left visible (`visible`, filled from slice 3). In the
+ * order of their first places.
  */
 export function proposalsOf(project: Project, document: ProjectDocument, standing: Standing): Proposal[] {
   const shown = new Set(document.shown);
@@ -110,7 +111,7 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
   const proposals: Proposal[] = [];
   for (const value of project.hidden) {
     if (shown.has(value.key) || !hiddenElsewhere(value, document.id)) continue;
-    const places = (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place));
+    const places = (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place) && !heldBy(document.visible, value.key, place.target));
     if (places.length === 0) continue;
     const { key, text, type, image } = value;
     const targets = places.map(({ target }) => target).toSorted((a, b) => byPlace({ target: a }, { target: b }));

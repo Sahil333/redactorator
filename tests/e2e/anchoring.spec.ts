@@ -5,7 +5,7 @@ import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
-import { parseProject, parseTexts } from "../../engine/core/formats/project";
+import { parseProject4, parseTexts } from "../../engine/core/formats/project";
 import { isPageIndex } from "../../engine/model/geometry";
 import { rangeText } from "../../engine/model/pageText";
 import { applyAndDownload, crossPagePdf, eyeButton, filesIn, inAccount, janeRoe, loadStorage, markText, marks, oneWordPdf, openApp, saved, show, storedFiles, storedNamesIn, READER } from "./app";
@@ -32,8 +32,9 @@ test("a project stored before reader tags keeps its older files, and its marks o
   expect(await storedNamesIn(page, inAccount("cross-page/.localguard"))).toContain(READER);
 
   // Every text piece reads, in the text this build stored, as the letters it was made on.
-  const project = parseProject(decoder.decode(stored.get(`cross-page/.localguard/project-4.json`)));
-  if (typeof project === "string") throw new Error(`The migrated project is ${project}`);
+  const read = parseProject4(decoder.decode(stored.get(`cross-page/.localguard/project-4.json`)));
+  if (typeof read === "string") throw new Error(`The migrated project is ${read}`);
+  const { project } = read;
   const pieces = project.documents.flatMap((document) =>
     document.marks.flatMap((mark) => (mark.target.kind === "text" ? mark.target.pieces.map((piece) => ({ document, piece })) : [])),
   );
@@ -118,7 +119,8 @@ test("a mark whose stored letters are on its page no more is lost: the panel say
 
   await eyeButton(page).click();
 
-  await expect(page.getByRole("alert")).toHaveText("A mark on page 1 no longer matches the page. Mark it again.");
+  // The project was taken over with an approved document, which also says so once.
+  await expect(page.getByRole("alert").filter({ hasText: "no longer matches" })).toHaveText("A mark on page 1 no longer matches the page. Mark it again.");
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 

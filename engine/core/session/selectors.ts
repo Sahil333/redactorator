@@ -90,6 +90,7 @@ function can(view: SessionView): SessionState["can"] {
   const opened = document !== undefined;
   return {
     mark: opened && allows("add"),
+    answer: opened && allows("answer"),
     undo: steppable(view, "undo"),
     redo: steppable(view, "redo"),
     apply: allows("apply"),
@@ -235,6 +236,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     ...(handle === undefined ? {} : { open: handle }),
     mode: view.parts.mode,
     ...(valid === undefined ? {} : { output: valid.shown, writtenStandIns: valid.written }),
+    ...(view.parts.shownVersion === undefined ? {} : { shownVersion: view.parts.shownVersion }),
     warnings: view.parts.warnings,
     standIns: standInRows(view),
     can: can(view),

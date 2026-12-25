@@ -14,11 +14,11 @@ const decoder = new TextDecoder();
  * earlier release touches them; and that of format 3's, which earlier releases write and this
  * build only reads, to take them over (docs/designs/phased-workbench.md, section 10).
  */
-export const FINDINGS_FOLDER = "findings-4";
+const FINDINGS_FOLDER = "findings-4";
 const OLD_FINDINGS_FOLDER = "findings";
 
 /** Which findings files: format 4's, which this build writes, or format 3's. */
-type FindingsFormat = "4" | "3";
+export type FindingsFormat = "4" | "3";
 
 const folderOf = (format: FindingsFormat) => (format === "4" ? FINDINGS_FOLDER : OLD_FINDINGS_FOLDER);
 

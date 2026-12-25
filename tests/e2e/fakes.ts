@@ -425,6 +425,9 @@ function releaser(page: Page, fakes: PageFakes, key: string): () => Promise<void
 /** Holds the answer to every search an approval runs, from the PDF worker's next start, until released. */
 export const holdApprovalSearch = (page: Page) => holdWorkerReplies(page, "holdApprovalSearch", "matched");
 
+/** Holds each file the PDF worker writes, from its next start and after the first `after` of them, until released: the approval's file is made behind its dialog meanwhile. */
+export const holdApplied = (page: Page, after = 0) => holdWorkerReplies(page, "holdApplied", "applied", after);
+
 /** Holds the PDF worker's pages' text, from its next start and after the first `after` pages, until released. */
 export const holdPageTexts = (page: Page, after = 0) => holdWorkerReplies(page, "holdPageTexts", "text", after);
 
@@ -537,6 +540,23 @@ export async function failWrites(page: Page, nth?: number): Promise<void> {
       throw new DOMException("The disk is full", "QuotaExceededError");
     };
   }, nth);
+}
+
+/** Makes every write to a file whose name `named` matches fail from now on, as a full disk would, until `restoreWrites`. */
+export async function failWritesTo(page: Page, named: RegExp): Promise<void> {
+  (await fakesOf(page)).expected.add("failWrites");
+  await page.evaluate((source) => {
+    const pattern = new RegExp(source);
+    const original = FileSystemFileHandle.prototype.createWritable;
+    Reflect.set(globalThis, "restoreWrites", () => {
+      FileSystemFileHandle.prototype.createWritable = original;
+    });
+    FileSystemFileHandle.prototype.createWritable = async function (...args) {
+      if (!pattern.test(this.name)) return original.apply(this, args);
+      await Reflect.get(globalThis, "fakeActed")("failWrites");
+      throw new DOMException("The disk is full", "QuotaExceededError");
+    };
+  }, named.source);
 }
 
 /** Lets writes through again after `failWrites`. */
@@ -681,7 +701,7 @@ function modelWorker(scope: ModelWorkerScope, acted: Acted, plan: FakeModelPlan)
     for await (const [name, entry] of folder.entries()) {
       const at = `${path}/${name}`;
       if (entry instanceof FileSystemDirectoryHandle) found.push(...(await findingsFiles(entry, at)));
-      else if (path.endsWith("/findings")) found.push(at);
+      else if (path.endsWith("/findings-4")) found.push(at);
     }
     return found;
   }

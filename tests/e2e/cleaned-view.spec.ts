@@ -267,7 +267,7 @@ test("while the cleaned pages show, Settings opens: Appearance is off and says w
   await expect(again).not.toContainText("The appearance can be changed on the original pages.");
 });
 
-test("Approve stays on in the cleaned view: the pages stay cleaned and locked while their file is made again, and Download's name and file become the approved ones", async ({ page }) => {
+test("Approve stays on in the cleaned view: once approved the pages show version 1's kept file, read-only, and Download gives it", async ({ page }) => {
   await delayApplied(page, 1500);
   await openApp(page);
   await openPdf(page, oneWordPdf);
@@ -279,21 +279,18 @@ test("Approve stays on in the cleaned view: the pages stay cleaned and locked wh
 
   await approve(page, undefined);
 
-  await expect(making(page)).toHaveCount(1);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await expect(marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" })).toBeDisabled();
-  await expect(banner(page).getByRole("button", { name: "Undo" })).toBeDisabled();
+  // An approved document shows no undo, and its Download is the band's.
+  await expect(banner(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(page.getByText("Showing the original pages.")).toHaveCount(0);
-  await expect(eyeButton(page)).toBeEnabled();
   await expect(making(page)).toHaveCount(0);
-  await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
-  await expect(downloadButton(page)).toHaveAttribute("title", "Download cleaned");
-  await expect(notifications(page)).toContainText("This is the cleaned file.");
-  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(downloadButton(page)).toHaveAccessibleName("Download");
   const cleaned = await saveFile(page, () => downloadButton(page).click());
-  expect(cleaned).toMatch(/one-word-redacted\.pdf$/);
+  expect(cleaned).toMatch(/one-word-v1-redacted\.pdf$/);
   await judge(oneWordPdf, cleaned, [{ check: "absent", values: ["Jane Roe"] }]);
 });
 
@@ -308,14 +305,14 @@ test("an approval from the cleaned view that adds marks to this document has the
 
   await approveButton(page).click();
   await release();
-  await approvalLands(page, /It also hides 1 place more in this document/);
+  // The place the approval adds is in the file it keeps.
+  await approvalLands(page, /1 value hidden/);
 
   await expect(marks(page)).toHaveCount(1);
   await expect(marksPanel(page)).toContainText("2 places");
-  await expect(notifications(page)).toContainText("Checked: no text is left under the 2 marks, and the file's metadata is gone. This is the cleaned file.");
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
   const cleaned = await saveFile(page, () => downloadButton(page).click());
-  expect(cleaned).toMatch(/letter-a-redacted\.pdf$/);
+  expect(cleaned).toMatch(/letter-a-v1-redacted\.pdf$/);
   await judge(letterA, cleaned, [{ check: "absent", values: ["Roe"] }]);
 });
 
@@ -335,18 +332,20 @@ test("opening another document from the cleaned view shows its original pages wi
 });
 
 test("the eye turns off at once while the cleaned pages are being made again", async ({ page }) => {
-  await delayApplied(page, 1500);
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await showCleaned(page);
-  await approve(page, undefined);
-  await expect(making(page)).toHaveCount(1);
+  await delayApplied(page, 1500);
+  await page.reload();
+  await showCleaned(page);
+  await setMode(page, "Pseudonymise");
+  await expect(making(page, "pseudonymised")).toHaveCount(1);
 
   await showOriginal(page);
 
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
-  await expect(making(page)).toHaveCount(0);
+  await expect(making(page, "pseudonymised")).toHaveCount(0);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -469,17 +468,16 @@ test("the eye's and Download's names, and the file saved, follow the mode, befor
   await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
   await expect(page.getByText("Showing the pseudonymised pages.")).toBeAttached();
   await approve(page, undefined);
-  await expect(downloadButton(page)).toHaveAccessibleName("Download pseudonymised");
-  await expect(notifications(page)).toContainText("This is the pseudonymised file.");
+  // Approved, Download is the band's, of the version, in the mode shown; the pseudonymised file is made at its first download.
+  await expect(downloadButton(page)).toHaveAccessibleName("Download");
   const approved = await saveFile(page, () => downloadButton(page).click());
-  expect(approved).toMatch(/pseudonym-two-values-pseudonymised\.pdf$/);
+  expect(approved).toMatch(/pseudonym-two-values-v1-pseudonymised\.pdf$/);
   await judge(twoValues, approved, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: regionOf(twoJaneRoe), standIn: "PERSON_1" }]);
 
   await setMode(page, "Redact");
-  await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
-  await expect(notifications(page)).toContainText("This is the cleaned file.");
+  await expect(downloadButton(page)).toHaveAccessibleName("Download");
   const redacted = await saveFile(page, () => downloadButton(page).click());
-  expect(redacted).toMatch(/pseudonym-two-values-redacted\.pdf$/);
+  expect(redacted).toMatch(/pseudonym-two-values-v1-redacted\.pdf$/);
   await judge(twoValues, redacted, [{ check: "absent", values: ["Jane Roe"] }, { check: "covered", word: "Jane Roe" }]);
 });
 

@@ -35,6 +35,7 @@ import {
   asks,
   proposalGate,
   tjStringsPdf,
+  newVersion,
 } from "./app";
 import { delayApplied, holdApprovalSearch, holdPreparation, holdRead } from "./fakes";
 
@@ -223,6 +224,9 @@ test("approval ends undo only in its own document, and changes no other", async 
 
   await approve(page, asks());
 
+  // An approved document shows no undo; its draft of the next version has none to take.
+  await expect(undoButton(page)).toHaveCount(0);
+  await newVersion(page);
   await expect(undoButton(page)).toBeDisabled();
   await show(page, "letter-b.pdf");
   await expect(undoButton(page)).toBeEnabled();

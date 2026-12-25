@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Session } from "../engine/api/facade";
 import type { ApprovalPlan } from "../engine/api/state";
 import { removalKinds, type RemovalKind } from "../engine/model/document";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
+import { errorText, moreWarningsText, warningText } from "./errors";
+import { plural } from "./marks";
+import { Spinner } from "./Spinner";
 
 /** One line per kind of content preparing a document removes, as the design's Appendix A.3 words it. */
 const removalLines: Record<RemovalKind, string> = {
@@ -29,20 +32,22 @@ const removalLines: Record<RemovalKind, string> = {
   "text-over-foreign-layer": "Visible text printed over that text: removed",
 };
 
-const places = (count: number) => (count === 1 ? "1 place" : `${count} places`);
-
-/** What approving will do beyond this document's state, in a line or two. It changes no other document. */
-function consequences(approval: ApprovalPlan): string[] {
-  const lines: string[] = [];
-  if (approval.hidden > 0) lines.push(`It also hides ${places(approval.hidden)} more in this document, where the same values or images appear.`);
-  const asking = approval.asks.length;
-  if (asking > 0) lines.push(`${asking === 1 ? "1 other document" : `${asking} other documents`} will need checking.`);
-  return lines;
+/**
+ * What approving changes, in one line of counts (owner, 25 December 2026): for a first version the
+ * values it hides; otherwise those newly hidden and no longer hidden, a part that is zero left out.
+ */
+function changesText({ first, hidden, shown }: ApprovalPlan["changes"]): string {
+  if (first) return hidden === 0 ? "Nothing is hidden." : `${plural(hidden, "value")} hidden`;
+  const parts = [...(hidden > 0 ? [`${hidden} newly hidden`] : []), ...(shown > 0 ? [`${shown} no longer hidden`] : [])];
+  return parts.length === 0 ? "Nothing has changed." : parts.join(", ");
 }
+
+/** The other documents that will ask about the approved document's values. */
+const askingText = (asking: number) => `${asking === 1 ? "1 other document" : `${asking} other documents`} will need checking.`;
 
 interface ApproveDialogProps {
   readonly session: Session;
-  /** The approval waiting for its heads-up, from the state. */
+  /** The approval whose dialog is open, from the state. */
   readonly approval: ApprovalPlan;
   readonly documents: readonly ProjectDocument[];
   /** Once the approval has landed, with its document. */
@@ -50,12 +55,13 @@ interface ApproveDialogProps {
 }
 
 /**
- * The heads-up before an approval, while one waits: the more places it hides here, the other
- * documents that will ask about its values, and what preparing the document removed that no
- * earlier approval of it listed. Approving can't be undone.
+ * The approval's dialog, while one is open (docs/designs/phased-workbench.md, section 7): what it
+ * changes, the other documents that will ask, what preparing the document removed, and the file
+ * being made and checked behind it. Its Approve works once the file is ready; Cancel until the
+ * project record is being written. Approving can't be undone.
  */
 export function ApproveDialog({ approval, ...props }: Omit<ApproveDialogProps, "approval"> & { readonly approval: ApprovalPlan | undefined }) {
-  return approval && <HeadsUp approval={approval} {...props} />;
+  return approval && <HeadsUp key={approval.planId} approval={approval} {...props} />;
 }
 
 /** The kinds of content preparing the document removed, in the design's order, one line each. */
@@ -80,45 +86,87 @@ function Removed({ removed }: { readonly removed: readonly RemovalKind[] }) {
   );
 }
 
+/** The file behind the dialog: being made, with no amount, as the PDF worker reports none; ready, or what its check found; or why it couldn't be written. */
+function FileLine({ file, saveFailed }: { readonly file: ApprovalPlan["file"]; readonly saveFailed: boolean }) {
+  const box = "rounded-md border px-3 py-2 text-sm";
+  if (saveFailed) return <p role="alert" className={`${box} border-mark/40 bg-mark-wash text-mark`}>{errorText({ code: "save-failed" })}</p>;
+  if (file.state === "writing")
+    return (
+      <p role="status" className={`${box} flex items-center gap-2 border-rule`}>
+        <Spinner />
+        Making the file…
+      </p>
+    );
+  if (file.state === "failed") return <p role="alert" className={`${box} border-mark/40 bg-mark-wash text-mark`}>{errorText(file.error) ?? "The file couldn't be written."}</p>;
+  const { findings, more } = file.warnings;
+  if (findings.length === 0 && more === 0) return <p role="status" className={`${box} border-pass/40 bg-pass-wash text-pass`}>The file is ready.</p>;
+  return (
+    <div role="status" className={`${box} flex flex-col gap-1 border-warn/40 bg-warn-wash text-ink`}>
+      {findings.map((finding) => (
+        <p key={warningText(finding, "redact")}>{warningText(finding, "redact")}</p>
+      ))}
+      {more > 0 && <p>{moreWarningsText(more)}</p>}
+    </div>
+  );
+}
+
 function HeadsUp({ session, approval, documents, onApproved }: ApproveDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const approveRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const [saveFailed, setSaveFailed] = useState(false);
   const name = documents.find((document) => document.id === approval.document)?.file ?? "";
-  const onApprove = () =>
+  const { file, committing } = approval;
+  const ready = file.state === "ready" && !committing;
+  const onApprove = () => {
+    setSaveFailed(false);
     void session.approval.confirm(approval.planId).then((confirmed) => {
       if (confirmed.ok) onApproved(approval.document);
+      else if (confirmed.error.code === "save-failed") setSaveFailed(true);
     });
+  };
   const onCancel = () => session.approval.cancel(approval.planId);
   useEffect(() => {
     dialogRef.current?.showModal();
-    // Opening a modal dialog focuses its first control, Cancel; approving is what the user came to do.
+    // Opening a modal dialog focuses its first control, Cancel; approving is what the user came to do, and Enter does it once the file is ready.
     approveRef.current?.focus();
   }, []);
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      onCancel={onCancel}
-      className="m-auto w-[28rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!committing) onCancel();
+      }}
+      className="m-auto w-[30rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <div className="flex flex-col gap-3">
         <h2 id={titleId} className="font-display font-semibold text-lg wrap-anywhere">
-          Approve “{name}”?
+          Approve “{name}” as version {approval.version}?
         </h2>
-        {consequences(approval).map((line) => (
-          <p key={line} className="wrap-anywhere">
-            {line}
-          </p>
-        ))}
+        <p>{changesText(approval.changes)}</p>
+        {approval.asks.length > 0 && <p>{askingText(approval.asks.length)}</p>}
         <Removed removed={approval.removed} />
+        <FileLine file={file} saveFailed={saveFailed} />
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onCancel} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
+          <button type="button" disabled={committing} onClick={onCancel} className="rounded-md border border-rule px-3 py-1.5 enabled:hover:bg-paper-sunk disabled:opacity-40">
             Cancel
           </button>
-          <button ref={approveRef} type="button" onClick={onApprove} className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85">
-            Approve
-          </button>
+          {file.state !== "failed" && (
+            <button
+              ref={approveRef}
+              type="button"
+              aria-disabled={!ready}
+              aria-description={ready ? undefined : "Works once the file is ready."}
+              onClick={() => {
+                if (ready) onApprove();
+              }}
+              className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+            >
+              Approve
+            </button>
+          )}
         </div>
       </div>
     </dialog>

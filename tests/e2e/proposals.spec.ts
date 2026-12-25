@@ -36,6 +36,7 @@ import {
   type PointBox,
   notifications,
   asks,
+  newVersion,
 } from "./app";
 import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, holdReadFromStart, readAs } from "./fakes";
@@ -101,7 +102,7 @@ test("CUJ 5: approving one document leaves another approved, which says it has v
     await downloadButton(page).click();
     await downloadWarning(page).getByRole("button", { name: "Download anyway" }).click();
   });
-  expect(anyway).toMatch(/letter-b-redacted\.pdf$/);
+  expect(anyway).toMatch(/letter-b-v1-redacted\.pdf$/);
   await judge(letterB, anyway, [{ check: "present", text: "JANE" }, { check: "metadata" }]);
 
   await showOriginal(page);
@@ -416,10 +417,10 @@ test("a download waiting for its document's check is dropped when the document s
   await show(page, "letter-b.pdf");
   await pressDownload(page);
   await showOriginal(page);
-  await markText(page, 1, bStatement, "Person");
+  // New version starts a draft: the document stops being approved.
+  await newVersion(page);
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
   await release();
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
   await expect(downloadWarning(page)).toHaveCount(0);
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 });
@@ -432,6 +433,7 @@ test("a value that one document stops hiding stays hidden while another hides it
   await approve(page, undefined);
 
   await show(page, "letter-a.pdf");
+  await newVersion(page);
   await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
   // Hidden in letter-b.pdf, so removing it keeps it visible here: nothing is proposed.
   await expect(proposalGate(page)).toHaveCount(0);
@@ -486,7 +488,7 @@ for (const order of ["before", "after"] as const) {
     await expect(downloadButton(page)).toHaveAccessibleDescription("Check the hidden values first");
 
     // The approval hides the other place itself; then nothing is shown that another document hides.
-    await approve(page, /It also hides 1 place more in this document/);
+    await approve(page, /1 value hidden/);
     await expect(proposalGate(page)).toHaveCount(0);
     await showCleaned(page);
     const output = await saveFile(page, () => downloadButton(page).click());

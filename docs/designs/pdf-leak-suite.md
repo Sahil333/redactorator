@@ -6,6 +6,13 @@
 
 --------------------------------------------------------------------------------
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 2 (section 10).** Part 3's rule
+> that every record is in a reader tag's folder no longer holds for the project record: format 4's,
+> `.localguard/project-4.json`, sits beside the tag folders and names the tag it was last written
+> with. Each tag folder keeps what that build derived from the originals, and its findings files are
+> under `findings-4/`. An earlier build's `project.json` is read only to take it over, and never
+> written again.
+
 > **The gate warns, and never refuses** (owner, 16 December 2026;
 > [warn-never-refuse.md](warn-never-refuse.md)). Every rule of the check on a
 > written file this document describes still runs. Where it says a failed check

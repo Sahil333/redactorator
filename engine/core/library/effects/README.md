@@ -88,11 +88,17 @@ calls these effects after its gate allows a command.
   `opened`, which clears every problem, `stand-ins-unreadable` is raised with
   the file's path as `file`. It stays until the project closes
   (`open.ts:openProject`, `../../problems.ts:problems`).
-- With `.localguard/project-4.json` in the project's folder, a newer
-  release's record, `openProject` clears nothing a removed document left, and
-  raises `newer-release` after `opened`. The Session it opens deletes no file
-  of a removed document either (`open.ts:notices`;
+- `openProject` takes the project over to format 4 first, or brings its record
+  to this build's reader (`../../stored/projects.ts:inRecord`), then removes
+  version folders the record does not name. After `opened` it raises
+  `earlier-release` when an earlier release changed the project's
+  `project.json` since it was taken over, once, and `approve-again` when it was
+  just taken over with an approved document (`open.ts:notices`;
   docs/designs/phased-workbench.md, section 10).
+- With a later format's record in the project's folder, `project-5.json` or
+  later, `openProject` clears nothing a removed document left and removes no
+  version folder, and raises `newer-release` after `opened`. The Session it
+  opens deletes no file of a removed document either.
 - Only the newest list lands. A list result is dispatched only when
   `library.list.started` is unchanged since that list began
   (`refresh.ts:listAgain`).

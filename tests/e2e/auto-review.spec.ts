@@ -28,6 +28,7 @@ import {
   asks,
   hideAll,
   proposalGate,
+  approvalLands,
 } from "./app";
 import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, throughSurface } from "./auto";
 import { test } from "./coverage";
@@ -398,10 +399,7 @@ test("Hide of a value approved in another document that marks the only found val
 
   await show(page, "card-copy.pdf");
   await approveButton(page).click();
-  const approval = page.getByRole("dialog", { name: /^Approve/ });
-  await expect(approval).toContainText(asks());
-  await approval.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible();
+  await approvalLands(page, asks());
 
   await show(page, "auto-card.pdf");
   await tab(page, "Marks").click();
@@ -575,7 +573,8 @@ test("a confirm with nothing ticked only rejects: no mark, no undo step, and the
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
-  await expect(inExplorer(page, "auto-card.pdf")).toContainText("Not started");
+  // The run started a first draft (docs/designs/phased-workbench.md, section 2), which stays.
+  await expect(inExplorer(page, "auto-card.pdf")).toContainText("In review");
   expect(await storedField(page, firstProject, "rejected")).toEqual(["4111111111111111"]);
 });
 

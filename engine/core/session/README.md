@@ -3,7 +3,7 @@
 ## Overview
 
 The open Session: one project held open for editing. `openSession` builds the
-`Session` API (marks, proposals, history, approval, documents, viewer, detection,
+`Session` API (marks, proposals, history, approval, versions, documents, viewer, detection,
 findings, profile, output, restore, labelling, flush, close) over a project record. Every command passes the gate first; the
 state it reads and changes is the `SessionParts` reduced by the
 [slices](./slices/README.md) from `SessionChange` records, and the asynchronous
@@ -97,11 +97,37 @@ parts into the published `SessionState`.
   given from the table as it is once the values are found, so the link is kept
   (`effects/standIns.ts:giveStandIns`), and the raised revision leaves that file
   out of date.
-- While approval plans or waits for its heads-up, every command that changes
-  the project record, and every other operation, is refused, so the plan
-  always lands on the record it was made from (`gate.ts:waitsForApproval`,
-  `gate.ts:approving`). Opening another document is allowed behind the
-  heads-up but not while planning.
+- An approval holds the project from the press until the end
+  (docs/designs/phased-workbench.md, section 7): every command that changes the
+  project or its findings, every other operation, and every write or showing of
+  a file in the PDF worker is refused as `busy-approving`
+  (`gate.ts:waitsForApproval`, `gate.ts:approving`). No other document opens
+  until the approval's file is written, since the PDF worker writes the one it
+  has open; approving needs its document open (`stale-handle`) and no lost
+  mark (`mark-lost`) (`gate.ts:versioning`). An update needed during the hold
+  waits for its end (`facade.ts:afterHold`).
+- The plan opens the dialog, in the state, while the redacted file is written
+  from the planned marks and checked behind it, after the preview's output is
+  dropped (`effects/plan.ts`). Confirming keeps the files and `version.json`
+  in a new folder under `.localguard/versions/`, each read back, then has the
+  save queue write the project record, the plan applied to the record as it is
+  then (`save.ts:commit`, `model/versions.ts:withVersion`): that write makes
+  the version exist. Cancel works until it begins (`committing`). A folder is
+  removed only once the record is known not to have landed; one a closed tab
+  left is removed as the project opens. Closing cancels a dialog that waits,
+  and waits for a commit under way.
+- An approved document, with a version and no draft, refuses marks, ticks,
+  runs, undo and approval with `approved` (`gate.ts:approvedAlready`); Hide at
+  its gate, `answer`, starts a draft of the next version. Every edit of a
+  document with no draft starts one (`slices/marks.ts:withEdits`), and so does
+  a run (`runStarted`), which records each stage that ends in it.
+  `versions.start` starts a draft from the last version; `versions.discard`
+  goes back to it, ending the draft's findings with their files and the
+  document's undo, its lost marks those of what the draft began with
+  (`effects/versions.ts`). A version's kept file is read against its hash with
+  no document open; its pseudonymised file is made at its first download, for
+  the open document, from the version's marks placed again on the current
+  text, kept, read back and recorded before it is handed over.
 - `history`, `open`, `apply`, `approve`, `findings.confirm`, `profile.set`
   and `project.rename` are refused while an apply runs, documents are added or findings are
   confirmed (`gate.ts:oneOperation`, `busy`); `documents.add` has its own codes
@@ -252,11 +278,13 @@ parts into the published `SessionState`.
   waiting for its heads-up, and releases the lock only after the save
   succeeds; a failed save dispatches `closeFailed` and keeps the Session open
   (`facade.ts:close`).
+- Each mark made from now on records its `source`: `manual` for a hand mark,
+  `pattern` or `model` for an Accept, `project` for Hide at the gate.
 - `marks.remove` of a mark whose value is hidden in another document, or
   whose list is empty, adds the value's key to the document's `shown`, so it
   is not proposed there again; marking the value again takes the key off
   (`facade.ts:keptVisible`, `slices/marks.ts:withEdits`).
-- `proposals.answer` passes the gate as `mark`, and `proposals.search` as
+- `proposals.answer` passes the gate as `answer`, and `proposals.search` as
   `search`, which waits for an update and for the document to join
   (`gate.ts`). Each document's latest search wins, an approval's own search
   among them: one that lands after a later search of the same document

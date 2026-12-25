@@ -90,12 +90,14 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
     async render(handle, from, page, scale) {
       const at = allowed("query");
       if (!at.ok) return at;
-      const output = validOutput(at.value);
+      // The output is the preview while it is valid, or a version's kept file on show.
+      const drawn = (of: SessionView) => validOutput(of) ?? of.parts.shownVersion;
+      const output = drawn(at.value);
       if (from === "output" && output === undefined) return staleHandle;
       // Once the output is out of date, its pages are no longer drawn, and late ones are dropped.
       const current = () => {
         const now = view();
-        return now?.parts.viewer.handle === handle && (from === "original" || validOutput(now) === output);
+        return now?.parts.viewer.handle === handle && (from === "original" || (now !== undefined && drawn(now) === output));
       };
       if (!current()) return staleHandle;
       const pixels = await client.render(from, page, scale);

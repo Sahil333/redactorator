@@ -55,6 +55,8 @@ export interface Review {
   /** The values hidden in other documents that it shows, for the gate. */
   readonly proposals: DocumentProposals | undefined;
   readonly onAnswer: (keys: readonly string[], answer: ProposalAnswer) => void;
+  /** Whether the engine takes an answer now: an approved document's too, whose Hide starts a draft. */
+  readonly canAnswer: boolean;
 }
 
 const newInOrder = (marks: readonly Mark[]) => marks.filter((mark) => mark.isNew).toSorted(byPlace);
@@ -228,10 +230,9 @@ function useFocusInFront(front: Tabs["front"]) {
  * What stands under the Marks panel's heading: why nothing can be changed while the cleaned pages
  * show, the gate of values hidden in other documents, and the strip through the new marks.
  */
-function MarksPanelHead({ cleaned, editable, review, marks, pageImages, pages, step }: {
+function MarksPanelHead({ cleaned, review, marks, pageImages, pages, step }: {
   readonly cleaned: boolean;
   readonly step: ProposedStep;
-  readonly editable: boolean;
   readonly review: Review;
   readonly marks: Marks;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
@@ -240,7 +241,7 @@ function MarksPanelHead({ cleaned, editable, review, marks, pageImages, pages, s
   return (
     <>
       {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">{marksOnOriginal}</p>}
-      <ProposalGate proposals={review.proposals} canAnswer={editable} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} {...step} />
+      <ProposalGate proposals={review.proposals} canAnswer={!cleaned && review.canAnswer} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} {...step} />
       <NewMarksStrip
         marks={newInOrder(marks.marks)}
         onShow={(mark) => {
@@ -303,7 +304,7 @@ function MarksSide({ marks, review, images, labelling, editable, cleaned, pageIm
       lost={review.lost}
       {...(labelling && { onLink: marks.link })}
     >
-      <MarksPanelHead cleaned={cleaned} editable={editable} review={review} marks={marks} pageImages={pageImages} pages={pages} step={step} />
+      <MarksPanelHead cleaned={cleaned} review={review} marks={marks} pageImages={pageImages} pages={pages} step={step} />
     </MarksPanel>
   );
 }

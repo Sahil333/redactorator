@@ -5,7 +5,7 @@ import type { DocumentId } from "../../model/project";
 import type { Store } from "../../storage/store";
 import { parseState, type FindingsState } from "../formats/findings";
 import { parseModelHits, parseModelRun, type ModelHits } from "../formats/modelFindings";
-import { modelFindingsFiles, readParsed } from "./findings";
+import { modelFindingsFiles, readParsed, type FindingsFormat } from "./findings";
 
 /** A document's model stage files as this build reads them; each is undefined when it is missing, or this build can't read it. */
 export interface StoredModelFindings {
@@ -15,7 +15,7 @@ export interface StoredModelFindings {
 }
 
 /** The model stage's hits file of `document` in `readerFolder`, when this build can read it. */
-export const readModelHits = (store: Store, readerFolder: string, document: DocumentId, format: "4" | "3" = "4"): Promise<ModelHits | undefined> =>
+export const readModelHits = (store: Store, readerFolder: string, document: DocumentId, format: FindingsFormat = "4"): Promise<ModelHits | undefined> =>
   readParsed(store, modelFindingsFiles(readerFolder, document, format).hits, parseModelHits);
 
 export async function readModelFindings(store: Store, readerFolder: string, document: DocumentId): Promise<StoredModelFindings> {

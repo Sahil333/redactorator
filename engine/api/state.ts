@@ -1,4 +1,5 @@
-import type { FileWarnings } from "../model/check";
+import type { CheckReport, FileWarnings } from "../model/check";
+import type { Changes } from "../model/versions";
 import type { Reach } from "../model/spread";
 import type { Proposal, ProposalAnswer } from "../model/proposals";
 import type { DocumentId, Project, Settings } from "../model/project";
@@ -103,6 +104,8 @@ export interface SessionState {
   readonly output?: DocumentHandle;
   /** The stand-ins `output` holds, with their pages and the boxes they are drawn in; present exactly when `output` is. */
   readonly writtenStandIns?: readonly WrittenStandIn[];
+  /** The open document's version whose kept file the PDF worker holds to draw, as `versions.show` gave it; gone once anything else is written there. */
+  readonly shownVersion?: DocumentHandle;
   /**
    * For each document, what the check found in the last file written for it, and the mode it was
    * written in; a document whose last file it found nothing in is not listed. It stays when the
@@ -117,6 +120,8 @@ export interface SessionState {
   /** What the Session's gate allows now: for the open document, and for undo and redo, the documents each can act on. */
   readonly can: {
     readonly mark: boolean;
+    /** Whether the open document's proposals can be answered: an approved document's too, whose Hide starts a draft. */
+    readonly answer: boolean;
     readonly undo: ReadonlySet<DocumentId>;
     readonly redo: ReadonlySet<DocumentId>;
     readonly apply: boolean;
@@ -230,6 +235,8 @@ export type UndoStep = EditStep | ProposalStep | { readonly kind: "findings"; re
 export interface DocumentProposals {
   readonly search: "searching" | "done" | "failed";
   readonly values: readonly Proposal[];
+  /** For a draft of a later version: those readable in the last version's file, which its Download asks about (CUJ 6). */
+  readonly inVersion?: readonly Proposal[];
 }
 
 /** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
@@ -283,16 +290,25 @@ export interface DocumentHandle {
 }
 
 /**
- * An approval worked out and waiting for `approval.confirm` or `approval.cancel`: what it does
- * beyond its document's review state. It changes no other document.
+ * An approval whose dialog is open, waiting for `approval.confirm` or `approval.cancel`
+ * (docs/designs/phased-workbench.md, section 7). It changes no other document.
  */
 export interface ApprovalPlan {
   readonly planId: number;
   readonly document: DocumentId;
-  /** More places of its own values that it hides in the approved document. */
-  readonly hidden: number;
+  /** The number the version will have. */
+  readonly version: number;
+  /** What it changes, by value, since the draft began; for a first version, what it hides. */
+  readonly changes: Changes;
   /** The other documents that will ask about its values. */
   readonly asks: readonly DocumentId[];
   /** What preparing the approved document removed, by kind, that no earlier approval of it listed. */
   readonly removed: readonly RemovalKind[];
+  /**
+   * The redacted file, written and checked behind the dialog: being made, with no amount since the
+   * PDF worker reports none; ready, with what its check found; or not written, and why.
+   */
+  readonly file: { readonly state: "writing" } | { readonly state: "ready"; readonly warnings: CheckReport } | { readonly state: "failed"; readonly error: EngineError };
+  /** The project record is being written: Cancel no longer works, and the dialog waits for the result. */
+  readonly committing: boolean;
 }

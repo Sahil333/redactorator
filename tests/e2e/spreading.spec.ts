@@ -18,6 +18,7 @@ import {
   encryptedPdf,
   expectNotAdded,
   firstProject,
+  storedJson,
   flagNew,
   hideAll,
   inAccount,
@@ -47,6 +48,7 @@ import {
   toScreen,
   type PointBox,
   READER,
+  newVersion,
 } from "./app";
 import { fakeOcrEngine, holdApprovalSearch, holdPreparation, readAs, stopWorkerOnSearch } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -92,9 +94,9 @@ async function storeAsVersion1(page: Page, project: string, gone: readonly strin
       let project = await navigator.storage.getDirectory();
       for (const name of folder.split("/")) project = await project.getDirectoryHandle(name);
       const records = await project.getDirectoryHandle(".localguard");
-      const tagged = await records.getDirectoryHandle(tag);
-      const added = new Set(["hidden", "review", "download", "shown", "isNew"]);
-      const text = (await (await (await tagged.getFileHandle("project.json")).getFile()).text()).replace('"version":3', '"version":1');
+      // From this build's record, `project-4.json`, every field version 1 did not have is left out.
+      const added = new Set(["hidden", "review", "download", "shown", "isNew", "reader", "visible", "versions", "draft", "source", "reach", "merged", "lastVersion", "takenFrom", "removedSeen", "rejected", "held"]);
+      const text = (await (await (await records.getFileHandle("project-4.json")).getFile()).text()).replace('"version":4', '"version":1');
       // A piece is the only record with boxes; its letters came with Phase 3.
       const older = (value: unknown): unknown => {
         if (Array.isArray(value)) return value.map(older);
@@ -106,6 +108,7 @@ async function storeAsVersion1(page: Page, project: string, gone: readonly strin
       await writable.write(JSON.stringify(older(JSON.parse(text))));
       await writable.close();
       await records.removeEntry(tag, { recursive: true });
+      await records.removeEntry("project-4.json");
       for (const name of gone) await project.removeEntry(name);
     },
     { folder, gone, tag: READER },
@@ -122,7 +125,7 @@ async function loseReading(page: Page, project: string, file: string): Promise<v
       let records = await navigator.storage.getDirectory();
       for (const name of folder.split("/")) records = await records.getDirectoryHandle(name);
       const tagged = await records.getDirectoryHandle(tag);
-      const project: unknown = JSON.parse(await (await (await tagged.getFileHandle("project.json")).getFile()).text());
+      const project: unknown = JSON.parse(await (await (await records.getFileHandle("project-4.json")).getFile()).text());
       const documents: unknown = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
       const document: unknown = Array.isArray(documents) ? documents.find((each: unknown) => typeof each === "object" && each !== null && Reflect.get(each, "file") === file) : undefined;
       const id: unknown = typeof document === "object" && document !== null ? Reflect.get(document, "id") : undefined;
@@ -219,6 +222,11 @@ test("a mark hides every other place of its value in its own document at once, a
   // The Roe of "Jane Roe" is marked too, with no approval; letter-b.pdf waits for one.
   await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
+  // The place it spread to records the source of the mark made by hand.
+  await saved(page);
+  const stored = Object(await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/project-4.json`));
+  const sources = (stored.documents as { file: string; marks: { source?: string }[] }[]).find(({ file }) => file === "letter-a.pdf")?.marks.map(({ source }) => source);
+  expect(sources).toEqual(["manual", "manual"]);
   await judge(letterA, await applyAndDownload(page), [
     { check: "absent", values: ["Roe"] },
     { check: "present", text: "Jane" },
@@ -315,7 +323,7 @@ test("a mark whose other places can't be found says so, and approving the docume
   await expect(marks(page)).toHaveCount(1);
   await expect(marks(page)).not.toContainText("2 places");
 
-  await approve(page, /It also hides 1 place more in this document/);
+  await approve(page, /1 value hidden/);
   await expect(failed).toHaveCount(0);
   await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
 });
@@ -502,6 +510,7 @@ test("a value its only document stops hiding, once approved so, is no longer hid
   await approve(page, asks());
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
 
+  await newVersion(page);
   await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
   await expect(inExplorer(page, "letter-a.pdf")).toContainText("In review");
   // Not yet approved, so letter-b.pdf is still asked.
@@ -516,6 +525,7 @@ test("a value's type is the one it was last approved with, as the other document
   await markText(page, 1, aJaneRoe, "Person");
   await approve(page, asks());
 
+  await newVersion(page);
   await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
   const picker = page.getByRole("combobox", { name: "Type for this mark" });
   await picker.fill("Redacted");
@@ -539,7 +549,8 @@ test("approval names the file and ends undo; marks an earlier build flagged new 
   await markText(page, 1, aJaneRoe, "Person");
   await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
   await approve(page, asks());
-  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  // An approved document shows no undo.
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 
   await show(page, "letter-b.pdf");
   await hideAll(page);
@@ -570,10 +581,10 @@ test("approval names the file and ends undo; marks an earlier build flagged new 
   await approve(page, undefined);
   await expect(newMarksStrip(page)).toHaveCount(0);
   await showCleaned(page);
-  await expect(downloadButton(page)).toHaveAccessibleName("Download cleaned");
-  await expect(downloadButton(page)).toHaveAttribute("title", "Download cleaned");
+  // Approved, Download is the band's, of version 1.
+  await expect(downloadButton(page)).toHaveAccessibleName("Download");
   const output = await saveFile(page, () => downloadButton(page).click());
-  expect(output).toMatch(/letter-b-redacted\.pdf$/);
+  expect(output).toMatch(/letter-b-v1-redacted\.pdf$/);
 });
 
 test("a PDF that draws a line break as a glyph is added, and its text is marked, spread and removed", async ({ page }) => {
@@ -720,7 +731,8 @@ test("while an approval is worked out, the page and the marks panel take no mark
   await release();
   await approvalLands(page, undefined);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
-  await expect(panel.getByRole("button", { name: /^Remove mark Jane Roe/ })).toBeEnabled();
+  // Approved, the document takes no marks until New version.
+  await expect(panel.getByRole("button", { name: /^Remove mark Jane Roe/ })).toBeDisabled();
   await saved(page);
   await page.reload();
   await expect(marks(page)).toHaveText([/Jane Roe/]);

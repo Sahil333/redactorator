@@ -12,7 +12,7 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox, asks } from "./app";
+import { approve, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox, asks, newVersion } from "./app";
 import { keyOf } from "../../engine/model/match";
 import {
   accept,
@@ -317,6 +317,7 @@ test("approving another document during a review leaves the review's steps in re
   await expect(tickOf(page, account)).not.toBeChecked();
 
   await show(page, "edges-copy.pdf");
+  await newVersion(page);
   await markText(page, 1, memberWord, "Redacted");
   await approve(page, asks());
   await show(page, "auto-edges.pdf");

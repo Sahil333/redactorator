@@ -22,6 +22,11 @@ const changesRecord = new Set<SessionChange["type"]>([
   "undo",
   "redo",
   "approved",
+  "draftStarted",
+  "runStarted",
+  "runEnded",
+  "draftDiscarded",
+  "versionFileKept",
   "documentsAdded",
   "reanchored",
   "findingsApplied",
@@ -48,6 +53,7 @@ const operationAfter: Partial<Record<SessionChange["type"], SessionState["operat
   findingsApplied: "idle",
   findingsNotApplied: "idle",
   joinStarted: "joining",
+  versionWriting: "applying",
 };
 
 /** The operation after `change`: a join, saved or not, ends the join and no other operation. */
@@ -57,6 +63,8 @@ function operationOf(operation: SessionState["operation"], change: SessionChange
   // An approval that fails or is cancelled ends only the approval: its search may have found a
   // reading missing and started an update, which goes on.
   if (change.type === "approvalFailed" || change.type === "approvalCancelled") return operation === "planning" || operation === "confirming" ? "idle" : operation;
+  // A version's file ends only its own hold on the worker.
+  if (change.type === "versionWritten") return operation === "applying" ? "idle" : operation;
   return operationAfter[change.type] ?? operation;
 }
 
