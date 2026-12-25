@@ -58,7 +58,7 @@ export function ProposedPlaces({ page, text, proposed }: { readonly page: PageMo
           <div
             key={`${at}-${part}`}
             data-proposed={current ? "current" : ""}
-            className={`absolute rounded-[1px] outline-mark ${current ? "bg-mark/25 outline-2" : "outline-[1.5px] outline-dashed"}`}
+            className={`absolute rounded-[1px] ${current ? "bg-accent/25 outline-2 outline-accent" : "outline-[1.5px] outline-accent/70 outline-dashed"}`}
             style={style}
           />
         ));

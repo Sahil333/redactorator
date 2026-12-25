@@ -596,8 +596,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   and while the cleaned pages show. `focusGate` puts focus on the heading. The
   gate's words sit in one constant, to change easily.
 - `ProposedPlaces`, `samePlace` (ProposedPlaces.tsx): the open document's
-  proposed places on each page, outlined faintly and dashed, the one stepped
-  to from the gate filled (`data-proposed="current"`). `samePlace` tells two
+  proposed places on each page, outlined faintly and dashed in the accent
+  colour, apart from the red of marks and findings, the one stepped to from
+  the gate filled (`data-proposed="current"`). `samePlace` tells two
   places of one value apart, a box by its page and box.
 - `useDownloadRules` (DownloadWarning.tsx): Download and the values hidden in
   other documents. For a document not approved, Download, "Download preview"
@@ -707,7 +708,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   blurring hides them.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, with
   retype, remove and link controls, its rows under a heading per
-  type in every view. A row's line says its type and "3 places", or "Place 2
+  type. A row's line says its type and "3 places", or "Place 2
   of 3" while one is shown; the arrows step through them. The row of the
   mark clicked on its page, or stepped to, is tinted and brought into view;
   a retyped row moves to its new group with focus on its type. Delete on a row removes it while

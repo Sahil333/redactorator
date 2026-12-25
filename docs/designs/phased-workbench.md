@@ -515,7 +515,7 @@ values are hidden in other documents", and nothing more. Each proposal shows the
 places; neither it nor the heading says which document hides it. Hide all stands beside the heading. Each row's
 arrows step through its value's places in page order, "Place 1 of 2", as a mark's row does: each step selects
 the row and brings the place into view. Selecting a row goes to its first place. The page outlines every
-proposed place faintly, dashed, and the one stepped to stronger. Hide and Keep visible stand side by side under
+proposed place faintly, dashed in the accent colour, apart from marks and findings, and the one stepped to stronger. Hide and Keep visible stand side by side under
 the row, alike in outline, Hide filled. A single line, not a box, sets the gate off from the marks. A part of an
 image shows its picture.
 
@@ -845,7 +845,7 @@ or `failed`). Slice 5: findings that could not be settled, by value.
 | File | What changes, and why |
 |---|---|
 | `engine/model/project.ts` | A hidden value may list its documents. `withoutDocument` leaves the lists alone. When a record without lists is read, each is worked out: the value's old document and every document that marks it. `withDocuments` takes the id of a file added again off every list |
-| `engine/model/spread.ts` | `approve` changes the approved document and `project.hidden` only, with two lists of its own: the values it hides, whose marks it never removes, and those that spread. `stopped`, `keptMarks` and `spreadToAdded` go. `reachOf` stays; `newFrom` goes, and marks still flagged new keep their strip without the names of documents |
+| `engine/model/spread.ts` | `approve` changes the approved document and `project.hidden` only, with two lists of its own: the values it hides, whose marks it never removes, and those that spread. `stopped`, `keptMarks` and `spreadToAdded` go. `reachOf` goes with the Whole project view; `newFrom` goes, and marks still flagged new keep their strip without the names of documents |
 | `engine/model/proposals.ts` | New. Section 9's rule, from the hidden values, where they stand, and a document |
 | `engine/core/formats/project.ts` | Reads and writes the lists, an optional field of format 3, and goes on writing `from`. An earlier release drops the lists, and they are worked out again |
 | `engine/core/stored/projects.ts` | The two rules for originals, the second in `findOriginal`. Finding `project-4.json`, for the notice. What a copy leaves out |

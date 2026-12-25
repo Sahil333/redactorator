@@ -137,7 +137,7 @@ export function ProposalGate({ proposals, shown, onShow, pages, ...row }: Propos
     showPlace(pages[firstPage(target)], target);
   };
   return (
-    <section id={GATE_ID} aria-labelledby={headingId} className="pb-1">
+    <section id={GATE_ID} aria-labelledby={headingId} className="-mb-px border-b border-rule pb-1">
       <div className="flex items-start justify-between gap-2 px-4">
         <h3 id={headingId} tabIndex={-1} className="font-semibold">
           {words.heading}
