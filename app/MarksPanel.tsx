@@ -178,24 +178,30 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOption
   const rowRef = useKeptInView<HTMLLIElement>(isSelected);
   const places = item.toSorted(byPlace);
   const first = places[0] ?? mark;
+  // One place of the row is strong on its page at a time: the one selected, else its first.
+  const shown = selected ?? first;
+  const choose = (to: Mark) => {
+    onSelect(to.id);
+    onHighlight(to.id);
+  };
   return (
     <li
       ref={rowRef}
       id={markRowId(itemKey(mark))}
       data-item={itemKey(mark)}
       onKeyDown={(event) => removeOnDelete(event, canMark, onRemove)}
-      onPointerEnter={() => onHighlight(mark.id)}
+      onPointerEnter={() => onHighlight(shown.id)}
       onPointerLeave={(event) => {
         if (!event.currentTarget.contains(document.activeElement)) onHighlight(undefined);
       }}
-      onFocus={() => onHighlight(mark.id)}
+      onFocus={() => onHighlight(shown.id)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) onHighlight(undefined);
       }}
       className={`group relative flex items-center gap-2 border-b border-rule px-4 py-2 ${tint}`}
     >
       <div className="min-w-0 flex-1">
-        <ItemTitle mark={first} isNew={isNew} lost={lost} onSelect={() => onSelect(first.id)} />
+        <ItemTitle mark={first} isNew={isNew} lost={lost} onSelect={() => choose(first)} />
         <TypeLine
           item={item}
           places={places}
@@ -204,7 +210,7 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOption
           canMark={canMark}
           onRetype={() => setRetyping(true)}
           onStep={(to) => {
-            onSelect(to.id);
+            choose(to);
             showMark(to.id);
           }}
         />

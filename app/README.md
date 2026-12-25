@@ -741,7 +741,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, with
   retype, remove and link controls, its rows under a heading per
   type. A row's line says its type and "3 places", or "Place 2
-  of 3" while one is shown; the arrows step through them. The row of the
+  of 3" while one is shown; the arrows step through them. Pointing at or
+  focusing a row draws one place strong on its page, the one selected or else
+  its first, and a step or a press on its title moves it there. The row of the
   mark clicked on its page, or stepped to, is tinted and brought into view;
   a retyped row moves to its new group with focus on its type. Delete on a row removes it while
   marks can be changed (`MarksPanel.tsx:removeOnDelete`). Under its tab, while a
