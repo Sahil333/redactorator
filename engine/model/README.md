@@ -250,9 +250,11 @@ resolver.
 - `marks.ts`: `TextPiece` (with `text`, its letters), `MarkTarget`, `TextTarget`, `Mark`, `nextId`,
   `markSources` / `MarkSource` (a mark's optional `source`: `pattern`, `model`, `manual`, or
   `project` for one Hide made at the gate; absent on one made before versions), a mark's optional
-  `reach: "here"` and `merged: true`, which later slices fill
+  `reach: "here"`, set when its row reaches only here, and `merged: true`, which slice 7 fills
   (docs/designs/phased-workbench.md, section 1),
   `markKey`, `itemKey`, `markPages`, `boxesOn`, `firstPage`, `markName`,
+  `markedText`, whether a text mark of the same value holds the whole of a place, and `coveredBox`,
+  whether a box mark covers a box,
   `toEdits`, and `markedAgain(lost, target)`: the lost marks a new text mark
   takes the place of, those with the same letters on a page it shares (CUJ 7),
   for a hand mark and for a confirmed findings review alike.
@@ -455,21 +457,39 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   the same record. No other file reads `Project.documents`;
   `project.test.ts` fails when one does.
 
+### A document's places (`places.ts`)
+
+A row of the list is one value, with every place of it: its marks, which are hidden, and its visible
+places, which the user left readable (docs/designs/phased-workbench.md, section 3). `Places` holds the
+two lists; `RowReach` is `"every"` or `"here"`.
+
+- `nextPlaceId(places)`: marks and visible places share one run of ids, so a place keeps its id as it is
+  ticked and unticked.
+- `reachesHere(places, key)`, `listed(places, key)`, `reaching(mark, reach)`.
+- `holds(list, target)`, `hiddenAt(marks, target)`: whether a place of a list holds the whole of a
+  target, and the mark that hides it.
+- `withHidden(places, ids, hidden)`: rule 6, places ticked or unticked.
+- `withReach(places, key, reach)`: rules 3 and 5; "every" ticks every place, "here" changes no tick.
+- `withMarked(places, made, reach)`: a new mark by a type's name (every place ticked, the visible ones
+  too) or by "Only here" (its one place ticked, nothing unticked).
+- `reachingAsListed(places, made)`: Accept's marks take the reach their row has.
+- `partlyHiddenBy(marks, place)`: rule 8, the mark of another value that hides part of a visible place.
+
 ### Spreading hidden values (`spread.ts`)
 
 - `Reach`: how many places, in how many documents, a stand-in is written.
 - `TextPlace`, `textTargetAt(text, place)`: a text place's target, or
-  undefined when its range has no boxes; `markedText`, whether a text mark of
-  the same value holds the whole of a place; `coveredBox`, whether a box mark
-  covers a box; `imagePlaces(values, readings)`, where each hidden part of an
+  undefined when its range has no boxes; `imagePlaces(values, readings)`, where each hidden part of an
   image falls on every copy of its image.
 - `hiddenTextKeys`, `keysToFind`.
 - `Approval`, `approve(project, id, readings, textPlaces, removed)`: the
   record after approving document `id`, and `hidden`, how many more places
   of its own values it hid there. It changes the approved document and
   `project.hidden` only.
-- `keysOfMarks(marks)`, `SpreadHere`, `spreadHere(marks, spread)`: a new mark's spread within its own document
-  (docs/designs/spread-in-document.md).
+- `keysOfMarks(marks)`, `SpreadHere`, `spreadHere(places, spread)`: a new mark's spread within its own
+  document (docs/designs/spread-in-document.md), its places hidden, or left visible where the row reaches only here as it lands.
+- `otherPlaces(target, reading, textPlaces)`: how many other places of a value a document has, for the
+  type picker.
 
 ### Proposals (`proposals.ts`)
 
@@ -486,16 +506,17 @@ the API, the Session's changes and the app share.
   an image in the reading.
 - `Proposal`: a value's key, text, type and image part, its readable places
   in page order, `hideOnly`, whether the document already marks the value
-  somewhere, and `typeHere`, the type it is marked with here when that differs.
+  somewhere with a row that reaches every place, which the approval completes, and `typeHere`, the type it is marked with here when that differs.
 - `hiddenElsewhere(value, document)`: whether another document hides the
   value, or its list is empty, as an earlier build can leave it.
 - `proposalsOf(project, document, standing)`: the document's proposals, in
   the order of their first places.
 - `holdsApproval(proposals)`: whether one of them must be answered before the
   document is approved: one that is not `hideOnly`.
-- `hideMarks(project, marks, standing, keys)`: the marks Hide makes, one at
-  each place of each value that no mark of that value holds whole, in the
-  value's type, not new, with ids following on from `marks`.
+- `hideMarks(project, places, standing, keys)`: the marks Hide makes, one at
+  each place of each value that no mark of that value holds whole, those left visible included, in the
+  value's type, not new, with ids following on from the document's places.
+- `keepPlaces(places, proposals)`: the visible places Keep visible makes, one at each proposed place.
 
 ### Ground truth (`groundTruth.ts`)
 
@@ -567,23 +588,24 @@ the API, the Session's changes and the app share.
   (`images.ts:fingerprintOf`).
 - A new mark spreads within its own document only, and approving a document
   changes no other document (`spread.ts` header). `spreadHere`
-  marks each place of the new marks' values in their document that no mark of
-  the same value holds, in the mark's type and not new, and for a box lying
-  mostly on an image, anchors the box and marks the same part of each copy of
+  adds each place of the new marks' values in their document that no mark of
+  the same value holds and that a visible place of its own value does not hold, in the mark's type and
+  not new, as a mark, or where the row reaches only here as a visible place; for a box lying
+  mostly on an image, it anchors the box and adds the same part of each copy of
   that image in the document. It returns `undefined` when nothing changes, as
   when the marks are gone (`spread.ts:spreadHere`).
+- No place of a value is in both `marks` and `visible`, and every function of `places.ts` keeps it so.
 - `approve` has these effects (`spread.ts:approve`):
   - The approved document's marks are cleared of `isNew`; its version is added as the approval lands (`versions.ts:withVersion`).
   - No other document changes: its marks, draft and `isNew` flags stay as they were.
   - Before anything spreads, each box mark of the approved document that is not
     anchored yet is anchored to the image it lies mostly on (`spread.ts:anchored`).
-  - Each of its own values, and each part of an image its boxes are anchored
-    to, is marked at every place of it in the document that no mark there
-    holds yet, in the type of the document's mark. No mark is removed
-    (`spread.ts:withPlaces`).
-  - The document joins the list of each value it marks, but for one whose marks reach only here
-    (`reach: "here"`, filled from slice 3), whose entry takes the
-    type it marks it with, and leaves the list of every other value. An entry
+  - Each of its own values whose row reaches every place, and each part of an image its boxes are
+    anchored to, is marked at every place of it in the document that no mark there holds yet and that
+    is not left visible, in the type of the document's mark. A value whose row reaches only here keeps
+    its marks and nothing more. No mark is removed (`spread.ts:withPlaces`).
+  - The document joins the list of each value it marks whose row reaches every place, whose entry
+    takes the type it marks it with, and leaves the list of every other value. An entry
     leaves `project.hidden` only when this approval takes the last document
     off its list; an entry whose list was already empty stays
     (`spread.ts:hiddenAfter`).

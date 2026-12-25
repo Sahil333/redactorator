@@ -1,7 +1,7 @@
 import { itemKey, markKey, type Mark } from "../../../model/marks";
 import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
 import { withVersion } from "../../../model/versions";
-import { reaching, reachingAsListed, withHidden, withMarked, withReach, type Places } from "../../../model/places";
+import { holds, reachingAsListed, withHidden, withMarked, withReach, type Places } from "../../../model/places";
 import { spreadHere } from "../../../model/spread";
 import type { ProposalAnswer } from "../../../model/proposals";
 import type { Edits, SessionChange } from "../changes";
@@ -77,9 +77,11 @@ function answered(document: ProjectDocument, { answer, keys, marks: made }: Extr
   const { marks, visible, shown } = document;
   const kind = answerKind(answer, phaseOf(document));
   if (answer === "keep") return { edits: { marks, visible: [...visible, ...made], shown }, kind };
-  const answers = new Set(keys);
-  const every = (mark: Mark) => (answers.has(itemKey(mark)) ? reaching(mark, "every") : mark);
-  return { edits: { marks: [...marks.map(every), ...made], visible: visible.filter((mark) => !answers.has(itemKey(mark))), shown }, kind };
+  // Every place of each value ticked, those left visible too, so none leaves the list unhidden.
+  let ticked: Places = { marks, visible };
+  for (const key of keys) ticked = withReach(ticked, key, "every") ?? ticked;
+  const more = made.filter((mark) => !holds(ticked.marks, mark.target));
+  return { edits: { marks: [...ticked.marks, ...more], visible: ticked.visible, shown }, kind };
 }
 
 /** A document's places, of `marks` and `visible`, with the item of `markId` changed by `update`; undefined when `markId` is no place of it. */

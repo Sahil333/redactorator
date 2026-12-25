@@ -108,7 +108,8 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
     const readings = await documentReadings(source, joined(from));
     const read = [...readings].map(([id, { texts }]) => ({ id, texts }));
     const places = await findPlaces(source.client, keysToFind(from, document), read);
-    return { readings, places, approval: approve(from, document, readings, places, removed) };
+    const lost = new Set(view()?.parts.documents.get(document)?.lost);
+    return { readings, places, approval: approve(from, document, readings, places, removed, lost) };
   }
 
   /** Writes the plan's redacted file behind the dialog; an answer that comes once the plan is gone is dropped. */

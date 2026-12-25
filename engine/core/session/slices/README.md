@@ -49,7 +49,7 @@ and the facade do that.
     as its last run started.
   - `firstUndoOrder`, `undoOrder(part, change, stepped)`.
 - `index.ts`: `marksKeeping`, the marks' history: a snapshot is a document's
-  `marks` and `shown` (`Edits`), its tag a `MarkStep`: an `EditStep`, which
+  `marks`, `visible` and `shown` (`Edits`), its tag a `MarkStep`: an `EditStep`, which
   says what the user did, the value, unless it is a box, and the id of its
   first mark, a new mark's from the record and the others' from the marks
   before it (`editStep`); a `ProposalStep`, an answer to proposals: its
@@ -189,7 +189,7 @@ and the facade do that.
   which the facade and the findings effect work out: the document's lost marks
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
   CUJ 7). One `markAdded` carries every mark of a search's Mark all.
-- Only `markAdded`, `markRetyped` and `markRemoved`, tagged `edit`,
+- Only `markAdded`, `markRetyped`, `markRemoved`, `placesHidden` and `reachSet`, tagged `edit`,
   `proposalsAnswered`, tagged `proposal`, and `findingsApplied` with marks,
   tagged `findings` with its run's id and its counts, are undoable on the
   marks (`index.ts:marksKeeping`). `proposalsAnswered` with `"keep"` is
@@ -219,10 +219,11 @@ and the facade do that.
   version's file is made or shown, and is an operation (`"applying"`) until
   `versionWritten`, which ends only that one. `approved` and
   `draftDiscarded` drop the document's kept preview file.
-- `findingsApplied` adds its marks and its `rejected` keys not yet in the
-  document's `rejected` list. An undo restores marks and `shown` only, so
+- `findingsApplied` adds its marks, each taking the reach its row already has
+  (`model/places.ts:reachingAsListed`), and its `rejected` keys not yet in the
+  document's `rejected` list. An undo restores marks, visible places and `shown` only, so
   rejected values stay rejected (`marks.ts:withEdits`).
-- An undoable change records a snapshot of the document's `marks` and `shown`
+- An undoable change records a snapshot of the document's `marks`, `visible` and `shown`
   before it, or of its open reviews' changes, clears that document's redo in
   both histories, and keeps at most `HISTORY_LIMIT` (100) steps per document in
   each (`history.ts:history`, `index.ts:histories`). A change with a `join`
@@ -275,12 +276,15 @@ and the facade do that.
   drops that value from the document's kept-visible `shown` list
   (`marks.ts:withEdits`). A `restored` change, so an undo or redo, is applied
   as an `edit` and does the same (`marks.ts:restored`).
-- `markRetyped` and `markRemoved` act on every mark of the same item, matched
-  by `itemKey`; `markRemoved` with `keep` also adds that key to `shown`
-  (`marks.ts:edited`).
-- `proposalsAnswered` with `"hide"` adds its marks; with `"keep"` it adds its
-  keys to `shown` and no mark (`marks.ts:answered`). It changes the record,
-  so it is saved (`operation.ts:changesRecord`).
+- `markRetyped` and `markRemoved` act on every place of the same item, hidden or left visible,
+  matched by `itemKey`; `markRemoved` adds nothing to `shown` (`marks.ts:edited`).
+- `markAdded` with `reach` "every" ticks every place of its values and sets their rows to reach every
+  place; with "here" it ticks its one place (`model/places.ts:withMarked`). `placesHidden` moves places
+  between `marks` and `visible`, and `reachSet` sets a row's reach, "every" ticking every place
+  (`model/places.ts:withHidden`, `withReach`). No place is ever in both lists.
+- `proposalsAnswered` with `"hide"` adds its marks, takes the values' places out of `visible` and sets
+  their rows to reach every place; with `"keep"` it adds its places to `visible`, and nothing to
+  `shown` (`marks.ts:answered`). It changes the record, so it is saved (`operation.ts:changesRecord`).
 - Each document's edit counter rises on every edit, `restored`, `approved`
   (for the approved document), `documentsAdded` and `documentJoined` (`marks.ts:marks`,
   `marks.ts:counted`). The facade's output validity check compares against it.

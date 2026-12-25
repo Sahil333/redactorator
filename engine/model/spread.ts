@@ -55,12 +55,15 @@ function targetAt(texts: readonly PageText[], place: Place, image: ImageAnchor |
 /** Whether a place of `list` already holds the whole of `place`: a text place of its value, or a box over it. */
 const heldAt = (list: readonly Mark[], place: Place) => ("box" in place ? coveredBox(list, place.page, place.box) : markedText(list, place));
 
+/** Whether the user left `place` visible: a visible place of its own value holds it, as an unticked place holds back only its own value. */
+const leftVisible = (visible: readonly Mark[], place: Place) => heldAt(visible.filter((mark) => markKey(mark) === place.key), place);
+
 /**
  * A mark of `value` at `place`, with the source of the mark it spreads, unless a mark there already
- * holds it or the user left it visible (`visible`). Its id follows on from `taken`.
+ * holds it or the user left it visible (`visible`). Its id follows on from both lists.
  */
 function placeMark(marks: readonly Mark[], visible: readonly Mark[], value: HiddenValue, texts: readonly PageText[], place: Place, source: MarkSource | undefined): Mark | undefined {
-  const target = heldAt(marks, place) || heldAt(visible, place) ? undefined : targetAt(texts, place, value.image);
+  const target = heldAt(marks, place) || leftVisible(visible, place) ? undefined : targetAt(texts, place, value.image);
   return target && { id: nextId([...marks, ...visible]), type: value.type, linkId: "", isNew: false, target, ...(source && { source }) };
 }
 
@@ -116,16 +119,26 @@ function ownValues(document: Pick<ProjectDocument, "id" | "marks">): Map<string,
   return own;
 }
 
-/** `marks` with a mark at each of `places` of a value of `values` that no mark there holds yet and that is not left visible. */
-function withPlaces({ marks, visible }: Places, values: ReadonlyMap<string, HiddenValue>, texts: readonly PageText[], places: readonly Place[]): Mark[] {
+/**
+ * The places with one at each of `places` of a value of `values` that no mark there holds yet and
+ * that is not left visible: hidden, or left visible for a value of `unticked`.
+ */
+function withPlaces(
+  { marks, visible }: Places,
+  values: ReadonlyMap<string, HiddenValue>,
+  texts: readonly PageText[],
+  places: readonly Place[],
+  unticked: ReadonlySet<string>,
+): Places {
   const spread = [...marks];
+  const left = [...visible];
   const sources = sourcesByKey(marks);
   for (const place of places) {
     const value = values.get(place.key);
-    const mark = value && placeMark(spread, visible, value, texts, place, sources.get(place.key));
-    if (mark !== undefined) spread.push(mark);
+    const mark = value && placeMark(spread, left, value, texts, place, sources.get(place.key));
+    if (mark !== undefined) (unticked.has(place.key) ? left : spread).push(mark);
   }
-  return spread;
+  return { marks: spread, visible: left };
 }
 
 /**
@@ -161,7 +174,9 @@ export interface Approval {
  * reaches only here keeps its marks and nothing more (docs/designs/phased-workbench.md, section 1).
  * The other documents are asked about the values that spread, as proposals. `textPlaces` are where
  * the engine found the document's own text values in its text; `readings` hold its reading.
- * `removed` is what preparing it removed, which its approval lists from then on as seen.
+ * `removed` is what preparing it removed, which its approval lists from then on as seen. `lost`:
+ * the document's places that no longer match the page; where a place left visible was lost, the
+ * places its value gains join left visible (docs/designs/phased-workbench.md, section 3, rule 9).
  */
 export function approve(
   project: Project,
@@ -169,6 +184,7 @@ export function approve(
   readings: ReadonlyMap<DocumentId, Reading>,
   textPlaces: readonly TextPlace[],
   removed: readonly RemovalKind[],
+  lost: ReadonlySet<Mark["id"]> = new Set(),
 ): Approval | undefined {
   const found = joined(project).find((document) => document.id === id);
   if (found === undefined) return undefined;
@@ -176,9 +192,11 @@ export function approve(
   const marks = anchored(found.marks, reading);
   const spreads = ownValues({ id, marks: marks.filter((mark) => !reachesHere({ marks, visible: found.visible }, itemKey(mark))) });
   const places: Place[] = [...textPlaces.filter((place) => place.document === id), ...imagePlaces(spreads.values(), new Map(reading && [[id, reading]]))];
-  const spread = withPlaces({ marks, visible: found.visible }, spreads, reading?.texts ?? [], places).map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
+  const unticked = new Set(found.visible.filter((place) => lost.has(place.id)).map(itemKey));
+  const completed = withPlaces({ marks, visible: found.visible }, spreads, reading?.texts ?? [], places, unticked);
+  const spread = completed.marks.map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
   const seen = new Set(found.removedSeen);
-  const documents = everyDocument(project).map((each): ProjectDocument => (each.id === id ? { ...each, marks: spread, removedSeen: removed } : each));
+  const documents = everyDocument(project).map((each): ProjectDocument => (each.id === id ? { ...each, marks: spread, visible: completed.visible, removedSeen: removed } : each));
   return {
     project: { ...project, hidden: hiddenAfter(project.hidden, id, spreads), documents },
     hidden: spread.length - marks.length,
@@ -197,21 +215,19 @@ export interface SpreadHere {
   readonly places: readonly TextPlace[];
   /** The first place's mark id; each place has its own after it, the same in every step of undo. */
   readonly firstId: Mark["id"];
-  /** Set when the new marks reach only here: their other places join left visible. */
-  readonly reach?: "here";
 }
 
 /**
  * A document's places with every other place of the values of its new marks added, as soon as
  * they are made (docs/designs/spread-in-document.md): each place in the text, and for a box lying
  * mostly on an image, the same part of every copy of that image in the document, the box itself
- * anchored to it. They join hidden, or left visible when the marks reach only here
- * (docs/designs/phased-workbench.md, section 3, rule 4); a place already hidden or left visible
+ * anchored to it. They join hidden, or left visible where the value's row reaches only here as the
+ * spread lands (docs/designs/phased-workbench.md, section 3, rule 4); a place already hidden or left visible
  * stays as it is. The new marks are known by their targets, since an undone mark's id is given
  * again; one the user unticked meanwhile still spreads. Undefined when nothing changes, as when
  * none of them is among the places. The other documents get the values only when this one is approved.
  */
-export function spreadHere(places: Places, { document, made, reading, places: textPlaces, firstId, reach }: SpreadHere): Places | undefined {
+export function spreadHere(places: Places, { document, made, reading, places: textPlaces, firstId }: SpreadHere): Places | undefined {
   const own = [...places.marks, ...places.visible].filter((mark) => made.includes(mark.target));
   const sources = new Map(anchored(own, reading).map((mark) => [mark.id, mark]));
   const values = ownValues({ id: document, marks: [...sources.values()] });
@@ -225,7 +241,8 @@ export function spreadHere(places: Places, { document, made, reading, places: te
     const mark = value && placeMark(marks, visible, value, reading.texts, place, madeBy.get(place.key));
     if (mark === undefined) continue;
     added += 1;
-    if (reach === "here") visible.push({ ...mark, id: firstId + at, reach: "here" });
+    // By the row's reach as the spread lands, which the user may have changed since the mark was made.
+    if (reachesHere({ marks, visible }, place.key)) visible.push({ ...mark, id: firstId + at, reach: "here" });
     else marks.push({ ...mark, id: firstId + at });
   }
   return added > 0 || own.some((mark) => sources.get(mark.id) !== mark) ? { marks, visible } : undefined;

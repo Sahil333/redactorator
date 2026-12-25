@@ -1,6 +1,6 @@
 import type { Result } from "../../../api/errors";
 import { markKey, type Mark, type MarkTarget } from "../../../model/marks";
-import { nextPlaceId, type Places, type RowReach } from "../../../model/places";
+import { nextPlaceId, type Places } from "../../../model/places";
 import { everyDocument, phaseOf, type DocumentId, type ProjectDocument } from "../../../model/project";
 import { keysOfMarks, otherPlaces, spreadHere, type SpreadHere } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
@@ -19,18 +19,17 @@ interface SpreadHost {
   change(change: SessionChange): void;
 }
 
-/** New marks of one step, as they were made in `document`, and whether their other places join left visible. */
+/** New marks of one step, as they were made in `document`. */
 interface Made {
   readonly document: DocumentId;
   readonly marks: readonly Mark[];
-  readonly reach: RowReach;
 }
 
 /**
  * Spreading new marks within their document as soon as they are made (docs/designs/spread-in-
  * document.md): their document's stored reading is read, the PDF worker finds their values in its
- * text, and the other places land as `markSpread`, in the marks' own step of undo, hidden or, for
- * marks that reach only here, left visible. While the gate refuses marks in the document, as during
+ * text, and the other places land as `markSpread`, in the marks' own step of undo, hidden or, where
+ * their row reaches only here, left visible. While the gate refuses marks in the document, as during
  * an approval or an update, a spread waits: `landed` tells of each change, and the spread starts
  * again once marks are taken. A spread whose marks no step of the document holds is dropped. One
  * whose reading can't be had or searched says so, as `spreadFailed`, while its marks stand.
@@ -71,7 +70,7 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
     const now = ready(made);
     if (now === undefined) return;
     const firstId = Math.max(...now.steps.map(nextPlaceId));
-    const found: SpreadHere = { document: id, made: made.marks.map(({ target }) => target), reading, places, firstId, ...(made.reach === "here" && { reach: "here" }) };
+    const found: SpreadHere = { document: id, made: made.marks.map(({ target }) => target), reading, places, firstId };
     if (now.steps.some((places) => spreadHere(places, found) !== undefined)) change({ type: "markSpread", ...found });
   }
 
@@ -89,8 +88,8 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
   }
 
   return {
-    /** Spreads the new marks `marks` of `document`, their other places hidden, or for `reach` "here" left visible. */
-    spread: (document: DocumentId, marks: readonly Mark[], reach: RowReach) => start({ document, marks, reach }),
+    /** Spreads the new marks `marks` of `document`, their other places hidden, or left visible where their row reaches only here. */
+    spread: (document: DocumentId, marks: readonly Mark[]) => start({ document, marks }),
     /**
      * How many other places of the value at `target` `document` has; undefined when its reading
      * can't be had or searched. A question only: a reading missing here starts no update, which

@@ -89,7 +89,7 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
     case "placesHidden": {
       const [id] = change.places;
       const first = firstOf(before, change.document, (mark) => mark.id === id);
-      return first && { ...named(first), mark: id ?? first.id, change: change.hidden ? "ticked" : "unticked", places: change.places.length };
+      return first && { ...named(first), mark: id ?? first.id, change: change.hidden ? "ticked" : "unticked" };
     }
     case "reachSet": {
       const first = firstOf(before, change.document, (mark) => itemKey(mark) === change.key);

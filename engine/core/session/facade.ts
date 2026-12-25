@@ -340,10 +340,14 @@ export function openSession(
     const lost = new Set(at.value.parts.documents.get(handle.document)?.lost ?? []);
     const replaces = [...new Set(built.flatMap((target) => markedAgain(marks.filter((each) => lost.has(each.id)), target)))];
     if (added.length === 0) return { ok: true, value: first };
-    const spreads = added.filter((mark) => reach === "every" || !listed(places, itemKey(mark)));
+    // A value with an open finding counts as listed: its found places are the finding's, so "Only
+    // here" leaves them as they are rather than listing them unticked.
+    const reviews = Object.values(at.value.parts.findings.present.get(handle.document) ?? {});
+    const inFindings = new Set(reviews.flatMap(({ findings }) => findings.map(({ key }) => key)));
+    const spreads = added.filter((mark) => reach === "every" || !(listed(places, itemKey(mark)) || inFindings.has(itemKey(mark))));
     change({ type: "markAdded", document: handle.document, marks: added, replaces, reach });
     rememberType(type);
-    if (spreads.length > 0) spreader.spread(handle.document, spreads, reach);
+    if (spreads.length > 0) spreader.spread(handle.document, spreads);
     return { ok: true, value: first };
   }
 

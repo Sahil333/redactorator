@@ -356,12 +356,14 @@ One panel takes the place of the findings panel and the marks panel. A row is on
 8.  **Overlaps.** An unticked place holds back only its own value. Where a ticked value overlaps it, hiding
     wins, and the unticked row says "Partly hidden by Dana Whitlock".
 9.  **Lost places** are listed as lost. Unticking or removing a lost mark lifts the block on approval. A lost
-    visible place blocks nothing. If its value reaches every place, the text there joins ticked as new at the
-    next approval, and the dialog names it.
+    visible place blocks nothing. The places its value gains at the next approval join unticked, so a place
+    the user left visible is never hidden by itself; the text where a lost mark was joins ticked as new,
+    when its value reaches every place.
 
 **What a run may offer is judged by place.** A finding's place that is already in `marks` or `visible` for its
 value is not offered again. A place it finds that is in neither joins its row, ticked when the row reaches
-every place and unticked otherwise. In both cases it is new.
+every place and has a ticked place, and unticked otherwise, so a value unticked whole is never hidden again
+by itself. In both cases it is new.
 
 **New** rows and rows with new places come first in their section, in a group of that name. It does not show
 in a first draft, where everything would be in it.
@@ -953,13 +955,13 @@ value is still on the project's list, must pass as it is.
 | `engine/core/formats/versions.ts`, `engine/core/stored/versions.ts` | New. `version.json` and `pseudonymised.json`; writing a folder with each file read back; reading a file against its hash; removing folders no record names |
 | `engine/core/session/effects/save.ts` | `commit(project)`: waits for the writes before it, writes that record, says whether it landed |
 | `engine/core/session/effects/apply.ts` | For an approval, writes from marks and a colour it is given, and returns the file. The preview publishes its own as today |
-| `engine/core/session/effects/plan.ts`, `slices/approval.ts`, `slices/operation.ts` | Section 7. The approval respects `visible`. The end of an approval ends no update |
+| `engine/core/session/effects/plan.ts`, `slices/approval.ts`, `slices/operation.ts` | Section 7. The end of an approval ends no update. That the approval respects `visible` was built in slice 3 |
 | `engine/core/session/effects/versions.ts` | New. Start; discard, which ends the draft's findings with their files; a version's file; and showing it |
 | `engine/core/session/effects/standIns.ts` | Gives stand-ins to one document's values |
 | `engine/core/session/effects/remove.ts` | Deletes the versions and keeps the last number |
 | `engine/core/session/effects/detect.ts`, `engine/model/detection.ts` | A draft's `runs`: which stages ran, and the pages not searched |
 | `engine/model/findingMarks.ts`, `engine/core/session/facade.ts` | Each mark made from now on gets its `source`. Closing the project waits for an approval's files, or cancels one whose dialog waits |
-| `engine/core/session/gate.ts`, `changes.ts`, `selectors.ts`, `slices/output.ts`, `engine/api/*.ts` | The hold; `approved`; a run started by the user makes a draft, and is refused in Approved, as Accept is; an unticked place of `visible` is never spread to; the commands and state |
+| `engine/core/session/gate.ts`, `changes.ts`, `selectors.ts`, `slices/output.ts`, `engine/api/*.ts` | The hold; `approved`; a run started by the user makes a draft, and is refused in Approved, as Accept is; the commands and state. That an unticked place of `visible` is never spread to was built in slice 3 |
 | `engine/core/createEngine.ts`, `engine/host-browser/createBrowserEngine.ts`, `app/App.tsx`, `deploy/release` | The build's name. `deploy/release` hands its commit id to the build as `VITE_BUILD`; without it, "development" |
 | `app/tourSteps.ts` | The last step, as section 11 says |
 | `app/ApproveDialog.tsx`, `app/VersionsMenu.tsx`, `app/TopBar.tsx`, `app/DownloadWarning.tsx`, `app/RemoveDocumentDialog.tsx`, `app/download.ts`, `app/useCleanedView.ts`, `app/errors.ts` | The dialog, with its counts, "Making the file…" and the warnings. The menu of versions in the top bar, with their dates and sizes, is new, and shows for a document that can't be opened. New version, Discard draft, a version's Download always on, as a menu of its redacted file, its pseudonymised one, or both in a .zip, how many versions a removal deletes, and the kept file on show. The controls an approved document can't use are not shown |
@@ -990,7 +992,7 @@ and `remove`; `golden.spec.ts` must hide each file's hash; the tests in `engine/
 | File | What changes, and why |
 |---|---|
 | `engine/model/places.ts` | New. Rules 1, 3, 4, 5, 6 and 8 of section 3, as pure functions over `marks` and `visible`: ticking and unticking places, a row's reach, a new mark by a type's name or by "Only here", and "Partly hidden by". Marks and visible places share one run of ids |
-| `engine/model/marks.ts`, `engine/model/spread.ts` | `markedText` and `coveredBox` move to `marks.ts`. A spread within the document adds its places hidden, or for "Only here" left visible, and passes over a place left visible. Approving completes and spreads only the values whose rows reach every place, passing over places left visible; a row that reaches only here does not join `project.hidden`, and leaves it if it was there; its marks stay. `otherPlaces` answers the picker |
+| `engine/model/marks.ts`, `engine/model/spread.ts` | `markedText` and `coveredBox` move to `marks.ts`. The approval respects `visible`, and an unticked place of `visible` is never spread to: a place left visible holds back its own value, so neither a new mark's spread nor an approval hides it; the type's name and "Hide all" still do. A spread within the document adds its places hidden, or for "Only here" left visible. A place an approval adds joins ticked only when its value has a ticked place and reaches every place, and left visible where a visible place of its value was lost. Approving completes and spreads only the values whose rows reach every place, passing over places left visible; a row that reaches only here does not join `project.hidden`, and leaves it if it was there; its marks stay. `otherPlaces` answers the picker |
 | `engine/model/proposals.ts` | Hide's ids follow on from the visible places; `keepPlaces` makes Keep visible's places |
 | `engine/model/resolver.ts`, `engine/core/session/effects/findings.ts` | Leaves out a place that `visible` has for its value. Accept's ids follow on from the visible places, and its marks take the reach their row already has |
 | `engine/core/session/effects/spreadHere.ts` | The other places join ticked or unticked, by the reach. Also answers the picker's question |

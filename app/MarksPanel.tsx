@@ -288,7 +288,7 @@ function ItemRow(props: ItemRowProps) {
             choose(to);
             showMark(to.id);
           }}
-          onOpen={() => setOpen(!open)}
+          onOpen={() => setOpen((was) => !was)}
           onHideAll={() => props.onReach("every")}
         />
         <RowNotes here={reach === "here" && hidden > 0} partlyBy={props.partlyBy} />

@@ -113,12 +113,16 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
   const proposals: Proposal[] = [];
   for (const value of project.hidden) {
     if (shown.has(value.key) || !hiddenElsewhere(value, document.id)) continue;
-    const places = (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place) && !heldBy(document.visible, value.key, place.target));
+    // An unticked place holds back only its own value.
+    const own = document.visible.filter((mark) => markKey(mark) === value.key);
+    const places = (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place) && !heldBy(own, value.key, place.target));
     if (places.length === 0) continue;
     const { key, text, type, image } = value;
     const targets = places.map(({ target }) => target).toSorted((a, b) => byPlace({ target: a }, { target: b }));
     const here = marked.get(key);
-    proposals.push({ key, text, type, ...(image && { image }), places: targets, hideOnly: here !== undefined, ...(here !== undefined && here !== type && { typeHere: here }) });
+    // A row that reaches only here completes nothing at approval, so its value must still be answered.
+    const hideOnly = here !== undefined && !reachesHere(document, key);
+    proposals.push({ key, text, type, ...(image && { image }), places: targets, hideOnly, ...(here !== undefined && here !== type && { typeHere: here }) });
   }
   return proposals.toSorted(proposalOrder);
 }

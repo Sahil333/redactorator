@@ -205,15 +205,15 @@ export type ReviewStep =
 
 /**
  * A step on a document's marks: the user made `marks` marks, not counting the places a spread
- * added; removed a value's places, or changed their type; ticked or unticked `places` of its
- * places; or set how far its row reaches, every place ticking them all. `text` is the value, absent
+ * added; removed a value's places, or changed their type; ticked or unticked places of it; or set
+ * how far its row reaches, every place ticking them all. `text` is the value, absent
  * for a box; `mark` the id of the first of the marks made, of the first place ticked or unticked,
  * or of the value's places in page order.
  */
 export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly mark: number } & (
   | { readonly change: "marked"; readonly marks: number }
   | { readonly change: "removed" | "type" }
-  | { readonly change: "ticked" | "unticked"; readonly places: number }
+  | { readonly change: "ticked" | "unticked" }
   | { readonly change: "reach"; readonly reach: RowReach }
 );
 

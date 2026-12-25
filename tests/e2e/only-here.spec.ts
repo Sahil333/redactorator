@@ -16,6 +16,7 @@ import {
   firstProject,
   fixturePath,
   inExplorer,
+  letterB,
   logoB,
   marks,
   newVersion,
@@ -33,6 +34,8 @@ import {
   writeStored,
   type PointBox,
 } from "./app";
+import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
+import { fakeDetection } from "./fakes";
 import { judge, regionOf } from "./oracle";
 
 const lease = fixturePath("fixtures/age-lease.pdf");
@@ -45,6 +48,8 @@ const dana: PointBox = [112.7, 79.1, 190.0, 95.6];
 const signedWhitlock: PointBox = [128.7, 199.1, 174.0, 215.6];
 // "30" in age-invoice.pdf's second line.
 const invoiceThirty: PointBox = [133.4, 109.1, 146.7, 125.6];
+// "1234.5678" in letter-b.pdf's second line, "Her account 1234-5678 was closed, and 1234.5678 too."
+const bSecondAccount: PointBox = [290.1, 99.1, 346.8, 115.6];
 // Where logo-b.pdf draws each image, in user space, and a box over most of its half-size copy, in the app's convention.
 const logoHalf = [100, 550, 244, 646] as const;
 const logoTurned = [304, 550, 400, 694] as const;
@@ -364,4 +369,32 @@ test("a place that no longer matches the page holds Approve off until it is unti
   await expect(approveButton(page)).toBeEnabled();
   await expect(explorer(page)).toBeVisible();
   await judge(lease, await approveAndDownload(page), onlyGone(age));
+});
+
+test("a place unticked holds back its own value: approving hides the ticked places and leaves it", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, lease);
+  await markAlong(page, age, "Redacted");
+  await row(page, "30").getByRole("button", { name: "Places of 30" }).click();
+  await row(page, "30").getByRole("checkbox", { name: "Hide 30, Place 2, page 1" }).uncheck();
+  await letGo(page);
+  await expect(row(page, "30")).toContainText("3 of 4 places");
+  const output = await approveAndDownload(page);
+  await judge(lease, output, [...onlyGone(age, thirtyAt(2), thirtyAt(3)), { check: "present", text: "day 30 of" }]);
+});
+
+test("a value with an open finding counts as listed: Only here on another place leaves the finding, and Accept hides both", async ({ page }) => {
+  await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
+  await openApp(page);
+  await openPdf(page, letterB);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(findingRows(page)).toHaveCount(1);
+  // "1234.5678", the same value, which the run did not find.
+  await selectAlong(page, bSecondAccount);
+  await onlyHere(page, "Financial account");
+  await expect(findingRows(page)).toHaveCount(1);
+  await accept(page, 1);
+  await expect(row(page, "1234-5678")).toContainText("2 places");
+  await judge(letterB, await approveAndDownload(page), [{ check: "absent", values: ["1234-5678", "1234.5678"] }, { check: "present", text: "Monroe Street" }]);
 });
