@@ -603,7 +603,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   Check, which brings the gate forward, or after a failed check "Couldn't
   check against your other documents." with Download anyway and Try again.
   While it is still checked, the press waits, Download `aria-disabled`, and
-  then downloads or asks, unless another document came in front meanwhile.
+  then downloads or asks, unless another document came in front or the
+  document stopped being approved meanwhile.
 - `NewMarksStrip`, `newMarksText`, `LabelExport`: the strip under the Marks
   panel's heading that steps through marks still flagged new, which an earlier
   build's approval of another document brought ("New · 1 of 3, page 1"), and

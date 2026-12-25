@@ -453,9 +453,10 @@ the API, the Session's changes and the app share.
   the engine found the text values and from the copies of each hidden part of
   an image in the reading.
 - `Proposal`: a value's key, text, type and image part, its readable places
-  in page order, `hiddenIn`, the project's other documents that hide it,
-  `removed`, whether a removed document hides it or its list is empty, and
-  `hideOnly`, whether the document already marks the value somewhere.
+  in page order, `hideOnly`, whether the document already marks the value
+  somewhere, and `typeHere`, the type it is marked with here when that differs.
+- `hiddenElsewhere(value, document)`: whether another document hides the
+  value, or its list is empty, as an earlier build can leave it.
 - `proposalsOf(project, document, standing)`: the document's proposals, in
   the order of their first places.
 - `holdsApproval(proposals)`: whether one of them must be answered before the

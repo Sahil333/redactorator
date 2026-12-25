@@ -149,7 +149,6 @@ function reviewOf(session: Session, { project, reach, documentStatus, proposals 
   };
 }
 
-/** What the message after an approval says. */
 const approvedText = (file: string) => `${file} is approved.`;
 
 const documentOf = (project: Project, id: DocumentId | undefined) => joined(project).find((document) => document.id === id);

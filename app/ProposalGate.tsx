@@ -32,7 +32,7 @@ function showPlace(page: PageModel | undefined, target: MarkTarget) {
   const frame = document.getElementById(pageFrameId(firstPage(target)));
   const pane = frame?.closest("main");
   const box = boxOf(target);
-  if (frame === null || frame === undefined || pane === null || pane === undefined || page === undefined || box === undefined) return;
+  if (frame === null || pane === null || pane === undefined || page === undefined || box === undefined) return;
   const down = (frame.offsetHeight * (box.y0 + box.y1)) / 2 / page.height;
   const top = frame.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop + down;
   pane.scrollTo({ top: top - pane.clientHeight / 2 });
@@ -56,7 +56,12 @@ function ImagePart({ image, box, pageWidth }: { readonly image: ImageData | unde
 }
 
 /** Every proposed place, in page order, with the value it is of. */
-function placesOf(values: readonly Proposal[]): { readonly key: string; readonly target: MarkTarget }[] {
+interface GatePlace {
+  readonly key: string;
+  readonly target: MarkTarget;
+}
+
+function placesOf(values: readonly Proposal[]): GatePlace[] {
   return values.flatMap(({ key, places }) => places.map((target) => ({ key, target }))).toSorted(byPlace);
 }
 
@@ -149,15 +154,17 @@ function ProposalRow({ proposal, selected, onSelect, canAnswer, onAnswer, pageIm
  */
 export function ProposalGate({ proposals, pages, ...row }: ProposalGateProps) {
   const headingId = useId();
-  const [at, setAt] = useState<number | undefined>(undefined);
+  // The place shown, not its index: an answer to another row changes the list under it.
+  const [shown, setShown] = useState<GatePlace | undefined>(undefined);
   const values = proposals?.values ?? [];
   const places = placesOf(values);
-  const shown = at === undefined ? undefined : places[at];
+  const found = shown === undefined ? -1 : places.findIndex((place) => place.key === shown.key && byPlace(place, shown) === 0);
+  const at = found === -1 ? undefined : found;
   if (values.length === 0) return undefined;
   const step = (to: number) => {
     const place = places[to];
     if (place === undefined) return;
-    setAt(to);
+    setShown(place);
     showPlace(pages[firstPage(place.target)], place.target);
   };
   return (
@@ -166,7 +173,7 @@ export function ProposalGate({ proposals, pages, ...row }: ProposalGateProps) {
         {words.heading}
       </h3>
       <div className="flex items-center gap-2 px-3 py-1.5">
-        <GateSteps count={places.length} at={shown === undefined ? undefined : at} page={shown && firstPage(shown.target)} onStep={step} />
+        <GateSteps count={places.length} at={at} page={at === undefined ? undefined : shown && firstPage(shown.target)} onStep={step} />
         <button
           type="button"
           aria-label={`${words.hideAll}, ${plural(values.length, "value")}`}
@@ -182,7 +189,7 @@ export function ProposalGate({ proposals, pages, ...row }: ProposalGateProps) {
           <ProposalRow
             key={proposal.key}
             proposal={proposal}
-            selected={shown?.key === proposal.key}
+            selected={at !== undefined && shown?.key === proposal.key}
             onSelect={() => step(places.findIndex(({ key }) => key === proposal.key))}
             pages={pages}
             {...row}

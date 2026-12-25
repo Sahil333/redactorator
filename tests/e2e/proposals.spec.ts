@@ -38,12 +38,14 @@ import {
   asks,
 } from "./app";
 import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
-import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, readAs } from "./fakes";
+import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, holdReadFromStart, readAs } from "./fakes";
 import { wordsOf } from "./leakVectors";
 import { judge } from "./oracle";
 
 // "1234 5678" in letter-a.pdf (tests/oracle/README.md), in the app's box convention.
 const aAccount: PointBox = [72, 99.1, 128.7, 115.6];
+// "Statement" in letter-b.pdf (tests/oracle/README.md).
+const bStatement: PointBox = [72, 79.1, 126.7, 95.6];
 
 /** The row of the gate that proposes `value`. */
 const gateRow = (page: Page, value: string | RegExp) => proposalGate(page).getByRole("listitem").filter({ hasText: value });
@@ -229,6 +231,13 @@ test("the gate's arrows step through every proposed place in page order, selecti
   // Choosing a row goes to its first place.
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Jane Roe", exact: true }).click();
   await expect(steps).toContainText("1 of 4");
+  // An answer to another row leaves the place shown where it is.
+  await next.click();
+  await next.click();
+  await expect(gateRow(page, "1234 5678")).toHaveAttribute("aria-current", "true");
+  await gateRow(page, "Jane Roe").getByRole("button", { name: "Keep Jane Roe visible" }).click();
+  await expect(gateRow(page, "1234 5678")).toHaveAttribute("aria-current", "true");
+  await expect(steps).toContainText("2 of 2");
 });
 
 test("a part of an image is proposed with its picture, and Hide covers every copy of it", async ({ page }) => {
@@ -297,6 +306,19 @@ async function failCheckOfB(page: Page): Promise<void> {
   await failReadFromStart(page, `${await documentId(page, firstProject, "letter-b.pdf")}.json`, 3);
 }
 
+test("a document not yet approved can't be downloaded before its check has started", async ({ page }) => {
+  await openLetters(page);
+  await approveJaneInA(page);
+  await saved(page);
+  const release = await holdReadFromStart(page, `${await documentId(page, firstProject, "letter-b.pdf")}.json`, 1);
+  await page.reload();
+  await show(page, "letter-b.pdf");
+  await expect(downloadButton(page)).toBeDisabled();
+  await expect(downloadButton(page)).toHaveAccessibleDescription("Checking for hidden values");
+  await release();
+  await expect(downloadButton(page)).toHaveAccessibleDescription("Check the hidden values first");
+});
+
 test("a document not yet approved whose check fails says so, can't be downloaded, and Try again checks it", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
@@ -348,6 +370,21 @@ test("a download waiting for its document's check is dropped when another docume
   await release();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
   // Neither the line nor a save of letter-a.pdf comes, though letter-b.pdf's check has landed.
+  await expect(downloadWarning(page)).toHaveCount(0);
+  expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
+});
+
+test("a download waiting for its document's check is dropped when the document stops being approved", async ({ page }) => {
+  await approveBThenA(page);
+  const release = await holdApprovalSearch(page);
+  await page.reload();
+  await show(page, "letter-b.pdf");
+  await pressDownload(page);
+  await showOriginal(page);
+  await markText(page, 1, bStatement, "Person");
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
+  await release();
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
   await expect(downloadWarning(page)).toHaveCount(0);
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 });

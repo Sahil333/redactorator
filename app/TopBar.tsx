@@ -48,7 +48,7 @@ interface CleanedView {
   /** A download is being saved: Download waits for it, and keeps focus. */
   readonly saving: boolean;
   /** Why Download is off: a file not yet approved shows values hidden in other documents, or is still checked for them. */
-  readonly off?: string | undefined;
+  readonly off: string | undefined;
   readonly onToggle: () => void;
   readonly onDownload: () => void;
 }

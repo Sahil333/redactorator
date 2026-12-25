@@ -193,8 +193,8 @@ export async function hideAll(page: Page): Promise<void> {
   await expect(proposalGate(page)).toHaveCount(0);
 }
 
-/** What the approval dialog says when `count` other documents will be asked about the approved document's values. */
-export const asks = (count = 1) => new RegExp(`${count === 1 ? "1 other document" : `${count} other documents`} will need checking\\.`);
+/** What the approval dialog says when one other document will be asked about the approved document's values. */
+export const asks = () => /1 other document will need checking\./;
 
 /** The click before an approved file's download, when values hidden in other documents are readable in it or it could not be checked. */
 export const downloadWarning = (page: Page) => page.getByRole("dialog", { name: /hidden in other documents (is|are) readable here\.$|^Couldn't check against your other documents\.$/ });
