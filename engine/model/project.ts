@@ -1,6 +1,7 @@
 import type { Brand } from "./brand";
-import type { Profile } from "./detection";
-import type { Appearance, ImageFormat, RemovalKind } from "./document";
+import type { Profile, RunRecord, Stage } from "./detection";
+import type { PageIndex } from "./geometry";
+import type { Appearance, ImageFormat, Mode, RemovalKind } from "./document";
 import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
 import type { MarkType } from "./markTypes";
@@ -20,16 +21,99 @@ export const newDocumentId = (): DocumentId => {
   return id;
 };
 
-export const reviewStates = ["not-started", "in-review", "approved"] as const;
-/** How far the user has got in checking a document's marks. A mark puts it in review. */
-export type ReviewState = (typeof reviewStates)[number];
-
-export const downloadStates = ["none", "downloaded", "changed"] as const;
 /**
- * Whether a cleaned file was downloaded, and whether the marks changed since, as earlier builds
- * recorded it. Nothing sets it any more: a project keeps the value it was read with.
+ * Where a document is (docs/designs/phased-workbench.md, section 2), worked out from its record so
+ * it can't disagree with it: in review while it has a draft; approved with a version and no draft;
+ * else not started, which slice 6 calls the Auto phase.
  */
-export type DownloadState = (typeof downloadStates)[number];
+export type Phase = "auto" | "review" | "approved";
+
+export const phaseOf = ({ draft, versions }: Pick<ProjectDocument, "draft" | "versions">): Phase => (draft !== undefined ? "review" : versions.length > 0 ? "approved" : "auto");
+
+/**
+ * The phase the band and the document list show (owner, 25 December 2026): a first draft that holds
+ * only values taken from other documents at the gate, with no run and no mark by hand, is still at
+ * Auto, so running Auto stays the next step.
+ */
+export function shownPhaseOf(document: Pick<ProjectDocument, "draft" | "versions" | "marks">): Phase {
+  const { draft, marks } = document;
+  const onlyAnswers = draft !== undefined && draft.from === undefined && draft.runs.length === 0 && marks.every(({ source }) => source === "project");
+  return onlyAnswers ? "auto" : phaseOf(document);
+}
+
+/** What a first draft begins with: nothing, since no version came before it. */
+export const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
+
+/**
+ * `document` with a draft: a first draft, with an empty start, when it has no version; otherwise a
+ * draft of the next version, which begins with what the last one had. A document in review keeps its own.
+ */
+export function withDraft(document: ProjectDocument): ProjectDocument {
+  if (document.draft !== undefined) return document;
+  const last = document.versions.at(-1);
+  const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown }, runs: [] };
+  return { ...document, draft };
+}
+
+/** `document` back at what its draft began with: its marks, visible places and kept-visible keys, with no draft. */
+export function withoutDraft(document: ProjectDocument): ProjectDocument {
+  const { draft, ...rest } = document;
+  return draft === undefined ? document : { ...rest, ...draft.start };
+}
+
+/** What one run of Auto did in a draft, for the report: its stage, how it ended, and the pages it did not search. */
+export interface Run {
+  readonly stage: Stage;
+  readonly ended: RunRecord["ended"];
+  readonly notSearched: readonly PageIndex[];
+}
+
+/** What a draft began with: the marks, visible places and kept-visible keys Discard goes back to. */
+export interface DraftStart {
+  readonly marks: readonly Mark[];
+  readonly visible: readonly Mark[];
+  readonly shown: readonly string[];
+}
+
+/**
+ * What is being reviewed and not yet approved (docs/designs/phased-workbench.md, section 1): the
+ * number of the version it began from, absent for a first draft; what it began with; and the runs
+ * of Auto in it.
+ */
+export interface Draft {
+  readonly from?: number;
+  readonly start: DraftStart;
+  readonly runs: readonly Run[];
+}
+
+export const versionFileKinds = ["redacted", "pseudonymised"] as const;
+
+/** The kind of a version's file made in `mode`. */
+export const fileKindOf = (mode: Mode): VersionFile["kind"] => (mode === "redact" ? "redacted" : "pseudonymised");
+
+/** One file a version keeps, in its folder: its kind, its name there, its size in bytes and its SHA-256. */
+export interface VersionFile {
+  readonly kind: (typeof versionFileKinds)[number];
+  readonly name: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+/** What one approval fixed: its number, the folder its files are in, when, and its files. */
+export interface Version {
+  readonly number: number;
+  /** The folder's name under `.localguard/versions/<document id>/`. */
+  readonly folder: string;
+  /** An ISO time. */
+  readonly approved: string;
+  readonly files: readonly VersionFile[];
+}
+
+/** The `project.json` a format-4 record was taken over from: its path in the project's folder and its SHA-256. */
+export interface TakenFrom {
+  readonly path: string;
+  readonly sha256: string;
+}
 
 export interface ProjectDocument {
   readonly id: DocumentId;
@@ -38,8 +122,17 @@ export interface ProjectDocument {
   readonly sha256: string;
   readonly pages: number;
   readonly marks: readonly Mark[];
-  readonly review: ReviewState;
-  readonly download: DownloadState;
+  /** The places the user left readable, each kept as a mark is. They are never written. */
+  readonly visible: readonly Mark[];
+  /** Present while the document is in review. */
+  readonly draft?: Draft;
+  /** Its approvals, oldest first. */
+  readonly versions: readonly Version[];
+  /**
+   * The number of the last version it had before it was removed, handed back as its file is added
+   * again, so a number is not used twice; gone once it has a version of its own.
+   */
+  readonly lastVersion?: number;
   /**
    * Keys of hidden values the user keeps visible in this document: answered Keep visible at the
    * gate, or whose marks were removed here (docs/designs/phased-workbench.md, section 9).
@@ -91,6 +184,8 @@ export function projectName(typed: string): string | undefined {
 export interface HeldFile {
   readonly sha256: string;
   readonly id: DocumentId;
+  /** The number of its document's last version, handed back when the file is added again, so a number is not used twice. */
+  readonly lastVersion?: number;
 }
 
 export interface Project {
@@ -105,6 +200,8 @@ export interface Project {
   readonly profile?: Profile;
   /** The files removed from the project, each of which takes its old id when it is added again; absent when there are none (T43). */
   readonly held?: readonly HeldFile[];
+  /** The `project.json` this record was taken over from, while there is one to compare (docs/designs/phased-workbench.md, section 10). */
+  readonly takenFrom?: TakenFrom;
 }
 
 // The documents list, as each kind of code needs it (docs/designs/ocr-and-images.md, T3). A project
@@ -142,8 +239,10 @@ function withHeld(project: Project, held: readonly HeldFile[]): Project {
  * (docs/designs/phased-workbench.md, section 1).
  */
 export function withoutDocument(project: Project, held: HeldFile): Project {
+  const removed = project.documents.find(({ id }) => id === held.id);
+  const lastVersion = removed?.versions.at(-1)?.number ?? removed?.lastVersion;
   const documents = project.documents.filter(({ id }) => id !== held.id);
-  return withHeld({ ...project, documents }, [...(project.held ?? []), held]);
+  return withHeld({ ...project, documents }, [...(project.held ?? []), { ...held, ...(lastVersion !== undefined && { lastVersion }) }]);
 }
 
 /**
@@ -154,7 +253,13 @@ export function withoutDocument(project: Project, held: HeldFile): Project {
 export function withDocuments(project: Project, added: readonly ProjectDocument[]): Project {
   const ids = new Set(added.map(({ id }) => id));
   const hidden = project.hidden.map((value) => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value));
-  return withHeld({ ...project, documents: [...project.documents, ...added], hidden }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
+  // A file added again takes the number of its last version with its old id (docs/designs/phased-workbench.md, section 8).
+  const handed = new Map((project.held ?? []).flatMap(({ id, lastVersion }) => (lastVersion === undefined ? [] : [[id, lastVersion] as const])));
+  const joining = added.map((document) => {
+    const lastVersion = handed.get(document.id);
+    return lastVersion === undefined ? document : { ...document, lastVersion };
+  });
+  return withHeld({ ...project, documents: [...project.documents, ...joining], hidden }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
 }
 
 export const autoRuns = ["patterns", "patterns-and-model"] as const;

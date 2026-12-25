@@ -1,4 +1,4 @@
-import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source } from "../model/document";
+import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source, WrittenStandIn } from "../model/document";
 import type { Profile, Stage } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
@@ -10,7 +10,8 @@ import type { TextPieceRange } from "../model/selection";
 import type { StandIn } from "../model/standIns";
 import type { Store } from "../storage/store";
 import type { Refusal, Result } from "./errors";
-import type { ApprovalPlan, DocumentHandle, EngineState } from "./state";
+import type { DocumentHandle, EngineState } from "./state";
+import type { CheckReport } from "../model/check";
 
 /** The one object the app, or a script, uses: commands by role, and the state. */
 export interface Engine {
@@ -118,19 +119,46 @@ export interface Session {
     redo(document: DocumentId): Result<void>;
   };
   /**
-   * Approving a document: its values become hidden across the project, and are proposed to the
-   * other documents, which do not change.
+   * Approving a document keeps its redacted file as a version (docs/designs/phased-workbench.md,
+   * section 7). Its values become hidden across the project, and are proposed to the other
+   * documents, which do not change.
    */
   readonly approval: {
     /**
-     * Searches every document again, then works out what approving `document` does. Refused with
-     * `proposals-open` while it has a proposal to answer. It lands at once when it changes nothing
-     * beyond the document's review state and no other document will ask; otherwise the plan waits,
-     * in the state, for `confirm` or `cancel`.
+     * Holds the project, searches every document again, works out the plan and opens its dialog, in
+     * the state, while the file is written behind it. Refused with `approved` when the document has
+     * a version and no draft, `mark-lost`, `stale-handle` when it is not the open document,
+     * `findings-open`, and `proposals-open` while it has a proposal to answer. Gives the plan's id.
      */
-    plan(document: DocumentId): Promise<Result<{ readonly landed: true } | { readonly landed: false; readonly plan: ApprovalPlan }>>;
-    confirm(planId: number): Promise<Result<void>>;
+    plan(document: DocumentId): Promise<Result<{ readonly planId: number }>>;
+    /**
+     * Keeps the file and its facts in a new version folder, each read back, then writes the project
+     * record, which makes the version exist. Gives its number. Refused with `no-plan`, with
+     * `not-checked-yet` while the file is made, and with `save-failed`, the dialog still open.
+     */
+    confirm(planId: number): Promise<Result<number>>;
+    /** Ends the hold and keeps nothing. Refused with `committing` once the record is being written. */
     cancel(planId: number): Result<void>;
+  };
+  /** A document's versions (docs/designs/phased-workbench.md, section 8). */
+  readonly versions: {
+    /** Starts a draft of the next version from the last one. Refused with `has-draft` and `no-version`. */
+    start(document: DocumentId): Result<void>;
+    /** Goes back to the last version: ends the draft, its findings with their files, and the document's undo. Refused with `no-version` and `no-draft`. */
+    discard(document: DocumentId): Result<void>;
+    /**
+     * A version's file in `mode`, checked against its hash, which needs no document open; a
+     * pseudonymised file not made yet is made now, kept and recorded first, for the open
+     * document only. Refused with `version-file-changed`, and for a file made now with `mark-lost`,
+     * `stand-ins-unreadable`, `save-failed` and `stale-handle`.
+     */
+    file(document: DocumentId, number: number, mode: Mode): Promise<Result<VersionDownload>>;
+    /**
+     * Opens a version's kept file in `mode` as the open document's output, to draw. A pseudonymised
+     * file not made yet is made, kept and recorded first, as `file` does, and comes with what its
+     * check found. Refused with `stale-handle` and `version-file-changed`, and for a file made now as `file` is.
+     */
+    show(document: DocumentId, number: number, mode: Mode): Promise<Result<VersionShown>>;
   };
   readonly documents: {
     /**
@@ -277,6 +305,19 @@ export interface Session {
   flush(): Promise<boolean>;
   /** Saves every change, then lets the project go and lists the projects again; stays open, with `save-failed`, when the save fails. */
   close(): Promise<Result<void>>;
+}
+
+/** A version's file to download: its bytes, and for one made now what its check found. */
+export interface VersionDownload {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly warnings?: CheckReport;
+}
+
+/** A version's kept file open to draw: its pages, for one made now what its check found, and for a pseudonymised file the stand-ins it writes, to explain on its pages. */
+export interface VersionShown {
+  readonly pages: DocumentHandle;
+  readonly warnings?: CheckReport;
+  readonly standIns?: readonly WrittenStandIn[];
 }
 
 /** A restored PDF, open in the restore worker under `id` until it is closed. Held in memory only. */

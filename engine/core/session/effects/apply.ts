@@ -1,7 +1,9 @@
 import type { Result } from "../../../api/errors";
 import { checkRules, withFindings } from "../../../model/check";
-import { hadForeignLayer, type Edit } from "../../../model/document";
-import { firstPage, toEdits } from "../../../model/marks";
+import { hadForeignLayer, type Appearance, type Edit, type WrittenStandIn } from "../../../model/document";
+import type { CheckReport } from "../../../model/check";
+import type { DocumentHandle } from "../../../api/state";
+import { firstPage, toEdits, type Mark } from "../../../model/marks";
 import { rangeText } from "../../../model/pageText";
 import { joined, type ProjectDocument } from "../../../model/project";
 import { writtenWith, type StandInTable } from "../../../model/standIns";
@@ -27,10 +29,10 @@ const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } 
  * a `standIn` edit with one part for each page it covers, written with the stand-in `table` gives
  * its value. Its exact ranges are read on its stored page text.
  */
-async function pseudonymised(host: ApplyHost, document: ProjectDocument, table: StandInTable): Promise<Result<Edit[]>> {
+export async function pseudonymised(host: Pick<ApplyHost, "source">, document: ProjectDocument, marks: readonly Mark[], table: StandInTable): Promise<Result<Edit[]>> {
   const texts = await textsOf(host.source, document);
   if (!texts.ok) return texts;
-  const found = stretchesOf(document.marks, texts.value);
+  const found = stretchesOf(marks, texts.value);
   if (found === "page-text-missing") return { ok: false, error: { code: "busy-updating" } };
   if (found === "mark-lost") return { ok: false, error: { code: "mark-lost" } };
   const edits: Edit[] = found.removals.flatMap(toEdits);
@@ -55,6 +57,34 @@ async function showKept(kept: OutputPart, client: Pick<PdfClient, "show">, dispa
   if (refused !== undefined) return { ok: false, error: refused };
   dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: kept.shown, written: kept.written, ...(kept.image !== undefined && { image: kept.image }) });
   return { ok: true, value: undefined };
+}
+
+/** A file the PDF worker wrote and checked: the PDF, its pages, the stand-ins it writes, what its check found, and an image document's file in its format. */
+export interface WrittenFile {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly pages: DocumentHandle["pages"];
+  readonly written: readonly WrittenStandIn[];
+  readonly warnings: CheckReport;
+  readonly image?: Uint8Array<ArrayBuffer>;
+}
+
+/**
+ * Has the PDF worker write and check `document`'s file from `edits` with `appearance`, the
+ * document open in it, and for an image document writes its file in its format, checked too.
+ */
+export async function writeFile(
+  host: Pick<ApplyHost, "source" | "codec"> & { readonly client: Pick<PdfClient, "apply" | "encode" | "cutProfile"> },
+  document: ProjectDocument, edits: readonly Edit[], appearance: Appearance): Promise<Result<WrittenFile>> {
+  // Whether our OCR layer stays in the file (T33), from what preparation removed.
+  const removed = await storedRemoved(host.source, document);
+  if (!removed.ok) return removed;
+  const applied = await host.client.apply(edits, appearance, hadForeignLayer(removed.value));
+  if ("code" in applied) return { ok: false, error: applied };
+  const image = document.format === undefined ? undefined : await cleanedImage(document.format, host.client, host.codec, checkRules);
+  if (image?.ok === false) return image;
+  // The image file's own finding joins the PDF's, so both reach the user (docs/designs/warn-never-refuse.md).
+  const warnings = withFindings(applied.warnings, image?.value.findings ?? []);
+  return { ok: true, value: { bytes: applied.bytes, pages: applied.model.pages, written: applied.written, warnings, ...(image !== undefined && { image: image.value.bytes }) } };
 }
 
 /**
@@ -85,9 +115,10 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
     if (mode === "redact") return { ok: true, value: { tag: tagOf(0), written: document.marks.flatMap(toEdits) } };
     // The open document's marks must have been placed, so that its values were given stand-ins.
     if (view.parts.documents.get(document.id) === undefined) return { ok: false, error: { code: "busy-updating" } };
-    const given = await giveStandIns(view, { ...host, dispatch });
+    const lost = view.parts.documents.get(document.id)?.lost ?? [];
+    const given = await giveStandIns(view, { ...host, dispatch }, document, document.marks.filter((mark) => !lost.includes(mark.id)));
     if (!given.ok) return given;
-    const written = await pseudonymised(host, document, given.value.table);
+    const written = await pseudonymised(host, document, document.marks, given.value.table);
     return written.ok ? { ok: true, value: { tag: tagOf(given.value.revision), written: written.value } } : written;
   }
 
@@ -98,26 +129,13 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
       return made;
     }
     const { tag, written } = made.value;
-    // Whether our OCR layer stays in the file (T33), from what preparation removed.
-    const removed = await storedRemoved(host.source, document);
-    if (!removed.ok) {
+    const file = await writeFile(host, document, written, tag.appearance);
+    if (!file.ok) {
       dispatch({ type: "applyFailed" });
-      return removed;
+      return file;
     }
-    const applied = await host.client.apply(written, tag.appearance, hadForeignLayer(removed.value));
-    if ("code" in applied) {
-      dispatch({ type: "applyFailed" });
-      return { ok: false, error: applied };
-    }
-    const image = document.format === undefined ? undefined : await cleanedImage(document.format, host.client, host.codec, checkRules);
-    if (image?.ok === false) {
-      dispatch({ type: "applyFailed" });
-      return image;
-    }
-    const shown = { document: tag.document, pages: applied.model.pages };
-    // The image file's own finding joins the PDF's, so both reach the user (docs/designs/warn-never-refuse.md).
-    const warnings = withFindings(applied.warnings, image?.value.findings ?? []);
-    dispatch({ type: "applied", tag, bytes: applied.bytes, shown, written: applied.written, warnings, ...(image !== undefined && { image: image.value.bytes }) });
+    const { bytes, pages, written: standIns, warnings, image } = file.value;
+    dispatch({ type: "applied", tag, bytes, shown: { document: tag.document, pages }, written: standIns, warnings, ...(image !== undefined && { image }) });
     return { ok: true, value: undefined };
   }
   return new Promise((resolve) => dispatch({ type: "applyStarted" }, () => resolve(run())));

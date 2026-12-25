@@ -284,17 +284,17 @@ export const tourSteps: readonly TourStep[] = [
   },
   {
     text: "Approve when you're done: the project's other documents then ask whether to hide these values. Download saves the cleaned file.",
-    lit: () => around(rectOf(target("download")), rectOf(target("approve"))),
+    // Approve until the approval lands; then the approved document's Download (docs/designs/phased-workbench.md, section 11).
+    lit: () => aroundShown(rectOf(target("approve")) ?? rectOf(target("download")), rectOf(target("download"))),
     side: "below",
     act: async (hands) => {
       await clickOn(hands, () => target("approve"));
-      // An approval that removed hidden carriers asks first.
-      await hands.wait(1200);
-      const agree = inDialog("Approve");
-      if (agree !== undefined) {
-        hands.raise();
-        await clickOn(hands, () => agree);
-      }
+      // The approval's dialog always comes, and its Approve works once the file is made and checked.
+      const agree = await hands.until(() => inDialog("Approve"));
+      hands.raise();
+      await hands.until(() => (agree.getAttribute("aria-disabled") === "true" ? undefined : true));
+      await clickOn(hands, () => agree);
+      await hands.until(() => (target("approve") === undefined ? true : undefined));
     },
   },
 ];

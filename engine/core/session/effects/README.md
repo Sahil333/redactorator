@@ -24,6 +24,12 @@ records that the [slices](../slices/README.md) reduce.
   - `staleHandle`: the `stale-handle` error result, shared with `apply.ts` and
     the facade.
 - `apply.ts`
+  - `writeFile(host, document, edits, appearance)`: has the PDF worker write
+    and check `document`'s file from `edits`, the document open in it, and for
+    an image document its file in its format, checked too (`WrittenFile`). The
+    approval and a version's pseudonymised file use it; it dispatches nothing.
+  - `pseudonymised(host, document, marks, table)`: the edits of `marks` in
+    Pseudonymise, read on the document's stored page text.
   - `applyOutput(view, host, dispatch)`: writes and checks the open
     document's cleaned file in the Session's mode through `PdfClient.apply`,
     passing a refusal's code and data through. `host` is the PDF client, the
@@ -58,8 +64,9 @@ records that the [slices](../slices/README.md) reduce.
     refused with `check-failed`, and a WebP the host can't write with
     `apply-failed`.
 - `standIns.ts`
-  - `giveStandIns(view, giving)`: gives stand-ins for a pseudonymised file and
-    waits for the save (below); the table and its revision, or `save-failed`.
+  - `giveStandIns(view, giving, document, marks)`: gives stand-ins to the
+    values `marks` make in `document` alone, for a pseudonymised file, and waits
+    for the save (below); the table and its revision, or `save-failed`.
   - `textsOf(source, document)`: a document's stored page texts by page.
   - `linkingOf({ allowed, folder, file, dispatch })`: builds
     `Session["standIns"]`. `link(survivor, others)` and `split(type, key)`
@@ -73,20 +80,48 @@ records that the [slices](../slices/README.md) reduce.
     in use or not. `pdf(bytes)` has the restore worker restore an AI's PDF with
     those records (`RestoreClient.restore`); `page(id, page, scale)` draws one of
     its pages and `close(id)` lets it go. None keeps, dispatches or saves anything.
-- `plan.ts`
+- `plan.ts` (docs/designs/phased-workbench.md, section 7)
   - `approvalOf(host)`: builds `Session["approval"]` (`plan`, `confirm`,
-    `cancel`) plus `settled()`. `plan` reads every joined document's reading
-    and finds the hidden values and the document's own in them, then hands
-    what it found to `host.searched`, the proposals' `record`, for every
-    document. When the document then has a proposal it must answer
+    `cancel`) plus `settled()` and `closing()`. `plan` reads every joined
+    document's reading and finds the hidden values and the document's own in
+    them, then hands what it found to `host.searched`, the proposals' `record`,
+    for every document. When the document then has a proposal it must answer
     (`model/proposals.ts:holdsApproval`), it dispatches `approvalCancelled`
     and is refused with `proposals-open`. Otherwise `model/spread.ts:approve`
-    works out the record. A plan waits for the heads-up when it hides more
-    places in the document (`hidden`), when another document will ask about
-    its values (`asks`: each other joined document with a proposal of a value
-    the approval makes the document hide), or when the document's removed
-    kinds (`documentStatus`) hold one no earlier approval of it listed;
-    otherwise it lands at once. `approved` names the document alone.
+    works out the plan: the version's number, what changed since the draft
+    began (`model/versions.ts:changesSince`), the documents that will ask
+    (`asks`) and the removed kinds not listed before. `planned` opens the
+    dialog, and the redacted file is written and checked behind it from the
+    planned marks in the current colour, after `outputDropped`; its answer
+    lands as `approvalFile` unless the plan is gone. `confirm` refuses with
+    `not-checked-yet` while the file is made, keeps the file (for an image
+    document also the PDF it was drawn from) and `version.json` in a new folder,
+    each read back (`stored/versions.ts:keep`), then dispatches
+    `approvalCommitting` and has the save queue `commit` the record: it lands
+    as `approved`, then the document's findings files are removed. A write
+    that failed is checked against the record on disk: when it did land, it is
+    approved; when it did not, the folder is removed and `save-failed` leaves
+    the dialog open. `cancel` refuses with `committing` once the record is
+    being written.
+- `versions.ts` (section 8)
+  - `versionsOf(host)`: builds `Session["versions"]`. `start` dispatches
+    `draftStarted`, refused with `has-draft` and `no-version`. `discard`
+    closes the draft's findings, removes their files through the save queue
+    and dispatches `draftDiscarded`, refused with `no-version` and `no-draft`.
+    `file` reads a kept file against its hash (`version-file-changed`), with
+    no document open; a pseudonymised file not yet made is made for the open
+    document from `version.json`'s marks placed again on the current text
+    (`mark-lost`), with stand-ins given to its values, in the version's colour,
+    kept and read back with `pseudonymised.json`, then recorded with
+    `versionFileKept` and flushed before its bytes are handed over. A kept
+    pseudonymised file read again comes with the warnings its
+    `pseudonymised.json` recorded, as a file made now comes with its check's. `show` opens a kept file in the PDF worker as
+    the output (for an image document the PDF it was drawn from), and gives its
+    pages from `version.json` (`version-file-changed`, `stale-handle`); a
+    pseudonymised file not made yet is made, kept and recorded first, as `file`
+    does, and comes with its check's warnings. Making a file and showing one hold the worker between
+    `versionWriting` and `versionWritten`, so no apply or approval writes in it
+    meanwhile.
 - `spreadHere.ts`
   - `spreaderOf(host)`: `spread(document, marks)`, which spreads new marks to
     the other places of their values in their document and lands them as
@@ -228,9 +263,12 @@ records that the [slices](../slices/README.md) reduce.
     document's stored findings review.
 - `save.ts`
   - `saver({ store, folder, latest, dispatch })`: returns `flush()`,
-    `changed()` for one Session's project record, and `file(path, content)`,
+    `changed()` for one Session's project record, `file(path, content)`,
     which queues a write of a findings file, or its removal when `content` is
-    undefined, and dispatches `filing`.
+    undefined, and dispatches `filing`, and `commit(make, landed)`, an
+    approval's one write of the record: once every write asked for before it
+    has landed, `make` builds the record from the project as it is then, it is
+    written, and `landed` runs at once, before any later write.
 - `detect.ts`
   - `detectionOf(host)`: builds `Session["detection"]` (`run`, `stop`) plus
     `end()`. `run` refuses with `no-profile` when neither the project nor the
@@ -357,14 +395,14 @@ records that the [slices](../slices/README.md) reduce.
   during the write leaves the output out of date (`apply.ts:applyOutput`,
   `OutputTag`). In Redact the edits written are `document.marks.flatMap(toEdits)`.
 - **Pseudonymise (D13).** Inside the operation `applying`, in this order:
-  `standIns.ts:giveStandIns` works out the stretches of every ready document
+  `standIns.ts:giveStandIns` works out the stretches of the open document
   (its marks placed since the project opened and, if two of its marks partly
   overlap, its stored page text read with `readings.ts:storedTexts`), leaving
   out marks that lost their position, and gives each value with no record one
   (`model/standIns.ts:give`), adding to the table as it is then
   (`Giving.latest`), so a link or a split made while the values were found is
-  kept; in the order of the documents, pages and
-  stretches; dispatches `standInsGiven`; queues the table with the saver's
+  kept; in the order of its pages and stretches (only its own document's values
+  are given, docs/designs/phased-workbench.md, slice 2); dispatches `standInsGiven`; queues the table with the saver's
   `file()` if it gained a record; then always awaits `flush()` and refuses with
   `save-failed` unless it returns true, also when nothing was added. Only then
   are the open document's edits made, from the same state: each removal as a
@@ -372,16 +410,15 @@ records that the [slices](../slices/README.md) reduce.
   text (`apply.ts:pseudonymised`), and the tag gets the table's new revision.
   The open document must have its marks placed (`busy-updating`); a lost mark
   refuses it with `mark-lost`, as in Redact.
-- An approval lands only on the project record it was worked out from: `run`
-  and `confirm` dispatch `approvalFailed` when the current record differs
-  (`plan.ts:approvalOf`). A plan that hides no more places in the document,
-  that no other document will ask about, and that lists no new removed kind
-  lands at once without a heads-up (`plan.ts:run`).
-- An approval changes the approved document and `project.hidden` only, and
-  ends the undo history of that document alone (`plan.ts:approved`,
-  `../slices/index.ts:marksKeeping`).
-- `confirm` and `cancel` act only on the waiting plan whose `planId` matches;
-  otherwise they return `no-plan` (`plan.ts:waiting`).
+- An approval's plan is worked out on the record as it was when the hold
+  began, and lands on the record as it is when the record is written
+  (`model/versions.ts:withVersion`): it changes the approved document and
+  `project.hidden` only, and is refused (`approval-failed`) when either changed
+  since. A run that ended on another document meanwhile keeps what it
+  recorded. It ends the undo history of that document alone
+  (`../slices/index.ts:marksKeeping`).
+- `confirm` and `cancel` act only on the plan whose dialog is open and whose
+  `planId` matches; otherwise they return `no-plan` (`plan.ts:waiting`).
 - Adding writes no mark into the documents it adds, and no search stands
   before the write: a failed write refuses every chosen file and adds none
   (`add.ts:run`, `add-save-failed`). Any other failure, such as `intake`

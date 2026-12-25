@@ -68,7 +68,7 @@ const PDF_SHA256 = "315d429b7714cedb6ad04ac31240145257692630457f3c88253c5beceac7
 
 /** A project of one one-page document, "a.pdf", with `marks`; and that document. */
 function projectWith(marks: ProjectDocument["marks"]): { readonly project: Project; readonly document: ProjectDocument } {
-  const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, review: "in-review", download: "none", shown: [], removedSeen: [], rejected: [] };
+  const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, shown: [], removedSeen: [], rejected: [], visible: [], versions: [] };
   return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], documents: [document] }, document };
 }
 
@@ -121,6 +121,7 @@ function sessionOver(
     allowance: unlimited,
     codec,
     addCustomType: () => undefined,
+    build: "test",
   };
   open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns, newer: false }, { release: () => undefined }, () => undefined);
   const { session } = open;
@@ -167,76 +168,41 @@ describe("marks.add", () => {
 
 describe("approval", () => {
   const jane: Mark = { id: 1, type: "person", linkId: "", isNew: false, target: { kind: "text", text: "Jane", pieces: [{ page: page.index, start: 0, end: 4, boxes: [box], text: "Jane" }] } };
-  const dear: Mark = { ...jane, id: 2, target: { kind: "box", page: page.index, box } };
 
-  /** A Session whose approval of its document waits for its heads-up, as `planned` leaves it. */
-  function waitingForHeadsUp() {
+  test("needs its document open, since the PDF worker writes its file there", async () => {
     const { project, document } = projectWith([jane]);
-    const opened = sessionOver(project);
-    const approved: Project = { ...project, documents: [{ ...document, review: "approved" }] };
-    const plan = { planId: 1, document: document.id, hidden: 1, asks: [], removed: [] };
-    opened.land({ type: "planned", plan, from: project, project: approved });
-    return { ...opened, document, approved };
-  }
-
-  test("lands at once when it changes nothing beyond its document's review state", async () => {
-    const { project, document } = projectWith([jane]);
-    const { session, parts } = sessionOver(project);
-    expect(await session.approval.plan(document.id)).toEqual({ ok: true, value: { landed: true } });
-    expect(parts().record.present.project.documents[0]?.review).toBe("approved");
-    expect(parts().operation.operation).toBe("idle");
+    const { session } = sessionOver(project);
+    expect(await session.approval.plan(document.id)).toEqual({ ok: false, error: { code: "stale-handle" } });
   });
 
-  test("approves nothing when the record changed while the plan was worked out", async () => {
+  test("while its dialog is open, the project takes no change, and no other plan is confirmed or cancelled", async () => {
     const { project, document } = projectWith([jane]);
     const { session, land, parts } = sessionOver(project);
-    const planned = session.approval.plan(document.id);
-    land({ type: "markAdded", document: document.id, marks: [dear], replaces: [] });
-    expect(await planned).toEqual({ ok: false, error: { code: "approval-failed" } });
-    expect(parts().record.present.project.documents[0]).toMatchObject({ review: "in-review", marks: [jane, dear] });
-    expect(parts().operation.operation).toBe("idle");
-  });
-
-  test("while its heads-up is open, the record takes no change, and only its own plan is confirmed or cancelled", async () => {
-    const { session, document, parts } = waitingForHeadsUp();
+    const plan = { planId: 1, document: document.id, version: 1, changes: { first: true, hidden: 1, shown: 0 }, asks: [], removed: [], file: { state: "writing" }, committing: false } as const;
+    land({ type: "planned", plan, from: project, project });
     const busy = { ok: false, error: { code: "busy-approving" } };
     expect(session.marks.remove(document.id, jane.id)).toEqual(busy);
     expect(session.labelling.link(document.id, jane.id, "L1")).toEqual(busy);
     expect(session.history.undo(document.id)).toEqual(busy);
+    expect(session.versions.start(document.id)).toEqual(busy);
     expect(await session.approval.confirm(2)).toEqual({ ok: false, error: { code: "no-plan" } });
-    expect(session.approval.cancel(1)).toEqual({ ok: true, value: undefined });
-    expect(parts().operation.operation).toBe("idle");
-    expect(parts().record.present.project.documents[0]?.review).toBe("in-review");
-    expect(await session.approval.confirm(1)).toEqual({ ok: false, error: { code: "no-plan" } });
-  });
-
-  test("a heads-up confirmed lands the approval it showed", async () => {
-    const { session, approved, parts } = waitingForHeadsUp();
-    expect(await session.approval.confirm(1)).toEqual({ ok: true, value: undefined });
-    expect(parts().record.present.project).toBe(approved);
-    expect(parts().approval).toBeUndefined();
-  });
-
-  test("a heads-up confirmed on a record changed since its plan approves nothing", async () => {
-    const { session, document, land, parts } = waitingForHeadsUp();
-    land({ type: "markAdded", document: document.id, marks: [dear], replaces: [] });
-    expect(await session.approval.confirm(1)).toEqual({ ok: false, error: { code: "approval-failed" } });
-    expect(parts().record.present.project.documents[0]).toMatchObject({ review: "in-review", marks: [jane, dear] });
-    expect(parts().approval).toBeUndefined();
-    expect(parts().operation.operation).toBe("idle");
+    expect(session.approval.cancel(2)).toEqual({ ok: false, error: { code: "no-plan" } });
+    expect(parts().operation.operation).toBe("confirming");
   });
 });
 
 describe("profile.set", () => {
-  test("stores the profile in the project record, makes no undo step, and leaves the document's review as it was", () => {
+  test("stores the profile in the project record, makes no undo step, and leaves an approved document approved", () => {
     const jane: Mark = { id: 1, type: "person", linkId: "", isNew: false, target: { kind: "box", page: page.index, box } };
     const { project, document } = projectWith([jane]);
-    const approved: Project = { ...project, documents: [{ ...document, review: "approved" }] };
+    const versions = [{ number: 1, folder: "v1", approved: "2026-12-25T00:00:00.000Z", files: [] }];
+    const approved: Project = { ...project, documents: [{ ...document, versions }] };
     const { session, parts } = sessionOver(approved);
     const profile: Profile = { countries: ["us", "in"], industries: ["finance"] };
     expect(session.profile.set(profile)).toEqual({ ok: true, value: undefined });
     expect(parts().record.present.project.profile).toEqual(profile);
-    expect(parts().record.present.project.documents[0]?.review).toBe("approved");
+    expect(parts().record.present.project.documents[0]).toMatchObject({ versions });
+    expect(parts().record.present.project.documents[0]).not.toHaveProperty("draft");
     expect(parts().record.steps.size).toBe(0);
     expect(parts().operation.save).toBe("saving");
   });
@@ -491,7 +457,8 @@ describe("Auto mode", () => {
     expect(parts().findings.present.get(id)?.patterns?.findings).toHaveLength(1);
     expect(await session.approval.plan(id)).toEqual({ ok: false, error: { code: "findings-open" } });
     expect(await session.findings.close(id)).toEqual({ ok: true, value: undefined });
-    expect(await session.approval.plan(id)).toEqual({ ok: true, value: { landed: true } });
+    // Closed, the approval is refused only because the document is not open in the PDF worker here.
+    expect(await session.approval.plan(id)).toEqual({ ok: false, error: { code: "stale-handle" } });
   });
 
   test("confirming a finding with the same letters as a lost mark takes its place, so apply is then allowed", async () => {
@@ -554,7 +521,7 @@ describe("Auto mode", () => {
 
     expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 0, marks: 0 } });
 
-    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], rejected: ["123456789"], review: "in-review" });
+    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], rejected: ["123456789"], draft: { runs: [{ stage: "patterns" }] } });
     expect(parts().record.steps.get(id)).toBeUndefined();
   });
 
@@ -607,28 +574,31 @@ describe("a pseudonymised file", () => {
     return { ...opened, sent, stored, first, second };
   }
 
-  test("gives stand-ins in the order of the documents, then of the stretches on a page, saves the table, and sends each stretch as a stand-in", async () => {
+  test("gives stand-ins to the open document's values alone, in the order of their stretches on a page, saves the table, and sends each stretch as a stand-in", async () => {
     const { session, parts, sent, stored } = await pseudonymising({ a: [typed(1, "Jane Roe", 24), typed(2, "Sam Okafor", 9)], b: [typed(1, "Ines Varga", 0)] });
     expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
     const table = parts().standIns.table;
+    // Not the other document's: making a file gives stand-ins to its own document's values (docs/designs/phased-workbench.md, slice 2).
     expect(table === "unreadable" ? [] : table.given.map(({ standIn, text }) => [standIn, text])).toEqual([
       ["PERSON_1", "Sam Okafor"],
       ["PERSON_2", "Jane Roe"],
-      ["PERSON_3", "Ines Varga"],
     ]);
-    expect(parts().standIns.revision).toBe(3);
-    expect(decoded(stored.paths.get(tableFile))).toContain('"standIn":"PERSON_3"');
+    expect(parts().standIns.revision).toBe(2);
+    expect(decoded(stored.paths.get(tableFile))).toContain('"standIn":"PERSON_2"');
     expect(sent.at(-1)).toEqual([
       { kind: "standIn", standIn: "PERSON_1", parts: [{ page: page.index, start: 9, end: 19, text: "Sam Okafor" }] },
       { kind: "standIn", standIn: "PERSON_2", parts: [{ page: page.index, start: 24, end: 32, text: "Jane Roe" }] },
     ]);
   });
 
-  test("leaves out a mark that lost its position when stand-ins are given", async () => {
-    const { session, parts } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [typed(1, "Ines Varga", 0)], lost: [1] });
-    expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
+  test("gives no stand-in to a document with a lost mark, whose file is refused", async () => {
+    const { session, parts, land, first } = await pseudonymising({ a: [typed(1, "Jane Roe", 24), typed(2, "Sam Okafor", 9)], b: [] });
+    land({ type: "documentPrepared", document: first.id, removed: [], lost: [1] });
+    land({ type: "opened", handle: { document: first.id, pages: [page] } });
+    // A lost mark refuses the file itself, so it is given no stand-in either.
+    expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "mark-lost" } });
     const table = parts().standIns.table;
-    expect(table === "unreadable" ? [] : table.given.map(({ text }) => text)).toEqual(["Jane Roe"]);
+    expect(table === "unreadable" ? [] : table.given).toEqual([]);
   });
 
   test("is sent to the worker only once the table is on disk", async () => {
@@ -652,7 +622,7 @@ describe("a pseudonymised file", () => {
   test("is refused with save-failed when the table cannot be saved, and also when no record is new but another save failed (CUJ 18)", async () => {
     const stored = memoryStore();
     let failing = true;
-    const flaky: ReturnType<typeof memoryStore> = { ...stored, write: (path, data) => (failing && (path === tableFile || path.endsWith("/project.json")) ? Promise.reject(new Error("disk full")) : stored.write(path, data)) };
+    const flaky: ReturnType<typeof memoryStore> = { ...stored, write: (path, data) => (failing && (path === tableFile || path.endsWith("/project-4.json")) ? Promise.reject(new Error("disk full")) : stored.write(path, data)) };
     const { session, sent, first } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [], stored: flaky });
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "save-failed" } });
     expect(sent).toEqual([]);
@@ -670,7 +640,7 @@ describe("a pseudonymised file", () => {
     const stored = memoryStore();
     let holding: string | undefined;
     let release: (() => void) | undefined;
-    // B's marks partly overlap, so its stored page text is read while stand-ins are given: held here.
+    // A's marks partly overlap, so its stored page text is read while stand-ins are given: held here.
     const held: ReturnType<typeof memoryStore> = {
       ...stored,
       read: (path) => (holding !== undefined && path.includes(holding) ? new Promise((resolve) => (release = () => void stored.read(path).then(resolve))) : stored.read(path)),
@@ -679,15 +649,17 @@ describe("a pseudonymised file", () => {
       { type: "person", key: keyOf("Sam Okafor"), text: "Sam Okafor" },
       { type: "person", key: keyOf("Jane Roe"), text: "Jane Roe" },
     ]);
-    const { session, parts, sent, second } = await pseudonymising({ a: [typed(1, "Jane Roe", 24), typed(2, "Sam Okafor", 9)], b: [typed(1, "Ines Varga", 0), typed(2, "Varga agreed", 5)], stored: held, standIns });
-    holding = second.id;
+    const { session, parts, sent, first } = await pseudonymising({ a: [typed(1, "Jane Roe", 24), typed(2, "Sam Okafor", 9), typed(3, "Okafor and", 13)], b: [], stored: held, standIns });
+    holding = first.id;
     const applying = session.output.apply();
     await vi.waitFor(() => expect(release).toBeDefined());
     expect(session.standIns.link(as("PERSON_1"), [as("PERSON_2")])).toEqual({ ok: true, value: undefined });
+    // Only the read while stand-ins are given is held; the file's edits read the text again.
+    holding = undefined;
     release?.();
     expect(await applying).toEqual({ ok: true, value: undefined });
     expect(sent.at(-1)).toMatchObject([
-      { kind: "standIn", standIn: "PERSON_1", parts: [{ text: "Sam Okafor" }] },
+      { kind: "standIn", standIn: "PERSON_3", parts: [{ text: "Sam Okafor and" }] },
       { kind: "standIn", standIn: "PERSON_1", parts: [{ text: "Jane Roe" }] },
     ]);
     const table = parts().standIns.table;
@@ -695,7 +667,7 @@ describe("a pseudonymised file", () => {
     expect(table === "unreadable" ? [] : table.given.map(({ standIn, text }) => [standIn, text])).toEqual([
       ["PERSON_1", "Sam Okafor"],
       ["PERSON_2", "Jane Roe"],
-      ["PERSON_3", "Ines Varga agreed"],
+      ["PERSON_3", "Sam Okafor and"],
     ]);
     // One for the link, one for the new record.
     expect(parts().standIns.revision).toBe(2);

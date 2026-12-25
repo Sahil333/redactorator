@@ -24,6 +24,36 @@ const partOf = ({ tag, bytes, shown, written, image }: Extract<SessionChange, { 
   ...(image !== undefined && { image }),
 });
 
+/**
+ * The pages of a version's kept file while the PDF worker holds it as its output
+ * (docs/designs/phased-workbench.md, section 8): anything else the worker opens or writes, or a
+ * change of the document's record, ends it.
+ */
+export type ShownVersionPart = DocumentHandle | undefined;
+
+export function shownVersion(part: ShownVersionPart, change: SessionChange): ShownVersionPart {
+  switch (change.type) {
+    case "versionShown":
+      return change.shown;
+    case "opening":
+    case "applyStarted":
+    case "applied":
+    case "keptShown":
+    case "outputDropped":
+    case "versionWriting":
+    case "updateStarted":
+    case "draftStarted":
+    case "draftDiscarded":
+    case "approved":
+      return undefined;
+    case "reanchored":
+    case "documentRemoved":
+      return part?.document === change.document ? undefined : part;
+    default:
+      return part;
+  }
+}
+
 /** The last file made for each document, oldest first, so that coming back to a document need not make it again. */
 export type KeptPart = ReadonlyMap<DocumentId, OutputPart>;
 
@@ -47,6 +77,8 @@ export function output(part: OutputPart | undefined, change: SessionChange): Out
     case "opening":
     case "applyStarted":
     case "updateStarted":
+    case "outputDropped":
+    case "versionWriting":
       return undefined;
     case "reanchored":
     case "documentRemoved":
@@ -80,6 +112,8 @@ export function kept(part: KeptPart, change: SessionChange): KeptPart {
       return keptWith(part, change.tag.document, partOf(change));
     case "reanchored":
     case "documentRemoved":
+    case "approved":
+    case "draftDiscarded":
       return part.has(change.document) ? keptWith(part, change.document, undefined) : part;
     case "updateStarted":
       return part.size === 0 ? part : new Map();
@@ -101,8 +135,8 @@ export function warnings(part: WarningsPart, change: SessionChange): WarningsPar
   if (document === undefined) return part;
   const next = new Map(part);
   next.delete(document);
-  if (change.type === "applied" && (change.warnings.findings.length > 0 || change.warnings.more > 0)) {
-    next.set(document, { mode: change.tag.mode, ...change.warnings });
-  }
+  // A version's file warns through its download (`versions.file`): this entry is the preview's.
+  const found = change.type === "applied" ? { mode: change.tag.mode, report: change.warnings } : undefined;
+  if (found !== undefined && (found.report.findings.length > 0 || found.report.more > 0)) next.set(document, { mode: found.mode, ...found.report });
   return next.size === 0 && part.size === 0 ? part : next;
 }

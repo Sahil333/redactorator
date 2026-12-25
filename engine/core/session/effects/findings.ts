@@ -221,7 +221,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const marked: OpenFindings[] = [];
     const unreadable: Stage[] = [];
     for (const { stage, review } of open) {
-      const marks = review.hits.every((hit) => readsAt(pages, hit)) ? findingMarks(pages, review.findings, [...before, ...made]) : undefined;
+      const marks = review.hits.every((hit) => readsAt(pages, hit)) ? findingMarks(pages, review.findings, [...before, ...made], stage === "patterns" ? "pattern" : "model") : undefined;
       if (marks === undefined) unreadable.push(stage);
       else {
         made.push(...marks);

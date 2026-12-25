@@ -2,9 +2,9 @@
 // record is saved first; then the document's stored words and findings files are deleted through
 // the Session's save queue, behind every write still waiting; then its other files in this build's
 // tag folder, and its original. A delete that fails is tried again when the project next opens
-// (`clearRemoved`). Older builds' tag folders are left as they are. While a newer release keeps a
-// record of the project, `project-4.json`, no file of a removed document is deleted at all
-// (docs/designs/phased-workbench.md, section 10).
+// (`clearRemoved`). Older builds' tag folders are left as they are. While a later release keeps a
+// record of the project in a format this one does not read, no file of a removed document is
+// deleted at all (docs/designs/phased-workbench.md, section 10).
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { everyDocument, type DocumentId, type Project } from "../../../model/project";
@@ -14,6 +14,7 @@ import { sha256 } from "../../hash";
 import { everyFindingsFile } from "../../stored/findings";
 import { ocrDocumentFolder } from "../../stored/ocr";
 import { originalPath, preparedPaths, recordsIn } from "../../stored/projects";
+import { versionsPath } from "../../stored/versions";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 
@@ -35,9 +36,14 @@ interface RemoveHost {
 
 /**
  * A document's files that go through the save queue: its stored words, and its findings files in
- * this build's tag folder. Adding a file under a removed document's id clears them too (T43).
+ * this build's tag folder, format 4's and the format-3 ones it was taken over from. Adding a file
+ * under a removed document's id clears them too (T43).
  */
-export const queuedFiles = (folder: string, document: DocumentId): string[] => [ocrDocumentFolder(folder, document), ...everyFindingsFile(recordsIn(folder, READER_TAG), document)];
+export const queuedFiles = (folder: string, document: DocumentId): string[] => [
+  ocrDocumentFolder(folder, document),
+  ...everyFindingsFile(recordsIn(folder, READER_TAG), document),
+  ...everyFindingsFile(recordsIn(folder, READER_TAG), document, "3"),
+];
 
 /** `documents.remove`, and `settled`, which resolves once no removal is under way. */
 export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"> & { settled(): Promise<unknown> } {
@@ -64,7 +70,8 @@ export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"
     for (const path of queuedFiles(folder, id)) host.file(path, undefined);
     // Until the record has landed, the document's working copy and original stay, so a project
     // whose record could not be saved still opens with it.
-    if (await host.flush()) await Promise.allSettled([...preparedPaths(folder, READER_TAG, id), originalPath(folder, document)].map((path) => store.remove(path)));
+    // Its versions go with it; the entry of its file keeps the last one's number (docs/designs/phased-workbench.md, section 8).
+    if (await host.flush()) await Promise.allSettled([...preparedPaths(folder, READER_TAG, id), originalPath(folder, document), versionsPath(folder, id)].map((path) => store.remove(path)));
     return { ok: true, value: undefined };
   }
 
@@ -96,6 +103,6 @@ export async function clearRemoved(store: Store, folder: string, project: Projec
     const bytes = await store.read(path);
     if (bytes !== undefined && fingerprints.has(await sha256(bytes))) originals.push(path);
   }
-  const paths = held.flatMap(({ id }) => [...queuedFiles(folder, id), ...preparedPaths(folder, READER_TAG, id)]);
+  const paths = held.flatMap(({ id }) => [...queuedFiles(folder, id), ...preparedPaths(folder, READER_TAG, id), versionsPath(folder, id)]);
   await Promise.allSettled([...paths, ...originals].map((path) => store.remove(path)));
 }

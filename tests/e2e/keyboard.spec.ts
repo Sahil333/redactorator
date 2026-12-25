@@ -1,9 +1,9 @@
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { downloadButton, eyeButton, imagePdf, oneWordPdf, openApp, openPdf, saveFile, tablePdf, tabTo, toScreen } from "./app";
+import { downloadButton, eyeButton, imagePdf, oneWordPdf, openApp, openPdf, saveFile, tablePdf, tabTo, toScreen, approvalDialog, approveButton, currentStep, downloadMenu } from "./app";
 import { judge } from "./oracle";
 
-test("a word is marked, applied and downloaded with the keyboard alone", async ({ page }) => {
+test("a word is marked, applied, approved and downloaded with the keyboard alone", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   const surface = page.getByRole("application", { name: "Page 1, select text" });
@@ -32,8 +32,18 @@ test("a word is marked, applied and downloaded with the keyboard alone", async (
   await expect(page.getByText("Checked:")).toBeVisible();
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
   await expect(eyeButton(page)).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(downloadButton(page)).toBeFocused();
+
+  // A file is had by approving: the dialog's Approve takes the focus, and Enter works once the file is ready.
+  await tabTo(page, approveButton(page));
+  await page.keyboard.press("Enter");
+  const agree = approvalDialog(page).getByRole("button", { name: "Approve" });
+  await expect(agree).toBeFocused();
+  await expect(agree).not.toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await expect(currentStep(page)).toContainText("Approved");
+  await tabTo(page, downloadButton(page));
+  await page.keyboard.press("Enter");
+  await expect(downloadMenu(page).getByRole("menuitem", { name: "Download redacted", exact: true })).toBeFocused();
   const output = await saveFile(page, () => page.keyboard.press("Enter"));
 
   await judge(oneWordPdf, output, [

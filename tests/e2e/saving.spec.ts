@@ -15,8 +15,8 @@ async function openOneWord(page: Page): Promise<void> {
 
 test("changes made while a save is under way are saved together in one more write", async ({ page }) => {
   await openOneWord(page);
-  const release = await holdWrites(page, "project.json");
-  const writes = await countWrites(page, "project.json");
+  const release = await holdWrites(page, "project-4.json");
+  const writes = await countWrites(page, "project-4.json");
 
   await drawBox(page, 1, [72, 200, 200, 220], "Redacted");
   for (let i = 1; i < 10; i++) await drawBox(page, 1, [72, 200 + 40 * i, 200, 220 + 40 * i], "Redacted");
@@ -80,7 +80,7 @@ test("settings changed while one is being saved are stored in the order they wer
 
 test("leaving a project saves it first, and while that save runs the project takes no more changes", async ({ page }) => {
   await openOneWord(page);
-  const release = await holdWrites(page, "project.json");
+  const release = await holdWrites(page, "project-4.json");
   await markText(page, 1, janeRoe, "Person");
   const undo = page.getByRole("button", { name: "Undo" });
   await expect(undo).toBeEnabled();

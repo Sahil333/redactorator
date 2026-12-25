@@ -1,8 +1,10 @@
 // Projects in a store: each is a folder holding its originals under their own names and its
-// records in a hidden `.localguard/` folder. Each reader tag has its own folder there, holding
-// that build's project file and what it derived from the originals; files are only ever added, so
-// an older build still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3),
-// but for a removed document's, which go from this build's tag folder (docs/designs/ocr-and-images.md, T40).
+// records in a hidden `.localguard/` folder. The record is `project-4.json` there; earlier builds'
+// `project.json`, in `.localguard/` or a reader tag's folder, is read only to take it over and never
+// written again (docs/designs/phased-workbench.md, section 10). Each reader tag has its own folder,
+// holding what that build derived from the originals; files are only ever added, so an older build
+// still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3), but for a
+// removed document's, which go from this build's tag folder (docs/designs/ocr-and-images.md, T40).
 import { imageFiles, isReaderTag, type ImageFormat, type PageText, type PlacedImage, type Reading, type ReaderTag, type RemovalKind } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import { isPageIndex } from "../../model/geometry";
@@ -13,9 +15,11 @@ import {
   imagesJson,
   parseImages,
   parseProject,
+  parseProject4,
+  PROJECT_4_VERSION,
   parseSettings,
   parseTexts,
-  projectJson,
+  project4Json,
   settingsJson,
   textsJson,
   type StoredFileProblem,
@@ -25,38 +29,40 @@ import {
   defaultSettings,
   everyDocument,
   RECORDS_FOLDER,
+  withDraft,
   type DocumentId,
   type Project,
   type ProjectDocument,
   type Settings,
+  type TakenFrom,
 } from "../../model/project";
 import type { Refusal } from "../../api/errors";
 import type { LockPort } from "../ports";
 import { sha256 } from "../hash";
 import type { Store } from "../../storage/store";
-import { stateJson } from "../formats/findings";
-import { findingsFiles, modelFindingsFiles, readHits } from "./findings";
+import { parseState, stateJson } from "../formats/findings";
+import { everyFindingsFile, findingsFiles, modelFindingsFiles, readHits, readParsed, type FindingsFormat } from "./findings";
 import { readModelHits } from "./modelFindings";
 
 const SETTINGS_FILE = `${RECORDS_FOLDER}/settings.json`;
 /**
- * The record a newer release keeps beside the reader tags' folders (docs/designs/phased-workbench.md,
- * section 10), with its findings files in each tag folder and its versions. This release reads none
- * of them, and copies none to a project with a new id.
+ * Format 4's record, beside the reader tags' folders (docs/designs/phased-workbench.md, section 10).
+ * A later format gets a file name of its own, `project-5.json` and on: this build reads none, and a
+ * project that holds one deletes no file of a removed document.
  */
-const NEWER_RECORD = "project-4.json";
-const NEWER_FINDINGS = "findings-4";
-const VERSIONS_FOLDER = "versions";
+const RECORD_4 = "project-4.json";
+const LATER_RECORD = /^project-(\d+)\.json$/;
 // `folder` is "" for the store's root, as when one project's own folder is imported.
 const inFolder = (folder: string, name: string) => (folder === "" ? name : `${folder}/${name}`);
 const decoder = new TextDecoder();
 
-/** Where a project's records were read from: a reader tag's folder, or `.localguard/` itself, as builds before reader tags wrote them. */
+/** Where a format-3 record was read from: a reader tag's folder, or `.localguard/` itself, as builds before reader tags wrote them. */
 export type ProjectSource = ReaderTag | "root";
 
 /** The folder of a project's records from `source`: its reader folder, or `.localguard/` itself. */
 export const recordsIn = (folder: string, source: ProjectSource) => inFolder(folder, source === "root" ? RECORDS_FOLDER : `${RECORDS_FOLDER}/${source}`);
 const projectFile = (folder: string, source: ProjectSource) => `${recordsIn(folder, source)}/project.json`;
+const record4File = (folder: string) => `${inFolder(folder, RECORDS_FOLDER)}/${RECORD_4}`;
 const textFile = (folder: string, source: ProjectSource, id: DocumentId) => `${recordsIn(folder, source)}/text/${id}.json`;
 const imagesFile = (folder: string, source: ProjectSource, id: DocumentId) => `${recordsIn(folder, source)}/images/${id}.json`;
 /** The working copy holds every marked value until export, so its name says so. */
@@ -68,9 +74,18 @@ export interface StoredProject {
   readonly project: Project;
 }
 
-/** A stored project as read, and where its records were read from. */
+/**
+ * Where a project's record was read from: format 4's, last written by the build of `reader`, with
+ * the `project.json` an earlier release would read now (`current`); or a `project.json` of format 3,
+ * at `source`, not yet taken over, whose path and hash are `from`, and which had a document approved.
+ */
+export type RecordSource =
+  | { readonly kind: "4"; readonly reader: ReaderTag; readonly current?: TakenFrom }
+  | { readonly kind: "3"; readonly source: ProjectSource; readonly from: TakenFrom; readonly approved: boolean };
+
+/** A stored project as read, and where its record was read from. Read from format 3, `project` is taken over in memory only. */
 export interface ReadProject extends StoredProject {
-  readonly source: ProjectSource;
+  readonly record: RecordSource;
 }
 
 /** A project folder whose records this app cannot read. It is shown, and never written over. */
@@ -135,12 +150,11 @@ function tagParts(tag: ReaderTag): { readonly format: string; readonly number: n
 }
 
 /**
- * The project file in `folder`, and where it is: this build's tag folder; else the newest older
- * one, the highest number below this build's; else `.localguard/` itself. Undefined when there
- * is none.
+ * The format-3 project file in `folder`, and where it is: this build's tag folder; else the newest
+ * older one, the highest number below this build's; else `.localguard/` itself. Undefined when
+ * there is none.
  */
-async function findProjectFile(store: Store, folder: string, tag: ReaderTag): Promise<{ readonly source: ProjectSource; readonly file: Uint8Array } | undefined> {
-  if (!(await store.folders(folder)).includes(RECORDS_FOLDER)) return undefined;
+async function findProjectFile(store: Store, folder: string, tag: ReaderTag): Promise<{ readonly source: ProjectSource; readonly file: Uint8Array<ArrayBuffer> } | undefined> {
   const own = tagParts(tag);
   const tags = (await store.folders(inFolder(folder, RECORDS_FOLDER))).filter(isReaderTag).filter((name) => {
     const { format, number } = tagParts(name);
@@ -155,10 +169,18 @@ async function findProjectFile(store: Store, folder: string, tag: ReaderTag): Pr
 
 /** The project in `folder` as this build sees it now, or why it can't be read; undefined when there is none. */
 export async function readProject(store: Store, folder: string, tag: ReaderTag): Promise<ReadProject | UnreadableProject | undefined> {
-  const found = await findProjectFile(store, folder, tag);
-  if (found === undefined) return undefined;
-  const project = parseProject(decoder.decode(found.file));
-  return typeof project === "string" ? { folder, problem: project } : { folder, project, source: found.source };
+  if (!(await store.folders(folder)).includes(RECORDS_FOLDER)) return undefined;
+  const [four, three] = await Promise.all([store.read(record4File(folder)), findProjectFile(store, folder, tag)]);
+  const current = three && { path: projectFile("", three.source), sha256: await sha256(three.file) };
+  if (four !== undefined) {
+    const read = parseProject4(decoder.decode(four));
+    if (typeof read === "string") return { folder, problem: read };
+    return { folder, project: read.project, record: { kind: "4", reader: read.reader, ...(current && { current }) } };
+  }
+  if (three === undefined || current === undefined) return undefined;
+  const taken = parseProject(decoder.decode(three.file));
+  if (typeof taken === "string") return { folder, problem: taken };
+  return { folder, project: taken.project, record: { kind: "3", source: three.source, from: current, approved: taken.approved } };
 }
 
 export type ProjectEntries = readonly (ReadProject | UnreadableProject)[];
@@ -169,9 +191,15 @@ export async function listProjects(store: Store, tag: ReaderTag): Promise<Projec
   return entries.filter((entry) => entry !== undefined);
 }
 
-/** Writes the project into this build's tag folder; no older build's file is written again. */
-export const saveProject = (store: Store, { folder, project }: StoredProject, tag: ReaderTag): Promise<void> =>
-  store.write(projectFile(folder, tag), projectJson(project));
+/** The project's record as `project-4.json` holds it on disk now, or undefined when it is missing or can't be read. */
+export async function storedRecord(store: Store, folder: string): Promise<Project | undefined> {
+  const file = await store.read(record4File(folder)).catch(() => undefined);
+  const read = file === undefined ? undefined : parseProject4(decoder.decode(file));
+  return read === undefined || typeof read === "string" ? undefined : read.project;
+}
+
+/** Writes the project's record, `project-4.json`, as last written by this build; no `project.json` is written again. */
+export const saveProject = (store: Store, { folder, project }: StoredProject, tag: ReaderTag): Promise<void> => store.write(record4File(folder), project4Json(project, tag));
 
 /** Each page's text a document's record at `source` holds, by page; undefined when it is missing or damaged. */
 async function oldTexts(store: Store, folder: string, source: ProjectSource, document: ProjectDocument): Promise<ReadonlyMap<PageIndex, PageText> | undefined> {
@@ -181,34 +209,88 @@ async function oldTexts(store: Store, folder: string, source: ProjectSource, doc
   return new Map(stored.pages.flatMap((text, index) => (isPageIndex(index) ? [[index, text] as const] : [])));
 }
 
+const dropped = stateJson({ kind: "dropped", reason: "reader-changed" });
+
 /**
- * Copies the project read from an older `source` into this build's tag folder, with each text
- * piece's letters filled from the older build's stored text (`migratePieces`). The older files
- * are left as they are. No findings file is copied, since its positions belong to the older
- * reader: a document whose older folder holds a readable hits file, of either stage, gets a state
- * file of kind `dropped` for that stage instead, the notice the user sees on opening it. No run starts.
+ * Leaves in `own`, a reader folder, only the notice that a reader change dropped `document`'s
+ * findings, for each stage whose hits `other` holds in `format`: its positions belong to another reader.
  */
-export async function migrateToTag(store: Store, { folder, project, source }: ReadProject, tag: ReaderTag): Promise<ReadProject> {
-  const documents = await Promise.all(
-    everyDocument(project).map(async (document): Promise<ProjectDocument> => {
-      const texts = await oldTexts(store, folder, source, document);
-      const marks = document.marks.map((mark): Mark => (mark.target.kind === "text" ? { ...mark, target: migratePieces(mark.target, texts) } : mark));
-      return { ...document, marks };
-    }),
-  );
-  const dropped = stateJson({ kind: "dropped", reason: "reader-changed" });
-  for (const { id } of everyDocument(project)) {
-    if ((await readHits(store, recordsIn(folder, source), id)) !== undefined) await store.write(findingsFiles(recordsIn(folder, tag), id).state, dropped);
-    if ((await readModelHits(store, recordsIn(folder, source), id)) !== undefined) await store.write(modelFindingsFiles(recordsIn(folder, tag), id).state, dropped);
-  }
-  const migrated = { folder, project: { ...project, documents } };
-  await saveProject(store, migrated, tag);
-  return { ...migrated, source: tag };
+async function droppedFindings(store: Store, other: string, own: string, document: DocumentId, format: FindingsFormat): Promise<void> {
+  await Promise.all(everyFindingsFile(own, document).map((path) => store.remove(path)));
+  if ((await readHits(store, other, document, format)) !== undefined) await store.write(findingsFiles(own, document).state, dropped);
+  if ((await readModelHits(store, other, document, format)) !== undefined) await store.write(modelFindingsFiles(own, document).state, dropped);
 }
 
-/** The project as kept in this build's tag folder, migrated there first when it was read from an older one. */
-export const inTag = async (store: Store, read: ReadProject, tag: ReaderTag): Promise<Project> =>
-  read.source === tag ? read.project : (await migrateToTag(store, read, tag)).project;
+/** Copies `document`'s format-3 findings files in `readerFolder` to format 4's names, each missing one removed there; whether a review is open among them. */
+async function copiedFindings(store: Store, readerFolder: string, document: DocumentId): Promise<boolean> {
+  const pairs = everyFindingsFile(readerFolder, document, "3").map((from, at) => [from, everyFindingsFile(readerFolder, document)[at] ?? from] as const);
+  await Promise.all(
+    pairs.map(async ([from, into]) => {
+      const file = await store.read(from);
+      await (file === undefined ? store.remove(into) : store.write(into, file));
+    }),
+  );
+  const states = [findingsFiles(readerFolder, document).state, modelFindingsFiles(readerFolder, document).state];
+  const read = await Promise.all(states.map((path) => readParsed(store, path, parseState)));
+  return read.some((state) => state?.kind === "open");
+}
+
+/**
+ * Takes a format-3 project over to format 4 (docs/designs/phased-workbench.md, section 10), before
+ * any other write: fills in the letters its marks lack from the older stored text, copies its open
+ * findings to format 4's names, or, from another reader, leaves the notice that they were dropped,
+ * and writes `project-4.json` last. A document with findings open is a first draft too. A copy
+ * made earlier, while that file was absent, is made afresh.
+ */
+async function takeOver(store: Store, { folder, project }: ReadProject, source: ProjectSource, from: TakenFrom, tag: ReaderTag): Promise<Project> {
+  const own = recordsIn(folder, tag);
+  const documents = await Promise.all(
+    everyDocument(project).map(async (document): Promise<ProjectDocument> => {
+      if (source !== tag) {
+        await droppedFindings(store, recordsIn(folder, source), own, document.id, "3");
+        const texts = await oldTexts(store, folder, source, document);
+        return { ...document, marks: document.marks.map((mark): Mark => (mark.target.kind === "text" ? { ...mark, target: migratePieces(mark.target, texts) } : mark)) };
+      }
+      // A document with findings open is a first draft too.
+      return (await copiedFindings(store, own, document.id)) ? withDraft(document) : document;
+    }),
+  );
+  const taken = { ...project, documents, takenFrom: from };
+  await saveProject(store, { folder, project: taken }, tag);
+  return taken;
+}
+
+/** A project as format 4 keeps it for this build, and what opening it should say. */
+export interface Kept {
+  readonly project: Project;
+  /** It was last written by a build of another reader, or taken over from one: every document is prepared again. */
+  readonly migrated: boolean;
+  /** An earlier release changed its `project.json` since it was taken over; said once. */
+  readonly earlier: boolean;
+  /** It was just taken over with a document approved, which has to be approved once more. */
+  readonly again: boolean;
+}
+
+/**
+ * The project as format 4 keeps it for this build, written first when need be: taken over when it
+ * was read from format 3; and, when another reader's build wrote it last, with this build's
+ * findings files left there dropped, that build's dropped with a notice, and this build's tag.
+ * With `noticing`, as a project opens, a `project.json` an earlier release changed since is noted,
+ * so the notice is said once.
+ */
+export async function inRecord(store: Store, read: ReadProject, tag: ReaderTag, noticing = false): Promise<Kept> {
+  const { folder, project, record } = read;
+  if (record.kind === "3") return { project: await takeOver(store, read, record.source, record.from, tag), migrated: record.source !== tag, earlier: false, again: record.approved };
+  const { current, reader } = record;
+  const was = project.takenFrom;
+  const earlier = noticing && current !== undefined && was !== undefined && (current.path !== was.path || current.sha256 !== was.sha256);
+  const kept = earlier ? { ...project, takenFrom: current } : project;
+  if (reader !== tag) {
+    for (const { id } of everyDocument(kept)) await droppedFindings(store, recordsIn(folder, reader), recordsIn(folder, tag), id, "4");
+  }
+  if (earlier || reader !== tag) await saveProject(store, { folder, project: kept }, tag);
+  return { project: kept, migrated: reader !== tag, earlier, again: false };
+}
 
 /** The paths a document's prepared files take in the tag folder: its working copy, text and images. */
 export const preparedPaths = (folder: string, tag: ReaderTag, id: DocumentId) => [workingFile(folder, tag, id), textFile(folder, tag, id), imagesFile(folder, tag, id)] as const;
@@ -260,8 +342,8 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
         sha256,
         pages: reading.texts.length,
         marks: [],
-        review: "not-started",
-        download: "none",
+        visible: [],
+        versions: [],
         shown: [],
         removedSeen: [],
         rejected: [],
@@ -345,29 +427,40 @@ export function createProject(
 }
 
 /**
- * Whether a newer release keeps a record of the project in `folder`, which this one does not read.
- * A records folder that can't be listed counts as holding one, so no file of a removed document is
- * deleted on a guess.
+ * Whether a later release keeps a record of the project in `folder` in a format this one does not
+ * read, `project-5.json` or later. A records folder that can't be listed counts as holding one, so
+ * no file of a removed document is deleted on a guess.
  */
-export const hasNewerRecord = async (store: Store, folder: string): Promise<boolean> =>
-  (await store.files(inFolder(folder, RECORDS_FOLDER)).catch((): string[] => [NEWER_RECORD])).includes(NEWER_RECORD);
-
-/**
- * Whether `path`, inside a project's folder, is what a copy with a new id leaves out: the newer
- * release's record, its findings files in each tag folder, and its versions, so no two projects
- * share an id there (docs/designs/phased-workbench.md, section 10).
- */
-function newerOnly(path: string): boolean {
-  const [records, name, inside, ...rest] = path.split("/");
-  if (records !== RECORDS_FOLDER || name === undefined || rest.length > 0) return false;
-  if (inside === undefined) return name === NEWER_RECORD || name === VERSIONS_FOLDER;
-  return inside === NEWER_FINDINGS && isReaderTag(name);
+export async function hasNewerRecord(store: Store, folder: string): Promise<boolean> {
+  const files = await store.files(inFolder(folder, RECORDS_FOLDER)).catch(() => undefined);
+  return files === undefined || files.some((name) => Number(LATER_RECORD.exec(name)?.[1] ?? 0) > PROJECT_4_VERSION);
 }
 
 /**
- * Copies a project's originals and its whole `.localguard/` folder, older tag folders
- * included, but for what only a newer release reads, into a folder named by the copy's own id,
- * then gives the copy that id and its name in this build's tag folder only.
+ * Every `project.json` in a project's records: its own at `.localguard/`, and each reader tag's.
+ * A copy with a new id leaves them all out once its `project-4.json` holds that id, so no earlier
+ * release lists two projects of one id (docs/designs/phased-workbench.md, section 10).
+ */
+async function removeOldRecords(store: Store, folder: string): Promise<void> {
+  const tags = (await store.folders(inFolder(folder, RECORDS_FOLDER))).filter(isReaderTag);
+  await Promise.all([projectFile(folder, "root"), ...tags.map((tag) => projectFile(folder, tag))].map((path) => store.remove(path)));
+}
+
+/**
+ * The copy read from `target` given its own id and name: taken over first when need be, written as
+ * `project-4.json` with no record of where it came from, and only then without any `project.json`.
+ */
+async function withNewId(store: Store, read: ReadProject, tag: ReaderTag, given: (project: Project) => Project): Promise<StoredProject> {
+  const { takenFrom: _was, ...current } = (await inRecord(store, read, tag)).project;
+  const copy = { folder: read.folder, project: given(current) };
+  await saveProject(store, copy, tag);
+  await removeOldRecords(store, read.folder);
+  return copy;
+}
+
+/**
+ * Copies a project's originals and its whole `.localguard/` folder, versions and every record
+ * included, into a folder named by the copy's own id, then gives the copy that id and its name.
  */
 export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag): Promise<StoredProject> {
   const { folder, project } = read;
@@ -375,11 +468,8 @@ export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (target) => {
     for (const document of everyDocument(project)) await store.write(`${target}/${document.file}`, await readOriginal(store, folder, document));
-    await copyFolder(store, `${folder}/${RECORDS_FOLDER}`, store, `${target}/${RECORDS_FOLDER}`, { leave: newerOnly, at: RECORDS_FOLDER });
-    const copied = await inTag(store, { ...read, folder: target }, tag);
-    const copy = { folder: target, project: { ...copied, id, name, created: new Date().toISOString() } };
-    await saveProject(store, copy, tag);
-    return copy;
+    await copyFolder(store, `${folder}/${RECORDS_FOLDER}`, store, `${target}/${RECORDS_FOLDER}`);
+    return withNewId(store, { ...read, folder: target }, tag, (copied) => ({ ...copied, id, name, created: new Date().toISOString() }));
   });
 }
 
@@ -392,33 +482,24 @@ function copyName(name: string, taken: readonly string[]): string {
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, at) => byte === b[at]);
 
-/** What a copy leaves out: each path, inside the project's folder, for which `leave` is true; `at` is where the folder copied sits in it. */
-interface LeftOut {
-  readonly leave: (path: string) => boolean;
-  readonly at: string;
-}
-
-const leavesNothing: LeftOut = { leave: () => false, at: "" };
-
-/** Copies the folder at `fromPath` into `intoPath`, file by file, each read back and checked whole, but for what `left` leaves out. */
-async function copyFolder(from: Store, fromPath: string, into: Store, intoPath: string, left: LeftOut = leavesNothing): Promise<void> {
-  const kept = (names: readonly string[]) => names.filter((name) => !left.leave(inFolder(left.at, name)));
-  for (const name of kept(await from.files(fromPath))) {
+/** Copies the folder at `fromPath` into `intoPath`, file by file, each read back and checked whole. */
+async function copyFolder(from: Store, fromPath: string, into: Store, intoPath: string): Promise<void> {
+  for (const name of await from.files(fromPath)) {
     const file = await from.read(inFolder(fromPath, name));
     if (file === undefined) throw new Error("A file went while it was copied");
     await into.write(`${intoPath}/${name}`, file);
     const copy = await into.read(`${intoPath}/${name}`);
     if (copy === undefined || !sameBytes(file, copy)) throw new Error("A copied file does not match its original");
   }
-  for (const name of kept(await from.folders(fromPath))) await copyFolder(from, inFolder(fromPath, name), into, `${intoPath}/${name}`, { ...left, at: inFolder(left.at, name) });
+  for (const name of await from.folders(fromPath)) await copyFolder(from, inFolder(fromPath, name), into, `${intoPath}/${name}`);
 }
 
 /**
- * Copies the project folder at `folder` in `from` into a new folder in `into`. A project whose id
- * is already there becomes a separate copy, with a new id that names its folder and a name like
- * "Name (2)", so nothing there is ever written over. Any other keeps its folder's `name` when one
- * is given, as a move does, or else is named by its id. `only`, for an import: the documents it
- * claimed; a copy that holds any other is removed, and the copy fails.
+ * Copies the project folder at `folder` in `from` into a new folder in `into`, whole. A project
+ * whose id is already there becomes a separate copy, with a new id that names its folder and a name
+ * like "Name (2)", so nothing there is ever written over. Any other keeps its folder's `name` when
+ * one is given, as a move does, or else is named by its id, and is copied as it is. `only`, for an
+ * import: the documents it claimed; a copy that holds any other is removed, and the copy fails.
  */
 async function copyProjectInto(from: Store, folder: string, into: Store, tag: ReaderTag, name?: string, only?: ReadonlySet<DocumentId>): Promise<void> {
   const there = (await listProjects(into, tag)).flatMap((entry) => ("project" in entry ? [entry.project] : []));
@@ -427,17 +508,12 @@ async function copyProjectInto(from: Store, folder: string, into: Store, tag: Re
   const twin = own !== undefined && there.some(({ id }) => id === own);
   const newId = crypto.randomUUID();
   await intoNewFolder(into, twin ? newId : (name ?? own ?? folder), async (target) => {
-    // A copy that will get a new id leaves out what only a newer release reads, which holds the old one.
-    await copyFolder(from, folder, into, target, twin ? { leave: newerOnly, at: "" } : leavesNothing);
+    await copyFolder(from, folder, into, target);
     const copied = await readProject(into, target, tag);
     const readable = copied !== undefined && "project" in copied ? copied : undefined;
     // The folder may have changed since its documents were claimed.
     if (only !== undefined && (readable === undefined || !everyDocument(readable.project).every(({ id }) => only.has(id)))) throw new Error("The project changed while it was imported");
-    if (!twin || readable === undefined) return;
-    // Given its own id in this build's tag folder only; the older builds' files stay as copied.
-    const current = await inTag(into, readable, tag);
-    const project = { ...current, id: newId, name: copyName(current.name, there.map((each) => each.name)) };
-    await saveProject(into, { folder: target, project }, tag);
+    if (twin && readable !== undefined) await withNewId(into, readable, tag, (current) => ({ ...current, id: newId, name: copyName(current.name, there.map((each) => each.name)) }));
   });
 }
 

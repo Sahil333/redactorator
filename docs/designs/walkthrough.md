@@ -15,6 +15,11 @@
 > and the others ask about it."; step 10, "Approve when you're done: the project's other documents
 > then ask whether to hide these values. Download saves the cleaned file."
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 2 (section 11, row 2).**
+> Approving always opens a dialog, whose Approve works once the file is made and checked, and Approve
+> now stands in the phase band under the top bar. The last step waits for the dialog, then for its
+> button to work, then for Approved, and lights whichever of Approve and Download is there.
+
 The owner's feedback of 2026-12-19, in their words: "A walk through the
 workbench experience for the first time user."
 

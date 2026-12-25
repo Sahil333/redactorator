@@ -150,8 +150,9 @@ test("CUJ 9: a stand-in given before the value's type changed still restores to 
 
   await restorePasted(page, "PERSON_1 now lives at ADDRESS_1.");
 
-  // Each restores to the value as it was first given its stand-in: in letter A, and in letter B.
-  await expect(result(page)).toHaveText("Jane Roe now lives at JANE ROE.");
+  // Each restores to the value as it was first given its stand-in, in letter B, whose files gave
+  // them: a file gives its own document's values stand-ins (docs/designs/phased-workbench.md, slice 2).
+  await expect(result(page)).toHaveText("JANE ROE now lives at JANE ROE.");
   await expect(notice(page, "Restored 2 stand-ins. This result is not saved.")).toBeVisible();
 });
 
@@ -286,7 +287,8 @@ test("in a restore tab the switch, the eye and Approve are dimmed and Download s
   await expect(modeButton(page, "Pseudonymise")).toBeDisabled();
   await expect(modeButton(page, "Redact")).toBeDisabled();
   await expect(eyeButton(page)).toBeDisabled();
-  await expect(banner(page).getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
+  // The phase band, with Approve, belongs to a document's tab.
+  await expect(page.getByRole("region", { name: "Phase" })).toHaveCount(0);
   await expect(downloadButton(page)).toHaveCount(0);
   await expect(downloadResult(page)).toBeEnabled();
 
@@ -294,7 +296,7 @@ test("in a restore tab the switch, the eye and Approve are dimmed and Download s
   await expect(tabs(page).getByRole("tab")).toHaveText(["Stand-ins", "pseudonym-two-values.pdf"]);
   await expect(frontTab(page)).toHaveText("pseudonym-two-values.pdf");
   await expect(modeButton(page, "Pseudonymise")).toBeEnabled();
-  await expect(downloadButton(page)).toBeEnabled();
+  await expect(eyeButton(page)).toBeEnabled();
   // A restore works in Redact too, and its tab stays when the switch changes.
   await setMode(page, "Redact");
   await restorePasted(page, "PHONE_1");

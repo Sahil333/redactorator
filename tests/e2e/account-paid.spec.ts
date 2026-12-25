@@ -601,7 +601,7 @@ test("a lapsed answer during a session saves and closes the open project, then s
   await page.reload();
   await openPdf(page, oneWordPdf);
   await saved(page);
-  const release = await holdWrites(page, "project.json");
+  const release = await holdWrites(page, "project-4.json");
   await markText(page, 1, janeRoe, "Person");
 
   account("end", person.email);

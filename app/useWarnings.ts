@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { SessionState } from "../engine/api/state";
+import type { FileWarnings } from "../engine/model/check";
 import type { DocumentId } from "../engine/model/project";
 import { moreWarningsText, warningText } from "./errors";
 import { occurrenceOf, type Message } from "./Notifications";
@@ -11,9 +12,11 @@ import type { CheckedPlace } from "./PageView";
  * to highlight. Each stays with its document until a file is written again, which brings new ones,
  * or until it is dismissed, which puts away its highlight too.
  */
-export function useWarnings(warnings: SessionState["warnings"], document: DocumentId | undefined) {
+export const useWarnings = (warnings: SessionState["warnings"], document: DocumentId | undefined) => useFileWarnings(document === undefined ? undefined : warnings.get(document));
+
+/** The messages and places of one file's warnings, as `useWarnings` gives them: a version's file downloaded has its own. */
+export function useFileWarnings(file: FileWarnings | undefined) {
   const [dismissed, setDismissed] = useState<ReadonlySet<object>>(() => new Set());
-  const file = document === undefined ? undefined : warnings.get(document);
   const dismiss = (item: object) => setDismissed((now) => new Set(now).add(item));
   if (file === undefined) return { messages: [], places: [] };
   const findings = file.findings.filter((finding) => !dismissed.has(finding));

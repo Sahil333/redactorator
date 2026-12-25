@@ -7,7 +7,8 @@ import { startDetectionWorker, startFetchWorker, startModelWorker, startOcrWorke
 
 /**
  * The engine for this page: the PDF worker, detection workers, model workers, restore workers, the
- * download worker, OCR workers, Web Locks, the browser's image codecs, the first store the app worked out, and the account's allowance.
+ * download worker, OCR workers, Web Locks, the browser's image codecs, the first store the app
+ * worked out, the account's allowance, and the build's name.
  */
-export const createBrowserEngine = (first: FirstStore, allowance: AllowancePort): Engine =>
-  createEngine({ ...first, startPdfWorker, startDetectionWorker, startModelWorker, startRestoreWorker, startFetchWorker, startOcrWorker, lock: webLocks, allowance, codec: browserImageCodec });
+export const createBrowserEngine = (first: FirstStore, allowance: AllowancePort, build: string): Engine =>
+  createEngine({ ...first, startPdfWorker, startDetectionWorker, startModelWorker, startRestoreWorker, startFetchWorker, startOcrWorker, lock: webLocks, allowance, codec: browserImageCodec, build });

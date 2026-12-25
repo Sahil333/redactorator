@@ -9,7 +9,6 @@ import {
   approve,
   approveButton,
   documentId,
-  downloadButton,
   downloadWarning,
   drawBox,
   explorer,
@@ -36,6 +35,9 @@ import {
   type PointBox,
   notifications,
   asks,
+  newVersion,
+  approveAndDownload,
+  pickDownload,
 } from "./app";
 import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, holdReadFromStart, readAs } from "./fakes";
@@ -64,10 +66,10 @@ async function approveJaneInA(page: Page): Promise<void> {
   await approve(page, asks());
 }
 
-/** Presses Download, which saves the file unless a warning stands before it. */
+/** Picks the approved file's redacted file from the band's Download, which saves it unless a warning stands before it. */
 async function pressDownload(page: Page): Promise<void> {
   await showCleaned(page);
-  await downloadButton(page).click();
+  await pickDownload(page, "redacted");
 }
 
 test("CUJ 5: approving one document leaves another approved, which says it has values to check, asks once at download, and asks at its gate", async ({ page }) => {
@@ -98,10 +100,10 @@ test("CUJ 5: approving one document leaves another approved, which says it has v
   await showOriginal(page);
   await showCleaned(page);
   const anyway = await saveFile(page, async () => {
-    await downloadButton(page).click();
+    await pickDownload(page, "redacted");
     await downloadWarning(page).getByRole("button", { name: "Download anyway" }).click();
   });
-  expect(anyway).toMatch(/letter-b-redacted\.pdf$/);
+  expect(anyway).toMatch(/letter-b-v1-redacted\.pdf$/);
   await judge(letterB, anyway, [{ check: "present", text: "JANE" }, { check: "metadata" }]);
 
   await showOriginal(page);
@@ -112,7 +114,7 @@ test("CUJ 5: approving one document leaves another approved, which says it has v
 
   // Nothing asks any more: the file downloads at once.
   await showCleaned(page);
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await approveAndDownload(page);
   await judge(letterB, output, [{ check: "present", text: "JANE" }, { check: "metadata" }]);
 
   // The answer is kept.
@@ -122,19 +124,20 @@ test("CUJ 5: approving one document leaves another approved, which says it has v
   await expect(proposalGate(page)).toHaveCount(0);
 });
 
-test("Hide marks every place of the value as one step of undo, and the file not yet approved then downloads, hiding it", async ({ page }) => {
+test("Hide marks every place of the value as one step of undo, and the document then approves and downloads, hiding it", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
   await show(page, "letter-b.pdf");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
-  // Not approved, so it can't be downloaded while the value waits.
-  await expect(downloadButton(page)).toBeDisabled();
-  await expect(downloadButton(page)).toHaveAccessibleDescription("Check the hidden values first");
+  // It can't be approved, so had, while the value waits.
+  await expect(approveButton(page)).toBeDisabled();
+  await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
 
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Hide Jane Roe" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
   await expect(marks(page)).toHaveText([/JANE ROE.*· 2 places/]);
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
+  // Holding only values taken from other documents, it is still at Auto.
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks(page)).toHaveCount(0);
@@ -143,8 +146,8 @@ test("Hide marks every place of the value as one step of undo, and the file not 
   await expect(proposalGate(page)).toHaveCount(0);
 
   await showCleaned(page);
-  const output = await saveFile(page, () => downloadButton(page).click());
-  expect(output).toMatch(/letter-b-preview\.pdf$/);
+  const output = await approveAndDownload(page);
+  expect(output).toMatch(/letter-b-v1-redacted\.pdf$/);
   await judge(letterB, output, [
     { check: "absent", values: ["JANE ROE", "Jane Roe"] },
     { check: "present", text: "Monroe Street" },
@@ -190,7 +193,7 @@ test("Approve is refused while a proposal waits, and its button says why", async
   await expect(notifications(page)).toContainText("letter-b.pdf is approved.");
 });
 
-test("while a document is still checked, Approve and its Download are off, and say why", async ({ page }) => {
+test("while a document is still checked, Approve is off, and says why", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
   await saved(page);
@@ -199,8 +202,6 @@ test("while a document is still checked, Approve and its Download are off, and s
   await show(page, "letter-b.pdf");
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("Checking for hidden values");
-  await expect(downloadButton(page)).toBeDisabled();
-  await expect(downloadButton(page)).toHaveAccessibleDescription("Checking for hidden values");
   // The list says nothing while the check goes.
   await expect(inExplorer(page, "letter-b.pdf")).not.toContainText(/to check|Couldn't check/);
   await release();
@@ -287,7 +288,7 @@ test("a part of an image is proposed with its picture, and Hide covers every cop
   await row.getByRole("button", { name: "Hide Part of an image" }).click();
   await expect(marks(page)).toHaveText([/Box.*· 3 places/]);
   await showCleaned(page);
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await approveAndDownload(page);
   await judge(logoB, output, [
     { check: "pixels", at: [100, 550, 244, 646], region: [100, 550, 229.6, 646] },
     { check: "pixels", at: [304, 550, 400, 694], region: [304, 550, 400, 679.6] },
@@ -341,20 +342,19 @@ async function failCheckOfB(page: Page): Promise<void> {
   await failReadFromStart(page, `${await documentId(page, firstProject, "letter-b.pdf")}.json`, 3);
 }
 
-test("a document not yet approved can't be downloaded before its check has started", async ({ page }) => {
+test("a document not yet approved can't be approved before its check has started", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
   await saved(page);
   const release = await holdReadFromStart(page, `${await documentId(page, firstProject, "letter-b.pdf")}.json`, 1);
   await page.reload();
   await show(page, "letter-b.pdf");
-  await expect(downloadButton(page)).toBeDisabled();
-  await expect(downloadButton(page)).toHaveAccessibleDescription("Checking for hidden values");
+  await expect(approveButton(page)).toBeDisabled();
   await release();
-  await expect(downloadButton(page)).toHaveAccessibleDescription("Check the hidden values first");
+  await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
 });
 
-test("a document not yet approved whose check fails says so, can't be downloaded, and Try again checks it", async ({ page }) => {
+test("a document not yet approved whose check fails says so, and Try again checks it", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
   await saved(page);
@@ -363,8 +363,6 @@ test("a document not yet approved whose check fails says so, can't be downloaded
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Couldn't check");
 
   await show(page, "letter-b.pdf");
-  await expect(downloadButton(page)).toBeDisabled();
-  await expect(downloadButton(page)).toHaveAccessibleDescription("Couldn't check against your other documents.");
   await explorer(page).getByRole("button", { name: "Check letter-b.pdf again" }).click();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
@@ -416,10 +414,10 @@ test("a download waiting for its document's check is dropped when the document s
   await show(page, "letter-b.pdf");
   await pressDownload(page);
   await showOriginal(page);
-  await markText(page, 1, bStatement, "Person");
+  // New version starts a draft: the document stops being approved.
+  await newVersion(page);
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
   await release();
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
   await expect(downloadWarning(page)).toHaveCount(0);
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 });
@@ -432,6 +430,7 @@ test("a value that one document stops hiding stays hidden while another hides it
   await approve(page, undefined);
 
   await show(page, "letter-a.pdf");
+  await newVersion(page);
   await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
   // Hidden in letter-b.pdf, so removing it keeps it visible here: nothing is proposed.
   await expect(proposalGate(page)).toHaveCount(0);
@@ -460,7 +459,7 @@ test("a document removed and added again is asked about its own old values, and 
 });
 
 for (const order of ["before", "after"] as const) {
-  test(`Auto's finding accepted at 1 of 2 places ${order} the other document's approval leaves Hide alone, holds no approval, and keeps the download off`, async ({ page }) => {
+  test(`Auto's finding accepted at 1 of 2 places ${order} the other document's approval leaves Hide alone and holds no approval`, async ({ page }) => {
     await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
     await openLetters(page);
     const acceptInB = async () => {
@@ -482,14 +481,12 @@ for (const order of ["before", "after"] as const) {
     await expect(row.getByRole("button", { name: /^Keep/ })).toHaveCount(0);
     // Found here as a US bank account, hidden in letter-a.pdf as a financial account: Hide keeps this document's type.
     await expect(row).not.toContainText("Financial account");
-    await expect(downloadButton(page)).toBeDisabled();
-    await expect(downloadButton(page)).toHaveAccessibleDescription("Check the hidden values first");
 
     // The approval hides the other place itself; then nothing is shown that another document hides.
-    await approve(page, /It also hides 1 place more in this document/);
+    await approve(page, /1 value hidden/);
     await expect(proposalGate(page)).toHaveCount(0);
     await showCleaned(page);
-    const output = await saveFile(page, () => downloadButton(page).click());
+    const output = await approveAndDownload(page);
     await judge(letterB, output, [{ check: "absent", values: ["1234-5678", "1234.5678"] }, { check: "present", text: "Monroe Street" }]);
   });
 }

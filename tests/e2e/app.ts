@@ -39,6 +39,8 @@ export const logoB = new URL("../../fixtures/logo-b.pdf", import.meta.url).pathn
  */
 export const READER = "pdf-5";
 export const OLDER_READER = `pdf-${Number(READER.slice("pdf-".length)) - 1}`;
+/** The project's record, beside the reader tags' folders (docs/designs/phased-workbench.md, section 10). */
+export const RECORD = "project-4.json";
 
 /** A rectangle in the app's box convention: PDF points, origin top-left. See tests/oracle/README.md. */
 export type PointBox = readonly [x0: number, y0: number, x1: number, y1: number];
@@ -152,33 +154,42 @@ export async function openSettings(page: Page, section: "Appearance" | "Auto" | 
   return settings;
 }
 
-export const approveButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Approve", exact: true });
+/** The band under the top bar: the open document's phase, with its main button (docs/designs/phased-workbench.md, section 2). */
+export const phaseBand = (page: Page) => page.getByRole("region", { name: "Phase" });
+
+/** The band's current step, by its name and detail. */
+export const currentStep = (page: Page) => phaseBand(page).locator('li[aria-current="step"]');
+
+export const approveButton = (page: Page) => phaseBand(page).getByRole("button", { name: "Approve", exact: true });
+
+/** The approval's dialog. */
+export const approvalDialog = (page: Page) => page.getByRole("dialog", { name: /^Approve “.+” as version \d+\?$/ });
 
 /**
- * Approves the open document, agreeing to the approval dialog whenever it opens: when the approval
- * changes other documents it must, and holds `headsUp`; it also opens to list what preparing the
- * document removed that no earlier approval of it listed.
+ * Approves the open document: the dialog always opens, and its Approve works once the file is
+ * made and checked. `headsUp`, when given, is what the dialog must say.
  */
 export async function approve(page: Page, headsUp: RegExp | undefined): Promise<void> {
   await approveButton(page).click();
   await approvalLands(page, headsUp);
 }
 
-/** Waits for the approval under way to land, agreeing to its dialog if it opens, as `approve` does. */
+/** Starts a draft of the next version of the approved document in front (docs/designs/phased-workbench.md, section 2). */
+export async function newVersion(page: Page): Promise<void> {
+  await page.getByRole("banner").getByRole("button", { name: "New version", exact: true }).click();
+  await expect(currentStep(page)).toContainText("In review");
+}
+
+/** Waits for the approval under way to land, agreeing to its dialog once its file is ready, as `approve` does. */
 export async function approvalLands(page: Page, headsUp: RegExp | undefined): Promise<void> {
-  const dialog = page.getByRole("dialog", { name: /^Approve/ });
-  const approved = page.getByRole("banner").getByText("Approved", { exact: true });
-  if (headsUp === undefined) await expect(dialog.or(approved)).toBeVisible();
-  else await expect(dialog).toContainText(headsUp);
-  if (await dialog.isVisible()) {
-    // A dialog that opens only to list what was removed says nothing about other places.
-    if (headsUp === undefined) {
-      await expect(dialog.getByRole("region", { name: "Removed from this file" })).toBeVisible();
-      await expect(dialog).not.toContainText(/hides|will need checking/);
-    }
-    await dialog.getByRole("button", { name: "Approve" }).click();
-  }
-  await expect(approved).toBeVisible();
+  const dialog = approvalDialog(page);
+  await expect(dialog).toBeVisible();
+  if (headsUp !== undefined) await expect(dialog).toContainText(headsUp);
+  const agree = dialog.getByRole("button", { name: "Approve" });
+  await expect(agree).not.toHaveAttribute("aria-disabled", "true");
+  await agree.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(currentStep(page)).toContainText("Approved");
 }
 
 /**
@@ -205,7 +216,7 @@ export const downloadWarning = (page: Page) => page.getByRole("dialog", { name: 
  */
 export async function flagNew(page: Page, file: string): Promise<void> {
   await saved(page);
-  const path = `${await projectFolder(page, firstProject)}/.localguard/${READER}/project.json`;
+  const path = `${await projectFolder(page, firstProject)}/.localguard/${RECORD}`;
   const project = await storedJson(page, path);
   const documents: unknown = Reflect.get(Object(project), "documents");
   if (!Array.isArray(documents)) throw new Error("No documents");
@@ -540,9 +551,57 @@ export async function printTypes(page: Page): Promise<void> {
 /** The top bar's eye, which switches between the original and the cleaned or pseudonymised pages. */
 export const eyeButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Show (cleaned|pseudonymised|original) pages$/ });
 
-/** The top bar's download icon: a preview until the document is approved, in either mode. */
-export const downloadButton = (page: Page): Locator =>
-  page.getByRole("banner").getByRole("button", { name: /^Download (preview|cleaned|pseudonymised preview|pseudonymised)$/ });
+/**
+ * The band's Download, an approved document's: a menu of its last version's files. A preview is
+ * never downloaded (owner, 25 December 2026): a file is had by approving.
+ */
+export const downloadButton = (page: Page): Locator => phaseBand(page).getByRole("button", { name: "Download", exact: true });
+
+/** The menu the band's Download opens. */
+export const downloadMenu = (page: Page): Locator => page.getByRole("menu", { name: "Download" });
+
+/** The files a version's Download offers, by the words after "Download" in their names. */
+type VersionFile = "redacted" | "pseudonymised" | "both (.zip)";
+
+/** Opens the band's Download and picks `file`. */
+export async function pickDownload(page: Page, file: VersionFile): Promise<void> {
+  await downloadButton(page).click();
+  await downloadMenu(page).getByRole("menuitem", { name: `Download ${file}`, exact: true }).click();
+}
+
+/** The file the switch's mode names: the pseudonymised one in Pseudonymise, else the redacted one. */
+export const fileShown = async (page: Page): Promise<VersionFile> => ((await modeButton(page, "Pseudonymise").isChecked()) ? "pseudonymised" : "redacted");
+
+/** Saves the approved document's last version's `file`, by default the one the switch's mode names, from the band's Download. */
+export async function downloadVersionFile(page: Page, file?: VersionFile): Promise<string> {
+  const picked = file ?? (await fileShown(page));
+  return saveFile(page, () => pickDownload(page, picked));
+}
+
+/** The top bar's menu of the open document's versions. */
+const versionsButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Versions", exact: true });
+
+/** Saves `file` of version `number` from the top bar's Versions menu: its row opens the menu of its files beside it. */
+export async function downloadFromVersions(page: Page, number: number, file: VersionFile = "redacted"): Promise<string> {
+  return saveFile(page, () => pickFromVersions(page, number, file));
+}
+
+/** Version `number`'s row in the open Versions menu, named for its number, date and size, which opens the menu of its files beside it. */
+export const versionRow = (page: Page, number: number): Locator =>
+  page.getByRole("menu", { name: /^Versions of / }).getByRole("menuitem", { name: new RegExp(`^Version ${number} \\d`) });
+
+/** Opens the Versions menu, then version `number`'s files, and picks `file`. */
+export async function pickFromVersions(page: Page, number: number, file: VersionFile): Promise<void> {
+  await versionsButton(page).click();
+  await versionRow(page, number).click();
+  await page.getByRole("menu", { name: `Files of version ${number}` }).getByRole("menuitem", { name: `Version ${number} ${file}`, exact: true }).click();
+}
+
+/** Approves the open document, unless it is approved already. */
+async function approveIfNeeded(page: Page): Promise<void> {
+  await expect(approveButton(page).or(downloadButton(page))).toBeVisible();
+  if (await approveButton(page).isVisible()) await approve(page, undefined);
+}
 
 /** Turns the eye on and waits for the cleaned file to be made, checked and shown. */
 export async function showCleaned(page: Page): Promise<void> {
@@ -589,10 +648,33 @@ export async function showOriginal(page: Page): Promise<void> {
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 }
 
-/** Shows the cleaned pages, then saves the file they show to a temporary file. */
+/** Approves the open document unless it is approved already, then saves its version's file in the mode shown to a temporary file, the eye left as it is. */
+export async function approveAndDownload(page: Page): Promise<string> {
+  await approveIfNeeded(page);
+  return downloadVersionFile(page);
+}
+
+/** Turns the eye on, unless it is on already, and waits for the cleaned pages. */
+async function eyeOn(page: Page): Promise<void> {
+  if ((await eyeButton(page).getAttribute("aria-pressed")) !== "true") await showCleaned(page);
+}
+
+/**
+ * Shows the cleaned pages, approves the open document unless it is approved already, then saves
+ * its version's file in the mode shown to a temporary file: a file is had only by approving.
+ */
 export async function applyAndDownload(page: Page): Promise<string> {
-  await showCleaned(page);
-  return saveFile(page, () => downloadButton(page).click());
+  await eyeOn(page);
+  await approveIfNeeded(page);
+  return downloadVersionFile(page);
+}
+
+/** Approves the open document unless it is approved already, saves its version's file in the mode shown, then shows its pages (docs/designs/phased-workbench.md, section 8). */
+async function downloadAndShow(page: Page): Promise<string> {
+  await approveIfNeeded(page);
+  const saved = await downloadVersionFile(page);
+  await eyeOn(page);
+  return saved;
 }
 
 /** The top bar's switch between the two outputs. */
@@ -648,10 +730,10 @@ export async function splitOff(page: Page, spelling: string): Promise<void> {
   await expect(split).toHaveCount(0);
 }
 
-/** Sets the switch to `mode`, then shows the cleaned pages and saves the file they show. */
+/** Sets the switch to `mode`, then approves unless approved already, saves the version's file of that mode and shows the cleaned pages. */
 export async function downloadIn(page: Page, mode: "Redact" | "Pseudonymise"): Promise<string> {
   await setMode(page, mode);
-  return applyAndDownload(page);
+  return downloadAndShow(page);
 }
 
 /** Drops files on `target` as a person dragging them from their desktop would. */
@@ -707,8 +789,10 @@ async function jsonAt(page: Page, path: string): Promise<unknown> {
 /** The JSON file at `path` in the shared account's subfolder of the browser's private storage, unchecked. */
 export const storedJson = (page: Page, path: string): Promise<unknown> => jsonAt(page, inAccount(path));
 
-/** The project file in a project's records folder, at a full path, wherever the build that wrote it kept it. */
+/** The project file in a project's records folder, at a full path, wherever the build that wrote it kept it: format 4's record, else an earlier build's. */
 async function storedProjectText(page: Page, records: string): Promise<string | undefined> {
+  const record = await textAt(page, `${records}/${RECORD}`);
+  if (record !== undefined) return record;
   for (const place of [`${READER}/`, `${OLDER_READER}/`, ""]) {
     const text = await textAt(page, `${records}/${place}project.json`);
     if (text !== undefined) return text;
@@ -743,9 +827,9 @@ export async function projectFolder(page: Page, name: string, within = inAccount
   return only;
 }
 
-/** The project file this build stored for the project named `project`, in the account's subfolder `within` (the shared account's by default). */
+/** The record this build stored for the project named `project`, `project-4.json`, in the account's subfolder `within` (the shared account's by default). */
 export async function projectFile(page: Page, project: string, within = inAccount("")): Promise<unknown> {
-  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.localguard/${READER}/project.json`);
+  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.localguard/${RECORD}`);
 }
 
 /** The id of document `file` in the project named `project`. */
@@ -761,13 +845,30 @@ export async function documentId(page: Page, project: string, file: string): Pro
 /** Deletes `file`'s stored text in this build's tag folder, so opening it prepares it again. */
 export async function deleteStoredText(page: Page, file: string): Promise<void> {
   const text = `${await projectFolder(page, firstProject)}/.localguard/${READER}/text/${await documentId(page, firstProject, file)}.json`;
-  await page.evaluate(async (path) => {
-    const names = path.split("/");
-    const name = names.pop() ?? "";
-    let at = await navigator.storage.getDirectory();
-    for (const each of names) at = await at.getDirectoryHandle(each);
-    await at.removeEntry(name);
-  }, inAccount(text));
+  await removeStored(page, text);
+}
+
+/** Removes the file at the full path `path` in the browser's private storage, or reads its bytes. */
+async function atPath(page: Page, path: string, action: "remove" | "bytes"): Promise<number[] | undefined> {
+  return page.evaluate(
+    async ({ path, action }) => {
+      const names = path.split("/");
+      const name = names.pop() ?? "";
+      let at = await navigator.storage.getDirectory();
+      for (const each of names) at = await at.getDirectoryHandle(each);
+      if (action === "remove") {
+        await at.removeEntry(name);
+        return undefined;
+      }
+      return [...new Uint8Array(await (await (await at.getFileHandle(name)).getFile()).arrayBuffer())];
+    },
+    { path, action },
+  );
+}
+
+/** Removes the file at `path` in the account's folder of the browser's private storage. */
+export async function removeStored(page: Page, path: string): Promise<void> {
+  await atPath(page, inAccount(path), "remove");
 }
 
 /** The stored text this build keeps of document `file`'s pages in the first project, as each page's characters. */
@@ -798,13 +899,7 @@ export async function removedKinds(page: Page, project: string, file: string): P
  */
 export async function workingCopy(page: Page, project: string, file: string): Promise<string> {
   const stored = inAccount(`${await projectFolder(page, project)}/.localguard/${READER}/working/${await workingCopyName(page, project, file)}`);
-  const bytes = await page.evaluate(async (path) => {
-    const names = path.split("/");
-    const name = names.pop() ?? "";
-    let at = await navigator.storage.getDirectory();
-    for (const each of names) at = await at.getDirectoryHandle(each);
-    return [...new Uint8Array(await (await (await at.getFileHandle(name)).getFile()).arrayBuffer())];
-  }, stored);
+  const bytes = (await atPath(page, stored, "bytes")) ?? [];
   const path = join(await mkdtemp(join(tmpdir(), "working-")), `${file}.not-redacted.pdf`);
   await writeFile(path, Uint8Array.from(bytes));
   return path;
@@ -828,10 +923,11 @@ export async function writeStored(page: Page, path: string, text: string): Promi
 
 /**
  * Makes the project named `project` look as if an older build, with the reader tag `OLDER_READER`,
- * had stored it: every file under its `READER` folder moves to the older one. Read document ids first.
+ * had stored it: every file under its `READER` folder moves to the older one, and its record names
+ * that reader. Read document ids first.
  */
 export async function storeUnderOlderReader(page: Page, project: string): Promise<void> {
-  await page.evaluate(async ({ path, tags }) => {
+  await page.evaluate(async ({ path, tags, record }) => {
     let records = await navigator.storage.getDirectory();
     for (const name of path.split("/")) records = await records.getDirectoryHandle(name);
     async function copy(from: FileSystemDirectoryHandle, into: FileSystemDirectoryHandle) {
@@ -846,7 +942,12 @@ export async function storeUnderOlderReader(page: Page, project: string): Promis
     }
     await copy(await records.getDirectoryHandle(tags.reader), await records.getDirectoryHandle(tags.older, { create: true }));
     await records.removeEntry(tags.reader, { recursive: true });
-  }, { path: inAccount(`${await projectFolder(page, project)}/.localguard`), tags: { reader: READER, older: OLDER_READER } });
+    const file = await records.getFileHandle(record);
+    const stored = JSON.parse(await (await file.getFile()).text());
+    const writable = await file.createWritable();
+    await writable.write(JSON.stringify({ ...stored, reader: tags.older }));
+    await writable.close();
+  }, { path: inAccount(`${await projectFolder(page, project)}/.localguard`), tags: { reader: READER, older: OLDER_READER }, record: RECORD });
 }
 
 /** Every file in the shared account's subfolder of the browser's private storage, by path inside it. */
@@ -966,3 +1067,69 @@ export async function restorePdfFile(page: Page, path: string): Promise<void> {
   await expect(frontTab(page)).toHaveText(basename(path));
   await expect(page.getByRole("tabpanel").getByRole("img", { name: "Page 1" })).toBeVisible();
 }
+
+/**
+ * Makes the project named `name` look as today's build kept it, before versions: format 3 in this
+ * build's tag folder, findings in `findings/`, no `project-4.json` and no versions. Returns the
+ * `project.json` written.
+ */
+export async function asTodaysBuild(page: Page, name = firstProject): Promise<string> {
+  await saved(page);
+  const folder = await projectFolder(page, name);
+  const stored = Object(await storedJson(page, `${folder}/.localguard/${RECORD}`));
+  const documents: unknown[] = Array.isArray(stored.documents) ? stored.documents : [];
+  const hidden: unknown[] = Array.isArray(stored.hidden) ? stored.hidden : [];
+  const three = {
+    format: "redactorator-project",
+    version: 3,
+    id: stored.id,
+    name: stored.name,
+    created: stored.created,
+    archived: stored.archived,
+    documents: documents.map((each) => {
+      const document = Object(each);
+      const marks: unknown[] = Array.isArray(document.marks) ? document.marks : [];
+      const review = document.versions.length > 0 ? "approved" : document.draft !== undefined ? "in-review" : "not-started";
+      return {
+        id: document.id,
+        file: document.file,
+        sha256: document.sha256,
+        pages: document.pages,
+        marks: marks.map((mark) => {
+          const { source: _source, ...rest } = Object(mark);
+          return rest;
+        }),
+        review,
+        download: "none",
+        shown: document.shown,
+        removedSeen: document.removedSeen,
+        rejected: document.rejected,
+      };
+    }),
+    hidden: hidden.map((each) => {
+      const value = Object(each);
+      return { ...value, from: value.documents[0] };
+    }),
+  };
+  const written = JSON.stringify(three);
+  await writeStored(page, `${folder}/.localguard/${READER}/project.json`, written);
+  await page.evaluate(async (records) => {
+    let at = await navigator.storage.getDirectory();
+    for (const name of records.split("/")) at = await at.getDirectoryHandle(name);
+    await at.removeEntry("project-4.json");
+    await at.removeEntry("versions", { recursive: true }).catch(() => undefined);
+    const tag = await at.getDirectoryHandle("pdf-5");
+    const from = await tag.getDirectoryHandle("findings-4").catch(() => undefined);
+    if (from === undefined) return;
+    const into = await tag.getDirectoryHandle("findings", { create: true });
+    for await (const [name, entry] of from.entries()) {
+      if (!(entry instanceof FileSystemFileHandle)) continue;
+      const writable = await (await into.getFileHandle(name, { create: true })).createWritable();
+      await writable.write(await entry.getFile());
+      await writable.close();
+    }
+    await tag.removeEntry("findings-4", { recursive: true });
+  }, inAccount(`${folder}/.localguard`));
+  return written;
+}
+

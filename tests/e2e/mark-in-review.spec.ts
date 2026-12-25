@@ -12,7 +12,6 @@ import {
   applyAndDownload,
   approve,
   documentId,
-  downloadButton,
   dragText,
   drawBox,
   eyeButton,
@@ -26,7 +25,6 @@ import {
   openStandIns,
   pickType,
   saved,
-  saveFile,
   selectText,
   setMode,
   show,
@@ -617,20 +615,17 @@ async function dismissLine(page: Page): Promise<void> {
   await expect(notAccepted(page)).toHaveCount(0);
 }
 
-test("each cleaned file made or shown, and each Download, says how many findings are not accepted, ticked or not, and refuses nothing", async ({ page }) => {
+test("each cleaned file made or shown says how many findings are not accepted, ticked or not, and refuses nothing", async ({ page }) => {
   await edgesReview(page);
   await tickOf(page, member).uncheck();
   await expect(notAccepted(page)).toHaveCount(0);
 
-  // Made and shown.
+  // Made and shown. A file is had by approving, which waits for the review, so no Download says it.
   await showCleaned(page);
   await expect(notAccepted(page)).toHaveText(twoLeft);
   await expect(messageWith(page, "Checked: nothing is marked")).toHaveCount(1);
   await dismissLine(page);
-  // The kept file, saved, and then shown again. Turning the eye off says nothing.
-  await saveFile(page, () => downloadButton(page).click());
-  await expect(notAccepted(page)).toHaveText(twoLeft);
-  await dismissLine(page);
+  // The kept file, shown again. Turning the eye off says nothing.
   await showOriginal(page);
   await expect(notAccepted(page)).toHaveCount(0);
   await showCleaned(page);
@@ -640,8 +635,9 @@ test("each cleaned file made or shown, and each Download, says how many findings
   // A mark puts the file out of date, and its line with it.
   await markAll(page, account, "Person");
   await expect(notAccepted(page)).toHaveCount(0);
-  await saveFile(page, () => downloadButton(page).click());
+  await showCleaned(page);
   await expect(notAccepted(page)).toHaveText(oneLeft);
+  await showOriginal(page);
   await setMode(page, "Pseudonymise");
   await expect(notAccepted(page)).toHaveCount(0);
   await showCleaned(page);
@@ -684,19 +680,20 @@ test("a file with a warning says how many findings are not accepted too", async 
   await expect(notAccepted(page)).toHaveText(twoLeft);
 });
 
-test("findings that come after a file was made bring no line until the next Download", async ({ page }) => {
+test("findings that come after a file was made bring no line until the file is shown again", async ({ page }) => {
   await edgesReview(page, async () => {
-    await saveFile(page, () => downloadButton(page).click());
+    await showCleaned(page);
     await expect(messageWith(page, "Checked: nothing is marked")).toHaveCount(1);
+    await showOriginal(page);
   });
   await expect(notAccepted(page)).toHaveCount(0);
   // The same file is valid again once the mode is back.
   await setMode(page, "Pseudonymise");
   await setMode(page, "Redact");
-  await expect(downloadButton(page)).toBeEnabled();
   await expect(notAccepted(page)).toHaveCount(0);
-  await saveFile(page, () => downloadButton(page).click());
+  await showCleaned(page);
   await expect(notAccepted(page)).toHaveText(twoLeft);
+  await showOriginal(page);
 
   // Left standing as the review is closed, it goes for good.
   await closeReview(page);

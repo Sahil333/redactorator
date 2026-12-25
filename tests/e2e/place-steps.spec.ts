@@ -3,7 +3,7 @@
 // "Place 2 of 12" while one is shown (owner's feedback of 2026-12-19, item 11; docs/designs/panels-and-page.md,
 // section 11).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { fixturePath, openApp, openPdf } from "./app";
+import { fixturePath, letterA, markText, openApp, openPdf, type PointBox } from "./app";
 import { accept, announced, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
@@ -154,4 +154,45 @@ test("after stepping through one mark's places, a click on another row's value, 
   await expect(word).toContainText("· 12 places");
   await expect.poll(() => tinted(word)).toBe(false);
   expect(await tinted(statement)).toBe(true);
+});
+
+// "Roe" in letter-a.pdf (tests/oracle/README.md): in "Jane Roe" on the first line, and on the third.
+const aRoe: PointBox = [72, 119.1, 94.0, 135.6];
+
+/** The type tags and the crosses that show on page 1: one of each per place drawn strong. */
+async function strongPlaces(page: Page): Promise<{ readonly tags: number; readonly crosses: number }> {
+  const tags = await page.locator("#page-1 [id^='mark-']").getByText("Person", { exact: true }).count();
+  const crosses = await page.locator("#page-1 [data-place-cross]").evaluateAll((all) => all.filter((each) => getComputedStyle(each).opacity === "1").length);
+  return { tags, crosses };
+}
+
+test("stepping through a mark's places draws only the place stepped to strong, with the pointer on its row and by keyboard", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, letterA);
+  await markText(page, 1, aRoe, "Person");
+  const row = page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
+  await expect(row).toContainText("Person · 2 places");
+  const roe = { previous: row.getByRole("button", { name: "Previous place of Roe", exact: true }), next: row.getByRole("button", { name: "Next place of Roe", exact: true }) };
+  const one = { tags: 1, crosses: 1 };
+
+  // By mouse, the pointer left on the row: pointing at it draws its first place strong, and each step moves that.
+  await row.hover();
+  await expect.poll(() => strongPlaces(page)).toEqual(one);
+  await roe.next.click();
+  await roe.next.click();
+  await expect(row).toContainText("Place 2 of 2");
+  await expect.poll(() => strongPlaces(page)).toEqual(one);
+  await roe.previous.click();
+  await expect(row).toContainText("Place 1 of 2");
+  await expect.poll(() => strongPlaces(page)).toEqual(one);
+
+  // By keyboard, with the pointer away.
+  await page.mouse.move(0, 0);
+  await roe.next.focus();
+  await page.keyboard.press("Enter");
+  await expect(row).toContainText("Place 2 of 2");
+  await expect.poll(() => strongPlaces(page)).toEqual(one);
+  await page.keyboard.press("Enter");
+  await expect(row).toContainText("Place 1 of 2");
+  await expect.poll(() => strongPlaces(page)).toEqual(one);
 });

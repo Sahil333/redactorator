@@ -23,12 +23,10 @@ import {
   tjStringsPdf,
   twoPagePdf,
   type PointBox,
-  downloadButton,
   dropFiles,
   eyeButton,
   inExplorer,
   notifications,
-  saveFile,
   showOriginal,
   workingCopy,
 } from "./app";
@@ -52,8 +50,8 @@ test("a marked word is removed from the file, boxed, and its neighbours stay put
 
   const output = await applyAndDownload(page);
 
-  // Not yet approved, so the download is a preview.
-  expect(output).toMatch(/one-word-preview\.pdf$/);
+  // A file is had by approving: the download is version 1's redacted file.
+  expect(output).toMatch(/one-word-v1-redacted\.pdf$/);
   await judge(oneWordPdf, output, [
     { check: "absent", values: ["Jane Roe"] },
     { check: "covered", word: "Jane Roe" },
@@ -299,7 +297,7 @@ test("changing a mark while apply runs drops the output that arrives after, and 
   await expect(page.getByText("Checked: no text is left under the mark,")).toBeVisible();
   await expect(page.getByText("under the 2 marks")).toHaveCount(0);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await applyAndDownload(page);
   await judge(oneWordPdf, output, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
 });
 

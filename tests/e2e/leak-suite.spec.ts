@@ -21,7 +21,6 @@ import type { ErrorCode } from "../../engine/api/errors";
 import { checkCodes, type CheckCode } from "../../engine/model/check";
 import { readerErrorCodes, writerErrorCodes } from "../../engine/model/errors";
 import {
-  downloadButton,
   downloadIn,
   expectNotAdded,
   expectFound,
@@ -32,11 +31,11 @@ import {
   openPdf,
   removedKinds,
   saved,
-  saveFile,
   setMode,
   workingCopy,
   warnedPlaces,
   type PointBox,
+  approveAndDownload,
 } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, runs, vectors, type Mode } from "./leakVectors";
@@ -105,7 +104,7 @@ for (const vector of vectors) {
         if (!(await expectFound(page, code, vector.mark.page, mode))) return;
         await expect(warnedPlaces(page, vector.mark.page)).not.toHaveCount(0);
         // What the writer promises whatever the check found: the outside checker judges it on every such file.
-        await judgeListed(fixturePath(vector.fixture), await saveFile(page, () => downloadButton(page).click()), [{ check: "structure" }, { check: "metadata" }]);
+        await judgeListed(fixturePath(vector.fixture), await approveAndDownload(page), [{ check: "structure" }, { check: "metadata" }]);
       });
       continue;
     }

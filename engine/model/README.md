@@ -190,10 +190,11 @@ resolver.
   hold hits. A place where a text mark of its own key, or of its span's key,
   overlaps it is left out. Rows never join. The caller passes the marks
   without the lost ones.
-- `findingMarks.ts`: `findingMarks(texts, findings, marks)`, the marks a
+- `findingMarks.ts`: `findingMarks(texts, findings, marks, source)`, the marks a
   confirmed findings review makes: one per place of each ticked finding, over
   its span there (`Finding.spans`), typed with `Finding.type`, its target built by
-  `textTarget` as a hand mark's is, with ids after `marks`. Undefined when a
+  `textTarget` as a hand mark's is, with ids after `marks`, each with the
+  `source` of the stage that found it (`pattern` or `model`). Undefined when a
   place can't be built. Marks may overlap: each finding gets its own.
 
 ### Parsers (`parse.ts`)
@@ -247,6 +248,10 @@ resolver.
   docs/designs/pseudonyms-and-restore.md), the built-in types in the schema's
   order, then custom types by name, compared code point by code point.
 - `marks.ts`: `TextPiece` (with `text`, its letters), `MarkTarget`, `TextTarget`, `Mark`, `nextId`,
+  `markSources` / `MarkSource` (a mark's optional `source`: `pattern`, `model`, `manual`, or
+  `project` for one Hide made at the gate; absent on one made before versions), a mark's optional
+  `reach: "here"` and `merged: true`, which later slices fill
+  (docs/designs/phased-workbench.md, section 1),
   `markKey`, `itemKey`, `markPages`, `boxesOn`, `firstPage`, `markName`,
   `toEdits`, and `markedAgain(lost, target)`: the lost marks a new text mark
   takes the place of, those with the same letters on a page it shares (CUJ 7),
@@ -390,9 +395,21 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 ### Projects (`project.ts`)
 
 - `DocumentId`, `isDocumentId`, `newDocumentId`.
-- `reviewStates` / `ReviewState` and `downloadStates` / `DownloadState`.
-  Nothing sets a document's `download` any more; a project keeps the value it
-  was read with.
+- A document's phase (docs/designs/phased-workbench.md, section 2):
+  `phaseOf(document)`, `"review"` while it has a `draft`, `"approved"` with a
+  version and none, else `"auto"`, worked out from the record so it can't
+  disagree with it. `shownPhaseOf(document)` is the phase the band and the
+  document list show: a first draft holding only values taken at the gate,
+  with no run and no mark made by hand, shows as `"auto"`. `withDraft(document)` gives it a draft when it has none: a
+  first draft, with `emptyStart`, when it has no version, else a draft of the
+  next version, which begins with its `marks`, `visible` and `shown`.
+  `withoutDraft(document)` goes back to what the draft began with.
+- `Draft`, `DraftStart`, `Run`, `Version`, `VersionFile` (`versionFileKinds`; `fileKindOf(mode)` the kind made in a mode)
+  and `TakenFrom`: the shapes of format 4 (section 10). A document's `visible`
+  holds the places the user left readable, never written; `versions` its
+  approvals, oldest first; `lastVersion` the number a removed file's entry
+  handed back as it was added again. A project's `takenFrom` is the
+  `project.json` it was taken over from.
 - `ProjectDocument`, `HiddenValue`, `Project`, `Settings`, `defaultSettings`.
   `Settings.auto` (one of `autoRuns`) is what a press of Auto runs,
   `"patterns-and-model"` by default; `Settings.kinds` holds the model's kinds
@@ -414,10 +431,25 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 - `HeldFile` and `Project.held`: each file removed from the project, by the
   SHA-256 of its bytes and the id its document had; absent when there are
   none (T43). `withoutDocument(project, held)` removes a document: its file
-  joins `held`, and the hidden values are left as they are, its id in their
-  lists. `withDocuments(project, added)` adds documents after the others and
-  takes the ids they use out of `held` and off every hidden value's list, so a
-  file added again under its old id is asked about the values it hid before.
+  joins `held` with the number of its last version, and the hidden values are
+  left as they are, its id in their lists. `withDocuments(project, added)` adds
+  documents after the others and takes the ids they use out of `held` and off
+  every hidden value's list, so a file added again under its old id is asked
+  about the values it hid before, and hands each its `lastVersion`.
+
+### Versions (`versions.ts`)
+
+- `nextNumber(document)`: the number its next version takes.
+- `Changes`, `changesSince(start, marks, added, first)`: what an approval's
+  dialog counts, by value: a first version's values, or the values newly
+  hidden since the draft began (a value whose places the approval adds among
+  them) and those no longer hidden.
+- `VersionFacts`, `VersionRun`: what `version.json` holds.
+- `withVersion(current, from, planned, hidden, version)`: the record once an
+  approval lands, on the record as it is then; undefined when the approved
+  document or the hidden values changed since the plan was made from `from`.
+- `namesVersion(project, document, folder)`: whether a record names a version
+  folder, for a commit whose write failed and may have landed.
 - `joined(project)`, `pending(project)` and `everyDocument(project)`: the
   documents list as each kind of code needs it (T3), each the same array for
   the same record. No other file reads `Project.documents`;
@@ -541,15 +573,16 @@ the API, the Session's changes and the app share.
   that image in the document. It returns `undefined` when nothing changes, as
   when the marks are gone (`spread.ts:spreadHere`).
 - `approve` has these effects (`spread.ts:approve`):
-  - The approved document becomes `review: "approved"`, and its marks are cleared of `isNew`.
-  - No other document changes: its marks, review state and `isNew` flags stay as they were.
+  - The approved document's marks are cleared of `isNew`; its version is added as the approval lands (`versions.ts:withVersion`).
+  - No other document changes: its marks, draft and `isNew` flags stay as they were.
   - Before anything spreads, each box mark of the approved document that is not
     anchored yet is anchored to the image it lies mostly on (`spread.ts:anchored`).
   - Each of its own values, and each part of an image its boxes are anchored
     to, is marked at every place of it in the document that no mark there
     holds yet, in the type of the document's mark. No mark is removed
     (`spread.ts:withPlaces`).
-  - The document joins the list of each value it marks, whose entry takes the
+  - The document joins the list of each value it marks, but for one whose marks reach only here
+    (`reach: "here"`, filled from slice 3), whose entry takes the
     type it marks it with, and leaves the list of every other value. An entry
     leaves `project.hidden` only when this approval takes the last document
     off its list; an entry whose list was already empty stays
@@ -567,7 +600,8 @@ the API, the Session's changes and the app share.
   range, boxes within `BOX_TOLERANCE` (0.5 pt) (`spread.ts:placeMark`).
 - A document has a proposal for a value of `project.hidden` when its list
   names another document or is empty, its key is not in the document's
-  `shown`, and it stands in the document at a readable place: for text, a
+  `shown`, and it stands in the document at a readable place not covered by one of its
+  `visible` places of the value: for text, a
   place with a letter or digit under no mark, whatever that mark's value; for
   a part of an image, a place no box covers (`proposals.ts:proposalsOf`,
   `proposals.ts:readable`). A value whose list names only this document is

@@ -83,8 +83,12 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
 async function approveDocument(page: Page, press: (control: Locator) => Promise<void>): Promise<void> {
   await press(approveButton(page));
   const dialog = page.getByRole("dialog", { name: /^Approve/ });
-  const approved = page.getByRole("banner").getByText("Approved", { exact: true });
+  const approved = page.getByRole("region", { name: "Phase" }).locator('li[aria-current="step"]').filter({ hasText: "Approved" });
   await expect(dialog.or(approved)).toBeVisible();
-  if (await dialog.isVisible()) await press(dialog.getByRole("button", { name: "Approve" }));
+  if (await dialog.isVisible()) {
+    // Its Approve works once the file is made and checked.
+    await expect(dialog.getByRole("button", { name: "Approve" })).not.toHaveAttribute("aria-disabled", "true");
+    await press(dialog.getByRole("button", { name: "Approve" }));
+  }
   await expect(approved).toBeVisible();
 }

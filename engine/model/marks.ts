@@ -29,6 +29,14 @@ export type MarkTarget =
 
 export type TextTarget = Extract<MarkTarget, { kind: "text" }>;
 
+/**
+ * What made a mark: a run's pattern or model stage, the user's hand, or an answer at the gate to a
+ * value hidden in another document (docs/designs/phased-workbench.md, section 1). A mark made
+ * before versions has none.
+ */
+export const markSources = ["pattern", "model", "manual", "project"] as const;
+export type MarkSource = (typeof markSources)[number];
+
 export interface Mark {
   readonly id: number;
   readonly type: MarkType;
@@ -37,6 +45,12 @@ export interface Mark {
   readonly linkId: string;
   /** Brought here by approving another document, or by adding this one, and not yet approved here. */
   readonly isNew: boolean;
+  /** What made it; absent when that was not recorded. */
+  readonly source?: MarkSource;
+  /** Set when its row reaches only this place (filled from slice 3 of docs/designs/phased-workbench.md). */
+  readonly reach?: "here";
+  /** Set on a mark a merge made over a stretch (filled from slice 7). */
+  readonly merged?: true;
 }
 
 export const nextId = (marks: readonly Mark[]) => Math.max(0, ...marks.map((mark) => mark.id)) + 1;

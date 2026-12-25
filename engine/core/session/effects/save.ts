@@ -74,8 +74,33 @@ export function saver({ store, folder, latest, dispatch }: Saving) {
     return writing;
   }
 
+  /**
+   * The one write that makes a version exist (docs/designs/phased-workbench.md, section 7, step 6):
+   * once every write asked for before it has landed, `make` builds the record from the project as it
+   * is then, and that record is written; `landed` runs with it at once, before any later write.
+   * "failed" when a write before it, or its own, failed; "refused" when `make` gave no record.
+   */
+  function commit(make: (latest: Project) => Project | undefined, landed: (project: Project) => void): Promise<"landed" | "failed" | "refused"> {
+    const result = writing.then(async () => {
+      if (!(await saveRecord()) || !(await saveFiles())) return "failed" as const;
+      const current = latest();
+      const project = current && make(current);
+      if (project === undefined) return "refused" as const;
+      try {
+        await saveProject(store, { folder, project }, READER_TAG);
+      } catch {
+        return "failed" as const;
+      }
+      landed(project);
+      return "landed" as const;
+    });
+    writing = result.then((outcome) => outcome !== "failed");
+    return result;
+  }
+
   return {
     flush,
+    commit,
     /** The effect of every change to the project record. */
     changed: () => {
       unsaved = true;

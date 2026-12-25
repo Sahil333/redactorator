@@ -52,15 +52,19 @@ limit this folder to importing [engine/model](../model/README.md) and
     of its open findings review (docs/designs/review-undo.md) in one order,
     down to the start of the run while one goes or its review is open
     (docs/designs/mark-during-review.md, section 3)
-  - `approval`: `plan`, `confirm`, `cancel`. An approval changes the
-    approved document and the project's hidden values only; the other
-    documents are asked about its values as proposals. `plan` searches every
-    document again first, and is refused with `proposals-open` while the
-    document has a proposal it must answer. It lands the approval at once
-    (`{ landed: true }`) when it changes nothing beyond the document's review
-    state and no other document will ask. Otherwise it resolves to
-    `{ landed: false, plan }`, and the plan waits in the state for `confirm`
-    or `cancel` (`facade.ts:Session.approval`).
+  - `approval`: `plan`, `confirm`, `cancel` (docs/designs/phased-workbench.md,
+    section 7). An approval keeps the redacted file as a version, and changes
+    the approved document and the project's hidden values only; the other
+    documents are asked about its values as proposals. `plan` holds the
+    project, searches every document again, and is refused with
+    `proposals-open` while the document has a proposal it must answer, with
+    `approved`, `mark-lost`, `stale-handle` and `findings-open`; it gives the
+    plan's id, and the plan, in the state, opens the dialog while the file is
+    written. `confirm` gives the version's number, refused with
+    `not-checked-yet` and `save-failed`; `cancel` is refused with `committing`.
+  - `versions`: `start`, `discard`, `file` and `show` (section 8): New
+    version, Discard draft, a version's file in a mode (`VersionDownload`),
+    and its kept file opened to draw.
   - `documents`: `add`, whose result names in `reading` the documents written still to be read, each joining with no marks and then searched for the project's hidden values; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto or a findings review is on it; the hidden values keep its id in their lists (docs/designs/ocr-and-images.md, T40; docs/designs/phased-workbench.md, section 1)
   - `viewer`: `open`, `render`, `pageText`, `images`
   - `detection`: `run` (with an optional profile for this run only) and
@@ -127,7 +131,9 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `SessionState` holds `project`, `folder`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
   build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
-  `writtenStandIns`, `warnings` (for each document, what the check found in the last file
+  `writtenStandIns`, `shownVersion` (the handle of a version's kept file the
+  PDF worker holds to draw, as `versions.show` gave it, until another file is
+  written there), `warnings` (for each document, what the check found in the last file
   written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`,
   `proposals`: per joined document from its first search, its
   `DocumentProposals`; `approveRefused`, the code the open document's
@@ -170,10 +176,17 @@ limit this folder to importing [engine/model](../model/README.md) and
   values stand in it, `searching`, `done` or `failed` (not checked), and its
   `values`, each a `model/proposals.ts:Proposal`. While it searches, or once
   it failed, `values` are those of its last search, if any.
-- `DocumentHandle` and `ApprovalPlan`. A plan holds `hidden`, the more places
-  of its own values the approval hides in the document, `asks`, the other
-  documents that will ask about its values, and `removed`; it changes no
+- `DocumentHandle` and `ApprovalPlan`. A plan holds the `version` it makes,
+  `changes`, what it changes by value since the draft began
+  (`model/versions.ts:Changes`), `asks`, the other documents that will ask
+  about its values, `removed`, `file`, the redacted file being written,
+  ready with its check's warnings, or failed, and `committing`; it changes no
   other document.
+- `SessionState.can.answer`: whether the open document's proposals can be
+  answered, an approved document's too, whose Hide starts a draft.
+  `DocumentProposals.inVersion`: for a draft of a later version, the values
+  readable in its last version's file, which that file's Download asks about.
+  `DocumentStatus.startLost`: the lost marks of what a draft began with.
 
 ### `errors.ts`
 

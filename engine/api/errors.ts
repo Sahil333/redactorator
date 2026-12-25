@@ -62,6 +62,23 @@ export type ErrorCode =
   | "search-running"
   // A notice as a project opens: a newer release keeps a record of it that this one does not read.
   | "newer-release"
+  // Versions (docs/designs/phased-workbench.md, sections 2, 7 and 8): the document has a version and
+  // no draft, so it is not changed or approved; it has a draft already; it has no version to start
+  // from or go back to; it has no draft to discard; the approval's file is still being made; the
+  // approval's record is being written, so it can't be cancelled; a version's kept file is missing
+  // or not the one recorded.
+  | "approved"
+  | "has-draft"
+  | "no-version"
+  | "no-draft"
+  | "not-checked-yet"
+  | "committing"
+  | "version-file-changed"
+  // A notice as a project opens: an earlier release changed it on its own since this one took it
+  // over; and one taken over now with approved documents, each to be approved once more
+  // (docs/designs/phased-workbench.md, section 10).
+  | "earlier-release"
+  | "approve-again"
   // The other places of a new mark's value in its document could not be found, so only the mark itself stands.
   | "spread-failed"
   // A fault while found values were made into marks: nothing was marked.

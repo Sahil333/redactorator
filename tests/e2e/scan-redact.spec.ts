@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, markText, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, showOriginal, toScreen } from "./app";
+import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, markText, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, toScreen, newVersion } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, pointBox, vectors, wordsOf } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -177,7 +177,8 @@ test("a scan that came with no text layer leaves with none, with or without a ma
   await openFixture(page, vector.fixture);
   const unmarked = await downloadIn(page, "Redact");
   expect(textOf(unmarked).join("").trim()).toBe("");
-  await showOriginal(page);
+  // Approved for its download, so the mark goes in a draft of version 2.
+  await newVersion(page);
   await makeMark(page, vector);
   const marked = await downloadIn(page, "Redact");
   expect(textOf(marked).join("").trim()).toBe("");

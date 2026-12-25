@@ -79,8 +79,10 @@ export async function preparedFilesOf(store: Store, folder: string, document: Pr
 }
 
 /**
- * Dispatches what a document's prepared files say: its removed kinds and lost marks, and its marks
- * placed again when they moved; then tells `prepared`.
+ * Dispatches what a document's prepared files say: its removed kinds and lost marks, and its marks,
+ * visible places and what its draft began with placed again when they moved; then tells `prepared`.
+ * The lost marks of what the draft began with are kept for Discard, which lists them as lost
+ * (docs/designs/phased-workbench.md, slice 2).
  */
 export function anchorDocument(
   host: Pick<UpdateHost, "dispatch" | "change" | "prepared">,
@@ -89,9 +91,16 @@ export function anchorDocument(
   workingChanged: boolean,
   unread?: readonly PageIndex[],
 ): void {
-  const again = placed(document.marks, texts);
-  host.dispatch({ type: "documentPrepared", document: document.id, removed, lost: again.lost, ...(unread !== undefined && { unread }) });
-  if (workingChanged || again.marks !== document.marks) host.change({ type: "reanchored", document: document.id, marks: again.marks, workingChanged });
+  const marks = placed(document.marks, texts);
+  const visible = placed(document.visible, texts);
+  const start = document.draft?.start;
+  const began = start && { marks: placed(start.marks, texts), visible: placed(start.visible, texts) };
+  const startMoved = start !== undefined && began !== undefined && (began.marks.marks !== start.marks || began.visible.marks !== start.visible);
+  host.dispatch({ type: "documentPrepared", document: document.id, removed, lost: marks.lost, ...(began && { startLost: began.marks.lost }), ...(unread !== undefined && { unread }) });
+  if (workingChanged || marks.marks !== document.marks || visible.marks !== document.visible || startMoved) {
+    const placedStart = start && began && { ...start, marks: began.marks.marks, visible: began.visible.marks };
+    host.change({ type: "reanchored", document: document.id, marks: marks.marks, visible: visible.marks, ...(placedStart && { start: placedStart }), workingChanged });
+  }
   host.prepared(document.id, texts);
 }
 

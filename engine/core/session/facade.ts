@@ -26,6 +26,7 @@ import { findingsOf } from "./effects/findings";
 import { ocrQueueOf } from "./effects/ocrQueue";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
+import { versionsOf } from "./effects/versions";
 import { profileOf, projectOf } from "./effects/profile";
 import { searcherOf } from "./effects/proposals";
 import { removerOf } from "./effects/remove";
@@ -78,6 +79,8 @@ export interface SessionHost {
   readonly allowance: AllowancePort;
   /** Adds a type the user typed to the settings, once. */
   addCustomType(name: string): void;
+  /** The build's name, which each version records: its commit id, or "development". */
+  readonly build: string;
 }
 
 const done: Result<void> = { ok: true, value: undefined };
@@ -144,9 +147,9 @@ export function openSession(
     return code === undefined ? { ok: true, value: now } : { ok: false, error: { code } };
   }
   // A record that changes a document's marks resolves its open findings review again; the reading
-  // queue, and the spreads waiting to land, hear of every record.
+  // queue, the spreads waiting to land, and an update waiting for an approval's hold to end, hear of every record.
   const dispatch = (change: SessionChange, ...effects: (() => void)[]) =>
-    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed(), () => proposals.landed(change));
+    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed(), () => proposals.landed(change), () => afterHold(change));
   const saving = saver({ store, folder, latest: () => view()?.parts.record.present.project, dispatch });
   /** Dispatches a change to the project record, which saves it. */
   const change = (record: SessionChange) => dispatch(record, saving.changed);
@@ -205,12 +208,26 @@ export function openSession(
       if (open !== undefined && remade.has(open.document)) dispatch({ type: "opening", document: open.document });
     },
   });
+  /** An update needed during an approval's hold waits for its end (docs/designs/phased-workbench.md, section 7, step 1). */
+  let updateWaits = false;
+  function afterHold(change: SessionChange) {
+    if (!updateWaits || (change.type !== "approved" && change.type !== "approvalFailed" && change.type !== "approvalCancelled")) return;
+    updateWaits = false;
+    void updater.update();
+  }
+  const holding = () => {
+    const operation = view()?.parts.operation.operation;
+    return operation === "planning" || operation === "confirming";
+  };
   const source = {
     store,
     folder,
     client: host.client,
     failed: (document: DocumentId) => view()?.parts.documents.get(document)?.failed !== undefined,
-    unavailable: () => void updater.update(),
+    unavailable: () => {
+      if (holding()) updateWaits = true;
+      else void updater.update();
+    },
   };
   const queue = ocrQueueOf({
     store,
@@ -246,7 +263,16 @@ export function openSession(
     },
   };
   const proposals = searcherOf({ source, view, allowed, dispatch, change });
-  const approval = approvalOf({ source, view, allowed, dispatch, change, searched: proposals.record });
+  const approval = approvalOf({ source, codec: host.codec, view, allowed, dispatch, change, searched: proposals.record, commit: saving.commit, file: saving.file, build: host.build });
+  const versions = versionsOf({
+    source,
+    codec: host.codec,
+    allowed,
+    dispatch,
+    change,
+    giving: { latest: () => view()?.parts.standIns, file: saving.file, flush: saving.flush },
+    build: host.build,
+  });
   const { newer } = opening;
   const remover = removerOf({ store, folder, newer, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
   const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
@@ -304,7 +330,7 @@ export function openSession(
     }
     const marks = documentIn(record.present.project, handle.document)?.marks ?? [];
     const first = nextId(marks);
-    const added = built.map((target, index): Mark => ({ id: first + index, type, linkId: "", target, isNew: false }));
+    const added = built.map((target, index): Mark => ({ id: first + index, type, linkId: "", target, isNew: false, source: "manual" }));
     const lost = new Set(at.value.parts.documents.get(handle.document)?.lost ?? []);
     const replaces = [...new Set(built.flatMap((target) => markedAgain(marks.filter((each) => lost.has(each.id)), target)))];
     if (added.length === 0) return { ok: true, value: first };
@@ -350,6 +376,7 @@ export function openSession(
     proposals: proposals.commands,
     history: { undo: step("undo"), redo: step("redo") },
     approval: { plan: approval.plan, confirm: approval.confirm, cancel: approval.cancel },
+    versions,
     documents: {
       add: adder.add,
       readNext(document) {
@@ -421,16 +448,15 @@ export function openSession(
       dispatch({ type: "closeStarted" });
       // A run is stopped, and its pattern stage's hits lost, as on a reload; a model stage's are on disk already.
       await detection.end();
-      // An add, a removal, an approval being worked out or a confirm lands first; an approval waiting for its heads-up is cancelled.
+      // An add, a removal, an approval being worked out or committed, or a confirm lands first; an approval whose dialog waits is cancelled.
       await adder.settled();
       await remover.settled();
-      await approval.settled();
+      await approval.closing();
       await findings.settled();
       await updater.settled();
       // The reading ends in order: the mark on the page in hand is taken off before the worker ends (T13).
       await queue.halt();
       host.ocr.end();
-      if (view()?.parts.operation.operation === "confirming") dispatch({ type: "approvalCancelled" });
       if (!(await saving.flush())) {
         dispatch({ type: "closeFailed" });
         // The project stays open, so its documents still being read are read on.

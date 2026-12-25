@@ -81,7 +81,7 @@ const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
     await acted(page.getByRole("button", { name: "Show original pages" })).toHaveAttribute("aria-pressed", "true");
     await acted(page.getByRole("radio", { name: "Pseudonymise" })).toBeChecked();
   },
-  10: async (page) => acted(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible(),
+  10: async (page) => acted(page.getByRole("region", { name: "Phase" }).locator('li[aria-current="step"]').filter({ hasText: "Approved" })).toBeVisible(),
 };
 
 /** Plays every step, checking each did its work and stays on it until Next, then presses Next. */

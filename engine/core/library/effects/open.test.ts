@@ -92,6 +92,7 @@ async function opened(store: Store) {
     allowance: unlimited,
     codec,
     addCustomType: () => undefined,
+    build: "test",
   };
   const dispatch = (change: LibraryChange, ...effects: (() => void)[]) => {
     const revision = current.revision + 1;

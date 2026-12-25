@@ -1,6 +1,6 @@
 import type { Result } from "../../../api/errors";
 import { nextId, type Mark } from "../../../model/marks";
-import { everyDocument, type DocumentId } from "../../../model/project";
+import { everyDocument, phaseOf, type DocumentId } from "../../../model/project";
 import { keysOfMarks, spreadHere, type SpreadHere } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
 import type { SessionChange } from "../changes";
@@ -73,7 +73,7 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
   // Not through the gate: a reading that can't be had starts an update, which the gate refuses marks for.
   function failed(made: Made) {
     const document = recordOf(made.document)?.document;
-    if (document !== undefined && document.review !== "approved" && holds(document.marks, made)) dispatch({ type: "spreadFailed" });
+    if (document !== undefined && phaseOf(document) !== "approved" && holds(document.marks, made)) dispatch({ type: "spreadFailed" });
   }
 
   function start(made: Made) {

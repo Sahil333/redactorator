@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approvalLands, approve, approveButton, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved } from "./app";
+import { approvalLands, approve, approveButton, firstProject, janeRoe, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, show } from "./app";
 import { chooseProfile, openProfileChooser, profileChooser, profileEntry } from "./auto";
 import { holdApprovalSearch } from "./fakes";
 
@@ -124,16 +124,20 @@ test("the chooser can be saved with nothing selected, and the stored answer surv
 
 test("setting the profile puts no document back in review and makes no undo step", async ({ page }) => {
   await openApp(page);
-  await openPdf(page, oneWordPdf);
+  await openPdf(page, oneWordPdf, oneWordPdf);
+  await show(page, "one-word.pdf");
   await approve(page, undefined);
+  // An approved document shows no undo, nor Auto and its patterns: they are set from another document.
   const undo = page.getByRole("button", { name: "Undo" });
-  await expect(undo).toBeDisabled();
+  await expect(undo).toHaveCount(0);
+  await show(page, "one-word (2).pdf");
 
   await chooseProfile(page, ["United Kingdom", "Legal"]);
 
   expect(await storedProfile(page)).toEqual({ countries: ["uk"], industries: ["legal"] });
-  await expect(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible();
   await expect(undo).toBeDisabled();
+  await show(page, "one-word.pdf");
+  await expect(page.getByRole("region", { name: "Phase" }).locator('li[aria-current="step"]').filter({ hasText: "Approved" })).toBeVisible();
 });
 
 test("a profile set while an approval is worked out is refused, and the popover says why", async ({ page }) => {

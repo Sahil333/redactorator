@@ -5,7 +5,9 @@
 Encoders and parsers for the JSON files that the app keeps in the user's
 browser or folder across app versions:
 
-- a project's `project.json`;
+- a project's record, `project-4.json`, and an earlier build's `project.json`,
+  read only to take it over;
+- a version's `version.json` and `pseudonymised.json`;
 - each document's text;
 - each document's images;
 - each document's findings review and the record of its last run, for each
@@ -24,8 +26,21 @@ write project folders.
 - `project.ts`
   - `StoredFileProblem`: `"damaged" | "newer"`, the reason a stored file could
     not be used. It is shown to the user.
-  - `parseProject(text)` and `projectJson(project)`: format
-    `redactorator-project`, version 3. A document's `ocr: "pending"` is read
+  - `parseProject4(text)` and `project4Json(project, reader)`: format
+    `redactorator-project`, version 4, the project's record
+    (docs/designs/phased-workbench.md, section 10): `{ project, reader }`,
+    `Project4`, the reader tag it was last written with. Every field of section
+    10's shapes is read and written, those later slices fill included: a
+    document's `visible`, `draft`, `versions` and `lastVersion`, a mark's
+    `source`, `reach` and `merged`, a removed file's `lastVersion`, and the
+    project's `takenFrom`. A field it does not know is dropped; one it knows and
+    can't read makes the file `"damaged"`. It holds no review or download state,
+    and a hidden value's list is `documents`, with no `from`.
+  - `parseProject(text)`: format `redactorator-project`, versions 1 to 3, as
+    earlier builds write `project.json`, taken over in memory (`Project3`): a
+    document with marks, or in review or approved, is a first draft with an
+    empty start; `approved` says whether one was approved. Nothing writes this
+    format any more. A document's `ocr: "pending"` is read
     when present; a file without it, of any version, has every document
     joined. The project's `held`, its removed files `{ sha256, id }`, is read
     when present and not empty, and a hidden value's `from` may be absent: a
@@ -62,6 +77,18 @@ write project folders.
     `redactorator-ocr-loading`, version 1, `{ attempt: 1 | 2 }`.
   - `isFinal(outcome)`: all but `progress`; `withUnplaced(page, unplaced)`:
     the page with exactly those words marked as left out of the layer.
+- `versions.ts` (docs/designs/phased-workbench.md, section 8)
+  - `versionJson(facts)` and `parseVersionFacts(text)`: format
+    `redactorator-version`, version 1, `VersionFacts`: the version's number,
+    time, reader tag, build, appearance, pages' sizes, marks, visible places,
+    kept-visible keys, removed kinds, the check's warnings, the runs of this
+    and earlier versions, and the pages not read. It holds marked text.
+  - `pseudonymisedJson(facts)`: format
+    `redactorator-pseudonymised`, version 1, `PseudonymisedFacts`: the file's
+    name, size, hash, build, warnings and the stand-ins it writes;
+    `parsePseudonymisedFacts(text)` reads it, for the warnings a later
+    download shows again.
+  - Each parser returns undefined for a file it can't use.
 - `findings.ts` (docs/designs/auto-mode.md, Technical Plan, section 5)
   - `parseHits(text)` and `hitsJson(stored)`: format `redactorator-hits`,
     version 1, `{ run, notSearched, hits }` (`StoredHits`). It holds the found
@@ -69,7 +96,8 @@ write project folders.
   - `parseState(text)` and `stateJson(state)`: format
     `redactorator-findings-state`, version 1, `FindingsState`: `{ kind:
     "open", run, changes }`, the user's changes by finding key (`ticked`,
-    `type` and `moves`, each move `{ edge, adds }` or `{ edge, removes }`), or
+    `type` and `moves`, each move `{ edge, adds }` or `{ edge, removes }`, and
+    `reach`, `unticked` and `more`, which slice 4 fills and this build keeps), or
     `{ kind: "dropped", reason }`, `"reader-changed"` or `"text-changed"`
     (`DroppedReason`). A change holding `candidate` or `edge`, as an older
     build wrote it, makes the file one this build cannot read.
@@ -133,12 +161,16 @@ write project folders.
   hidden value gains an optional `documents`, its list. One stored without
   it, as every earlier build writes it, is read with the document of its
   `from` and every document that marks it; each id is listed once
-  (`project.ts:withLists`). `projectJson` writes the list as `documents` and,
-  as `from`, the first document of the list that is still in the project, or
-  no `from` when none is (`project.ts:storedValue`). An earlier build drops
-  the list when it saves, and it is worked out again on the next read. A
+  (`project.ts:withLists`). Slice 1 wrote the list as `documents` and, as
+  `from`, the first document of the list still in the project; from slice 2
+  nothing writes this format. An earlier build drops the list when it saves,
+  and it is worked out again on the next read. A
   `documents` that is not a list of document ids makes the file `"damaged"`
   (`project.ts:parseHiddenValue`).
+- From the phased workbench's slice 2 the record is format 4, a file of its
+  own, `project-4.json`, which no earlier build reads, so its version is not
+  raised in `project.json` (docs/designs/phased-workbench.md, section 10).
+  Versions 1 to 3 are read to take them over.
 - A record that fails any field check makes the whole file `"damaged"`
   (`parseProject`, `parseDocument`, `parseSettings`).
 - Stored text must have one entry per page, and its boxes must account for
@@ -154,7 +186,7 @@ write project folders.
   value is linked, so links never chain (`standIns.ts:givenRefused`,
   `standIns.ts:linksRefused`).
 - `standInsJson` writes each record's and link's fields in a fixed order, with
-  no indentation, as `projectJson` does, so the same table is always the same
+  no indentation, as `project4Json` does, so the same table is always the same
   bytes (`standIns.ts:standInsJson`).
 - Settings need a valid `appearance` (`parseAppearance`), custom mark types
   must be non-blank strings, `auto` one of `autoRuns` and each `kinds` entry

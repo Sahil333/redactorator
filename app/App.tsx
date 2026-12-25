@@ -24,6 +24,9 @@ import { useProblem } from "./useProblem";
 import { useProjectsFolder } from "./useProjectsFolder";
 import { pageFailures } from "./useMessages";
 
+/** The build's name, which each version records: `deploy/release` hands the commit id as `VITE_BUILD`. */
+const build: string = import.meta.env.VITE_BUILD ?? "development";
+
 // Labelling mode, for building the evaluation dataset: open the app with ?label.
 const labelling = new URLSearchParams(window.location.search).has("label");
 
@@ -306,7 +309,7 @@ export function App() {
     account.id,
     library,
     (first) => {
-      setFacade(createBrowserEngine(first, allowance));
+      setFacade(createBrowserEngine(first, allowance, build));
       project.openFromAddress(takeOpenProject(account.id));
     },
     (error) => (error === undefined ? problem.drop() : problem.raise(folderProblemText(error))),

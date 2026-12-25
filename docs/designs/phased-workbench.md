@@ -1,8 +1,9 @@
 # A workbench in phases, with document versions
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Draft. Reviewed as a whole and rewritten, then slices 1 and 2 reviewed and corrected. Nothing
-    is built.
+*   **Status:** Draft. Reviewed as a whole and rewritten, then slices 1 and 2 reviewed and corrected. Slice 1
+    is built (pull request 232); slice 2 is built in one pull request, with the owner's decisions after its
+    prototype written in here.
 *   **Date:** 2026-12-25
 
 --------------------------------------------------------------------------------
@@ -89,7 +90,7 @@ screens least.
 *   **G2. The list is the file.** Every place of a listed value is in the list, ticked or not. The ticked
     places are hidden, in the preview and in the approved file, and approving hides nothing else.
 *   **G3. A version gives back exactly any file made from it,** whatever later builds do. The redacted file is
-    made at approval, the pseudonymised one at its first download.
+    made at approval, the pseudonymised one the first time it is shown or downloaded.
 *   **G4. Nothing is reworked.** A new version starts with everything the last one had. What is new is flagged
     and listed first.
 *   **G5. The user's choice wins.** Without saying so, the app never hides a place the user left visible, and
@@ -118,9 +119,8 @@ read back after version 2 is approved and after an update, has the hash recorded
 
 ## Open Questions
 
-*   **A file without approving.** Today's preview download stays until slice 6. Whether it stays after that is
-    the owner's to decide before slice 6. Without it, saving a file always makes a version. With it, some
-    files leave with no record.
+*   **A file without approving.** Settled by the owner on 25 December 2026, after trying slice 2: a preview is
+    never downloaded, anywhere in the app. Saving a file always makes a version.
 *   **How long an approval takes, and how much disk space it uses.** Writing a 100-page scan took 17 to 28
     seconds under Node ([ocr-and-images.md](./ocr-and-images.md), section on measurements), so the dialog says
     that the file is being made. Slice 2 measures both in the app, and the owner decides from them whether
@@ -160,7 +160,7 @@ The last column of the build plan says in which slice each journey is tested as 
 *   **When** the user presses New version, unticks "Project Heron", runs Auto again, which finds a phone
     number, and approves.
 *   **Then** the dialog lists the number as newly hidden and "Project Heron" as no longer hidden. Version 1
-    can still be downloaded; the list of versions labels it "Replaced by version 2".
+    can still be downloaded from the list of versions.
 
 ### CUJ 5: A value from another document
 
@@ -267,15 +267,46 @@ hide it.
 
 The phase is worked out from the record, so it can't disagree with it.
 
+From slice 2 a band under the top bar shows the open document's phase (owner, 25 December 2026, after the
+prototype of slice 2): the file's name, then one line of three steps, Auto, In review and Approved, a few
+words on the current step only, and the phase's main button at the band's end. Until slice 6 the main
+button is Approve in the Auto phase and in Review, and Download in Approved. The steps are not buttons;
+each step's state is said in words as well as drawn, and each change of the current step is announced.
+The line into a step is thick, and takes the done colour once the step is reached, so the colour moves
+along as the steps do. While a tab that is not a document's is in front, Stand-ins or a restored reply, the
+band keeps its height and shows that tab's own line instead, its name and what it holds ("Stand-ins · 4
+values", with an icon of two arrows chasing each other round; "Restore · reply.txt"), with no steps or
+buttons, so nothing below moves (owner, 25 December 2026, after trying slice 2).
+
+| Step | Its words while current |
+|---|---|
+| Auto | "Not run yet"; during a first run, "Page 2 of 3". A draft no run has touched names this step "Marked by hand", drawn dashed |
+| In review | The first that holds: a run going, "Auto: page 2 of 3"; findings open, "6 findings to accept or close"; the search running, "Checking"; failed, "Couldn't check"; proposals, "2 to answer"; lost marks, "1 lost place"; a draft of a later version, "Draft of version 2"; else "3 values", or "Nothing listed" |
+| Approved | "Version 2", or with values hidden elsewhere readable in it, "2 to check": "Approved · 2 to check" |
+
+A control of the top bar that can't be used in the document's phase is not shown: an approved document
+shows no marking tools, undo, redo or Auto. One only off for the moment stays, greyed, with its reason on
+it: Approve while values wait or a check runs, Undo with nothing to undo in a draft. No phase has a
+preview download: a file is had by approving (owner, 25 December 2026). While a draft of a later version is open, the band shows Discard draft beside Approve, off with its
+reason while Auto runs; the earlier versions download from the Versions menu, and a later draft has no
+preview download (owner, 25 December 2026, after trying slice 2, replacing "Download version 1" and the
+"⋯" menu). In Approved the marks panel shows no remove crosses, since none could be used.
+
 | Phase | When | Main button | Also in the bar |
 |---|---|---|---|
 | Auto | No draft and no version | Run Auto | Skip, patterns, model on or off, marking tools |
 | Review, a run going | A draft, and Auto runs on it | Stop | Marking tools, undo and redo, preview |
-| Review | A draft | Approve | The same; Run Auto again with its patterns and model; and once there is a version: Discard draft, the version's Download |
+| Review | A draft | Approve | The same; Run Auto again with its patterns and model; and once there is a version: Discard draft, and no preview download |
 | Approved | A version and no draft | Download | Report, New version, older versions |
 
 Add documents, Restore and Settings stay in every phase. The Redact and Pseudonymise switch stands beside the
-preview, and in Approved it says which file the preview button and Download give.
+preview and says which pages the eye shows. A version's Download never follows it: Download opens a short
+menu, Redacted, Pseudonymised, or Both (.zip), and each version in the Versions menu offers the same three
+(owner, 25 December 2026, after trying slice 2).
+
+A first draft that holds only values taken from other documents at the gate, with no run and no mark made by
+hand, is still shown at Auto, "Not run yet", in the band and the document list, so running Auto stays the
+next step; it is never shown as "Marked by hand" (owner, 25 December 2026). The engine keeps it a draft.
 
 | Event | From | To |
 |---|---|---|
@@ -406,8 +437,10 @@ a gap in the numbers.
     turns up, it stops and shows the gate.
 3.  **Plan.** The marks, `visible`, the version's entry, no draft, and `project.hidden`. Settling and
     completing are part of the plan: nothing lands yet.
-4.  **The dialog opens.** It lists what is newly hidden and no longer hidden since `draft.start`, the places
-    step 2 added, the values with places left visible, how many other documents will need checking ("2 other
+4.  **The dialog opens.** It counts, in one line and with no lists (owner, 25 December 2026): "3 newly
+    hidden, 1 no longer hidden" since `draft.start`, a part that is zero left out, the values whose places
+    step 2 added counted as newly hidden; for a first version "3 values hidden", or "Nothing is hidden.";
+    with nothing changed, "Nothing has changed." Then how many other documents will need checking ("2 other
     documents will need checking."), and what preparing the
     file removed. Behind it the redacted file is written from the planned marks, and checked, while a line
     says "Making the file…". The worker reports no amount done, so the line shows none.
@@ -447,7 +480,8 @@ It sits beside the reader tags' folders, as OCR words do, since a build may make
 The project's copies, moves and imports take it with them. A downloaded file's name carries its version:
 `Lease-v2-redacted.pdf`.
 
-**The pseudonymised file** is made at its first download, from the version's marks, always placed again on the
+**The pseudonymised file** is made the first time it is shown or downloaded (owner, 25 December 2026: the
+preview shows at once, with no "Made at its first download."), from the version's marks, always placed again on the
 current working copy's text, in the version's colour. It is kept, read back and recorded before it is handed
 over, so no file is out that can't be had again. If a mark is lost or the table of stand-ins can't be read,
 the app says that this version can't be pseudonymised, and offers New version. Its warnings show as a file's
@@ -458,7 +492,9 @@ Only making the pseudonymised file, and showing pages, need the document. A docu
 when its original is gone, still offers its versions, and counts as not checked for proposals.
 
 **Showing a version.** In Approved, the preview button shows the kept file, whatever the settings are now.
-With no pseudonymised file yet it says "Made at its first download."
+With no pseudonymised file yet it makes it, keeps it and shows it, so a download afterwards gives back that
+file. A pseudonymised file on show explains its stand-ins on hover, as the preview does: the stand-ins it
+writes come from its `pseudonymised.json` (owner, 25 December 2026).
 
 **A kept file that is missing or whose hash differs** is never made again under its number. The app says "This
 file was changed or removed outside the app", and offers New version.
@@ -477,11 +513,12 @@ twice.
 | Approved, still being searched | On. The press waits for the search, then downloads or asks, unless another document comes in front or the document stops being approved first |
 
 From slice 2 a version's Download is always available, in every phase, and asks nothing more than the line
-above. An older version is labelled "Replaced by version 2" in the list of versions, and the latest one,
-while its draft hides letters it shows, "Your draft hides more". The second compares the letters covered in
-`draft.start` and in the draft, findings settled, on one text, by the rule the resolver has
-(`engine/model/resolver.ts:64-71`). It does not count, so it sees an "Only here" moved from the wrong "30" to
-the right one. The kept files of a document that can't be opened stay available.
+above: the latest version's asks while a value hidden elsewhere is readable in its file, inside a draft
+too, where that file is what the draft began with (CUJ 6). The versions are a menu in the top bar (owner,
+25 December 2026), newest first, each under its number, date and size, with its three downloads: Redacted,
+Pseudonymised, and Both, the two in one .zip made in the browser. No version carries a label such as
+"Replaced by version 2" (owner, after trying slice 2). There is no label for a draft that hides more than its version, so no comparison of letters is
+made. The kept files of a document that can't be opened stay available.
 
 ### 9. Proposals and the gate, and the report
 
@@ -599,7 +636,7 @@ nothing. A field it does not know is dropped. One it knows and can't read makes 
 project-4.json     today's fields, version 4, and
                    reader: ReaderTag;  takenFrom?: { path, sha256 }
   document         today's, without review and download, and
-                   visible: Mark[];  versions: Version[]
+                   visible: Mark[];  versions: Version[];  lastVersion?: number
                    draft?: { from?: number;  start: { marks, visible, shown };  runs: Run[] }
   Mark             today's, and source?: "pattern" | "model" | "manual" | "project"
                    reach?: "here";  merged?: true
@@ -616,7 +653,9 @@ version.json       number;  approved;  reader;  build;  appearance;  pages: { wi
 pseudonymised.json name;  size;  sha256;  build;  warnings: CheckReport;  standIns
 ```
 
-A pseudonymised file's hash is in the record and in its own facts; the record's counts. The report's counts
+A document's `lastVersion` is the number a removed file's entry handed back as the file was added again
+(section 8); it is dropped once the document has a version of its own. A pseudonymised file's hash is in the
+record and in its own facts; the record's counts. The report's counts
 are worked out from `marks`.
 
 **Two rules for originals,** in slice 1, so that every release that can be gone back to has them. A new
@@ -796,7 +835,7 @@ gate, which needs a second document, nor merging.
 | Slice | What the user sees after it | Still worse than today if work stops here | Journeys tested as written |
 |---|---|---|---|
 | **1. Proposals** | Other documents ask, in a strip at the top of the Marks panel, and no longer change. Download off until answered, and one line before an approved file's | A value stays readable elsewhere until it is answered, in each document | 5, but for the version it starts |
-| **2. Versions** | Approve keeps the file. Approved documents are read-only, with New version, Discard draft and older versions | Approved documents need approving once more. Approving waits for the file | 5, 6, 7, 9 |
+| **2. Versions** | Approve keeps the file. Approved documents are read-only, with New version, Discard draft and older versions. The phase band | Approved documents need approving once more. Approving waits for the file | 5, 6, 7, 9 |
 | **3. Only here** | The second target in the type picker. Visible places in the Marks panel, with ticks | Nothing more | 2 |
 | **4. More places** | "9 more places" in a finding's row. Findings survive an app update | Nothing more | 3, 8 |
 | **5. One confirmation** | Approve takes the findings with it, and the preview hides the ticked ones. Accept and Close are gone; the tabs stay | A run's findings can be unticked, not thrown away together | 1, 4, 10 |
@@ -804,8 +843,8 @@ gate, which needs a second document, nor merging.
 | **7. Merge across sections** | Merging any rows, and Split | Nothing more | |
 | **8. The report** | Report, for every version since slice 2 | Nothing more | |
 
-**The safest pause is after slice 5.** Slice 2 is the largest. It is two pull requests, the record and then
-versions, in one release: no release holds the first alone.
+**The safest pause is after slice 5.** Slice 2 is the largest. It is one pull request of two commits, the
+record and then versions, so `main` never holds the first alone.
 
 Each slice changes the README beside each folder it touches, adds a note at the top of each design it
 overrides, and changes the tour as section 11 says. New files fall in zones `.fallowrc.json` has.
@@ -825,7 +864,7 @@ Each returns a `Result`. "Busy" stands for the refusals the gate gives today whi
 | `versions.start(document)` | 2 | Nothing | Busy; `has-draft`; `no-version` |
 | `versions.discard(document)` | 2 | Nothing | Busy; `busy-detecting`; `no-version`; `no-draft` |
 | `versions.file(document, number, mode)` | 2 | The bytes, and the check's warnings for a file made now | `version-file-changed`. For a file made now also busy, `mark-lost`, `stand-ins-unreadable`, `save-failed`, and `stale-handle` when the document is not the open one |
-| `versions.show(document, number, mode)` | 2 | The pages to show | Busy; `stale-handle`; `version-file-changed`; `not-made-yet` |
+| `versions.show(document, number, mode)` | 2 | The pages to show | Busy; `stale-handle`; `version-file-changed`; for a pseudonymised file made now, as `versions.file` |
 | `marks.add`, `marks.addAll` | 3 | As today, with `reach` | As today, and `approved` from slice 2 |
 | `marks.setHidden(document, places, hidden)` | 3 | Nothing. `places` are mark ids, of `marks` or `visible` | Busy; `approved`; `unknown-mark` |
 | `marks.setReach(document, key, reach)` | 3 | Nothing. "Every place" ticks all; "only here" changes no tick | Busy; `approved`; `unknown-mark` |
@@ -881,11 +920,11 @@ value is still on the project's list, must pass as it is.
 
 ### Slice 2. Versions
 
-**First pull request, the record:**
+**First commit, the record:**
 
 | File | What changes, and why |
 |---|---|
-| `engine/model/project.ts`, `engine/model/marks.ts` | The shapes of section 10, those that later slices fill included. `download` goes. `review` stays until the second pull request, so that approving works in the first; no release holds the first alone |
+| `engine/model/project.ts`, `engine/model/marks.ts` | The shapes of section 10, those that later slices fill included. `download` goes. `review` stays until the second commit, so that approving works in the first; `main` never holds the first alone |
 | `engine/core/formats/project.ts` | Reads and writes format 4 whole; reads formats 1 to 3 and takes them over |
 | `engine/core/formats/findings.ts`, `engine/core/stored/findings.ts`, `modelFindings.ts` | The new names, copied from the old once. A change may hold the reach, the places unticked and whether "more places" is ticked: read and kept from here, filled from slice 4 |
 | `engine/core/stored/projects.ts` | The one record, the order of reading, taking over, the path and hash it came from, and what each kind of copy takes (section 10) |
@@ -893,7 +932,7 @@ value is still on the project's list, must pass as it is.
 | `engine/core/session/effects/reprepare.ts`, `changes.ts`, `slices/marks.ts` | `visible` and `draft.start` are placed on a new text as marks are. A mark of `draft.start` that can't be placed is listed as lost after Discard |
 | `engine/core/session/effects/remove.ts` | Deletes the findings files of format 3 too |
 
-**Second pull request, versions:**
+**Second commit, versions:**
 
 | File | What changes, and why |
 |---|---|
@@ -913,7 +952,8 @@ value is still on the project's list, must pass as it is.
 | `engine/core/session/gate.ts`, `changes.ts`, `selectors.ts`, `slices/output.ts`, `engine/api/*.ts` | The hold; `approved`; a run started by the user makes a draft, and is refused in Approved, as Accept is; an unticked place of `visible` is never spread to; the commands and state |
 | `engine/core/createEngine.ts`, `engine/host-browser/createBrowserEngine.ts`, `app/App.tsx`, `deploy/release` | The build's name. `deploy/release` hands its commit id to the build as `VITE_BUILD`; without it, "development" |
 | `app/tourSteps.ts` | The last step, as section 11 says |
-| `app/ApproveDialog.tsx`, `app/VersionsMenu.tsx`, `app/TopBar.tsx`, `app/DownloadWarning.tsx`, `app/RemoveDocumentDialog.tsx`, `app/download.ts`, `app/useCleanedView.ts`, `app/errors.ts` | The dialog, with "Making the file…" and the warnings. The menu of older versions, with their sizes, is new, and shows for a document that can't be opened. New version, Discard draft, the labels "Replaced by version 2" and "Your draft hides more" in the list of versions, a version's Download always on, how many versions a removal deletes, and the kept file on show |
+| `app/ApproveDialog.tsx`, `app/VersionsMenu.tsx`, `app/TopBar.tsx`, `app/DownloadWarning.tsx`, `app/RemoveDocumentDialog.tsx`, `app/download.ts`, `app/useCleanedView.ts`, `app/errors.ts` | The dialog, with its counts, "Making the file…" and the warnings. The menu of versions in the top bar, with their dates and sizes, is new, and shows for a document that can't be opened. New version, Discard draft, a version's Download always on, as a menu of its redacted file, its pseudonymised one, or both in a .zip, how many versions a removal deletes, and the kept file on show. The controls an approved document can't use are not shown |
+| `app/PhaseBand.tsx`, `app/BandActions.tsx`, `app/ProjectView.tsx` | New. The band of section 2, with its main button, a later draft's "Download version 1" and its "⋯" menu |
 
 **Tests.** New: `versions.spec.ts`: CUJs 6, 7 and 9, a second version with a mark removed; a store that fails
 at each write of section 7, step 6; Cancel before and after the check; another document opened meanwhile; an
@@ -1057,6 +1097,9 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the review | Every place in the list, ticked or not. A second run settles the first. A notice in place of the question about earlier releases. One tick for more places. No gate in the Auto phase. No deleting of one version's files. Proposals built first |
 | After the prototype of slice 1 (25 December 2026) | Fewer words. The gate says "These values are hidden in other documents", and neither it nor a row says which document. Arrows step through every proposed place. The approval dialog says "2 other documents will need checking." The message after an approval is "Lease.pdf is approved." A document not approved can't be downloaded while it shows an unanswered value, or while it is searched; an approved one always downloads, after one line. A version's Download is always available. The home page is option C, one page from start to end: "Add documents", "Review what to hide", "Approve and download", folded under "How it works" once there are projects; "Change it later" waits for slice 2 |
 | After the owner tried slice 1 (25 December 2026) | The Marks panel loses its views, "This document", "Whole project" and "New", with nothing in their place. Each row of the gate has its own arrows through its places, in place of one set for the gate. The page outlines every proposed place, the one stepped to stronger. Hide and Keep visible side by side, alike in outline, Hide filled. The gate's values under a heading per type. An accent bar down its left edge, chosen from four drawings, sets the gate apart; the place counts keep their room so the arrows stay put |
+
+| After the owner tried slice 2 (25 December 2026) | A version's pseudonymised file is made the first time it is shown or downloaded. Download is a menu of Redacted, Pseudonymised and Both (.zip), never following the switch. A later draft's band has Discard draft beside Approve. No "Replaced by version 2". No remove crosses in Approved, and its marks panel's type and places are plain readable text. Thick step lines in the done colour. The Stand-ins and Restore tabs keep the band's height with their own line. The stand-in helper shows in Approved. No preview download anywhere. Gate answers alone leave a new document at Auto |
+| After the prototype of slice 2 (25 December 2026) | The approval dialog counts and lists nothing: "3 newly hidden, 1 no longer hidden", "3 values hidden" for a first version, "Nothing has changed." A control the document's phase can't use is not shown; one only off for the moment stays greyed with its reason. No "Your draft hides more" label. The versions are a menu in the top bar. The phase band comes with slice 2, not slice 6. A later draft keeps its version's Download beside Approve, and a "⋯" menu with the preview's download and Discard draft. An approved document's Download is always on, with slice 1's line while values wait |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
 once Accept is gone, a user must be able to untick what an approval would add.

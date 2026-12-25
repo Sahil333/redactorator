@@ -10,7 +10,6 @@ import type { CheckCode } from "../../engine/model/check";
 import readingPage from "../../fixtures/reading-page.json" with { type: "json" };
 import {
   approve,
-  downloadButton,
   downloadIn,
   drawBox,
   expectFound,
@@ -23,7 +22,6 @@ import {
   openPdf,
   projectFolder,
   saved,
-  saveFile,
   setMode,
   show,
   showOriginal,
@@ -31,9 +29,9 @@ import {
   storedText,
   warnedPlaces,
   type PointBox,
-  READER,
   asks,
   hideAll,
+  downloadVersionFile,
 } from "./app";
 import { test } from "./coverage";
 import { failWrites, restoreWrites } from "./fakes";
@@ -224,7 +222,7 @@ test("decision 56: a value with a bracket at its end is hidden across documents 
   await judge(brackets, own, [orderOf("PHONE_1", "Ring ", ", or write."), standInAt(1, ringPhone, "PHONE_1")]);
 });
 
-test("CUJ 17: setting the switch changes nothing; the first pseudonymised file gives every document's values stand-ins, in order, and saves them", async ({ page }) => {
+test("CUJ 17: setting the switch changes nothing; the first pseudonymised file gives its own document's values stand-ins, in order, and saves them", async ({ page }) => {
   const files = ["pseudonym-two-values.pdf", "pseudonym-short-value.pdf", "pseudonym-rise.pdf"];
   await openApp(page);
   await openPdf(page, ...files.map((file) => fixturePath(`fixtures/${file}`)));
@@ -238,24 +236,22 @@ test("CUJ 17: setting the switch changes nothing; the first pseudonymised file g
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const before = await storedText(page, `${folder}/.localguard/${READER}/project.json`);
+  const before = await storedText(page, `${folder}/.localguard/project-4.json`);
 
   await setMode(page, "Pseudonymise");
   await saved(page);
-  expect(await storedText(page, `${folder}/.localguard/${READER}/project.json`)).toBe(before);
+  expect(await storedText(page, `${folder}/.localguard/project-4.json`)).toBe(before);
   expect(await storedText(page, `${folder}/.localguard/stand-ins.json`)).toBeUndefined();
 
   await eyeButton(page).click();
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
-  // Documents as the project lists them (by name), then pages, then the place on the page.
+  // Its own document's values only (docs/designs/phased-workbench.md, slice 2), by page, then by place on the page.
   await expect
     .poll(async () => JSON.stringify(await storedText(page, `${folder}/.localguard/stand-ins.json`)))
-    .toContain("PERSON_3");
+    .toContain("PHONE_1");
   expect(await storedJson(page, `${folder}/.localguard/stand-ins.json`)).toMatchObject({
     given: [
-      { standIn: "PERSON_1", text: "Augustina Pemberton" },
-      { standIn: "PERSON_2", text: "Al" },
-      { standIn: "PERSON_3", text: "Jane Roe" },
+      { standIn: "PERSON_1", text: "Jane Roe" },
       { standIn: "PHONE_1", text: "0161 496 0123" },
     ],
   });
@@ -293,10 +289,9 @@ test("CUJ 20: a name drawn as shapes under its hidden text gives out the pseudon
   await markText(page, 1, [150, 79.1, 240.7, 95.6], "Person");
   await setMode(page, "Pseudonymise");
   await eyeButton(page).click();
-  if (await expectFound(page, "drawing-under-value", 1, "Pseudonymise")) {
+  const givenOut = await expectFound(page, "drawing-under-value", 1, "Pseudonymise");
+  if (givenOut) {
     await expect(warnedPlaces(page, 1)).toHaveCount(1);
-    const output = await saveFile(page, () => downloadButton(page).click());
-    expect(basename(output)).toBe("pseudonym-drawn-name-pseudonymised-preview.pdf");
     await showOriginal(page);
   }
   // Redact judges the same drawing by its own rule: the name's box covers part of it. Its file's warning takes the place of the last.
@@ -304,6 +299,12 @@ test("CUJ 20: a name drawn as shapes under its hidden text gives out the pseudon
   await eyeButton(page).click();
   await expectFound(page, "partly-covered-drawing", 1, "Redact");
   await expect(page.getByRole("alert")).toHaveCount(1);
+  // Once approved, the pseudonymised file is given out.
+  if (givenOut) {
+    await approve(page, undefined);
+    const output = await downloadVersionFile(page, "pseudonymised");
+    expect(basename(output)).toBe("pseudonym-drawn-name-v1-pseudonymised.pdf");
+  }
 });
 
 test("a drawn box that holds the whole drawn name, its curve's reach included, makes the file in Pseudonymise with the name still marked", async ({ page }) => {

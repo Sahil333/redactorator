@@ -12,13 +12,6 @@ const words = {
   retry: "Try again",
 };
 
-/** Why a file not yet approved can't be downloaded: its document is still checked, could not be, or shows a value hidden elsewhere that waits for an answer. */
-function offReason(proposals: DocumentProposals | undefined): string | undefined {
-  if (proposals === undefined || proposals.search === "searching") return errorText({ code: "search-running" });
-  if (proposals.search === "failed") return errorText({ code: "search-failed" });
-  return proposals.values.length > 0 ? errorText({ code: "proposals-open" }) : undefined;
-}
-
 /** What stands before an approved file's download: values hidden elsewhere that are readable in it, or a check that failed. */
 type Asking = { readonly kind: "readable"; readonly count: number } | { readonly kind: "failed" };
 
@@ -59,12 +52,13 @@ function AskFirst({ asking, onAnyway, onOther, onClose }: { readonly asking: Ask
   );
 }
 
-interface DownloadRules {
+interface DownloadRules<T> {
   /** The document in front, and whether it is approved. */
   readonly document: DocumentId | undefined;
   readonly approved: boolean;
   readonly proposals: DocumentProposals | undefined;
-  readonly download: () => void;
+  /** Downloads the file `choice` names. */
+  readonly download: (choice: T) => void;
   /** Brings the gate forward. */
   readonly onCheck: () => void;
   /** Checks the document again, after a check that failed. */
@@ -73,54 +67,51 @@ interface DownloadRules {
 
 /**
  * Download and the values hidden in other documents (docs/designs/phased-workbench.md, section 8):
- * a file not yet approved can't be downloaded, the preview too, while its document is still
- * checked, could not be, or shows such a value unanswered; `off` says why. An approved file always
+ * only an approved document's file is downloaded, never a preview (owner, 25 December 2026). It always
  * downloads, after one line when such values are readable in it or the check failed: Download
  * anyway, or Check, or Try again. While the approved document is still checked, the press waits
  * for the check, then downloads or asks, unless another document comes in front or the document
  * stops being approved first.
  */
-export function useDownloadRules({ document, approved, proposals, download, onCheck, onRetry }: DownloadRules) {
-  const [asked, setAsked] = useState<Asking | undefined>(undefined);
-  const [waitingFor, setWaitingFor] = useState<DocumentId | undefined>(undefined);
-  if (waitingFor !== undefined && waitingFor !== document) setWaitingFor(undefined);
-  const waiting = waitingFor !== undefined && waitingFor === document;
+export function useDownloadRules<T>({ document, approved, proposals, download, onCheck, onRetry }: DownloadRules<T>) {
+  const [asked, setAsked] = useState<{ readonly asking: Asking; readonly choice: T } | undefined>(undefined);
+  const [waitingFor, setWaitingFor] = useState<{ readonly document: DocumentId; readonly choice: T } | undefined>(undefined);
+  if (waitingFor !== undefined && waitingFor.document !== document) setWaitingFor(undefined);
+  const waiting = waitingFor !== undefined && waitingFor.document === document;
   const searching = proposals === undefined || proposals.search === "searching";
-  const goOn = useEffectEvent(() => {
+  const goOn = useEffectEvent((choice: T) => {
     if (!approved) return;
     const asking = askingOf(proposals);
-    if (asking === undefined) download();
-    else setAsked(asking);
+    if (asking === undefined) download(choice);
+    else setAsked({ asking, choice });
   });
   useEffect(() => {
-    if (!waiting || searching) return;
+    if (!waiting || searching || waitingFor === undefined) return;
     setWaitingFor(undefined);
-    goOn();
-  }, [waiting, searching]);
+    goOn(waitingFor.choice);
+  }, [waiting, searching, waitingFor]);
   const dialog = asked !== undefined && (
     <AskFirst
-      asking={asked}
+      asking={asked.asking}
       onAnyway={() => {
         setAsked(undefined);
-        download();
+        download(asked.choice);
       }}
       onOther={() => {
         setAsked(undefined);
-        if (asked.kind === "failed") onRetry();
+        if (asked.asking.kind === "failed") onRetry();
         else onCheck();
       }}
       onClose={() => setAsked(undefined)}
     />
   );
   return {
-    /** Why Download is off, for a file not yet approved. */
-    off: approved ? undefined : offReason(proposals),
     /** Whether a download of the approved file waits for its document's check. */
     waiting,
-    onDownload: () => {
-      if (!approved) download();
-      else if (searching) setWaitingFor(document);
-      else goOn();
+    onDownload: (choice: T) => {
+      if (!approved) download(choice);
+      else if (searching && document !== undefined) setWaitingFor({ document, choice });
+      else goOn(choice);
     },
     dialog,
   };

@@ -8,7 +8,7 @@ import { parseHit, type FindingPlace, type Hit } from "../../model/findings";
 import { isPageIndex, type PageIndex } from "../../model/geometry";
 import { isName, isOffset, isRecord, parseAll } from "../../model/guards";
 import type { Owned } from "../../model/resolver";
-import { parseCounts, parsePages } from "./findings";
+import { parseCounts, parsePages, parsePlace } from "./findings";
 import { oneOf, versioned } from "./project";
 
 const MODEL_HITS_FORMAT = "redactorator-model-hits";
@@ -42,12 +42,6 @@ const absentOrRead = (stored: unknown, parsed: unknown) => stored === undefined 
 const parseCode = (value: unknown) => oneOf(detectionErrorCodes, value);
 const parseEnded = (value: unknown) => oneOf(runEndings, value);
 const parseThreads = (value: unknown) => (isOffset(value) && value > 0 ? value : undefined);
-
-function parsePlace(value: unknown): FindingPlace | undefined {
-  if (!isRecord(value)) return undefined;
-  const { page, start, end } = value;
-  return isPageIndex(page) && isOffset(start) && isOffset(end) && start < end ? { page, start, end } : undefined;
-}
 
 function parseOwned(value: unknown): Owned | undefined {
   if (!isRecord(value)) return undefined;

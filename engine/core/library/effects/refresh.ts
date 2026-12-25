@@ -1,6 +1,6 @@
 import type { EngineError, Result } from "../../../api/errors";
 import type { ProjectSummary } from "../../../api/state";
-import { everyDocument } from "../../../model/project";
+import { everyDocument, phaseOf } from "../../../model/project";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import { listProjects, type ProjectEntries } from "../../stored/projects";
 import type { LibraryHost } from "../host";
@@ -19,7 +19,7 @@ export const summaries = (entries: ProjectEntries): ProjectSummary[] =>
       name: project.name,
       archived: project.archived,
       marks: documents.reduce((sum, document) => sum + document.marks.length, 0),
-      approved: documents.filter((document) => document.review === "approved").length,
+      approved: documents.filter((document) => phaseOf(document) === "approved").length,
       documents: documents.length,
     };
   });

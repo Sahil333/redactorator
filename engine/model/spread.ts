@@ -7,7 +7,7 @@ import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
-import { markKey, markName, nextId, type Mark, type MarkTarget, type TextTarget } from "./marks";
+import { markKey, markName, nextId, type Mark, type MarkSource, type MarkTarget, type TextTarget } from "./marks";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 
 /** How far a stand-in reaches in the project: the places it is written, and the documents they are in. */
@@ -80,11 +80,21 @@ function targetAt(texts: readonly PageText[], place: Place, image: ImageAnchor |
   return text && textTargetAt(text, place);
 }
 
-/** A mark of `value` at `place`, unless a mark there already holds it. */
-function placeMark(marks: readonly Mark[], value: HiddenValue, texts: readonly PageText[], place: Place): Mark | undefined {
+/** A mark of `value` at `place`, with the source of the mark it spreads, unless a mark there already holds it. */
+function placeMark(marks: readonly Mark[], value: HiddenValue, texts: readonly PageText[], place: Place, source: MarkSource | undefined): Mark | undefined {
   const held = "box" in place ? coveredBox(marks, place.page, place.box) : markedText(marks, place);
   const target = held ? undefined : targetAt(texts, place, value.image);
-  return target && { id: nextId(marks), type: value.type, linkId: "", isNew: false, target };
+  return target && { id: nextId(marks), type: value.type, linkId: "", isNew: false, target, ...(source && { source }) };
+}
+
+/** The source of each of `marks`' values, by key: a place a value spreads to is marked as the mark it spreads was. */
+function sourcesByKey(marks: readonly Mark[]): Map<string, MarkSource | undefined> {
+  const sources = new Map<string, MarkSource | undefined>();
+  for (const mark of marks) {
+    const key = markKey(mark);
+    if (key !== undefined && !sources.has(key)) sources.set(key, mark.source);
+  }
+  return sources;
 }
 
 /** The keys of text values hidden in the project. */
@@ -132,9 +142,10 @@ function ownValues(document: Pick<ProjectDocument, "id" | "marks">): Map<string,
 /** `marks` with a mark at each of `places` of a value of `values` that no mark there holds yet. */
 function withPlaces(marks: readonly Mark[], values: ReadonlyMap<string, HiddenValue>, texts: readonly PageText[], places: readonly Place[]): Mark[] {
   const spread = [...marks];
+  const sources = sourcesByKey(marks);
   for (const place of places) {
     const value = values.get(place.key);
-    const mark = value && placeMark(spread, value, texts, place);
+    const mark = value && placeMark(spread, value, texts, place, sources.get(place.key));
     if (mark !== undefined) spread.push(mark);
   }
   return spread;
@@ -189,11 +200,11 @@ export function approve(
   // project. They are the same until a row can reach only its own document
   // (docs/designs/phased-workbench.md, slice 3), whose values hide here and spread nowhere.
   const hides = ownValues({ id, marks });
-  const spreads = hides;
+  const spreads = ownValues({ id, marks: marks.filter((mark) => mark.reach !== "here") });
   const places: Place[] = [...textPlaces.filter((place) => place.document === id), ...imagePlaces(hides.values(), new Map(reading && [[id, reading]]))];
   const spread = withPlaces(marks, hides, reading?.texts ?? [], places).map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
   const seen = new Set(found.removedSeen);
-  const documents = everyDocument(project).map((each): ProjectDocument => (each.id === id ? { ...each, marks: spread, review: "approved", removedSeen: removed } : each));
+  const documents = everyDocument(project).map((each): ProjectDocument => (each.id === id ? { ...each, marks: spread, removedSeen: removed } : each));
   return {
     project: { ...project, hidden: hiddenAfter(project.hidden, id, spreads), documents },
     hidden: spread.length - marks.length,
@@ -228,9 +239,10 @@ export function spreadHere(marks: readonly Mark[], { document, made, reading, pl
   const values = ownValues({ id: document, marks: [...sources.values()] });
   const places: Place[] = [...textPlaces, ...imagePlaces(values.values(), new Map([[document, reading]]))];
   const spread = marks.map((mark) => sources.get(mark.id) ?? mark);
+  const madeBy = sourcesByKey([...sources.values()]);
   for (const [at, place] of places.entries()) {
     const value = values.get(place.key);
-    const mark = value && placeMark(spread, value, reading.texts, place);
+    const mark = value && placeMark(spread, value, reading.texts, place, madeBy.get(place.key));
     if (mark !== undefined) spread.push({ ...mark, id: firstId + at });
   }
   return spread.length > marks.length || own.some((mark) => sources.get(mark.id) !== mark) ? spread : undefined;

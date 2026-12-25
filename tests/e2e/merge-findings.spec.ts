@@ -7,7 +7,7 @@
 // fake (fakes.ts, fakeModel), which finds each value where it first appears on a page.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
-import { applyAndDownload, fixturePath, marks, openPdf, saved, showOriginal } from "./app";
+import { applyAndDownload, fixturePath, marks, openPdf, saved, showOriginal, newVersion } from "./app";
 import { accept, announced, chooseProfile, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, throughSurface } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
@@ -221,6 +221,8 @@ test("Accept makes one mark value of the merged name at both its places, removed
   ]);
 
   await showOriginal(page);
+  // A file is had by approving, so the later run is in a draft of version 2.
+  await newVersion(page);
   await runButton(page).click();
   // The parts are offered at page 3 only, unticked, as values the last Accept rejected.
   await expect.poll(() => modelRows(page)).toEqual([

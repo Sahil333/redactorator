@@ -5,7 +5,6 @@ import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
 import {
   approve,
-  downloadButton,
   eyeButton,
   firstProject,
   fixturePath,
@@ -27,9 +26,9 @@ import {
   storedText,
   writeStored,
   type PointBox,
-  READER,
   asks,
   hideAll,
+  approveAndDownload,
 } from "./app";
 import { runButton } from "./auto";
 import { test } from "./coverage";
@@ -73,10 +72,9 @@ test("CUJ 17: the Stand-ins tab appears empty, with its line, when the switch is
   await show(page, "pseudonym-two-values.pdf");
   await showCleaned(page);
   await openStandIns(page);
+  // A file gives stand-ins to its own document's values (docs/designs/phased-workbench.md, slice 2).
   expect(await standInRows(page)).toEqual([
-    ["PERSON_1", "Augustina Pemberton", "Person", "1 place in 1 document"],
-    ["PERSON_2", "Al", "Person", "1 place in 1 document"],
-    ["PERSON_3", "Jane Roe", "Person", "1 place in 1 document"],
+    ["PERSON_1", "Jane Roe", "Person", "1 place in 1 document"],
     ["PHONE_1", "0161 496 0123", "Phone", "1 place in 1 document"],
   ]);
 });
@@ -90,14 +88,18 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await approve(page, asks());
   await show(page, "pseudonym-overlap-h-2.pdf");
   await hideAll(page);
+  // Each document's file gives its own values stand-ins: the draft's preview, then version 1's file, made the first time it is shown or downloaded.
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  await show(page, "pseudonym-overlap-h-1.pdf");
+  await approveAndDownload(page);
   await show(page, "pseudonym-two-values.pdf");
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, phone, "Phone");
-  await setMode(page, "Pseudonymise");
   await showCleaned(page);
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const stored = async () => [await storedText(page, `${folder}/.localguard/${READER}/project.json`), await storedText(page, `${folder}/.localguard/stand-ins.json`)];
+  const stored = async () => [await storedText(page, `${folder}/.localguard/project-4.json`), await storedText(page, `${folder}/.localguard/stand-ins.json`)];
   const before = await stored();
 
   await openStandIns(page);
@@ -169,7 +171,7 @@ test("the Stand-ins tab is pinned first with no close button, goes with the swit
   await expect(tabs(page)).toHaveCount(0);
 });
 
-test("with the Stand-ins tab in front, the tools, Auto, the eye, undo, Download and Approve are dimmed and the switch works", async ({ page }) => {
+test("with the Stand-ins tab in front, the tools, Auto, the eye, undo and Approve are dimmed and the switch works", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
   await markText(page, 1, janeRoe, "Person");
@@ -182,10 +184,10 @@ test("with the Stand-ins tab in front, the tools, Auto, the eye, undo, Download 
     banner(page).getByRole("button", { name: "Draw box" }),
     banner(page).getByRole("button", { name: "Undo" }),
     eyeButton(page),
-    downloadButton(page),
-    banner(page).getByRole("button", { name: "Approve" }),
   ])
     await expect(control).toBeDisabled();
+  // The phase band, with Approve, belongs to a document's tab.
+  await expect(page.getByRole("region", { name: "Phase" })).toHaveCount(0);
   await expect(banner(page).getByRole("button", { name: "Add documents" })).toBeEnabled();
   await expect(modeButton(page, "Redact")).toBeEnabled();
   // The undo keys are held too.
@@ -204,7 +206,6 @@ test("G8: the marks panel names no stand-in while the pseudonymised pages show",
   await openPdf(page, twoValues);
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, phone, "Phone");
-  await approve(page, undefined);
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   await expect(page.getByRole("button", { name: "PERSON_1" })).toBeVisible();
@@ -255,10 +256,9 @@ test("CUJ 19: with a damaged stand-ins file the project opens and Redact works; 
   await openStandIns(page);
   // Once in the tab, and once in the notice over it.
   await expect(panel(page).getByText(unreadable, { exact: true })).toHaveCount(2);
-  // The engine takes no pseudonymised file, so the eye and Download are off; the notice says why.
+  // The engine takes no pseudonymised file, so the eye is off; the notice says why.
   await show(page, "pseudonym-two-values.pdf");
   await expect(eyeButton(page)).toBeDisabled();
-  await expect(downloadButton(page)).toBeDisabled();
   await expect(page.getByRole("alert")).toHaveText(unreadable);
   expect(await storedText(page, file)).toBe(damaged);
 });

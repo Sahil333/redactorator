@@ -59,6 +59,7 @@ interface Known {
   readonly hidden: Project["hidden"];
   readonly count: number;
   readonly values: readonly Proposal[];
+  readonly inVersion: readonly Proposal[] | undefined;
 }
 const known = new WeakMap<ProjectDocument, Known>();
 
@@ -68,8 +69,12 @@ export function proposalsIn(project: Project, document: ProjectDocument, part: P
   if (search === undefined) return undefined;
   const count = everyDocument(project).length;
   const last = known.get(document);
-  if (last?.search === search && last.hidden === project.hidden && last.count === count) return { search: search.search, values: last.values };
+  const shown = (values: readonly Proposal[], inVersion: readonly Proposal[] | undefined): DocumentProposals => ({ search: search.search, values, ...(inVersion && { inVersion }) });
+  if (last?.search === search && last.hidden === project.hidden && last.count === count) return shown(last.values, last.inVersion);
   const values = proposalsOf(project, document, search.standing);
-  known.set(document, { search, hidden: project.hidden, count, values });
-  return { search: search.search, values };
+  // A draft of a later version began with what its last version holds, so that version's file shows what its start does.
+  const start = document.draft?.from === undefined ? undefined : document.draft.start;
+  const inVersion = start && proposalsOf(project, { ...document, ...start }, search.standing);
+  known.set(document, { search, hidden: project.hidden, count, values, inVersion });
+  return shown(values, inVersion);
 }

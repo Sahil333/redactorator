@@ -24,6 +24,8 @@ interface MarksPanelProps {
   readonly marks: readonly Mark[];
   /** Whether the marks can be changed: removed, retyped or linked. */
   readonly canMark: boolean;
+  /** The document is approved: its marks wait for New version, so no row offers to remove one. */
+  readonly approved: boolean;
   /** The document's images a box can spread over; undefined until they are read. */
   readonly images: readonly PlacedImage[] | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
@@ -58,7 +60,7 @@ function placesLabel([first, ...rest]: Item): string {
   return `${rest.length + 1} places, ${pagesList(pages)}`;
 }
 
-interface ItemRowProps extends Pick<MarksPanelProps, "canMark" | "typeOptions" | "onLink"> {
+interface ItemRowProps extends Pick<MarksPanelProps, "canMark" | "approved" | "typeOptions" | "onLink"> {
   readonly onHighlight: MarkFocus["highlight"];
   readonly item: Item;
   readonly highlighted: boolean;
@@ -103,7 +105,7 @@ function ItemTitle({ mark, isNew, lost, onSelect }: ItemTitleProps) {
   );
 }
 
-interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMark"> {
+interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMark" | "approved"> {
   /** The item's marks in page order. */
   readonly places: readonly Mark[];
   /** What the row's controls name it by: "Jane Roe on 3 places, pages 1 and 4". */
@@ -114,21 +116,31 @@ interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMar
 }
 
 /** The item's type, which opens the type picker, and its places, with the arrows that step through them in page order. */
-function TypeLine({ item, places, selected, where, canMark, onRetype, onStep }: TypeLineProps) {
+function TypeLine({ item, places, selected, where, canMark, approved, onRetype, onStep }: TypeLineProps) {
   const [mark] = item;
   const at = selected === undefined ? undefined : places.indexOf(selected);
+  const words = (
+    <>
+      {markTypeLabel(mark.type)} · <PlacesCount count={item.length} at={at} />
+    </>
+  );
   return (
     <div className="flex items-center text-xs text-ink-muted">
-      <button
-        type="button"
-        data-retype=""
-        aria-label={`Change type of ${where}`}
-        disabled={!canMark}
-        onClick={onRetype}
-        className="min-h-6 rounded text-left enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
-      >
-        {markTypeLabel(mark.type)} · <PlacesCount count={item.length} at={at} />
-      </button>
+      {/* An approved document's type can't change, so it is plain text, as readable as any. */}
+      {approved ? (
+        <span className="min-h-6 leading-6">{words}</span>
+      ) : (
+        <button
+          type="button"
+          data-retype=""
+          aria-label={`Change type of ${where}`}
+          disabled={!canMark}
+          onClick={onRetype}
+          className="min-h-6 rounded text-left enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
+        >
+          {words}
+        </button>
+      )}
       <PlaceSteps
         name={markName(mark)}
         count={places.length}
@@ -168,7 +180,24 @@ function ItemOptions({ mark, where, stays, canMark, onLink }: ItemOptionsProps) 
   );
 }
 
-function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOptions, onHighlight, onRetype, onLink, onRemove, onSelect }: ItemRowProps) {
+/** A row's remove cross: greyed while marks can't be changed for the moment, and not there at all on an approved document. */
+function RemoveButton({ where, canMark, approved, onRemove }: Pick<ItemRowProps, "canMark" | "approved" | "onRemove"> & { readonly where: string }) {
+  if (approved) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Remove mark ${where}`}
+      title="Remove"
+      disabled={!canMark}
+      onClick={onRemove}
+      className="min-h-6 min-w-6 rounded text-ink-muted enabled:hover:bg-paper-sunk enabled:hover:text-ink disabled:opacity-40"
+    >
+      ×
+    </button>
+  );
+}
+
+function ItemRow({ item, highlighted, selected, stays, lost, canMark, approved, typeOptions, onHighlight, onRetype, onLink, onRemove, onSelect }: ItemRowProps) {
   const [retyping, setRetyping] = useState(false);
   const [mark] = item;
   const where = `${markName(mark)} on ${placesLabel(item)}`;
@@ -178,48 +207,46 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOption
   const rowRef = useKeptInView<HTMLLIElement>(isSelected);
   const places = item.toSorted(byPlace);
   const first = places[0] ?? mark;
+  // One place of the row is strong on its page at a time: the one selected, else its first.
+  const shown = selected ?? first;
+  const choose = (to: Mark) => {
+    onSelect(to.id);
+    onHighlight(to.id);
+  };
   return (
     <li
       ref={rowRef}
       id={markRowId(itemKey(mark))}
       data-item={itemKey(mark)}
       onKeyDown={(event) => removeOnDelete(event, canMark, onRemove)}
-      onPointerEnter={() => onHighlight(mark.id)}
+      onPointerEnter={() => onHighlight(shown.id)}
       onPointerLeave={(event) => {
         if (!event.currentTarget.contains(document.activeElement)) onHighlight(undefined);
       }}
-      onFocus={() => onHighlight(mark.id)}
+      onFocus={() => onHighlight(shown.id)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) onHighlight(undefined);
       }}
       className={`group relative flex items-center gap-2 border-b border-rule px-4 py-2 ${tint}`}
     >
       <div className="min-w-0 flex-1">
-        <ItemTitle mark={first} isNew={isNew} lost={lost} onSelect={() => onSelect(first.id)} />
+        <ItemTitle mark={first} isNew={isNew} lost={lost} onSelect={() => choose(first)} />
         <TypeLine
           item={item}
           places={places}
           selected={selected}
           where={where}
           canMark={canMark}
+          approved={approved}
           onRetype={() => setRetyping(true)}
           onStep={(to) => {
-            onSelect(to.id);
+            choose(to);
             showMark(to.id);
           }}
         />
         <ItemOptions mark={mark} where={where} stays={stays} canMark={canMark} onLink={onLink} />
       </div>
-      <button
-        type="button"
-        aria-label={`Remove mark ${where}`}
-        title="Remove"
-        disabled={!canMark}
-        onClick={onRemove}
-        className="min-h-6 min-w-6 rounded text-ink-muted enabled:hover:bg-paper-sunk enabled:hover:text-ink disabled:opacity-40"
-      >
-        ×
-      </button>
+      <RemoveButton where={where} canMark={canMark} approved={approved} onRemove={onRemove} />
       {retyping && (
         <div className="absolute top-full right-4 z-10">
           <TypePicker
@@ -280,7 +307,7 @@ function useFocusAfterChange(marks: readonly Mark[]) {
 
 /** What every row of the list shares: the panel's state and its handlers, and where focus goes after a change. */
 interface RowContext extends Pick<MarksPanelProps, "focus" | "images" | "lost" | "onRetype"> {
-  readonly row: Pick<MarksPanelProps, "canMark" | "typeOptions" | "onLink">;
+  readonly row: Pick<MarksPanelProps, "canMark" | "approved" | "typeOptions" | "onLink">;
   readonly chosen: Mark | undefined;
   readonly folded: Folded;
   readonly refocus: Pick<ReturnType<typeof useFocusAfterChange>, "removing" | "retyping">;

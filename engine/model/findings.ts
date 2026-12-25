@@ -126,4 +126,12 @@ export interface FindingChange {
   readonly moves?: readonly EdgeMove[];
   /** The merges that make this value, in the order they were made. */
   readonly joins?: readonly Join[];
+  /**
+   * Read and kept from slice 2 of docs/designs/phased-workbench.md, and filled from slice 4: the
+   * row reaches only here; the places found that are unticked; and "more places" unticked, absent
+   * when it is ticked.
+   */
+  readonly reach?: "here";
+  readonly unticked?: readonly FindingPlace[];
+  readonly more?: false;
 }

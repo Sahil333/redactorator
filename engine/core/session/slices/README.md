@@ -113,8 +113,10 @@ and the facade do that.
     document, its search, the project's hidden values or the number of
     documents change.
 - `approval.ts`
-  - `ApprovalPart`: the `plan` waiting for its heads-up, the record it was
-    worked out `from`, and the `project` record it makes.
+  - `ApprovalPart`: the `plan` whose dialog is open, with its file's state
+    (`approvalFile`) and whether its record is being written
+    (`approvalCommitting`), the record it was worked out `from`, and the
+    `project` record it makes (docs/designs/phased-workbench.md, section 7).
   - `approval(part, change)`.
 - `ocr.ts` (docs/designs/ocr-and-images.md, T12)
   - `OcrPart`: the queue's `order`, the document being read, each document's
@@ -195,9 +197,28 @@ and the facade do that.
   `marks.ts:answerKind`, which `marks.ts:answered` keeps it by too). `linked` is labelling data,
   `findingsApplied` with no marks only adds rejected values, and Keep visible
   in a document not in review changes nothing a file is written from: none of
-  them is undone, counts as an edit or changes the document's review state
+  them is undone, counts as an edit or starts a draft
   (`marks.ts:edited`, `marks.ts:answered`, `marks.ts:withEdits` with
-  `kind: "note"`). So Keep visible leaves an approved document approved.
+  `kind: "note"`). So Keep visible leaves an approved document approved. Every
+  edit of a document with no draft starts one, which begins with what the
+  document held before it (`model/project.ts:withDraft`): a first draft with
+  nothing, or a draft of the next version with the last one's marks, visible
+  places and kept-visible keys. Undoing it leaves the draft.
+- `approved` lands the plan on the record as it is (`model/versions.ts:withVersion`):
+  the document gets its version and no draft, and the hidden values are the
+  plan's. `draftStarted` and `draftDiscarded` start a draft of the next version,
+  and go back to its start; `draftDiscarded` counts an edit and ends the
+  document's undo, and its lost marks become those of what the draft began
+  with (`documents.ts`). `versionFileKept` adds a file made later to its
+  version's entry; its check's warnings come with its download, so
+  `output.ts:warnings` stays the preview's. `runStarted` starts a draft, and `runEnded` records
+  each stage that ends in it, for the report. All of them change the record,
+  so they are saved (`operation.ts:changesRecord`).
+- `outputDropped` drops the preview's output: the PDF worker holds one file,
+  and an approval's takes its place. `versionWriting` drops it too, as a
+  version's file is made or shown, and is an operation (`"applying"`) until
+  `versionWritten`, which ends only that one. `approved` and
+  `draftDiscarded` drop the document's kept preview file.
 - `findingsApplied` adds its marks and its `rejected` keys not yet in the
   document's `rejected` list. An undo restores marks and `shown` only, so
   rejected values stay rejected (`marks.ts:withEdits`).
@@ -234,8 +255,8 @@ and the facade do that.
   stopped for a page of it interrupted twice is no longer stopped; and the
   values stand-ins found in it (`standIns.ts`), while the table of stand-ins
   keeps every record, and its search for proposals (`proposals.ts`).
-  `approval.ts` holds nothing for it, as removal is refused while approval
-  plans or waits. `documentsAdded` takes the ids it adds out of `held` and
+  `approval.ts` holds nothing for it, as removal is refused during an
+  approval's hold. `documentsAdded` takes the ids it adds out of `held` and
   off every hidden value's list (`withDocuments`).
 - `documentJoined` removes its document's `ocr` field and changes nothing
   else of it: it joins with no marks. It counts an edit, and it changes the
@@ -243,10 +264,10 @@ and the facade do that.
   `joinStarted` sets the operation `joining`, which `documentJoined` and
   `ocrStopped` end; neither ends any other operation, such as an update that
   started meanwhile.
-- `reanchored` replaces a document's marks without counting an edit; an
-  approved document whose marks or working copy changed goes back to
-  `in-review` (`marks.ts:reanchored`). It changes the project record, so it is
-  saved (`operation.ts:changesRecord`).
+- `reanchored` replaces a document's marks, visible places and what its draft
+  began with without counting an edit; an approved document stays approved,
+  its files kept (`marks.ts:reanchored`). It changes the project record, so it
+  is saved (`operation.ts:changesRecord`).
 - `updateStarted` and `updateFinished` set and clear the operation
   `"updating"`; `updateStarted` also drops the output, whose working copy may
   be made again (`operation.ts`, `output.ts`).

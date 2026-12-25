@@ -57,6 +57,15 @@ export function saveCleaned(bytes: Uint8Array<ArrayBuffer>, picked: string, endi
   return saveAs(new Blob([bytes], { type }), `${name}${extension}`, { description, ending: extension });
 }
 
+/** The name a cleaned file of `document` is saved under, `<picked file>-<ending>` with its own file ending. */
+export function keptFileName({ file, format }: { readonly file: string; readonly format?: ImageFormat }, ending: string): string {
+  return `${baseName(file)}-${ending}${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`;
+}
+
+/** Saves a ZIP archive where the user picks, named `<picked file>-<ending>.zip`. */
+export const saveZip = (bytes: Uint8Array<ArrayBuffer>, picked: string, ending: string) =>
+  saveAs(new Blob([bytes], { type: "application/zip" }), `${baseName(picked)}-${ending}.zip`, { description: "ZIP archive", ending: ".zip" });
+
 /** A restored reply's file: the chosen file's name with "-restored" before its ending, or "Restored reply.md" for a pasted one. */
 export function restoredFile(chosen: string | undefined): { readonly name: string; readonly markdown: boolean; readonly ending: string } {
   if (chosen === undefined) return { name: "Restored reply.md", markdown: true, ending: ".md" };

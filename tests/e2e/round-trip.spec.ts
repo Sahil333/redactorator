@@ -8,7 +8,6 @@ import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import {
   approve,
-  downloadButton,
   downloadIn,
   fixturePath,
   letterA,
@@ -32,6 +31,8 @@ import {
   standInRows,
   asks,
   hideAll,
+  newVersion,
+  approveAndDownload,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -149,10 +150,13 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await show(page, spellings);
   await showOriginal(page);
   await show(page, "letter-a.pdf");
+  await newVersion(page);
   await marks(page).getByRole("button", { name: /^Change type of / }).first().click();
   await pickType(page, "Address");
   await approve(page, undefined);
   await show(page, spellings);
+  // A was approved for its download, so its changes are a draft of version 2.
+  await newVersion(page);
   await marks(page).filter({ hasText: "Jane Roe" }).getByRole("button", { name: /^Change type of / }).click();
   await pickType(page, "Address");
   // CUJ 10: "J. Roe" unmarked and marked again.
@@ -172,7 +176,7 @@ test("round trip 3: a reply to document A restores to the same text after a type
   ]);
   // New files of A write the changed stand-ins.
   await show(page, spellings);
-  const changedA = await saveFile(page, () => downloadButton(page).click());
+  const changedA = await approveAndDownload(page);
   await judge(fixturePath(`fixtures/${spellings}`), changedA, [
     { check: "stand-in", region: regionOf(janeRoe), standIn: "ADDRESS_1" },
     { check: "stand-in", region: regionOf(jRoe), standIn: "PERSON_3" },

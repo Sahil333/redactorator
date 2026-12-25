@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { expect, type Locator } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { addDocuments, downloadButton, downloadIn, eyeButton, fixturePath, markText, oneWordPdf, restorePasted, restoreResult, saveFile, setMode, show, showCleaned, type PointBox } from "./app";
+import { addDocuments, downloadIn, eyeButton, fixturePath, markText, oneWordPdf, restorePasted, restoreResult, setMode, show, showCleaned, type PointBox, approveAndDownload } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, vectors } from "./leakVectors";
 import { judgeListed, regionOf } from "./oracle";
@@ -104,7 +104,7 @@ test("on the pseudonymised pages of a scan tilted 5 degrees, the stand-in's unde
   await makeMark(page, vector);
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await approveAndDownload(page);
 
   const underline = page.locator(`#page-${pageNumber}`).getByRole("button", { name: "PERSON_1", exact: true });
   await expect(underline).toHaveCSS("border-bottom-style", "dotted");

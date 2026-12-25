@@ -4,7 +4,6 @@ import { test } from "./coverage";
 import {
   addDocuments,
   aJaneRoe,
-  applyAndDownload,
   approvalLands,
   approve,
   approveButton,
@@ -28,13 +27,13 @@ import {
   projectFile,
   saved,
   show,
-  showOriginal,
   toScreen,
   twoPagePdf,
   workingCopyName,
   asks,
   proposalGate,
   tjStringsPdf,
+  newVersion,
 } from "./app";
 import { delayApplied, holdApprovalSearch, holdPreparation, holdRead } from "./fakes";
 
@@ -166,24 +165,6 @@ test("a new change after an undo clears redo", async ({ page }) => {
   await expect(marks(page)).toHaveText([/Dear/]);
 });
 
-test("undo and redo after a download keep the document in review", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, oneWordPdf);
-  await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, dear, "Redacted");
-  await undoButton(page).click();
-  await applyAndDownload(page);
-  await showOriginal(page);
-
-  await redoButton(page).click();
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
-
-  await applyAndDownload(page);
-  await showOriginal(page);
-  await undoButton(page).click();
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
-});
-
 test("undoing Keep visible brings the proposal back, and marking the value again stops keeping it visible", async ({ page }) => {
   const keep = proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" });
   const storedProject = () => projectFile(page, firstProject);
@@ -223,6 +204,9 @@ test("approval ends undo only in its own document, and changes no other", async 
 
   await approve(page, asks());
 
+  // An approved document shows no undo; its draft of the next version has none to take.
+  await expect(undoButton(page)).toHaveCount(0);
+  await newVersion(page);
   await expect(undoButton(page)).toBeDisabled();
   await show(page, "letter-b.pdf");
   await expect(undoButton(page)).toBeEnabled();

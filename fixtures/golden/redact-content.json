@@ -323,7 +323,7 @@
  ],
  "image-cmyk-under-box": [
   {
-   "contents": "dde0ee43fc9385b6d064ed1bde37ee02b4f18cc2216e651d54d9a9f34eef34a8",
+   "contents": "a910fa6411603990cfb69bba8b8db918fe27bc1f765796ec364e1ad5d372de0d",
    "images": [
     "3720b3b3db1ea9e77af6f16187a31e570488c5150be9b60557e9829eb0b83418",
     "602dd75377e495244098079f899bf94557a26b3a574f7d1112ef7360a3f0fb13",
@@ -535,7 +535,7 @@
  ],
  "image-indexed-under-box": [
   {
-   "contents": "0eb8d8dd66823512aa88a2b856eebf45eda99b03f03e3fbc4efe9cfdaf407425",
+   "contents": "9c35570c5e6c134c501b73372b7643a9bc6c104c127f0e93e4bb5018fdd22f3b",
    "images": [
     "1431507e9a353b01bf8dbf53d1058f8191d16d53331c135fe88c54ddafe34db9",
     "a64ae705d40a96c4028718334579e88b78703b3c8508c1dd3c55f62550214b7e",
@@ -801,7 +801,7 @@
  ],
  "kept-soft-masked-image-when-written": [
   {
-   "contents": "dde0ee43fc9385b6d064ed1bde37ee02b4f18cc2216e651d54d9a9f34eef34a8",
+   "contents": "a910fa6411603990cfb69bba8b8db918fe27bc1f765796ec364e1ad5d372de0d",
    "images": [
     "3720b3b3db1ea9e77af6f16187a31e570488c5150be9b60557e9829eb0b83418",
     "602dd75377e495244098079f899bf94557a26b3a574f7d1112ef7360a3f0fb13",

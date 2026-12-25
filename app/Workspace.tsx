@@ -55,6 +55,8 @@ export interface Review {
   /** The values hidden in other documents that it shows, for the gate. */
   readonly proposals: DocumentProposals | undefined;
   readonly onAnswer: (keys: readonly string[], answer: ProposalAnswer) => void;
+  /** Whether the engine takes an answer now: an approved document's too, whose Hide starts a draft. */
+  readonly canAnswer: boolean;
 }
 
 const newInOrder = (marks: readonly Mark[]) => marks.filter((mark) => mark.isNew).toSorted(byPlace);
@@ -99,6 +101,8 @@ interface WorkspaceProps {
   readonly find: FindBar;
   /** Why marks can't be changed now, while the cleaned pages show. */
   readonly locked: string | undefined;
+  /** The document is approved: its marks wait for New version, so the controls that change them are hidden. */
+  readonly approved: boolean;
 }
 
 /** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
@@ -224,14 +228,17 @@ function useFocusInFront(front: Tabs["front"]) {
   }, [front]);
 }
 
+/** The side panel's splitter name, and the tab in front, while there is a findings panel beside the marks. */
+const sideOf = (panel: ReviewPanel | undefined, tabs: Tabs) =>
+  panel === undefined ? { label: "Resize the marks panel", front: undefined } : { label: "Resize the findings panel", front: tabs.front };
+
 /**
  * What stands under the Marks panel's heading: why nothing can be changed while the cleaned pages
  * show, the gate of values hidden in other documents, and the strip through the new marks.
  */
-function MarksPanelHead({ cleaned, editable, review, marks, pageImages, pages, step }: {
+function MarksPanelHead({ cleaned, review, marks, pageImages, pages, step }: {
   readonly cleaned: boolean;
   readonly step: ProposedStep;
-  readonly editable: boolean;
   readonly review: Review;
   readonly marks: Marks;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
@@ -240,7 +247,7 @@ function MarksPanelHead({ cleaned, editable, review, marks, pageImages, pages, s
   return (
     <>
       {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">{marksOnOriginal}</p>}
-      <ProposalGate proposals={review.proposals} canAnswer={editable} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} {...step} />
+      <ProposalGate proposals={review.proposals} canAnswer={!cleaned && review.canAnswer} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} {...step} />
       <NewMarksStrip
         marks={newInOrder(marks.marks)}
         onShow={(mark) => {
@@ -282,7 +289,7 @@ function FindingsSide({ panel, tabs, marks, cleaned, onAccept }: {
 }
 
 /** The marks panel, with the gate and the new marks strip under its heading. */
-function MarksSide({ marks, review, images, labelling, editable, cleaned, pageImages, step, front, pages }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling"> & {
+function MarksSide({ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, front, pages }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling" | "approved"> & {
   readonly editable: boolean;
   readonly cleaned: boolean;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
@@ -296,6 +303,7 @@ function MarksSide({ marks, review, images, labelling, editable, cleaned, pageIm
       front={front}
       marks={marks.marks}
       canMark={editable}
+      approved={approved}
       images={images}
       typeOptions={marks.typeOptions}
       focus={marks}
@@ -303,7 +311,7 @@ function MarksSide({ marks, review, images, labelling, editable, cleaned, pageIm
       lost={review.lost}
       {...(labelling && { onLink: marks.link })}
     >
-      <MarksPanelHead cleaned={cleaned} editable={editable} review={review} marks={marks} pageImages={pageImages} pages={pages} step={step} />
+      <MarksPanelHead cleaned={cleaned && !approved} review={review} marks={marks} pageImages={pageImages} pages={pages} step={step} />
     </MarksPanel>
   );
 }
@@ -326,6 +334,7 @@ function SidePanel({
   editable,
   images,
   labelling,
+  approved,
   pageImages,
   step,
 }: WorkspaceProps & {
@@ -341,13 +350,13 @@ function SidePanel({
   // so the marks accepted show, whatever fold was chosen before.
   const [accepts, setAccepts] = useState(0);
   const cleaned = output !== undefined;
-  const label = panel === undefined ? "Resize the marks panel" : "Resize the findings panel";
+  const { label, front } = sideOf(panel, tabs);
   return (
     <>
       <Splitter label={label} panel={SIDE_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
       <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.marks }}>
         {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} onAccept={() => setAccepts((count) => count + 1)} />}
-        <MarksSide key={accepts} {...{ marks, review, images, labelling, editable, cleaned, pageImages, step }} front={panel && tabs.front} pages={handle.pages} />
+        <MarksSide key={accepts} {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step }} front={front} pages={handle.pages} />
       </div>
     </>
   );

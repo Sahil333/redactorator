@@ -32,7 +32,7 @@ function textMark(id: number, type: string, text: PageText, start: number, end: 
 }
 
 const documentOf = (id: DocumentId, file: string, marks: Mark[]): ProjectDocument => ({
-  id, file, sha256: "00", pages: 1, marks, review: "in-review", download: "none", shown: [], removedSeen: [], rejected: [],
+  id, file, sha256: "00", pages: 1, marks, shown: [], removedSeen: [], rejected: [], visible: [], versions: [],
 });
 
 const place = (document: DocumentId, key: string, page: PageIndex, start: number, end: number): TextPlace => ({ document, key, page, start, end });
@@ -62,7 +62,8 @@ describe("approve", () => {
     const approved = approve(project, a, new Map([[a, { texts: [text], images: [] }]]), [], []);
     expect(approved?.project.documents.find((document) => document.id === b)).toBe(other);
     expect(approved?.project.hidden).toEqual([{ key: "jane roe", text: "Jane Roe", type: "other", hiddenBy: [b, a] }]);
-    expect(approved?.project.documents.find((document) => document.id === a)?.review).toBe("approved");
+    // Its version comes as the approval lands (engine/model/versions.ts:withVersion).
+    expect(approved?.project.documents.find((document) => document.id === a)?.versions).toEqual([]);
   });
 
   test("hides its own value at every other place in it, inside a wider mark of another value too", () => {

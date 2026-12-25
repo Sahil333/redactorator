@@ -3,7 +3,7 @@
 // and every change is stored (docs/designs/auto-mode.md, slice R3; docs/designs/auto-mode-polish.md,
 // piece 1). The downloads are judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER } from "./app";
+import { applyAndDownload, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER, newVersion } from "./app";
 import { checked, chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, type Prepared } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
@@ -255,7 +255,7 @@ test("a chosen type and the moves are stored: a reload shows both, with the titl
   await lengthenAccount(page);
   await saved(page);
   const document = await documentId(page, firstProject, "auto-edges.pdf");
-  const findings = `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings/${document}`;
+  const findings = `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings-4/${document}`;
   const run = field(await storedJson(page, `${findings}.run.json`), "run");
   expect(field(await storedJson(page, `${findings}.state.json`), "changes")).toEqual({
     "77882211": {
@@ -284,14 +284,16 @@ test("the download of a lengthened and a shortened value passes the outside chec
   expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290"]);
   await confirmFindings(page, "Accept 2 findings?");
 
-  // The wider text is gone from its two places, the value as found from the third; only the shortened part of the other is gone.
+  // The wider text is gone from its two places, the value as found from the third; only the shortened
+  // part of the other is gone, and approving hides that shortened value's other place, "4471.2290", too.
   const checks = [
-    { check: "absent", values: ["No.", account, "4471-2290", "4471 2290"] },
-    { check: "kept", values: ["Acct", "opened", "closed", "Ref", "held", "5531", shortMember] },
+    { check: "absent", values: ["No.", account, "4471-2290", "4471 2290", shortMember] },
+    { check: "kept", values: ["Acct", "opened", "closed", "Ref", "held", "5531"] },
     { check: "structure" },
   ] as const;
   await judge(edgesPdf, await applyAndDownload(page), checks);
   await showOriginal(page);
+  await newVersion(page);
   await printTypes(page);
   await judge(edgesPdf, await applyAndDownload(page), checks);
 });

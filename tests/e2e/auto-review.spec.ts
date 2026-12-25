@@ -24,10 +24,11 @@ import {
   showOriginal,
   storedJson,
   type PointBox,
-  READER,
   asks,
   hideAll,
   proposalGate,
+  approvalLands,
+  newVersion,
 } from "./app";
 import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, throughSurface } from "./auto";
 import { test } from "./coverage";
@@ -66,7 +67,7 @@ const surname: PointBox = [160.7, 79.1, 186.7, 95.6];
 // On page 3 it ends "Later Shams called Priya Natarajan and Hasan Rizvi", from x 325.4 to 351.4.
 const lastSurname: PointBox = [325.4, 79.1, 351.4, 95.6];
 
-const projectFile = (folder: string) => `${folder}/.localguard/${READER}/project.json`;
+const projectFile = (folder: string) => `${folder}/.localguard/project-4.json`;
 
 /** The check digit that makes `body` pass the Luhn check, as the fixture generator makes it. */
 function luhnDigit(body: string): number {
@@ -195,6 +196,8 @@ test("confirm marks every place of each ticked value with its identifier, after 
   const output = await applyAndDownload(page);
   await judge(pagesPdf, output, [{ check: "absent", values: [firstCard, lastCard] }, { check: "kept", values: [middleCard] }, { check: "structure" }]);
   await showOriginal(page);
+  // A file is had by approving, so the later run is in a draft of version 2.
+  await newVersion(page);
 
   await runAuto(page, 1);
   await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();
@@ -398,10 +401,7 @@ test("Hide of a value approved in another document that marks the only found val
 
   await show(page, "card-copy.pdf");
   await approveButton(page).click();
-  const approval = page.getByRole("dialog", { name: /^Approve/ });
-  await expect(approval).toContainText(asks());
-  await approval.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible();
+  await approvalLands(page, asks());
 
   await show(page, "auto-card.pdf");
   await tab(page, "Marks").click();
@@ -575,7 +575,8 @@ test("a confirm with nothing ticked only rejects: no mark, no undo step, and the
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
-  await expect(inExplorer(page, "auto-card.pdf")).toContainText("Not started");
+  // The run started a first draft (docs/designs/phased-workbench.md, section 2), which stays.
+  await expect(inExplorer(page, "auto-card.pdf")).toContainText("In review");
   expect(await storedField(page, firstProject, "rejected")).toEqual(["4111111111111111"]);
 });
 

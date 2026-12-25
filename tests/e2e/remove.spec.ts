@@ -64,7 +64,8 @@ const nameOnPage2: PointBox = (() => {
 async function remove(page: Page, file: string): Promise<void> {
   await explorer(page).getByRole("button", { name: `Remove ${file}` }).click();
   const dialog = page.getByRole("dialog", { name: `Remove ${file} from this project?` });
-  await expect(dialog).toContainText("Its marks go with it. This cannot be undone.");
+  // One approved has a version, which goes with it (docs/designs/phased-workbench.md, section 8).
+  await expect(dialog).toContainText(/Its marks go with it\. This cannot be undone\.|Its marks and its \d+ versions? are deleted for good\./);
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(dialog).toHaveCount(0);
 }
@@ -156,7 +157,8 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   expect(removed.documents[0]).toEqual(otherMarks);
   expect(removed.hidden).toEqual([expect.objectContaining({ text: "Jane Roe" })]);
   expect(removed.hidden[0]).not.toHaveProperty("from");
-  expect(removed.held).toEqual([{ sha256: expect.any(String), id }]);
+  // Its entry keeps the number of its last version, handed back if the file is added again (docs/designs/phased-workbench.md, section 8).
+  expect(removed.held).toEqual([{ sha256: expect.any(String), id, lastVersion: 1 }]);
   expect(await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`)).toBe(standIns);
 
   // Added again, it is read from its first page, this time with no page failing, and it is asked about the name where it is read.
@@ -299,7 +301,7 @@ test("what a removal's deletes left behind is deleted when the project next open
   // As if each delete had failed, with a stored page of words and a findings file besides.
   for (const [path, bytes] of left) await leaveBehind(page, path, bytes);
   await leaveBehind(page, `.localguard/ocr/${id}/0.json`, new TextEncoder().encode("{}"));
-  await leaveBehind(page, `.localguard/pdf-5/findings/${id}.hits.json`, new TextEncoder().encode("{}"));
+  await leaveBehind(page, `.localguard/pdf-5/findings-4/${id}.hits.json`, new TextEncoder().encode("{}"));
   await leaveBehind(page, "notes.pdf", await readFile(twoPagePdf));
   expect((await filesOf(page, id, "one-word.pdf")).length).toBeGreaterThan(left.size);
 

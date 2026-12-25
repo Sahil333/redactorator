@@ -9,7 +9,6 @@ import {
   aJaneRoe,
   approve,
   dear,
-  downloadButton,
   eyeButton,
   firstProject,
   fixturePath,
@@ -28,7 +27,6 @@ import {
   printTypes,
   projectFolder,
   restorePasted,
-  saveFile,
   setMode,
   show,
   showCleaned,
@@ -42,6 +40,8 @@ import {
   READER,
   asks,
   hideAll,
+  approveAndDownload,
+  newVersion,
 } from "./app";
 import { test } from "./coverage";
 import { delayApplied } from "./fakes";
@@ -84,7 +84,7 @@ async function madeAndSaved(page: Page, kind: "cleaned" | "pseudonymised"): Prom
   await eyeButton(page).click();
   await expect(making(page, kind)).toHaveCount(1);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: HELD + 10_000 });
-  return saveFile(page, () => downloadButton(page).click());
+  return approveAndDownload(page);
 }
 
 test("each document's tab keeps its eye on in both modes, across another document, the Stand-ins tab and a restore tab, and shows its file again without making it", async ({ page }) => {
@@ -109,7 +109,7 @@ test("each document's tab keeps its eye on in both modes, across another documen
   await backToKept(page, "one-word.pdf");
 
   // The kept file is the file saved.
-  const saved = await saveFile(page, () => downloadButton(page).click());
+  const saved = await approveAndDownload(page);
   await expect(making(page, "pseudonymised")).toHaveCount(0);
   await judge(oneWordPdf, saved, [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "PERSON_1")]);
 });
@@ -136,6 +136,8 @@ test("a tab that is closed forgets its eye", async ({ page }) => {
 });
 
 test("a mark added, removed or retyped is never served from the file kept before it", async ({ page }) => {
+  // Each file is had by approving, three times over.
+  test.slow();
   await openHeld(page, oneWordPdf, letterA);
   await markText(page, 1, janeRoe, "Person");
   await setMode(page, "Pseudonymise");
@@ -146,11 +148,12 @@ test("a mark added, removed or retyped is never served from the file kept before
 
   await markText(page, 1, dear, "Redacted");
   await judge(oneWordPdf, await madeAndSaved(page, "pseudonymised"), [{ check: "absent", values: ["Dear", "Jane Roe"] }, standInAt(janeRoe, "PERSON_1")]);
-  await showOriginal(page);
+  // Each file is had by approving, so each change is a draft of the next version.
+  await newVersion(page);
 
   await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
   await judge(oneWordPdf, await madeAndSaved(page, "pseudonymised"), [{ check: "kept", values: ["Dear"] }, standInAt(janeRoe, "PERSON_1")]);
-  await showOriginal(page);
+  await newVersion(page);
 
   await page.getByRole("complementary", { name: "Marks" }).getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
   await pickType(page, "Email");
@@ -194,11 +197,13 @@ test("a change of mode makes the file again, in the new mode", async ({ page }) 
   await setMode(page, "Pseudonymise");
 
   await backMadeAgain(page, "one-word.pdf", "pseudonymised");
-  const saved = await saveFile(page, () => downloadButton(page).click());
+  const saved = await approveAndDownload(page);
   await judge(oneWordPdf, saved, [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "PERSON_1")]);
 });
 
 test("a link, and a split, in the Stand-ins tab make the file again with the stand-ins as they are then", async ({ page }) => {
+  // Each file is had by approving, twice over.
+  test.slow();
   const { janeRoe: spelledJaneRoe, jRoe } = spellingBoxes;
   await openHeld(page, spellings, letterA);
   await markText(page, 1, spelledJaneRoe, "Person");
@@ -211,14 +216,17 @@ test("a link, and a split, in the Stand-ins tab make the file again with the sta
   await openStandIns(page);
   await linkStandIns(page, "PERSON_1", ["PERSON_2"]);
   await backMadeAgain(page, "pseudonym-spellings.pdf", "pseudonymised");
-  const linked = await saveFile(page, () => downloadButton(page).click());
+  const linked = await approveAndDownload(page);
   await judge(spellings, linked, [{ check: "absent", values: ["Jane Roe", "J. Roe"] }, standInAt(spelledJaneRoe, "PERSON_1"), standInAt(jRoe, "PERSON_1")]);
 
+  // Approved for its download: the split goes in a draft of version 2, whose cleaned pages show.
+  await newVersion(page);
+  await showCleaned(page);
   await show(page, "letter-a.pdf");
   await openStandIns(page);
   await splitOff(page, "J. Roe");
   await backMadeAgain(page, "pseudonym-spellings.pdf", "pseudonymised");
-  const split = await saveFile(page, () => downloadButton(page).click());
+  const split = await approveAndDownload(page);
   await judge(spellings, split, [{ check: "absent", values: ["Jane Roe", "J. Roe"] }, standInAt(spelledJaneRoe, "PERSON_1"), standInAt(jRoe, "PERSON_2")]);
 });
 
@@ -244,7 +252,7 @@ test("documents prepared again make the file again", async ({ page }) => {
   await expect(making(page, "cleaned")).toHaveCount(1);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: HELD + 10_000 });
   await expect(making(page, "cleaned")).toHaveCount(0, { timeout: HELD + 5000 });
-  const saved = await saveFile(page, () => downloadButton(page).click());
+  const saved = await approveAndDownload(page);
   await expect(making(page, "cleaned")).toHaveCount(0);
   await judge(oneWordPdf, saved, [{ check: "absent", values: ["Jane Roe"] }]);
 });

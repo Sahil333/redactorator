@@ -37,7 +37,7 @@ interface Sources {
   /** The mode the file is made in, which the progress line names. */
   readonly mode: Mode;
   /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from; none while the check found anything in it. */
-  readonly checked: { readonly output: DocumentHandle; readonly from: Checked; readonly approved: boolean } | undefined;
+  readonly checked: { readonly output: DocumentHandle; readonly from: Checked } | undefined;
   /** How many findings are not accepted yet, for the open document's cleaned file (`useNotAccepted`). */
   readonly notAccepted: Message | undefined;
   /** Why the document in front can't be shown: its original is missing. */
@@ -175,7 +175,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     missing === undefined ? undefined : { id: `missing-${missings}`, tone: "failure", text: missing, staysOnOpening: true },
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
-    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from, checked.approved), staysOnOpening: false },
+    checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from), staysOnOpening: false },
     notAccepted,
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,

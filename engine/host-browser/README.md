@@ -31,13 +31,15 @@ with the DOM libraries.
 
 ## Interface
 
-- `createBrowserEngine(first: FirstStore, allowance: AllowancePort): Engine` (`createBrowserEngine.ts`)
+- `createBrowserEngine(first: FirstStore, allowance: AllowancePort, build: string): Engine` (`createBrowserEngine.ts`)
   calls `createEngine` from `engine/core` with one object: the fields of the
   first store the app worked out, plus `startPdfWorker`,
   `startDetectionWorker`, `startModelWorker`, `startRestoreWorker`,
   `startFetchWorker`, `startOcrWorker`,
-  `lock: webLocks`, `codec: browserImageCodec` and the account's `allowance`, which the app implements
-  (`app/account/allowance.ts`) (`createBrowserEngine.ts:createBrowserEngine`). It returns the
+  `lock: webLocks`, `codec: browserImageCodec`, the account's `allowance`, which the app implements
+  (`app/account/allowance.ts`), and the build's name, which each version records: `VITE_BUILD`,
+  the commit id `deploy/release` hands the build, or "development" (`app/App.tsx`)
+  (`createBrowserEngine.ts:createBrowserEngine`). It returns the
   `Engine` from [engine/api](../api/README.md).
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
 - `browserImageCodec: ImageCodec` (`imageCodec.ts`, docs/designs/ocr-and-images.md,
