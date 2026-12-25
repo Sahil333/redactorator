@@ -9,6 +9,7 @@ import { plural } from "./marks";
 import { pageFrameId } from "./pageGeometry";
 import { PlacesCount, PlaceSteps } from "./PlaceSteps";
 import { samePlace, type ProposedStep } from "./ProposedPlaces";
+import { groupByType, TypeGroups, useFolded } from "./TypeGroups";
 
 const GATE_ID = "proposal-gate";
 
@@ -77,13 +78,16 @@ interface ProposalRowProps extends Pick<ProposalGateProps, "canAnswer" | "onAnsw
 
 const buttonStyle = "rounded border border-ink px-2 py-0.5 text-xs disabled:opacity-40";
 
+/** The type a value is shown with here: the one the document marks it with, when it does. */
+const typeOf = (proposal: Proposal) => proposal.typeHere ?? proposal.type;
+
 /** A value's row: its name, which goes to its first place, its type and places with the arrows through them, and Hide beside Keep visible. */
 function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pages }: ProposalRowProps) {
   const [first] = proposal.places;
   const page = first === undefined ? undefined : firstPage(first);
   const name = proposal.image === undefined ? proposal.text : words.image;
   const shownPlace = at === undefined ? undefined : proposal.places[at];
-  const type = markTypeLabel(proposal.typeHere ?? proposal.type);
+  const type = markTypeLabel(typeOf(proposal));
   return (
     <li aria-current={at === undefined ? undefined : "true"} className="group px-4 py-2 aria-[current=true]:bg-mark-wash">
       <button type="button" onClick={() => onStep(0)} className="block min-h-6 max-w-full truncate text-left leading-6 hover:underline">
@@ -125,13 +129,16 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
 /**
  * The gate at the top of the Marks panel (docs/designs/phased-workbench.md, section 9): each value
  * hidden in another document that stands readable here and is not answered, with Hide and Keep
- * visible, and Hide all. Each row's arrows step through its places, bringing each into view, where
+ * visible, and Hide all, under a heading per type, as the marks are. An accent bar down its left
+ * edge sets it apart from the marks. Each row's arrows step through its places, bringing each into view, where
  * the page draws it stronger. A value already marked here offers Hide alone, in the type it is
  * marked with here. Nothing while there are none.
  */
 export function ProposalGate({ proposals, shown, onShow, pages, ...row }: ProposalGateProps) {
   const headingId = useId();
   const values = proposals?.values ?? [];
+  const shownValue = values.find((proposal) => proposal.key === shown?.key);
+  const folded = useFolded(shownValue && typeOf(shownValue));
   if (values.length === 0) return undefined;
   const step = (proposal: Proposal, to: number) => {
     const target = proposal.places[to];
@@ -140,7 +147,7 @@ export function ProposalGate({ proposals, shown, onShow, pages, ...row }: Propos
     showPlace(pages[firstPage(target)], target);
   };
   return (
-    <section id={GATE_ID} aria-labelledby={headingId} className="-mb-px border-b border-rule pb-1">
+    <section id={GATE_ID} aria-labelledby={headingId} className="mb-2 border-l-[3px] border-accent py-1">
       <div className="flex items-start justify-between gap-2 px-4">
         <h3 id={headingId} tabIndex={-1} className="font-semibold">
           {words.heading}
@@ -155,12 +162,16 @@ export function ProposalGate({ proposals, shown, onShow, pages, ...row }: Propos
           {words.hideAll}
         </button>
       </div>
-      <ul>
-        {values.map((proposal) => {
-          const at = shown === undefined ? -1 : proposal.places.findIndex((target) => samePlace({ key: proposal.key, target }, shown));
-          return <ProposalRow key={proposal.key} proposal={proposal} at={at === -1 ? undefined : at} onStep={(to) => step(proposal, to)} pages={pages} {...row} />;
-        })}
-      </ul>
+      <TypeGroups groups={groupByType(values, typeOf)} folded={folded} heading="h4">
+        {(grouped) => (
+          <ul>
+            {grouped.map((proposal) => {
+              const at = shown === undefined ? -1 : proposal.places.findIndex((target) => samePlace({ key: proposal.key, target }, shown));
+              return <ProposalRow key={proposal.key} proposal={proposal} at={at === -1 ? undefined : at} onStep={(to) => step(proposal, to)} pages={pages} {...row} />;
+            })}
+          </ul>
+        )}
+      </TypeGroups>
     </section>
   );
 }

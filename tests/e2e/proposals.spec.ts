@@ -83,7 +83,7 @@ test("CUJ 5: approving one document leaves another approved, which says it has v
 
   await show(page, "letter-b.pdf");
   await expect(marks(page)).toHaveCount(0);
-  await expect(proposalGate(page).getByRole("heading")).toHaveText("These values are hidden in other documents");
+  await expect(proposalGate(page).getByRole("heading", { level: 3 })).toHaveText("These values are hidden in other documents");
   await expect(gateRow(page, "Jane Roe")).toContainText("Person · 2 places");
   await expect(gateRow(page, "Jane Roe")).not.toContainText("letter-a.pdf");
 
@@ -92,7 +92,7 @@ test("CUJ 5: approving one document leaves another approved, which says it has v
   const warning = downloadWarning(page);
   await expect(warning).toHaveAccessibleName("1 value hidden in other documents is readable here.");
   await warning.getByRole("button", { name: "Check" }).click();
-  await expect(proposalGate(page).getByRole("heading")).toBeFocused();
+  await expect(proposalGate(page).getByRole("heading", { level: 3 })).toBeFocused();
 
   // Download anyway gives the approved file as it is.
   await showOriginal(page);
@@ -221,6 +221,9 @@ test("each row's arrows step through its value's places in page order, and the p
   const jane = gateRow(page, "Jane Roe");
   const account = gateRow(page, "1234 5678");
   await expect(jane).toContainText("Person · 2 places");
+  // Under a heading per type, as the marks are.
+  const groups = proposalGate(page).locator("[data-type-group]");
+  await expect(groups.getByRole("button", { expanded: true })).toHaveText(["Person · 1", "Financial account · 1"]);
   // A step brings its place into view: from the foot of the page, back up to the letter's name.
   const pane = page.getByRole("main");
   const bottom = await pane.evaluate((main) => {

@@ -512,11 +512,12 @@ the focus.
 **The gate** is at the top of the panel once Review begins, and over an approved document that has proposals.
 From slice 6 it does not show in the Auto phase: what Auto finds answers many of them. Its heading says "These
 values are hidden in other documents", and nothing more. Each proposal shows the value, its type and its
-places; neither it nor the heading says which document hides it. Hide all stands beside the heading. Each row's
+places, under a heading per type as the marks are; neither it nor the heading says which document hides it. Hide
+all stands beside the heading. Each row's
 arrows step through its value's places in page order, "Place 1 of 2", as a mark's row does: each step selects
 the row and brings the place into view. Selecting a row goes to its first place. The page outlines every
 proposed place faintly, dashed in the accent colour, apart from marks and findings, and the one stepped to stronger. Hide and Keep visible stand side by side under
-the row, alike in outline, Hide filled. A single line, not a box, sets the gate off from the marks. A part of an
+the row, alike in outline, Hide filled. An accent bar down its left edge, not a box, sets the gate apart from the marks. A part of an
 image shows its picture.
 
 *   **Hide** ticks every place, with the source `project`. In Approved it starts a draft.
@@ -1055,7 +1056,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | The report | The user's own record, one kind, always safe to send. A web page, not a PDF |
 | After the review | Every place in the list, ticked or not. A second run settles the first. A notice in place of the question about earlier releases. One tick for more places. No gate in the Auto phase. No deleting of one version's files. Proposals built first |
 | After the prototype of slice 1 (25 December 2026) | Fewer words. The gate says "These values are hidden in other documents", and neither it nor a row says which document. Arrows step through every proposed place. The approval dialog says "2 other documents will need checking." The message after an approval is "Lease.pdf is approved." A document not approved can't be downloaded while it shows an unanswered value, or while it is searched; an approved one always downloads, after one line. A version's Download is always available. The home page is option C, one page from start to end: "Add documents", "Review what to hide", "Approve and download", folded under "How it works" once there are projects; "Change it later" waits for slice 2 |
-| After the owner tried slice 1 (25 December 2026) | The Marks panel loses its views, "This document", "Whole project" and "New", with nothing in their place. Each row of the gate has its own arrows through its places, in place of one set for the gate. The page outlines every proposed place, the one stepped to stronger. Hide and Keep visible side by side, alike in outline, Hide filled. One line, not a box, sets the gate off |
+| After the owner tried slice 1 (25 December 2026) | The Marks panel loses its views, "This document", "Whole project" and "New", with nothing in their place. Each row of the gate has its own arrows through its places, in place of one set for the gate. The page outlines every proposed place, the one stepped to stronger. Hide and Keep visible side by side, alike in outline, Hide filled. The gate's values under a heading per type. An accent bar down its left edge, chosen from four drawings, sets the gate apart; the place counts keep their room so the arrows stay put |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
 once Accept is gone, a user must be able to untick what an approval would add.

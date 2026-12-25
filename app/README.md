@@ -583,7 +583,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   Marks panel, above the new marks strip, while the open document has
   proposals. Its heading says "These values are hidden in other documents",
   and nothing says which document hides a value; Hide all stands beside it.
-  A single line, not a box, sets it off from the marks. Each row shows the
+  An accent bar down its left edge sets it apart from the marks, and its
+  values stand under a heading per type (`TypeGroups`), as the marks do. Each row shows the
   value, or for a part of an image its picture cut from the drawn page, its
   type (the one the document marks it with, when it marks it already) and
   "2 places", or "Place 1 of 2" while one is shown, with "partly hidden here"
@@ -732,9 +733,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `groupByType`, `useFolded`, `TypeGroups`, `GroupToggle` (TypeGroups.tsx):
   rows in a group per type, in `typeOrder`, each under a button that folds
   it, "Person · 3".
-- `PlaceSteps`, `placesText`, `stepFrom` (PlaceSteps.tsx): a row's up and
+- `PlaceSteps`, `PlacesCount`, `stepFrom` (PlaceSteps.tsx): a row's up and
   down arrows through its places, shown on hover and focus, and its "3
-  places" or "Place 2 of 3"; the new marks strip uses the same arrows.
+  places" or "Place 2 of 3", in the room its longest form takes, so the
+  arrows after it stay under the pointer; the new marks strip uses the same arrows.
 - `baseName`, `download`, `savePdf`, `saveCleaned`, `restoredFile`, `saveRestored`
   (download.ts): strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
   download a Blob through a local object URL, save a PDF through
