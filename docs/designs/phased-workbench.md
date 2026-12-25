@@ -119,9 +119,8 @@ read back after version 2 is approved and after an update, has the hash recorded
 
 ## Open Questions
 
-*   **A file without approving.** Today's preview download stays until slice 6. Whether it stays after that is
-    the owner's to decide before slice 6. Without it, saving a file always makes a version. With it, some
-    files leave with no record.
+*   **A file without approving.** Settled by the owner on 25 December 2026, after trying slice 2: a preview is
+    never downloaded, anywhere in the app. Saving a file always makes a version.
 *   **How long an approval takes, and how much disk space it uses.** Writing a 100-page scan took 17 to 28
     seconds under Node ([ocr-and-images.md](./ocr-and-images.md), section on measurements), so the dialog says
     that the file is being made. Slice 2 measures both in the app, and the owner decides from them whether
@@ -287,8 +286,8 @@ buttons, so nothing below moves (owner, 25 December 2026, after trying slice 2).
 
 A control of the top bar that can't be used in the document's phase is not shown: an approved document
 shows no marking tools, undo, redo or Auto. One only off for the moment stays, greyed, with its reason on
-it: Approve and the preview's Download while values wait or a check runs, Undo with nothing to undo in a
-draft. While a draft of a later version is open, the band shows Discard draft beside Approve, off with its
+it: Approve while values wait or a check runs, Undo with nothing to undo in a draft. No phase has a
+preview download: a file is had by approving (owner, 25 December 2026). While a draft of a later version is open, the band shows Discard draft beside Approve, off with its
 reason while Auto runs; the earlier versions download from the Versions menu, and a later draft has no
 preview download (owner, 25 December 2026, after trying slice 2, replacing "Download version 1" and the
 "⋯" menu). In Approved the marks panel shows no remove crosses, since none could be used.
@@ -303,8 +302,11 @@ preview download (owner, 25 December 2026, after trying slice 2, replacing "Down
 Add documents, Restore and Settings stay in every phase. The Redact and Pseudonymise switch stands beside the
 preview and says which pages the eye shows. A version's Download never follows it: Download opens a short
 menu, Redacted, Pseudonymised, or Both (.zip), and each version in the Versions menu offers the same three
-(owner, 25 December 2026, after trying slice 2). The preview's Download, before a first approval, gives the
-mode shown.
+(owner, 25 December 2026, after trying slice 2).
+
+A first draft that holds only values taken from other documents at the gate, with no run and no mark made by
+hand, is still shown at Auto, "Not run yet", in the band and the document list, so running Auto stays the
+next step; it is never shown as "Marked by hand" (owner, 25 December 2026). The engine keeps it a draft.
 
 | Event | From | To |
 |---|---|---|
@@ -1096,6 +1098,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the prototype of slice 1 (25 December 2026) | Fewer words. The gate says "These values are hidden in other documents", and neither it nor a row says which document. Arrows step through every proposed place. The approval dialog says "2 other documents will need checking." The message after an approval is "Lease.pdf is approved." A document not approved can't be downloaded while it shows an unanswered value, or while it is searched; an approved one always downloads, after one line. A version's Download is always available. The home page is option C, one page from start to end: "Add documents", "Review what to hide", "Approve and download", folded under "How it works" once there are projects; "Change it later" waits for slice 2 |
 | After the owner tried slice 1 (25 December 2026) | The Marks panel loses its views, "This document", "Whole project" and "New", with nothing in their place. Each row of the gate has its own arrows through its places, in place of one set for the gate. The page outlines every proposed place, the one stepped to stronger. Hide and Keep visible side by side, alike in outline, Hide filled. The gate's values under a heading per type. An accent bar down its left edge, chosen from four drawings, sets the gate apart; the place counts keep their room so the arrows stay put |
 
+| After the owner tried slice 2 (25 December 2026) | A version's pseudonymised file is made the first time it is shown or downloaded. Download is a menu of Redacted, Pseudonymised and Both (.zip), never following the switch. A later draft's band has Discard draft beside Approve. No "Replaced by version 2". No remove crosses in Approved, and its marks panel's type and places are plain readable text. Thick step lines in the done colour. The Stand-ins and Restore tabs keep the band's height with their own line. The stand-in helper shows in Approved. No preview download anywhere. Gate answers alone leave a new document at Auto |
 | After the prototype of slice 2 (25 December 2026) | The approval dialog counts and lists nothing: "3 newly hidden, 1 no longer hidden", "3 values hidden" for a first version, "Nothing has changed." A control the document's phase can't use is not shown; one only off for the moment stays greyed with its reason. No "Your draft hides more" label. The versions are a menu in the top bar. The phase band comes with slice 2, not slice 6. A later draft keeps its version's Download beside Approve, and a "⋯" menu with the preview's download and Discard draft. An approved document's Download is always on, with slice 1's line while values wait |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":

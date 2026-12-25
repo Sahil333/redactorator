@@ -9,7 +9,6 @@ import type { Tool } from "./marks";
 import type { DownloadChoice } from "./useCleanedView";
 import { projectName, type Phase, type ProjectDocument } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
-import { checkedFile } from "./useCleanedView";
 import { restoreIcon } from "./RestoreTab";
 import { VersionsMenu } from "./VersionsMenu";
 
@@ -45,10 +44,7 @@ interface CleanedView {
   readonly making: boolean;
   /** A download is being saved: Download waits for it, and keeps focus. */
   readonly saving: boolean;
-  /** Why Download is off: a file not yet approved shows values hidden in other documents, or is still checked for them. */
-  readonly off: string | undefined;
   readonly onToggle: () => void;
-  readonly onDownload: () => void;
 }
 
 /** Restore's button, and Download of the restore result whose tab is in front. */
@@ -296,24 +292,11 @@ function EyeButton({ editing, mode }: { readonly editing: Editing; readonly mode
 }
 
 /**
- * Download: of the restore result in front, else of the open document's preview, named for the
- * mode. An approved document's Download, and a later draft's, are in the band.
+ * Download of the restore result in front. A document's preview is never downloaded (owner, 25
+ * December 2026); an approved document's Download is in the band.
  */
-function DownloadButton({ editing, mode, result }: { readonly editing: Editing | undefined; readonly mode: Mode; readonly result: Restoring["download"] }) {
-  if (result !== undefined) return <IconButton label={result.label} icon="download" onClick={result.onClick} />;
-  if (editing === undefined || editing.phase === "approved" || editing.laterDraft) return null;
-  const { cleaned } = editing;
-  return (
-    <IconButton
-      label={checkedFile(mode).download}
-      icon="download"
-      why={cleaned.off}
-      aria-disabled={cleaned.making || cleaned.saving || undefined}
-      disabled={editing.away || waits(editing) || cleaned.off !== undefined}
-      onClick={cleaned.onDownload}
-      data-tour="download"
-    />
-  );
+function RestoreDownload({ result }: { readonly result: Restoring["download"] }) {
+  return result === undefined ? null : <IconButton label={result.label} icon="download" onClick={result.onClick} />;
 }
 
 function ExportLabels({ editing }: { readonly editing: Editing }) {
@@ -411,7 +394,7 @@ export function TopBar(props: TopBarProps) {
         {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
         <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
         {editing && <EyeButton editing={editing} mode={props.mode} />}
-        <DownloadButton editing={editing} mode={props.mode} result={restoring.download} />
+        <RestoreDownload result={restoring.download} />
         {versions && <VersionButtons versions={versions} />}
         {editing && labelling && <ExportLabels editing={editing} />}
       </Group>

@@ -35,9 +35,6 @@ import { engineStatus } from "./engineStatus";
 import { useDocumentInEngine } from "./useDocumentInEngine";
 import type { useEngineError } from "./useEngineError";
 import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } from "./useCleanedView";
-
-/** The file a preview's download saves: the one of the mode shown. */
-const choiceOf: Record<Mode, DownloadChoice> = { redact: "redacted", pseudonymise: "pseudonymised" };
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
@@ -312,7 +309,7 @@ function useProposals(
     onRetry,
   });
   // Download waits, as while a save runs, for the approved document's check.
-  const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload, off: rules.off };
+  const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload };
   const refused = approveRefused === undefined ? undefined : (approveReasons[approveRefused] ?? (approveRefused === "proposals-open" || approveRefused === "search-running" ? errorText({ code: approveRefused }) : undefined));
   const onApprove = () => {
     if (active === undefined) return;
@@ -357,10 +354,8 @@ function useEditing(
   const find = useFindBar(active, { away, shown: shown !== undefined });
   const proposing = useProposals(session, opened, active, { panelTabs, cleaned, refuse });
   const { downloading } = proposing;
-  // The top bar's Download is the preview's, in the mode shown.
-  const preview = { saving: downloading.saving, off: downloading.off, onDownload: () => downloading.onDownload(choiceOf[mode]) };
-  const editing = editingOf(activeDocument, { tool, onTool: setTool, away, busy, onExportLabels: labels.open }, { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, ...preview });
-  const band = activeDocument && bandOf(activeDocument, { lock: findings.lock, proposing, making: cleaned.making, off: busy || away || !can.approve, away });
+  const editing = editingOf(activeDocument, { tool, onTool: setTool, away, busy, onExportLabels: labels.open }, { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, saving: downloading.saving });
+  const band = activeDocument && bandOf(activeDocument, { lock: findings.lock, proposing, making: cleaned.making, off: busy || away || !can.approve });
   // The top bar shows the document's controls once its pages show.
   return {
     findings,
@@ -400,7 +395,7 @@ function editingOf(
 /** The band's buttons for `document`: Approve off while `off`, with the lock's reason or the proposals'; Download; and Discard waiting while Auto runs. */
 function bandOf(
   document: ProjectDocument,
-  { lock, proposing, making, off, away }: { readonly lock: Lock | undefined; readonly proposing: ReturnType<typeof useProposals>; readonly making: boolean; readonly off: boolean; readonly away: boolean },
+  { lock, proposing, making, off }: { readonly lock: Lock | undefined; readonly proposing: ReturnType<typeof useProposals>; readonly making: boolean; readonly off: boolean },
 ): Band {
   const why = lockText("approve", lock) ?? proposing.approveWhy;
   const { downloading } = proposing;
@@ -409,7 +404,7 @@ function bandOf(
     last: document.versions.at(-1)?.number,
     laterDraft: document.draft?.from !== undefined,
     approve: { off, ...(why !== undefined && { why }), onApprove: proposing.onApprove },
-    download: { ...downloading, making, off: away ? "" : downloading.off },
+    download: { ...downloading, making },
     versionDownload: proposing.versionDownload,
     discardWhy: lock?.kind === "running" ? reviewWaits : undefined,
   };

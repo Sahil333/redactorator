@@ -284,7 +284,7 @@ export const tourSteps: readonly TourStep[] = [
   },
   {
     text: "Approve when you're done: the project's other documents then ask whether to hide these values. Download saves the cleaned file.",
-    // Approve and the preview's Download until the approval lands; then the approved file's Download alone (docs/designs/phased-workbench.md, section 11).
+    // Approve until the approval lands; then the approved document's Download (docs/designs/phased-workbench.md, section 11).
     lit: () => aroundShown(rectOf(target("approve")) ?? rectOf(target("download")), rectOf(target("download"))),
     side: "below",
     act: async (hands) => {

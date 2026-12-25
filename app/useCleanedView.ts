@@ -14,16 +14,6 @@ const notApproved = "This document isn't approved yet, so this is a preview.";
 
 export const makingText = (mode: Mode) => `Making and checking the ${outputFile[mode]}…`;
 
-/**
- * What the preview is, its download button's name, and the ending of its file name, in each mode.
- * The file the engine checks is always a preview: an approved document's files are its versions'.
- */
-const previews = {
-  redact: { note: notApproved, download: "Download preview", ending: "preview" },
-  pseudonymise: { note: notApproved, download: "Download pseudonymised preview", ending: "pseudonymised-preview" },
-} as const;
-
-export const checkedFile = (mode: Mode) => previews[mode];
 
 /** What the checked file was written from: in Redact its marks; in Pseudonymise its values replaced by stand-ins, and its boxes. */
 export type Checked = { readonly mode: "redact"; readonly marks: number } | { readonly mode: "pseudonymise"; readonly replaced: number; readonly boxes: number };
@@ -43,7 +33,7 @@ function checkedParts(checked: Checked): string[] {
 
 /** REV-6's line once every check passed, for the notification area: what was checked, and what the file is. */
 export function checkedText(checked: Checked): string {
-  return `Checked: ${[...checkedParts(checked), "and the file's metadata is gone"].join(", ")}. ${checkedFile(checked.mode).note}`;
+  return `Checked: ${[...checkedParts(checked), "and the file's metadata is gone"].join(", ")}. ${notApproved}`;
 }
 
 /** Why the last download saved nothing, for the notification area; a new object for each. */
@@ -141,15 +131,6 @@ function useMaking(maker: Maker, failure: ReturnType<typeof useEngineError>, onR
   return { making, make };
 }
 
-/** The preview's bytes: made again while a change during the apply leaves its file out of date, so the marks as they are now are applied. */
-async function previewBytes(session: Session, make: () => Promise<Result<void>>): Promise<Result<Uint8Array<ArrayBuffer>>> {
-  for (;;) {
-    const bytes = session.output.bytes();
-    if (bytes.ok) return bytes;
-    const made = await make();
-    if (!made.ok) return made;
-  }
-}
 
 /** A file to save: its bytes or why there are none, and the ending of its name. */
 type ToSave = () => Promise<{ readonly bytes: Result<Uint8Array<ArrayBuffer>>; readonly ending: string; readonly zip?: true }>;
@@ -349,8 +330,10 @@ export function useCleanedView(
       if (id !== undefined) eye.turnOff(id);
     },
     /** The approved document's last version, or the preview of one not approved. */
-    /** The approved document's last version, the file chosen; or the preview of one not approved, in the mode shown. */
-    download: (choice: DownloadChoice) => (latest === undefined ? save(async () => ({ bytes: await previewBytes(session, make), ending: checkedFile(mode).ending })) : downloadVersion(latest.number, choice)),
+    /** The approved document's last version, the file chosen. A preview is never downloaded (owner, 25 December 2026): a file is had by approving. */
+    download: (choice: DownloadChoice) => {
+      if (latest !== undefined) downloadVersion(latest.number, choice);
+    },
     downloadVersion,
     /** The warnings of the open document's version file last downloaded. */
     versionWarnings,

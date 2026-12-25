@@ -105,7 +105,7 @@ function ItemTitle({ mark, isNew, lost, onSelect }: ItemTitleProps) {
   );
 }
 
-interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMark"> {
+interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMark" | "approved"> {
   /** The item's marks in page order. */
   readonly places: readonly Mark[];
   /** What the row's controls name it by: "Jane Roe on 3 places, pages 1 and 4". */
@@ -116,21 +116,31 @@ interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMar
 }
 
 /** The item's type, which opens the type picker, and its places, with the arrows that step through them in page order. */
-function TypeLine({ item, places, selected, where, canMark, onRetype, onStep }: TypeLineProps) {
+function TypeLine({ item, places, selected, where, canMark, approved, onRetype, onStep }: TypeLineProps) {
   const [mark] = item;
   const at = selected === undefined ? undefined : places.indexOf(selected);
+  const words = (
+    <>
+      {markTypeLabel(mark.type)} · <PlacesCount count={item.length} at={at} />
+    </>
+  );
   return (
     <div className="flex items-center text-xs text-ink-muted">
-      <button
-        type="button"
-        data-retype=""
-        aria-label={`Change type of ${where}`}
-        disabled={!canMark}
-        onClick={onRetype}
-        className="min-h-6 rounded text-left enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
-      >
-        {markTypeLabel(mark.type)} · <PlacesCount count={item.length} at={at} />
-      </button>
+      {/* An approved document's type can't change, so it is plain text, as readable as any. */}
+      {approved ? (
+        <span className="min-h-6 leading-6">{words}</span>
+      ) : (
+        <button
+          type="button"
+          data-retype=""
+          aria-label={`Change type of ${where}`}
+          disabled={!canMark}
+          onClick={onRetype}
+          className="min-h-6 rounded text-left enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
+        >
+          {words}
+        </button>
+      )}
       <PlaceSteps
         name={markName(mark)}
         count={places.length}
@@ -227,6 +237,7 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, approved, 
           selected={selected}
           where={where}
           canMark={canMark}
+          approved={approved}
           onRetype={() => setRetyping(true)}
           onStep={(to) => {
             choose(to);

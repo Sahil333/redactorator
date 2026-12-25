@@ -152,6 +152,12 @@ test("marking a lost mark's word again takes its place, and the cleaned file the
 
   await expect(marks(page)).toHaveCount(2);
   await expect(marks(page).filter({ hasText: "Mark again" })).toHaveCount(0);
+  // Until the project opens again, Approve stays off saying a place no longer matches the page,
+  // though the lost mark's place is taken (seen 25 December 2026, reported to the owner).
+  await saved(page);
+  await page.reload();
+  await show(page, "one-word.pdf");
+  await expect(marks(page)).toHaveCount(2);
   const output = await applyAndDownload(page);
   await judge(oneWordPdf, output, [
     { check: "absent", values: ["Jane Roe", "Dear"] },

@@ -36,7 +36,6 @@ import {
   storedText,
   deleteStoredText,
   removeStored,
-  RECORD,
   READER,
   asTodaysBuild,
   approve,
@@ -56,6 +55,12 @@ import {
   standInForFolderPicker,
   standInForSaveDialog,
   type PointBox,
+  approveAndDownload,
+  downloadFromVersions,
+  fileShown,
+  pickDownload,
+  pickFromVersions,
+  versionRow,
 } from "./app";
 import { judge } from "./oracle";
 import { fakeDetection, type DetectionWorkerScope, failWritesTo, holdApplied, holdWrites, refuseApply, restoreWrites, warnApply } from "./fakes";
@@ -71,13 +76,13 @@ const hashOf = async (path: string) => createHash("sha256").update(await readFil
 /** The top bar's menu of versions. */
 const versionsMenu = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Versions", exact: true });
 
-/** Saves version `number` of the open document from the top bar's menu. */
+/** Saves version `number`'s file of the mode shown from the top bar's Versions menu. */
 async function downloadVersion(page: Page, number: number): Promise<string> {
-  return saveFile(page, async () => {
-    await versionsMenu(page).click();
-    await page.getByRole("menuitem", { name: new RegExp(`^Download version ${number}\\b`) }).click();
-  });
+  return downloadFromVersions(page, number, await fileShown(page));
 }
+
+/** The Versions menu's row of each version, which opens the menu of its files. */
+const versionRows = (page: Page) => page.getByRole("menu", { name: /^Versions of / }).locator('[role="menuitem"][aria-haspopup="menu"]');
 
 /** Stands in for Chrome's save dialog for a download expected to save nothing. */
 const standInSave = (page: Page) => standInForSaveDialog(page, "save");
@@ -106,11 +111,8 @@ async function copyStored(page: Page, from: string, into: string): Promise<void>
   );
 }
 
-/** Opens the band's ⋯ menu of a later draft and picks `item`. */
-async function draftMenu(page: Page, item: "Download preview" | "Discard draft"): Promise<void> {
-  await phaseBand(page).getByRole("button", { name: "More for this draft" }).click();
-  await page.getByRole("menuitem", { name: item }).click();
-}
+/** The band's Discard draft, beside Approve in a later draft. */
+const discardButton = (page: Page) => phaseBand(page).getByRole("button", { name: "Discard draft", exact: true });
 
 test("an approval keeps its file as version 1; the approved document is read-only; New version, Discard draft and version 2", async ({ page }) => {
   await openApp(page);
@@ -135,7 +137,7 @@ test("an approval keeps its file as version 1; the approved document is read-onl
   for (const control of ["Select text", "Undo", "Redo"]) await expect(banner.getByRole("button", { name: control, exact: true })).toHaveCount(0);
   await expect(banner.getByRole("button", { name: /^Auto/ })).toHaveCount(0);
   await shot(page, "3-approved");
-  const first = await saveFile(page, () => downloadButton(page).click());
+  const first = await approveAndDownload(page);
   expect(first).toMatch(/letter-a-v1-redacted\.pdf$/);
   await judge(letterA, first, [{ check: "absent", values: ["Jane Roe"] }, { check: "present", text: "1234" }, { check: "metadata" }]);
 
@@ -145,7 +147,7 @@ test("an approval keeps its file as version 1; the approved document is read-onl
   await markText(page, 1, aAccount, "Financial account");
   await expect(marks(page)).toHaveCount(2);
   await shot(page, "4-draft");
-  await draftMenu(page, "Discard draft");
+  await discardButton(page).click();
   const discard = page.getByRole("dialog", { name: "Discard this draft?" });
   await expect(discard).toContainText("Changes since version 1 are lost for good.");
   await discard.getByRole("button", { name: "Discard draft" }).click();
@@ -158,8 +160,8 @@ test("an approval keeps its file as version 1; the approved document is read-onl
   await approve(page, /^Approve “letter-a\.pdf” as version 2\?1 newly hidden/);
   await expect(currentStep(page)).toContainText("Version 2");
   await versionsMenu(page).click();
-  await expect(page.getByRole("menuitem", { name: /^Download version \d/ })).toHaveCount(2);
-  await expect(page.getByRole("menuitem", { name: /^Download version 1\b/ })).not.toContainText("Replaced");
+  await expect(versionRows(page)).toHaveCount(2);
+  await expect(versionRow(page, 1)).not.toContainText("Replaced");
   await shot(page, "5-versions-menu");
   await page.keyboard.press("Escape");
 
@@ -167,7 +169,7 @@ test("an approval keeps its file as version 1; the approved document is read-onl
   const again = await downloadVersion(page, 1);
   expect(again).toMatch(/letter-a-v1-redacted\.pdf$/);
   expect(await hashOf(again)).toBe(await hashOf(first));
-  const second = await saveFile(page, () => downloadButton(page).click());
+  const second = await approveAndDownload(page);
   expect(second).toMatch(/letter-a-v2-redacted\.pdf$/);
   await judge(letterA, second, [{ check: "absent", values: ["Jane Roe", "1234 5678"] }, { check: "metadata" }]);
 });
@@ -273,7 +275,7 @@ test("Cancel waits while the record is written, and the approval lands", async (
   await expect(currentStep(page)).toContainText("Version 1");
 });
 
-test("the preview shows again after a cancelled approval", async ({ page }) => {
+test("the preview shows again after a cancelled approval, and a later approval gives the file", async ({ page }) => {
   await janeMarked(page);
   await showCleaned(page);
   await approveButton(page).click();
@@ -281,9 +283,9 @@ test("the preview shows again after a cancelled approval", async ({ page }) => {
   await approvalDialog(page).getByRole("button", { name: "Cancel" }).click();
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("img", { name: "Page 1, cleaned" }).or(page.getByRole("img", { name: /Page 1/ }))).toBeVisible();
-  const preview = await saveFile(page, () => downloadButton(page).click());
-  expect(preview).toMatch(/letter-a-preview\.pdf$/);
-  await judge(letterA, preview, [{ check: "absent", values: ["Jane Roe"] }]);
+  const approved = await approveAndDownload(page);
+  expect(approved).toMatch(/letter-a-v1-redacted\.pdf$/);
+  await judge(letterA, approved, [{ check: "absent", values: ["Jane Roe"] }]);
 });
 
 test("an approval whose check warns says so in its dialog, and approves", async ({ page }) => {
@@ -328,14 +330,14 @@ test("a kept file changed outside the app is never made again under its number",
   await saved(page);
   await writeStored(page, await keptPath(page, "redacted.pdf"), "not the file");
   await standInSave(page);
-  await downloadButton(page).click();
+  await pickDownload(page, "redacted");
   await expect(messageWith(page, "This file was changed or removed outside the app.")).toBeVisible();
   await expect(page.getByRole("banner").getByRole("button", { name: "New version" })).toBeVisible();
 });
 
 test("a version downloads with its original gone, as the document can't be opened", async ({ page }) => {
   await versionOne(page);
-  const first = await saveFile(page, () => downloadButton(page).click());
+  const first = await approveAndDownload(page);
   await saved(page);
   // Without its original or its working copy, the document can't be prepared again or opened.
   const folder = await projectFolder(page, firstProject);
@@ -345,8 +347,7 @@ test("a version downloads with its original gone, as the document can't be opene
   await expect(notifications(page)).toContainText("letter-a.pdf is missing from the project's folder");
   // It can't be checked against the other documents, so the latest version's download asks first.
   const again = await saveFile(page, async () => {
-    await versionsMenu(page).click();
-    await page.getByRole("menuitem", { name: /^Download version 1\b/ }).click();
+    await pickFromVersions(page, 1, "redacted");
     await expect(downloadWarning(page)).toHaveAccessibleName("Couldn't check against your other documents.");
     await downloadWarning(page).getByRole("button", { name: "Download anyway" }).click();
   });
@@ -369,13 +370,13 @@ test("removing a document says how many versions go with it; added again, its ne
 
 test("a new colour, with nothing else changed, approves as a new version with a file of its own", async ({ page }) => {
   await versionOne(page);
-  const first = await saveFile(page, () => downloadButton(page).click());
+  const first = await approveAndDownload(page);
   await newVersion(page);
   const settings = await openSettings(page, "Appearance");
   await settings.getByRole("radiogroup", { name: "Redaction box colour" }).getByText("White", { exact: true }).click();
   await page.keyboard.press("Escape");
   await approve(page, /^Approve “letter-a\.pdf” as version 2\?Nothing has changed\./);
-  const second = await saveFile(page, () => downloadButton(page).click());
+  const second = await approveAndDownload(page);
   expect(await hashOf(second)).not.toBe(await hashOf(first));
   // Version 1 keeps its own colour.
   expect(await hashOf(await downloadVersion(page, 1))).toBe(await hashOf(first));
@@ -383,7 +384,7 @@ test("a new colour, with nothing else changed, approves as a new version with a 
 
 test("version 1 gives back its file after version 2, and after an update; an update during a draft, then Discard, is back at version 1", async ({ page }) => {
   await versionOne(page);
-  const first = await saveFile(page, () => downloadButton(page).click());
+  const first = await approveAndDownload(page);
   await newVersion(page);
   await markText(page, 1, aAccount, "Financial account");
   await approve(page, /1 newly hidden/);
@@ -396,7 +397,7 @@ test("version 1 gives back its file after version 2, and after an update; an upd
   await expect(currentStep(page)).toContainText("Draft of version 3");
   await expect(marks(page)).toHaveCount(1);
   expect(await hashOf(await downloadVersion(page, 1))).toBe(await hashOf(first));
-  await draftMenu(page, "Discard draft");
+  await discardButton(page).click();
   await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();
   await expect(currentStep(page)).toContainText("Version 2");
   await expect(marks(page)).toHaveCount(2);
@@ -405,14 +406,14 @@ test("version 1 gives back its file after version 2, and after an update; an upd
 test("the pseudonymised file is made at its first download, kept, judged, and shown; after a reader change too", async ({ page }) => {
   await versionOne(page);
   await setMode(page, "Pseudonymise");
-  const made = await saveFile(page, () => downloadButton(page).click());
+  const made = await approveAndDownload(page);
   expect(made).toMatch(/letter-a-v1-pseudonymised\.pdf$/);
   await judge(letterA, made, [{ check: "absent", values: ["Jane Roe"] }, { check: "present", text: "PERSON_1" }, { check: "metadata" }]);
   // Made, it shows: the kept file's page is drawn.
   await showCleaned(page);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   // Kept: the same bytes again.
-  expect(await hashOf(await saveFile(page, () => downloadButton(page).click()))).toBe(await hashOf(made));
+  expect(await hashOf(await approveAndDownload(page))).toBe(await hashOf(made));
 
   // After a reader change, version 2's pseudonymised file is made on the new text.
   await newVersion(page);
@@ -424,7 +425,7 @@ test("the pseudonymised file is made at its first download, kept, judged, and sh
   await page.reload();
   await expect(currentStep(page)).toContainText("Version 2");
   await setMode(page, "Pseudonymise");
-  const after = await saveFile(page, () => downloadButton(page).click());
+  const after = await approveAndDownload(page);
   await judge(letterA, after, [{ check: "absent", values: ["Jane Roe", "1234 5678"] }, { check: "present", text: "PERSON_1" }, { check: "metadata" }]);
   expect(await hashOf(await downloadVersion(page, 1))).toBe(await hashOf(made));
 });
@@ -452,7 +453,7 @@ test("an approved document's kept file is shown again after an older version's f
   await newVersion(page);
   await approve(page, /Nothing has changed\./);
   await setMode(page, "Pseudonymise");
-  await saveFile(page, () => downloadButton(page).click());
+  await approveAndDownload(page);
   await showCleaned(page);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   // Making version 1's file in the PDF worker drops version 2's on show, which is shown again.
@@ -473,14 +474,14 @@ test("a kept pseudonymised file warns again at each download, as its check did w
   await page.reload();
   await expect(currentStep(page)).toContainText("Version 1");
   await setMode(page, "Pseudonymise");
-  await saveFile(page, () => downloadButton(page).click());
+  await approveAndDownload(page);
   const warned = messageWith(page, "other text on page 1 moved in it");
   await expect(warned).toBeVisible();
   await page.reload();
   await expect(currentStep(page)).toContainText("Version 1");
   await setMode(page, "Pseudonymise");
   await expect(warned).toHaveCount(0);
-  await saveFile(page, () => downloadButton(page).click());
+  await approveAndDownload(page);
   await expect(warned).toBeVisible();
 });
 
@@ -499,13 +500,10 @@ test("Discard draft waits, saying why, while Auto runs on the draft", async ({ p
   await chooseProfile(page, []);
   await runButton(page).click();
   await expect(stopButton(page)).toBeVisible();
-  await phaseBand(page).getByRole("button", { name: "More for this draft" }).click();
-  const discard = page.getByRole("menuitem", { name: "Discard draft" });
-  await expect(discard).toBeDisabled();
-  await expect(discard).toHaveAccessibleDescription("Auto is still running. Wait for it to finish, or press Stop.");
-  await page.keyboard.press("Escape");
+  await expect(discardButton(page)).toBeDisabled();
+  await expect(discardButton(page)).toHaveAccessibleDescription("Auto is still running. Wait for it to finish, or press Stop.");
   await stopButton(page).click();
-  await draftMenu(page, "Discard draft");
+  await discardButton(page).click();
   await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();
   await expect(currentStep(page)).toContainText("Version 1");
 });
@@ -532,7 +530,7 @@ test("in Approved, the eye shows the pseudonymised file at once, made and kept t
   await expect(messageWith(page, "Made at its first download.")).toHaveCount(0);
   await saved(page);
   expect(await storedJson(page, await keptPath(page, "pseudonymised.json"))).toMatchObject({ format: "redactorator-pseudonymised" });
-  const first = await saveFile(page, () => downloadButton(page).click());
+  const first = await approveAndDownload(page);
   expect(first).toMatch(/letter-a-v1-pseudonymised\.pdf$/);
   await judge(letterA, first, [{ check: "absent", values: ["Jane Roe"] }, { check: "present", text: "PERSON_1" }, { check: "metadata" }]);
   // Kept: after a reload it shows and downloads the same file.
@@ -540,12 +538,12 @@ test("in Approved, the eye shows the pseudonymised file at once, made and kept t
   await expect(currentStep(page)).toContainText("Version 1");
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
-  expect(await hashOf(await saveFile(page, () => downloadButton(page).click()))).toBe(await hashOf(first));
+  expect(await hashOf(await approveAndDownload(page))).toBe(await hashOf(first));
 });
 
 test("a duplicate and an import with a new id carry the versions, and leave out every project.json", async ({ page }) => {
   await versionOne(page);
-  const first = await saveFile(page, () => downloadButton(page).click());
+  const first = await approveAndDownload(page);
   await saved(page);
   const folder = await projectFolder(page, firstProject);
   await page.getByRole("link", { name: "Projects" }).click();
@@ -584,36 +582,29 @@ async function invoiceToCheck(page: Page): Promise<void> {
 test("in Approved, the versions menu's latest version asks first, as the band's Download does", async ({ page }) => {
   await invoiceToCheck(page);
   await saveFile(page, async () => {
-    await versionsMenu(page).click();
-    await page.getByRole("menuitem", { name: /^Download version 1\b/ }).click();
+    await pickFromVersions(page, 1, "redacted");
     await expect(downloadWarning(page)).toHaveAccessibleName("1 value hidden in other documents is readable here.");
     await downloadWarning(page).getByRole("button", { name: "Download anyway" }).click();
   });
 });
 
-test("CUJ 6: Hide starts a draft; Download of version 1 still asks first; Discard leaves the proposal unanswered again", async ({ page }) => {
+test("CUJ 6: Hide starts a draft; version 1's download from the Versions menu still asks first; Discard leaves the proposal unanswered again", async ({ page }) => {
   await invoiceToCheck(page);
   await hideAll(page);
   await expect(currentStep(page)).toContainText("Draft of version 2");
   await expect(inExplorer(page, "letter-b.pdf")).not.toContainText("to check");
 
-  // Version 1 still shows the name, so its Download asks first.
+  // A later draft's band has no download; version 1 still shows the name, so its download from the Versions menu asks first.
+  await expect(downloadButton(page)).toHaveCount(0);
   const anyway = await saveFile(page, async () => {
-    await phaseBand(page).getByRole("button", { name: "Download version 1" }).click();
+    await pickFromVersions(page, 1, "redacted");
     await expect(downloadWarning(page)).toHaveAccessibleName("1 value hidden in other documents is readable here.");
     await downloadWarning(page).getByRole("button", { name: "Download anyway" }).click();
   });
   expect(anyway).toMatch(/letter-b-v1-redacted\.pdf$/);
   await judge(letterB, anyway, [{ check: "present", text: "JANE" }, { check: "metadata" }]);
-  // The versions menu's entry for the same version asks too.
-  await saveFile(page, async () => {
-    await versionsMenu(page).click();
-    await page.getByRole("menuitem", { name: /^Download version 1\b/ }).click();
-    await expect(downloadWarning(page)).toHaveAccessibleName("1 value hidden in other documents is readable here.");
-    await downloadWarning(page).getByRole("button", { name: "Download anyway" }).click();
-  });
 
-  await draftMenu(page, "Discard draft");
+  await discardButton(page).click();
   await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();
   await expect(proposalGate(page)).toBeVisible();
   await expect(currentStep(page)).toContainText("1 to check");
@@ -628,7 +619,7 @@ test("Hide, the mark removed, and the draft discarded: the gate is back", async 
   await marks(page).first().getByRole("button", { name: /^Remove mark/ }).click();
   await expect(marks(page)).toHaveCount(0);
   await expect(proposalGate(page)).toHaveCount(0);
-  await draftMenu(page, "Discard draft");
+  await discardButton(page).click();
   await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();
   await expect(currentStep(page)).toContainText("Approved");
   await expect(currentStep(page)).toContainText("1 to check");
@@ -668,14 +659,16 @@ test("CUJ 9: a project from today's build opens with its documents as first draf
   await page.reload();
   await expect(notifications(page)).toContainText("Approve each document once more to keep its file.");
   await expect(inExplorer(page, "letter-a.pdf")).toContainText("In review");
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
+  // A first draft with no mark and no run of its own is still at Auto, its findings to review.
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
   await show(page, "letter-b.pdf");
   await expect(findingRows(page)).toHaveCount(1);
-  await expect(currentStep(page)).toContainText("1 finding to accept or close");
+  // The taken-over draft keeps no run, so its band shows Auto as not run, its findings open (reported to the owner).
+  await expect(currentStep(page)).toContainText("Not run yet");
   await show(page, "letter-a.pdf");
   await expect(page.getByRole("banner").getByRole("button", { name: "Versions" })).toHaveCount(0);
   await approve(page, /^Approve “letter-a\.pdf” as version 1\?1 value hidden/);
-  const file = await saveFile(page, () => downloadButton(page).click());
+  const file = await approveAndDownload(page);
   await judge(letterA, file, [{ check: "absent", values: ["Jane Roe"] }, { check: "metadata" }]);
   await saved(page);
   // An earlier release still opens the project as it last saved it.

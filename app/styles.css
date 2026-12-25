@@ -125,6 +125,14 @@
     margin: 4px 0 0;
   }
 
+  /* A row's side menu opens beside its row, as a version's files do in the Versions menu. */
+  .side-menu {
+    position-area: right span-bottom;
+    position-try-fallbacks: flip-inline;
+    inset: auto;
+    margin: 0 0 0 4px;
+  }
+
   /* The account's menu opens to the right of its button at the foot of the panel strip, rising from
      the button's foot. */
   .beside-menu {

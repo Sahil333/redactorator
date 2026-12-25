@@ -5,7 +5,6 @@ import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
 import {
   approve,
-  downloadButton,
   eyeButton,
   firstProject,
   fixturePath,
@@ -27,10 +26,9 @@ import {
   storedText,
   writeStored,
   type PointBox,
-  READER,
   asks,
   hideAll,
-  saveFile,
+  approveAndDownload,
 } from "./app";
 import { runButton } from "./auto";
 import { test } from "./coverage";
@@ -94,7 +92,7 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   await show(page, "pseudonym-overlap-h-1.pdf");
-  await saveFile(page, () => downloadButton(page).click());
+  await approveAndDownload(page);
   await show(page, "pseudonym-two-values.pdf");
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, phone, "Phone");
@@ -173,7 +171,7 @@ test("the Stand-ins tab is pinned first with no close button, goes with the swit
   await expect(tabs(page)).toHaveCount(0);
 });
 
-test("with the Stand-ins tab in front, the tools, Auto, the eye, undo, Download and Approve are dimmed and the switch works", async ({ page }) => {
+test("with the Stand-ins tab in front, the tools, Auto, the eye, undo and Approve are dimmed and the switch works", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
   await markText(page, 1, janeRoe, "Person");
@@ -186,7 +184,6 @@ test("with the Stand-ins tab in front, the tools, Auto, the eye, undo, Download 
     banner(page).getByRole("button", { name: "Draw box" }),
     banner(page).getByRole("button", { name: "Undo" }),
     eyeButton(page),
-    downloadButton(page),
   ])
     await expect(control).toBeDisabled();
   // The phase band, with Approve, belongs to a document's tab.
@@ -259,10 +256,9 @@ test("CUJ 19: with a damaged stand-ins file the project opens and Redact works; 
   await openStandIns(page);
   // Once in the tab, and once in the notice over it.
   await expect(panel(page).getByText(unreadable, { exact: true })).toHaveCount(2);
-  // The engine takes no pseudonymised file, so the eye and Download are off; the notice says why.
+  // The engine takes no pseudonymised file, so the eye is off; the notice says why.
   await show(page, "pseudonym-two-values.pdf");
   await expect(eyeButton(page)).toBeDisabled();
-  await expect(downloadButton(page)).toBeDisabled();
   await expect(page.getByRole("alert")).toHaveText(unreadable);
   expect(await storedText(page, file)).toBe(damaged);
 });

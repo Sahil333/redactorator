@@ -5,7 +5,6 @@
 import { expect, type Page } from "@playwright/test";
 import { errorText } from "../../app/errors";
 import {
-  downloadButton,
   eyeButton,
   firstProject,
   fixturePath,
@@ -18,7 +17,6 @@ import {
   restorePasted,
   restoreResult,
   saved,
-  saveFile,
   setMode,
   show,
   showCleaned,
@@ -30,6 +28,9 @@ import {
   tabTo,
   writeStored,
   type PointBox,
+  approveAndDownload,
+  downloadButton,
+  newVersion,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -46,11 +47,15 @@ const linkButton = (page: Page, standIn: string) => standInRow(page, standIn).ge
 const tickBox = (page: Page, standIn: string, into: string) => panel(page).getByRole("checkbox", { name: `Link ${standIn} into ${into}` });
 const choosingBar = (page: Page, into: string) => panel(page).getByRole("group", { name: `Linking into ${into}` });
 
-/** Shows the document's pseudonymised pages, made now, and saves the file they show. */
+/**
+ * Shows the document's pseudonymised pages, made now, approves them and saves the version's file. An
+ * approved document's file is its version's, so a later one is approved as a new version.
+ */
 async function downloadNow(page: Page): Promise<string> {
   await show(page, file);
+  if (await downloadButton(page).isVisible()) await newVersion(page);
   if ((await eyeButton(page).getAttribute("aria-pressed")) === "false") await showCleaned(page);
-  return saveFile(page, () => downloadButton(page).click());
+  return approveAndDownload(page);
 }
 
 /** The document's pseudonymised file, made now, saved, and judged against the stand-ins it should hold. */
@@ -271,7 +276,7 @@ test("a download made at once after a link writes the survivor, and the table it
   await threeSpellings(page);
   await linkStandIns(page, "PERSON_1", ["PERSON_2"]);
   await show(page, file);
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await approveAndDownload(page);
   await judge(fixture, output, [{ check: "absent", values: ["J. Roe"] }, standInAt(janeRoe, "PERSON_1"), standInAt(jRoe, "PERSON_1")]);
   const folder = await projectFolder(page, firstProject);
   expect(await storedJson(page, `${folder}/.localguard/stand-ins.json`)).toMatchObject({ links: [{ type: "person", standIn: "PERSON_1" }] });

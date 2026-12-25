@@ -1,6 +1,6 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { downloadButton, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, restorePasted, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
+import { eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, restorePasted, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { countWrites, fakeDetection, holdWrites, type DetectionWorkerScope } from "./fakes";
@@ -100,9 +100,8 @@ test("every control of the top bar keeps its place on the original and the clean
   }
   await expect(profileEntry(page)).toBeEnabled();
   await expect(page.getByRole("banner").getByRole("button", { name: "Settings" })).toBeVisible();
-  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
-  await expect(downloadButton(page)).toHaveAttribute("title", "Download preview");
-  await expect(downloadButton(page)).toHaveText("");
+  // A preview is never downloaded: the bar has no Download (owner, 25 December 2026).
+  await expect(page.getByRole("banner").getByRole("button", { name: /^Download/ })).toHaveCount(0);
   // From the eye, Shift+Tab passes over the dimmed tools.
   await eyeButton(page).focus();
   for (let presses = 0; presses < 6; presses++) {
@@ -132,13 +131,11 @@ test("a run under way can still be stopped while the cleaned pages show, and no 
   await expect(runButton(page)).toBeEnabled();
 });
 
-test("the eye and the download icon show the app's outline under keyboard focus", async ({ page }) => {
+test("the eye shows the app's outline under keyboard focus", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
-  for (const control of [eyeButton(page), downloadButton(page)]) {
-    await tabTo(page, control);
-    expect(await control.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
-  }
+  await tabTo(page, eyeButton(page));
+  expect(await eyeButton(page).evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
 });
 
 test("Settings shows while a project is open with no document open, and not on the Projects page", async ({ page }) => {
@@ -495,7 +492,7 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
     ["Add documents"],
     ["Auto", "Patterns: Universal only", "Select text", "Draw box", "Undo", "Redo"],
     // Approve stands in the phase band under the bar (docs/designs/phased-workbench.md, section 2).
-    ["Redact", "Pseudonymise", "Show cleaned pages", "Download preview"],
+    ["Redact", "Pseudonymise", "Show cleaned pages"],
     ["Restore"],
     ["Settings"],
   ];

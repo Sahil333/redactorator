@@ -30,6 +30,17 @@ export type Phase = "auto" | "review" | "approved";
 
 export const phaseOf = ({ draft, versions }: Pick<ProjectDocument, "draft" | "versions">): Phase => (draft !== undefined ? "review" : versions.length > 0 ? "approved" : "auto");
 
+/**
+ * The phase the band and the document list show (owner, 25 December 2026): a first draft that holds
+ * only values taken from other documents at the gate, with no run and no mark by hand, is still at
+ * Auto, so running Auto stays the next step.
+ */
+export function shownPhaseOf(document: Pick<ProjectDocument, "draft" | "versions" | "marks">): Phase {
+  const { draft, marks } = document;
+  const onlyAnswers = draft !== undefined && draft.from === undefined && draft.runs.length === 0 && marks.every(({ source }) => source === "project");
+  return onlyAnswers ? "auto" : phaseOf(document);
+}
+
 /** What a first draft begins with: nothing, since no version came before it. */
 export const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
 

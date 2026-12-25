@@ -1,5 +1,6 @@
-// The cleaned pages and the top bar's download icon (docs/designs/auto-mode-polish.md, piece 6):
-// what can and can't be done while the eye is on, and Download from either view; in Pseudonymise,
+// The cleaned pages (docs/designs/auto-mode-polish.md, piece 6): what can and can't be done while
+// the eye is on, and the approved file's Download from either view, as a preview is never
+// downloaded (owner, 25 December 2026); in Pseudonymise,
 // CUJ 2, the names and file names, and the line after the check (docs/designs/pseudonyms-and-restore.md,
 // slice S4). Every saved file is judged by the outside checker.
 import { readFile } from "node:fs/promises";
@@ -38,8 +39,12 @@ import {
   showCleaned,
   showOriginal,
   standInForSaveDialog,
-  warnedPlaces,
   type PointBox,
+  approveAndDownload,
+  approvalDialog,
+  downloadVersionFile,
+  newVersion,
+  pickDownload,
 } from "./app";
 import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
 import { test } from "./coverage";
@@ -60,44 +65,42 @@ const making = (page: Page, file = "cleaned") => notifications(page).getByRole("
 const firstPage = 0;
 if (!isPageIndex(firstPage)) throw new Error("Not a page");
 
-test("Download from the original pages saves exactly the checked file the cleaned pages then show", async ({ page }) => {
+test("an approval from the original pages keeps the checked file that Download saves and the cleaned pages then show", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
 
-  const fromOriginal = await saveFile(page, () => downloadButton(page).click());
+  const fromOriginal = await approveAndDownload(page);
 
-  expect(fromOriginal).toMatch(/one-word-preview\.pdf$/);
+  expect(fromOriginal).toMatch(/one-word-v1-redacted\.pdf$/);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
-  await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
   await expect(inExplorer(page, "one-word.pdf")).not.toContainText(/download/i);
   await judge(oneWordPdf, fromOriginal, [{ check: "absent", values: ["Jane Roe"] }, { check: "covered", word: "Jane Roe" }, { check: "metadata" }]);
 
-  // Nothing changed, so the eye shows that same file at once, without making it again.
-  await eyeButton(page).click();
-  await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(making(page)).toHaveCount(0);
-  const fromCleaned = await saveFile(page, () => downloadButton(page).click());
+  // The eye shows that same kept file, and Download from there gives it again.
+  await showCleaned(page);
+  const fromCleaned = await approveAndDownload(page);
   expect(await readFile(fromCleaned)).toEqual(await readFile(fromOriginal));
 });
 
-test("a file the check warns of saves from the original pages with no other click, and the warning shows there with its letters highlighted", async ({ page }) => {
+test("a file the check warns of approves with the warning in its dialog and no other click, and downloads", async ({ page }) => {
   // With the rule switched back to refusing, the leak suite judges this file's refusal (refused-letters-declared-taller).
   test.skip(checkRules["extra-text-removed"] === "refuse", "the rule refuses");
   await openApp(page);
   await openPdf(page, tallLetterBoxes);
   await markText(page, 1, tallJane, "Person");
 
-  const output = await saveFile(page, () => downloadButton(page).click());
+  await approveButton(page).click();
+  const warning = warningText({ code: "extra-text-removed", page: firstPage }, "redact");
+  await expect(approvalDialog(page).getByRole("status")).toHaveText(warning);
+  await approvalLands(page, undefined);
+  const output = await downloadVersionFile(page);
 
   expect((await readFile(output)).subarray(0, 5).toString()).toBe("%PDF-");
-  const warning = warningText({ code: "extra-text-removed", page: firstPage }, "redact");
-  await expect(page.getByRole("alert")).toHaveText([warning]);
-  await expect(warnedPlaces(page, 1)).not.toHaveCount(0);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 });
 
-test("a download right after a mark changes is made from the marks as they are then, never from the file made before", async ({ page }) => {
+test("an approval right after a mark changes is made from the marks as they are then, never from the file made before", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
@@ -105,41 +108,25 @@ test("a download right after a mark changes is made from the marks as they are t
   await showOriginal(page);
 
   await markText(page, 1, dear, "Redacted");
-  const afterAMark = await saveFile(page, () => downloadButton(page).click());
+  const afterAMark = await approveAndDownload(page);
   await judge(oneWordPdf, afterAMark, [{ check: "absent", values: ["Jane Roe", "Dear"] }]);
 
+  await newVersion(page);
   await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
-  const afterARemoval = await saveFile(page, () => downloadButton(page).click());
+  const afterARemoval = await approveAndDownload(page);
+  expect(afterARemoval).toMatch(/one-word-v2-redacted\.pdf$/);
   await judge(oneWordPdf, afterARemoval, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
 });
 
-test("a mark removed while a download's file is being made is not removed from the file saved", async ({ page }) => {
-  await delayApplied(page, 1500);
-  await openApp(page);
-  await openPdf(page, oneWordPdf);
-  await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, dear, "Redacted");
-
-  const saved = saveFile(page, async () => {
-    await downloadButton(page).click();
-    await expect(making(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
-  });
-
-  // The file being made when the mark was removed is out of date: the one saved is made again.
-  await judge(oneWordPdf, await saved, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
-});
-
-test("in Pseudonymise, the lines while the file is made and when Chrome no longer opens its save dialog name the pseudonymised file", async ({ page }) => {
-  await delayApplied(page, 1500);
+test("in Pseudonymise, the line when Chrome no longer opens its save dialog names the pseudonymised file", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
   await markText(page, 1, twoJaneRoe, "Person");
   await setMode(page, "Pseudonymise");
+  await approve(page, undefined);
   await standInForSaveDialog(page, "no-gesture");
 
-  await downloadButton(page).click();
-  await expect(making(page, "pseudonymised")).toHaveCount(1);
+  await pickDownload(page, "pseudonymised");
   await expect(notifications(page)).toContainText("The pseudonymised file is checked. Press Download again to save it.");
   await expect(notifications(page)).not.toContainText("cleaned file");
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
@@ -149,14 +136,15 @@ test("when Chrome no longer opens its save dialog after a long check, nothing is
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
+  await approve(page, undefined);
   await standInForSaveDialog(page, "no-gesture");
 
-  await downloadButton(page).click();
+  await pickDownload(page, "redacted");
 
   await expect(notifications(page)).toContainText("The cleaned file is checked. Press Download again to save it.");
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 
-  await downloadButton(page).click();
+  await pickDownload(page, "redacted");
   await page.waitForFunction(() => Reflect.get(window, "savedFile") instanceof File);
   await expect(making(page)).toHaveCount(0);
 });
@@ -273,8 +261,8 @@ test("Approve stays on in the cleaned view: once approved the pages show version
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await showCleaned(page);
-  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
-  await expect(downloadButton(page)).toHaveAttribute("title", "Download preview");
+  // A preview is never downloaded: a file is had by approving.
+  await expect(page.getByRole("button", { name: /^Download/ })).toHaveCount(0);
   await expect(approveButton(page)).toBeEnabled();
 
   await approve(page, undefined);
@@ -283,13 +271,13 @@ test("Approve stays on in the cleaned view: once approved the pages show version
   await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
-  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" })).toBeDisabled();
+  await expect(marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" })).toHaveCount(0);
   // An approved document shows no undo, and its Download is the band's.
   await expect(banner(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(page.getByText("Showing the original pages.")).toHaveCount(0);
   await expect(making(page)).toHaveCount(0);
   await expect(downloadButton(page)).toHaveAccessibleName("Download");
-  const cleaned = await saveFile(page, () => downloadButton(page).click());
+  const cleaned = await approveAndDownload(page);
   expect(cleaned).toMatch(/one-word-v1-redacted\.pdf$/);
   await judge(oneWordPdf, cleaned, [{ check: "absent", values: ["Jane Roe"] }]);
 });
@@ -311,7 +299,7 @@ test("an approval from the cleaned view that adds marks to this document has the
   await expect(marks(page)).toHaveCount(1);
   await expect(marksPanel(page)).toContainText("2 places");
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
-  const cleaned = await saveFile(page, () => downloadButton(page).click());
+  const cleaned = await approveAndDownload(page);
   expect(cleaned).toMatch(/letter-a-v1-redacted\.pdf$/);
   await judge(letterA, cleaned, [{ check: "absent", values: ["Roe"] }]);
 });
@@ -448,35 +436,30 @@ test("when a switch's file cannot be made, the eye turns off and the original pa
   await expect(outdatedPage(page)).toHaveCount(0);
 });
 
-test("the eye's and Download's names, and the file saved, follow the mode, before and after approval", async ({ page }) => {
+test("the eye's name follows the mode; no Download shows before approval, and after it the band's Download saves the file picked, whatever the mode", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
   await markText(page, 1, twoJaneRoe, "Person");
   await expect(eyeButton(page)).toHaveAccessibleName("Show cleaned pages");
-  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
+  await expect(page.getByRole("button", { name: /^Download/ })).toHaveCount(0);
 
   await setMode(page, "Pseudonymise");
   await expect(eyeButton(page)).toHaveAccessibleName("Show pseudonymised pages");
   await expect(eyeButton(page)).toHaveAttribute("title", "Show pseudonymised pages");
-  await expect(downloadButton(page)).toHaveAccessibleName("Download pseudonymised preview");
-  await expect(downloadButton(page)).toHaveAttribute("title", "Download pseudonymised preview");
-  const preview = await saveFile(page, () => downloadButton(page).click());
-  expect(preview).toMatch(/pseudonym-two-values-pseudonymised-preview\.pdf$/);
-  await judge(twoValues, preview, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: regionOf(twoJaneRoe), standIn: "PERSON_1" }]);
+  await expect(page.getByRole("button", { name: /^Download/ })).toHaveCount(0);
 
   await showCleaned(page);
   await expect(eyeButton(page)).toHaveAccessibleName("Show original pages");
   await expect(page.getByText("Showing the pseudonymised pages.")).toBeAttached();
   await approve(page, undefined);
-  // Approved, Download is the band's, of the version, in the mode shown; the pseudonymised file is made the first time it is shown or downloaded.
+  // Approved, Download is the band's, of the version; the pseudonymised file is made the first time it is shown or downloaded.
   await expect(downloadButton(page)).toHaveAccessibleName("Download");
-  const approved = await saveFile(page, () => downloadButton(page).click());
+  const approved = await downloadVersionFile(page, "pseudonymised");
   expect(approved).toMatch(/pseudonym-two-values-v1-pseudonymised\.pdf$/);
   await judge(twoValues, approved, [{ check: "absent", values: ["Jane Roe"] }, { check: "stand-in", region: regionOf(twoJaneRoe), standIn: "PERSON_1" }]);
 
-  await setMode(page, "Redact");
-  await expect(downloadButton(page)).toHaveAccessibleName("Download");
-  const redacted = await saveFile(page, () => downloadButton(page).click());
+  // The switch shows Pseudonymise, and the redacted file is still had.
+  const redacted = await downloadVersionFile(page, "redacted");
   expect(redacted).toMatch(/pseudonym-two-values-v1-redacted\.pdf$/);
   await judge(twoValues, redacted, [{ check: "absent", values: ["Jane Roe"] }, { check: "covered", word: "Jane Roe" }]);
 });
@@ -502,19 +485,18 @@ test("in Pseudonymise the line after the check counts the values replaced and th
   await expect(notifications(page)).toContainText("Checked: no text is left under the 2 boxes, and the file's metadata is gone.");
 });
 
-test("the switch holds still while a download is made and saved, so the file is named for the mode it was made in", async ({ page }) => {
-  await delayApplied(page, 1500);
+test("the switch holds still while a version's file is made and saved", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
   await markText(page, 1, twoJaneRoe, "Person");
   await setMode(page, "Pseudonymise");
+  await approve(page, undefined);
+  // The pseudonymised file is made at its first download.
   const saved = saveFile(page, async () => {
-    await downloadButton(page).click();
-    await expect(making(page, "pseudonymised")).toHaveCount(1);
-    await expect(making(page)).toHaveCount(0);
+    await pickDownload(page, "pseudonymised");
     await expect(modeButton(page, "Redact")).toBeDisabled();
   });
-  expect(await saved).toMatch(/pseudonym-two-values-pseudonymised-preview\.pdf$/);
+  expect(await saved).toMatch(/pseudonym-two-values-v1-pseudonymised\.pdf$/);
   await expect(modeButton(page, "Redact")).toBeEnabled();
 });
 

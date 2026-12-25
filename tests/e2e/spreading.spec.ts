@@ -49,6 +49,9 @@ import {
   type PointBox,
   READER,
   newVersion,
+  approveAndDownload,
+  downloadVersionFile,
+  pickDownload,
 } from "./app";
 import { fakeOcrEngine, holdApprovalSearch, holdPreparation, readAs, stopWorkerOnSearch } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -164,10 +167,11 @@ test("approving a document asks another about its values, however they are writt
   await expect(proposalGate(page).getByRole("listitem")).toHaveText([/Jane Roe.*2 places/, /1234 5678.*2 places/]);
   await hideAll(page);
   await expect(marks(page)).toHaveText([/JANE ROE.*· 2 places/, /1234-5678.*· 2 places/]);
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
+  // Holding only values taken from other documents, it is still at Auto.
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
 
   const output = await applyAndDownload(page);
-  expect(output).toMatch(/letter-b-preview\.pdf$/);
+  expect(output).toMatch(/letter-b-v1-redacted\.pdf$/);
   await judge(letterB, output, [
     { check: "absent", values: ["JANE ROE", "Jane Roe", "1234-5678", "1234.5678"] },
     { check: "present", text: "Monroe Street" },
@@ -227,18 +231,17 @@ test("a mark hides every other place of its value in its own document at once, a
   const stored = Object(await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/project-4.json`));
   const sources = (stored.documents as { file: string; marks: { source?: string }[] }[]).find(({ file }) => file === "letter-a.pdf")?.marks.map(({ source }) => source);
   expect(sources).toEqual(["manual", "manual"]);
-  await judge(letterA, await applyAndDownload(page), [
-    { check: "absent", values: ["Roe"] },
-    { check: "present", text: "Jane" },
-    { check: "present", text: "1234 5678" },
-  ]);
 
-  await showOriginal(page);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Redo" }).click();
   // Back, and selected at the place marked by hand, the third line's.
   await expect(marks(page)).toHaveText([/Roe.*· Place 2 of 2/]);
+  await judge(letterA, await applyAndDownload(page), [
+    { check: "absent", values: ["Roe"] },
+    { check: "present", text: "Jane" },
+    { check: "present", text: "1234 5678" },
+  ]);
 });
 
 test("a mark undone before its other places are found spreads nothing, and marked again it spreads once", async ({ page }) => {
@@ -291,16 +294,16 @@ test("a mark's places found while another document is being approved are marked 
   await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
 });
 
-test("a file downloaded while a mark's other places are being found hides them too", async ({ page }) => {
+test("a file approved while a mark's other places are being found hides them too", async ({ page }) => {
   const release = await holdApprovalSearch(page);
   await openLetters(page);
   await markText(page, 1, aRoe, "Person");
-  const saving = applyAndDownload(page);
-  // The file made with the one mark waits: Download takes no click until the places are found.
-  await expect(notifications(page)).toContainText("Checked: no text is left under the mark,");
-  await expect(downloadButton(page)).toBeDisabled();
+  // The approval waits until the places are found.
+  await approveButton(page).click();
+  await expect(approveButton(page)).toBeDisabled();
   await release();
-  await judge(letterA, await saving, [{ check: "absent", values: ["Roe"] }, { check: "present", text: "Jane" }]);
+  await approvalLands(page, undefined);
+  await judge(letterA, await downloadVersionFile(page), [{ check: "absent", values: ["Roe"] }, { check: "present", text: "Jane" }]);
 });
 
 test("a project closed while a mark's other places are being found keeps them", async ({ page }) => {
@@ -427,7 +430,7 @@ test("a box over most of a logo is proposed for the same part of every copy of i
   await expect(inExplorer(page, "logo-b.pdf")).toContainText("1 to check");
   await expect(proposalGate(page).getByRole("listitem")).toHaveText([/Redacted · 3 places/]);
   await hideAll(page);
-  await expect(inExplorer(page, "logo-b.pdf")).toContainText("In review");
+  await expect(inExplorer(page, "logo-b.pdf")).toContainText("Not started");
   const output = await applyAndDownload(page);
   await judge(logoB, output, [
     { check: "pixels", at: logoHalf, region: [100, 550, 229.6, 646] },
@@ -581,10 +584,11 @@ test("approval names the file and ends undo; marks an earlier build flagged new 
   await approve(page, undefined);
   await expect(newMarksStrip(page)).toHaveCount(0);
   await showCleaned(page);
-  // Approved, Download is the band's, of version 1.
+  // Approved, Download is the band's.
   await expect(downloadButton(page)).toHaveAccessibleName("Download");
-  const output = await saveFile(page, () => downloadButton(page).click());
-  expect(output).toMatch(/letter-b-v1-redacted\.pdf$/);
+  const output = await approveAndDownload(page);
+  // Version 1 was approved for the first download; Hide all started the draft of version 2.
+  expect(output).toMatch(/letter-b-v2-redacted\.pdf$/);
 });
 
 test("a PDF that draws a line break as a glyph is added, and its text is marked, spread and removed", async ({ page }) => {
@@ -628,23 +632,27 @@ test("a form field's value, made part of the page, is marked, spread and removed
   await judge(oneWordPdf, await applyAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, { check: "positions", words: ["Jane Roe"] }]);
 });
 
-test("a cancelled save says nothing, a failed one says so, and a double click saves once", async ({ page }) => {
+test("a cancelled save says nothing, a failed one says so, and a second press while a save runs saves once", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await showCleaned(page);
+  await approve(page, undefined);
 
   await standInForSaveDialog(page, "cancel");
-  await downloadButton(page).click();
+  await pickDownload(page, "redacted");
   await expect(downloadButton(page)).toBeFocused();
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   await standInForSaveDialog(page, "fail");
-  await downloadButton(page).click();
+  await pickDownload(page, "redacted");
   await expect(page.getByRole("alert")).toHaveText(/could not be saved.*Try again/);
 
-  // A double click saves once: a second dialog while the first opens would be refused.
-  await saveFile(page, () => downloadButton(page).dblclick());
+  // A second press while the first save runs saves once: a second dialog while the first opens would be refused.
+  await saveFile(page, async () => {
+    await pickDownload(page, "redacted");
+    await pickDownload(page, "redacted");
+  });
   expect(await page.evaluate(() => Reflect.get(window, "refusedDialogs") ?? 0)).toBe(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -731,8 +739,8 @@ test("while an approval is worked out, the page and the marks panel take no mark
   await release();
   await approvalLands(page, undefined);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
-  // Approved, the document takes no marks until New version.
-  await expect(panel.getByRole("button", { name: /^Remove mark Jane Roe/ })).toBeDisabled();
+  // Approved, the document takes no marks until New version: its marks have no remove cross.
+  await expect(panel.getByRole("button", { name: /^Remove mark Jane Roe/ })).toHaveCount(0);
   await saved(page);
   await page.reload();
   await expect(marks(page)).toHaveText([/Jane Roe/]);

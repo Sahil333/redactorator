@@ -13,7 +13,6 @@ import {
   deleteStoredText,
   documentButtons,
   documentId,
-  downloadButton,
   drawBox,
   dropFiles,
   explorer,
@@ -29,10 +28,10 @@ import {
   openApp,
   openPdf,
   saved,
-  saveFile,
   show,
   showCleaned,
   storedPages,
+  approveAndDownload,
 } from "./app";
 import { accept, chooseProfile, findingRows, openWithModel, runButton } from "./auto";
 import { test } from "./coverage";
@@ -77,7 +76,7 @@ for (const journey of journeys) {
     await expect(marks(page)).toContainText(entry.value);
     await approve(page, undefined);
     await showCleaned(page);
-    const output = await saveFile(page, () => downloadButton(page).click());
+    const output = await approveAndDownload(page);
 
     expect(basename(output)).toBe(journey.saved);
     expect(imageFormatOf(new Uint8Array(await readFile(output)))).toBe(journey.format);
@@ -112,9 +111,9 @@ test("an image file's cleaned file, kept while another document is open and show
   await show(page, file);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
 
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await approveAndDownload(page);
 
-  expect(basename(output)).toBe("picture-meta-preview.png");
+  expect(basename(output)).toBe("picture-meta-v1-redacted.png");
   expect(imageFormatOf(new Uint8Array(await readFile(output)))).toBe("png");
   await judgeListed(fixturePath(fixture), output, [{ check: "image-data" }]);
 });
@@ -132,8 +131,8 @@ test("an image file whose final bytes the check finds changed is given out with 
 
   if (!(await expectFound(page, "check-failed", undefined, "Redact"))) return;
   await expect(notifications(page)).not.toContainText("Checked:");
-  const output = await saveFile(page, () => downloadButton(page).click());
-  expect(basename(output)).toBe("picture-meta-preview.png");
+  const output = await approveAndDownload(page);
+  expect(basename(output)).toBe("picture-meta-v1-redacted.png");
   expect(imageFormatOf(new Uint8Array(await readFile(output)))).toBe("png");
 });
 
@@ -259,7 +258,7 @@ test.describe("on a screen of pixel ratio 2", () => {
     await expect(eyeButton(page)).toBeEnabled();
     await eyeButton(page).click();
     await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: 60_000 });
-    const output = await saveFile(page, () => downloadButton(page).click());
+    const output = await approveAndDownload(page);
 
     const cleaned = new mupdf.Image(await readFile(output)).toPixmap();
     const at = (x: number, y: number) => [...cleaned.getPixels().subarray(y * cleaned.getStride() + x * 3, y * cleaned.getStride() + x * 3 + 3)];

@@ -12,13 +12,6 @@ const words = {
   retry: "Try again",
 };
 
-/** Why a file not yet approved can't be downloaded: its document is still checked, could not be, or shows a value hidden elsewhere that waits for an answer. */
-function offReason(proposals: DocumentProposals | undefined): string | undefined {
-  if (proposals === undefined || proposals.search === "searching") return errorText({ code: "search-running" });
-  if (proposals.search === "failed") return errorText({ code: "search-failed" });
-  return proposals.values.length > 0 ? errorText({ code: "proposals-open" }) : undefined;
-}
-
 /** What stands before an approved file's download: values hidden elsewhere that are readable in it, or a check that failed. */
 type Asking = { readonly kind: "readable"; readonly count: number } | { readonly kind: "failed" };
 
@@ -74,8 +67,7 @@ interface DownloadRules<T> {
 
 /**
  * Download and the values hidden in other documents (docs/designs/phased-workbench.md, section 8):
- * a file not yet approved can't be downloaded, the preview too, while its document is still
- * checked, could not be, or shows such a value unanswered; `off` says why. An approved file always
+ * only an approved document's file is downloaded, never a preview (owner, 25 December 2026). It always
  * downloads, after one line when such values are readable in it or the check failed: Download
  * anyway, or Check, or Try again. While the approved document is still checked, the press waits
  * for the check, then downloads or asks, unless another document comes in front or the document
@@ -114,8 +106,6 @@ export function useDownloadRules<T>({ document, approved, proposals, download, o
     />
   );
   return {
-    /** Why Download is off, for a file not yet approved. */
-    off: approved ? undefined : offReason(proposals),
     /** Whether a download of the approved file waits for its document's check. */
     waiting,
     onDownload: (choice: T) => {

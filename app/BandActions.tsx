@@ -11,8 +11,8 @@ export interface Band {
   /** It is a draft of a later version. */
   readonly laterDraft: boolean;
   readonly approve: { readonly off: boolean; readonly why?: string; readonly onApprove: () => void };
-  /** The approved file's Download, or the preview's; `off` says why the preview's is off. */
-  readonly download: { readonly saving: boolean; readonly making: boolean; readonly off: string | undefined; readonly onDownload: (choice: DownloadChoice) => void };
+  /** The approved document's Download. */
+  readonly download: { readonly saving: boolean; readonly making: boolean; readonly onDownload: (choice: DownloadChoice) => void };
   /** Why Discard draft waits, while it does: a run going on the draft. */
   readonly discardWhy: string | undefined;
   /** A later draft's Download of its last version, always usable. */

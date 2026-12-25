@@ -24,11 +24,11 @@ import {
   showOriginal,
   storedJson,
   type PointBox,
-  READER,
   asks,
   hideAll,
   proposalGate,
   approvalLands,
+  newVersion,
 } from "./app";
 import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, throughSurface } from "./auto";
 import { test } from "./coverage";
@@ -196,6 +196,8 @@ test("confirm marks every place of each ticked value with its identifier, after 
   const output = await applyAndDownload(page);
   await judge(pagesPdf, output, [{ check: "absent", values: [firstCard, lastCard] }, { check: "kept", values: [middleCard] }, { check: "structure" }]);
   await showOriginal(page);
+  // A file is had by approving, so the later run is in a draft of version 2.
+  await newVersion(page);
 
   await runAuto(page, 1);
   await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();

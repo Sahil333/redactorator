@@ -2,7 +2,6 @@
 // with what today's build stored, and the network test watches it for connections.
 import { expect, type Page } from "@playwright/test";
 import {
-  applyAndDownload,
   approve,
   asks,
   hideAll,
@@ -66,7 +65,8 @@ export async function goldenSession(page: Page): Promise<void> {
 
   await show(page, "logo-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Part of an image visible" }).click();
-  await applyAndDownload(page);
+  // Its cleaned file is made and checked; a preview is never downloaded, and approving it would store a version.
+  await showCleaned(page);
   await showOriginal(page);
   // The eye in Pseudonymise gives that document's values their stand-ins and stores the table; nothing is downloaded.
   await show(page, "one-word (2).pdf");

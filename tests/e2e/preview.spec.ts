@@ -8,7 +8,6 @@ import { warningText } from "../../app/errors";
 import { isPageIndex } from "../../engine/model/geometry";
 import {
   applyAndDownload,
-  downloadButton,
   drawBox,
   expectFound,
   eyeButton,
@@ -22,13 +21,14 @@ import {
   openApp,
   openPdf,
   saved,
-  saveFile,
   show,
   showCleaned,
   showOriginal,
   warnedPlaces,
   workingCopy,
   type PointBox,
+  approveAndDownload,
+  proposalGate,
 } from "./app";
 import { test } from "./coverage";
 import { refuseApply, warnApply } from "./fakes";
@@ -46,7 +46,7 @@ test("a document with no marks downloads as its working copy, with what preparat
 
   await showCleaned(page);
   await expect(notifications(page).getByRole("listitem")).toHaveText(/^Checked: nothing is marked, and the file's metadata is gone\./);
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await approveAndDownload(page);
   const working = await workingCopy(page, firstProject, "hidden-content.pdf");
   expect(await readFile(output)).toEqual(await readFile(working));
   await judge(hiddenContent, output, [{ check: "absent", values: ["4400 9401", "4400 9402", "4400 9403", "4400 9404"] }, { check: "structure" }, { check: "rendered" }]);
@@ -67,12 +67,13 @@ test("a mark that also removes unmarked letters next to it gives out the file wi
   await expect(warnedPlaces(page, 1)).not.toHaveCount(0);
   // The line that every check passed is not said of this file, and the download needs no other click.
   await expect(notifications(page)).not.toContainText("Checked:");
-  const output = await saveFile(page, () => downloadButton(page).click());
+  const output = await approveAndDownload(page);
   expect((await readFile(output)).subarray(0, 5).toString()).toBe("%PDF-");
 
   await showOriginal(page);
   await expect(warnedPlaces(page, 1)).not.toHaveCount(0);
-  await page.getByRole("button", { name: "Dismiss" }).click();
+  // The warning's own Dismiss: the approval's line has one too.
+  await notifications(page).getByRole("listitem").filter({ has: page.getByRole("alert") }).getByRole("button", { name: "Dismiss" }).click();
   await expect(warnedPlaces(page, 1)).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -107,6 +108,9 @@ test("a box over part of a drawing gives out the file with a warning that stays 
   const warning = warningText({ code: "partly-covered-drawing", page: second }, "redact");
   await show(page, "signature-stroke.pdf");
   await expect(page.getByRole("alert")).toHaveText([warning]);
+  // one-word.pdf's approval asks here about its value, which stays visible, so this document can be approved.
+  await proposalGate(page).getByRole("button", { name: /^Keep .+ visible$/ }).click();
+  await expect(proposalGate(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Remove mark Box on page 2" }).click();
   await drawBox(page, 2, allOfSignature, "Signature");
   await expect(page.getByRole("alert")).toHaveText([warning]);

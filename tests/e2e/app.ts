@@ -551,9 +551,57 @@ export async function printTypes(page: Page): Promise<void> {
 /** The top bar's eye, which switches between the original and the cleaned or pseudonymised pages. */
 export const eyeButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Show (cleaned|pseudonymised|original) pages$/ });
 
-/** Download: the top bar's icon, a preview, until the document is approved; then the band's, the approved file's, in either mode. */
-export const downloadButton = (page: Page): Locator =>
-  page.getByRole("banner").getByRole("button", { name: /^Download (preview|pseudonymised preview)$/ }).or(phaseBand(page).getByRole("button", { name: "Download", exact: true }));
+/**
+ * The band's Download, an approved document's: a menu of its last version's files. A preview is
+ * never downloaded (owner, 25 December 2026): a file is had by approving.
+ */
+export const downloadButton = (page: Page): Locator => phaseBand(page).getByRole("button", { name: "Download", exact: true });
+
+/** The menu the band's Download opens. */
+export const downloadMenu = (page: Page): Locator => page.getByRole("menu", { name: "Download" });
+
+/** The files a version's Download offers, by the words after "Download" in their names. */
+type VersionFile = "redacted" | "pseudonymised" | "both (.zip)";
+
+/** Opens the band's Download and picks `file`. */
+export async function pickDownload(page: Page, file: VersionFile): Promise<void> {
+  await downloadButton(page).click();
+  await downloadMenu(page).getByRole("menuitem", { name: `Download ${file}`, exact: true }).click();
+}
+
+/** The file the switch's mode names: the pseudonymised one in Pseudonymise, else the redacted one. */
+export const fileShown = async (page: Page): Promise<VersionFile> => ((await modeButton(page, "Pseudonymise").isChecked()) ? "pseudonymised" : "redacted");
+
+/** Saves the approved document's last version's `file`, by default the one the switch's mode names, from the band's Download. */
+export async function downloadVersionFile(page: Page, file?: VersionFile): Promise<string> {
+  const picked = file ?? (await fileShown(page));
+  return saveFile(page, () => pickDownload(page, picked));
+}
+
+/** The top bar's menu of the open document's versions. */
+const versionsButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Versions", exact: true });
+
+/** Saves `file` of version `number` from the top bar's Versions menu: its row opens the menu of its files beside it. */
+export async function downloadFromVersions(page: Page, number: number, file: VersionFile = "redacted"): Promise<string> {
+  return saveFile(page, () => pickFromVersions(page, number, file));
+}
+
+/** Version `number`'s row in the open Versions menu, named for its number, date and size, which opens the menu of its files beside it. */
+export const versionRow = (page: Page, number: number): Locator =>
+  page.getByRole("menu", { name: /^Versions of / }).getByRole("menuitem", { name: new RegExp(`^Version ${number} \\d`) });
+
+/** Opens the Versions menu, then version `number`'s files, and picks `file`. */
+export async function pickFromVersions(page: Page, number: number, file: VersionFile): Promise<void> {
+  await versionsButton(page).click();
+  await versionRow(page, number).click();
+  await page.getByRole("menu", { name: `Files of version ${number}` }).getByRole("menuitem", { name: `Version ${number} ${file}`, exact: true }).click();
+}
+
+/** Approves the open document, unless it is approved already. */
+async function approveIfNeeded(page: Page): Promise<void> {
+  await expect(approveButton(page).or(downloadButton(page))).toBeVisible();
+  if (await approveButton(page).isVisible()) await approve(page, undefined);
+}
 
 /** Turns the eye on and waits for the cleaned file to be made, checked and shown. */
 export async function showCleaned(page: Page): Promise<void> {
@@ -600,16 +648,32 @@ export async function showOriginal(page: Page): Promise<void> {
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
 }
 
-/** Shows the cleaned pages, then saves the file they show to a temporary file. */
-export async function applyAndDownload(page: Page): Promise<string> {
-  await showCleaned(page);
-  return saveFile(page, () => downloadButton(page).click());
+/** Approves the open document unless it is approved already, then saves its version's file in the mode shown to a temporary file, the eye left as it is. */
+export async function approveAndDownload(page: Page): Promise<string> {
+  await approveIfNeeded(page);
+  return downloadVersionFile(page);
 }
 
-/** Saves the cleaned file to a temporary file, then shows its pages (docs/designs/phased-workbench.md, section 8). */
-export async function downloadAndShow(page: Page): Promise<string> {
-  const saved = await saveFile(page, () => downloadButton(page).click());
-  await showCleaned(page);
+/** Turns the eye on, unless it is on already, and waits for the cleaned pages. */
+async function eyeOn(page: Page): Promise<void> {
+  if ((await eyeButton(page).getAttribute("aria-pressed")) !== "true") await showCleaned(page);
+}
+
+/**
+ * Shows the cleaned pages, approves the open document unless it is approved already, then saves
+ * its version's file in the mode shown to a temporary file: a file is had only by approving.
+ */
+export async function applyAndDownload(page: Page): Promise<string> {
+  await eyeOn(page);
+  await approveIfNeeded(page);
+  return downloadVersionFile(page);
+}
+
+/** Approves the open document unless it is approved already, saves its version's file in the mode shown, then shows its pages (docs/designs/phased-workbench.md, section 8). */
+async function downloadAndShow(page: Page): Promise<string> {
+  await approveIfNeeded(page);
+  const saved = await downloadVersionFile(page);
+  await eyeOn(page);
   return saved;
 }
 
@@ -666,7 +730,7 @@ export async function splitOff(page: Page, spelling: string): Promise<void> {
   await expect(split).toHaveCount(0);
 }
 
-/** Sets the switch to `mode`, then shows the cleaned pages and saves the file they show. */
+/** Sets the switch to `mode`, then approves unless approved already, saves the version's file of that mode and shows the cleaned pages. */
 export async function downloadIn(page: Page, mode: "Redact" | "Pseudonymise"): Promise<string> {
   await setMode(page, mode);
   return downloadAndShow(page);

@@ -296,7 +296,7 @@ test("in a restore tab the switch, the eye and Approve are dimmed and Download s
   await expect(tabs(page).getByRole("tab")).toHaveText(["Stand-ins", "pseudonym-two-values.pdf"]);
   await expect(frontTab(page)).toHaveText("pseudonym-two-values.pdf");
   await expect(modeButton(page, "Pseudonymise")).toBeEnabled();
-  await expect(downloadButton(page)).toBeEnabled();
+  await expect(eyeButton(page)).toBeEnabled();
   // A restore works in Redact too, and its tab stays when the switch changes.
   await setMode(page, "Redact");
   await restorePasted(page, "PHONE_1");

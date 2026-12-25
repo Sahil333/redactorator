@@ -398,7 +398,9 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 - A document's phase (docs/designs/phased-workbench.md, section 2):
   `phaseOf(document)`, `"review"` while it has a `draft`, `"approved"` with a
   version and none, else `"auto"`, worked out from the record so it can't
-  disagree with it. `withDraft(document)` gives it a draft when it has none: a
+  disagree with it. `shownPhaseOf(document)` is the phase the band and the
+  document list show: a first draft holding only values taken at the gate,
+  with no run and no mark made by hand, shows as `"auto"`. `withDraft(document)` gives it a draft when it has none: a
   first draft, with `emptyStart`, when it has no version, else a draft of the
   next version, which begins with its `marks`, `visible` and `shown`.
   `withoutDraft(document)` goes back to what the draft began with.

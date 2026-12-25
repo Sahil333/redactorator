@@ -10,7 +10,6 @@ import type { CheckCode } from "../../engine/model/check";
 import readingPage from "../../fixtures/reading-page.json" with { type: "json" };
 import {
   approve,
-  downloadButton,
   downloadIn,
   drawBox,
   expectFound,
@@ -23,7 +22,6 @@ import {
   openPdf,
   projectFolder,
   saved,
-  saveFile,
   setMode,
   show,
   showOriginal,
@@ -31,9 +29,9 @@ import {
   storedText,
   warnedPlaces,
   type PointBox,
-  READER,
   asks,
   hideAll,
+  downloadVersionFile,
 } from "./app";
 import { test } from "./coverage";
 import { failWrites, restoreWrites } from "./fakes";
@@ -291,10 +289,9 @@ test("CUJ 20: a name drawn as shapes under its hidden text gives out the pseudon
   await markText(page, 1, [150, 79.1, 240.7, 95.6], "Person");
   await setMode(page, "Pseudonymise");
   await eyeButton(page).click();
-  if (await expectFound(page, "drawing-under-value", 1, "Pseudonymise")) {
+  const givenOut = await expectFound(page, "drawing-under-value", 1, "Pseudonymise");
+  if (givenOut) {
     await expect(warnedPlaces(page, 1)).toHaveCount(1);
-    const output = await saveFile(page, () => downloadButton(page).click());
-    expect(basename(output)).toBe("pseudonym-drawn-name-pseudonymised-preview.pdf");
     await showOriginal(page);
   }
   // Redact judges the same drawing by its own rule: the name's box covers part of it. Its file's warning takes the place of the last.
@@ -302,6 +299,12 @@ test("CUJ 20: a name drawn as shapes under its hidden text gives out the pseudon
   await eyeButton(page).click();
   await expectFound(page, "partly-covered-drawing", 1, "Redact");
   await expect(page.getByRole("alert")).toHaveCount(1);
+  // Once approved, the pseudonymised file is given out.
+  if (givenOut) {
+    await approve(page, undefined);
+    const output = await downloadVersionFile(page, "pseudonymised");
+    expect(basename(output)).toBe("pseudonym-drawn-name-v1-pseudonymised.pdf");
+  }
 });
 
 test("a drawn box that holds the whole drawn name, its curve's reach included, makes the file in Pseudonymise with the name still marked", async ({ page }) => {

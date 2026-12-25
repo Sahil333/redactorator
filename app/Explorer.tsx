@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { DocumentDetection, DocumentProposals, OcrState, SessionState } from "../engine/api/state";
-import { phaseOf, type DocumentId, type Phase, type ProjectDocument } from "../engine/model/project";
+import { shownPhaseOf, type DocumentId, type Phase, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
 import { Spinner } from "./Spinner";
 import type { PanelWidth } from "./Splitter";
@@ -18,7 +18,7 @@ const phaseChip: Record<Phase, string> = {
 };
 
 /** The chip's words: the phase, and for a draft of a later version which one. */
-const chipText = (document: ProjectDocument) => `${phaseLabel[phaseOf(document)]}${document.draft?.from === undefined ? "" : `, draft of version ${nextNumber(document)}`}`;
+const chipText = (document: ProjectDocument) => `${phaseLabel[shownPhaseOf(document)]}${document.draft?.from === undefined ? "" : `, draft of version ${nextNumber(document)}`}`;
 
 /**
  * Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run
@@ -188,7 +188,7 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, pro
                 {document.versions.length > 0 && ` · version ${document.versions.at(-1)?.number}`}
               </span>
               <span className="flex flex-wrap items-center gap-1">
-                <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[phaseOf(document)]}`}>{chipText(document)}</span>
+                <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[shownPhaseOf(document)]}`}>{chipText(document)}</span>
                 <ProposalsLabel proposals={proposals.get(document.id)} />
               </span>
               <AutoMark detection={detection.get(document.id)} />

@@ -342,7 +342,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   the spare room and is cut short there; with Restore in the bar, "Page 1 of
   1" is cut short too. No message shows in the top bar;
   messages go to the notification area.
-- `useCleanedView`, `checkedFile`, `checkedText`, `SaveProblem`
+- `useCleanedView`, `checkedText`, `SaveProblem`
   (useCleanedView.ts): the eye's switch and Download. Each document's tab
   keeps its eye on or off, in both modes, while another tab is in front;
   closing the tab forgets it (decision 51). Turning the eye on, or coming
@@ -369,10 +369,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   (`ProjectView.tsx:useHistory`), and the top bar leaves out `onAppearance`,
   so the settings' Appearance section is read-only. Each says the change can
   be made on the original pages. Approve stays: an approval leaves the file
-  out of date, and it is made again while the cleaned pages keep showing. Download takes `session.output.bytes()`, making the
-  file first while there is none, and again while a change made during the
-  apply left it out of date; it saves `<base>-preview.pdf`, in Pseudonymise
-  `<base>-pseudonymised-preview.pdf` (`checkedFile`); a version's file saves
+  out of date, and it is made again while the cleaned pages keep showing.
+  A preview is never downloaded (owner, 25 December 2026); Download is an
+  approved document's, of its versions' files: a version's file saves
   `<base>-v<n>-redacted.pdf` or `<base>-v<n>-pseudonymised.pdf`; a document made from an image
   file saves an image in its own format, with its ending in place of `.pdf`
   (`download.ts:saveCleaned`). `checkedText` is the "Checked…"
@@ -638,10 +637,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   the gate filled (`data-proposed="current"`). `samePlace` tells two
   places of one value apart, a box by its page and box.
 - `useDownloadRules` (DownloadWarning.tsx): Download and the values hidden in
-  other documents. For a document not approved, Download, "Download preview"
-  too, is off while a proposal waits, while the document is checked and after
-  a check that failed, its reason on the button for hover and screen readers.
-  An approved document always downloads: the press opens one line, "2 values
+  other documents. Only an approved document downloads, never a preview,
+  and it always does: the press opens one line, "2 values
   hidden in other documents are readable here.", with Download anyway and
   Check, which brings the gate forward, or after a failed check "Couldn't
   check against your other documents." with Download anyway and Try again.

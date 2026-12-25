@@ -4,7 +4,6 @@ import { test } from "./coverage";
 import {
   addDocuments,
   aJaneRoe,
-  applyAndDownload,
   approvalLands,
   approve,
   approveButton,
@@ -28,7 +27,6 @@ import {
   projectFile,
   saved,
   show,
-  showOriginal,
   toScreen,
   twoPagePdf,
   workingCopyName,
@@ -165,24 +163,6 @@ test("a new change after an undo clears redo", async ({ page }) => {
 
   await expect(redoButton(page)).toBeDisabled();
   await expect(marks(page)).toHaveText([/Dear/]);
-});
-
-test("undo and redo after a download keep the document in review", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, oneWordPdf);
-  await markText(page, 1, janeRoe, "Person");
-  await markText(page, 1, dear, "Redacted");
-  await undoButton(page).click();
-  await applyAndDownload(page);
-  await showOriginal(page);
-
-  await redoButton(page).click();
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
-
-  await applyAndDownload(page);
-  await showOriginal(page);
-  await undoButton(page).click();
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
 });
 
 test("undoing Keep visible brings the proposal back, and marking the value again stops keeping it visible", async ({ page }) => {

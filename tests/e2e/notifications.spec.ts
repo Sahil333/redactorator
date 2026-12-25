@@ -1,6 +1,6 @@
 // The notification area at the bottom-right of the pages, and its rules (docs/designs/auto-mode-polish.md, piece 2).
 import { expect, type Page } from "@playwright/test";
-import { dear, downloadButton, eyeButton, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show } from "./app";
+import { dear, eyeButton, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show, approveButton } from "./app";
 import { announced, chooseProfile, recordAnnouncements, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { delayApplied, failWrites, fakeDetection, refuseApply, type DetectionWorkerScope } from "./fakes";
@@ -116,7 +116,7 @@ test("a cleaned file's Checked line takes the place of its refusal, goes by itse
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
   await expect(messages(page)).toHaveCount(0, { timeout: 9000 });
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(downloadButton(page)).toHaveAccessibleName("Download preview");
+  await expect(approveButton(page)).toBeEnabled();
 });
 
 test("opening another document puts away the messages; the first document's own come back with it", async ({ page }) => {

@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
 import type { DocumentDetection, DocumentProposals, SessionState } from "../engine/api/state";
+import { restoreIcon } from "./RestoreTab";
 import type { Tab } from "./useTabs";
 import { itemKey } from "../engine/model/marks";
-import { phaseOf, type ProjectDocument } from "../engine/model/project";
+import { shownPhaseOf, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
 import { plural } from "./marks";
 
@@ -51,7 +52,7 @@ function reviewDetail(document: ProjectDocument, { detection, proposals, lost }:
  * no run has touched says "Marked by hand" on its Auto step.
  */
 function stepsOf(document: ProjectDocument, facts: BandFacts): readonly [Step, Step, Step] {
-  const phase = phaseOf(document);
+  const phase = shownPhaseOf(document);
   const firstRun = facts.detection?.run.state === "running" && neverApproved(document) && (document.draft?.runs.length ?? 0) === 0;
   const review: Step = firstRun || phase === "auto" ? { label: "In review", state: "later" } : phase === "review" ? { label: "In review", state: "current", detail: reviewDetail(document, facts) } : { label: "In review", state: "done" };
   return [autoStep(document, facts, firstRun), review, approvedStep(document, facts)];
@@ -68,14 +69,14 @@ const autoRan = (document: ProjectDocument, { detection }: BandFacts) =>
 function autoStep(document: ProjectDocument, facts: BandFacts, firstRun: boolean): Step {
   const run = facts.detection?.run;
   if (firstRun && run?.state === "running") return { label: "Auto", state: "current", detail: `Page ${run.page} of ${run.pages}` };
-  if (phaseOf(document) === "auto") return { label: "Auto", state: "current", detail: "Not run yet" };
+  if (shownPhaseOf(document) === "auto") return { label: "Auto", state: "current", detail: "Not run yet" };
   return autoRan(document, facts) ? { label: "Auto", state: "done" } : { label: "Marked by hand", state: "skipped" };
 }
 
 /** The Approved step: current with a version and no draft, saying how many values wait to be checked, or the version. */
 function approvedStep(document: ProjectDocument, { proposals }: BandFacts): Step {
   const last = document.versions.at(-1);
-  if (phaseOf(document) !== "approved" || last === undefined) return { label: "Approved", state: "later" };
+  if (shownPhaseOf(document) !== "approved" || last === undefined) return { label: "Approved", state: "later" };
   const asking = proposals?.values.length ?? 0;
   return { label: "Approved", state: "current", detail: asking > 0 ? `${asking} to check` : `Version ${last.number}` };
 }
@@ -87,8 +88,6 @@ function StepLine({ reached }: { readonly reached: boolean }) {
 
 /** Two arrows chasing each other round, as values swap for their stand-ins (owner, 25 December 2026). */
 const swapIcon = "M4.5 8.5a5.5 5.5 0 0 1 9.6-3.2 M14.5 2.8v2.9h-2.9 M15.5 11.5a5.5 5.5 0 0 1-9.6 3.2 M5.5 17.2v-2.9h2.9";
-/** A reply arrow, for a restored reply. */
-const replyIcon = "M8 5 3.5 9.5 8 14 M3.5 9.5H12a4.5 4.5 0 0 1 4.5 4.5v1";
 
 /**
  * The band's line while a tab that is not a document's is in front (owner, 25 December 2026): the
@@ -98,7 +97,7 @@ export function TabLine({ tab, standIns }: { readonly tab: Exclude<Tab, { readon
   const [icon, name, detail] =
     tab.kind === "stand-ins"
       ? [swapIcon, "Stand-ins", standIns === "unreadable" ? "Can't be read" : plural(standIns.length, "value")]
-      : [replyIcon, "Restore", tab.name];
+      : [restoreIcon, "Restore", tab.name];
   return (
     <div role="region" aria-label={name} className="flex h-12 items-center gap-2.5 border-b border-rule bg-paper-raised px-4 text-sm">
       <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0 fill-none stroke-ink-muted stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">

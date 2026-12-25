@@ -24,8 +24,8 @@ export function Menu({ label, disabled, children }: { readonly label: string; re
   );
 }
 
-/** Where a menu opens: under its button, or beside it, rising from its foot, for a button at the bottom of a strip. */
-const placements = { under: "row-menu", beside: "beside-menu" } as const;
+/** Where a menu opens: under its button; beside it, rising from its foot, for a button at the bottom of a strip; or beside its row, for a row's own menu. */
+const placements = { under: "row-menu", beside: "beside-menu", side: "side-menu" } as const;
 
 interface MenuPopoverProps {
   readonly id: string;
@@ -45,7 +45,9 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
     const step = menuSteps[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')];
+    // A menu inside this one moves through its own items only.
+    event.stopPropagation();
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')].filter((item) => item.closest('[role="menu"]') === event.currentTarget);
     const at = items.findIndex((item) => item === document.activeElement);
     items.at((at + step) % items.length)?.focus();
   }
@@ -83,6 +85,8 @@ export function MenuItem({ label, icon, detail, why, name, onSelect }: { readonl
       aria-label={name}
       disabled={why !== undefined}
       aria-description={why}
+      // Focus follows the pointer, so only one item is ever highlighted, and the keys go on from it.
+      onPointerEnter={(event) => event.currentTarget.focus()}
       onClick={onSelect}
       className="flex w-full items-center gap-2.5 rounded px-3 py-1.5 text-left enabled:hover:bg-paper-sunk focus:bg-paper-sunk disabled:text-ink-muted"
     >
