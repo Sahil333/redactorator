@@ -1,0 +1,1045 @@
+# A workbench in phases, with document versions
+
+*   **Author:** Sahil Chaddha
+*   **Status:** Draft. Reviewed as a whole and rewritten, then slices 1 and 2 reviewed and corrected. Nothing
+    is built.
+*   **Date:** 2026-12-25
+
+--------------------------------------------------------------------------------
+
+## Overview
+
+The workbench takes a document from the original to a file that is safe to send. This design leads each
+document through three phases: **Auto**, which finds personal data; **Review**, where the user decides what is
+hidden; and **Approved**, where the files are downloaded. The top bar shows what each phase needs, with one
+main button that leads on.
+
+Each approval saves a **version** with its exact files. Later edits start a new version from the last one. A
+value hidden in one document no longer appears as marks in the project's other documents: it is proposed
+there, and the user answers in each.
+
+The work is eight steps, called slices. Each is released on its own, and the first three change today's
+screens least.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Value | A text, or one part of an image. Two texts are one value when `keyOf` (`engine/model/match.ts`) reads them the same: it ignores case, spaces, and the dashes and dots inside a number, whatever their types. A box over no image is a value of its own |
+| Place | One position of a value in a document |
+| Mark | A place that is hidden: its content is deleted from the written file |
+| Visible place | A place the user left readable. It is stored and listed, unticked |
+| Finding | A value a run of Auto found, with its places and its tick, before it is settled |
+| Row | One value in the list, with all its places in the document |
+| Reach | A row reaches **every place**, or **only here**. It decides two things: whether places found later join ticked or unticked, and whether the value is proposed to other documents |
+| Settle | To turn findings into marks and visible places, which are saved with the project |
+| Draft | What is being reviewed and not yet approved. A **first draft** has no version yet |
+| Version | What one approval fixed: its marks and its files |
+| Proposal | A value hidden in another document and readable in this one, not answered here |
+| Gate | The list of proposals at the top of the panel. (`gate.ts`, in the code, is something else: it refuses commands) |
+| Stand-in | What a pseudonymised file writes in place of a value, such as `PERSON_1` |
+| Reader tag | The name of how a build reads PDFs, such as `pdf-5`. When it changes, every document is prepared again |
+| Format 3, format 4 | Today's stored project, and the one this design adds |
+
+### How it works today
+
+*   **Adding** a document prepares a working copy without hidden content, and stores its text. Its marks are
+    made on that copy.
+*   **Auto** lists findings. **Accept** turns the ticked ones into marks. **Close** ends the findings and
+    keeps none. A document can't be approved, or searched again, before one of the two.
+*   **A mark made by hand spreads** to every place of its value in the document at once. A box over an image
+    spreads to the image's copies.
+*   **Approve** marks the document's values in every other document of the project, and sends those documents
+    back to In review. If the approved document no longer hides a value it used to, the value is shown again
+    in all of them (`engine/model/spread.ts:241-245`).
+*   **Download** makes the file from the marks, checks it, and keeps it nowhere. The check warns and never
+    refuses. A file downloaded before approval has a name ending in `-preview`.
+
+### What this design overrides
+
+| Document | What it says | What replaces it |
+|---|---|---|
+| [mark-during-review.md](./mark-during-review.md) | Two tabs; findings end only by Accept or Close; undo stops at the start of a run until they do | One panel; findings are settled; undo stops there only while the run goes |
+| [merge-findings.md](./merge-findings.md) | M2: one section. M5: undo only. M6: only findings of the mark's type are left out inside it. M7: no hand marks | Any rows on one page; Split; every type inside a merge |
+| [spread-in-document.md](./spread-in-document.md) | Findings keep to their places until approval; no choice, and no notice | They show their other places in review; "Only here" |
+| [auto-mode.md](./auto-mode.md) | D15 and D18: a value the user kept visible or unticked is offered again | It is in the list already |
+| [ocr-and-images.md](./ocr-and-images.md) | T40: a removed document's id leaves its values. T43: the same file added again takes its old id | The id stays in the values' lists; T43 stays |
+| [pseudonyms-and-restore.md](./pseudonyms-and-restore.md) | Making a file gives stand-ins to the values of every document | To those of its own document |
+| [pdf-leak-suite.md](./pdf-leak-suite.md) | Part 3: every record is in a reader tag's folder | Format 4's record is beside them |
+| [warn-never-refuse.md](./warn-never-refuse.md) | "No click stands before a download" | One does when the file shows a value hidden elsewhere (section 8) |
+| [walkthrough.md](./walkthrough.md) | Section 3, the tour's steps | Section 11 |
+
+## The Problem
+
+*   **The way through is not shown.** Every control is on screen at all times. A new user has to work out that
+    findings are accepted, then the document approved, then the file downloaded.
+*   **Two confirmations look alike.** Accept turns findings into marks. Approve spreads them to other
+    documents. Neither name says which.
+*   **Nothing records what was approved.** A year later the user can't get a file back, or say what was
+    removed from it. A mark does not say whether Auto or the user made it.
+*   **An approved document does not stay so.** A stray mark, an approval of another document or an app update
+    sends it back to In review.
+*   **A value spreads without being asked about.** Marking an age, "30", hides every "30" in the document, and
+    approving hides it in every other document.
+
+## Goals
+
+*   **G1. One next step.** In each phase the bar has one main button: Run Auto, or Stop while it runs;
+    Approve; Download.
+*   **G2. The list is the file.** Every place of a listed value is in the list, ticked or not. The ticked
+    places are hidden, in the preview and in the approved file, and approving hides nothing else.
+*   **G3. A version gives back exactly any file made from it,** whatever later builds do. The redacted file is
+    made at approval, the pseudonymised one at its first download.
+*   **G4. Nothing is reworked.** A new version starts with everything the last one had. What is new is flagged
+    and listed first.
+*   **G5. The user's choice wins.** Without saying so, the app never hides a place the user left visible, and
+    never shows one they hid.
+*   **G6. One press marks by hand.** The press on a type hides every place. "Only here" beside it hides one.
+*   **G7. Another document changes only by an answer given in it.**
+*   **G8. A file that shows a value hidden elsewhere warns before it is downloaded.**
+*   **G9. The report is safe to send.** It holds no removed value, no file name, no hash of the original and
+    no email address.
+
+**How we know it works.** One browser test takes a document through all three phases and into a second
+version. The outside checker in `tests/oracle/` finds none of the hidden values in any file kept. Version 1,
+read back after version 2 is approved and after an update, has the hash recorded at its approval.
+
+## Non-Goals
+
+*   Running Auto on, or approving, a whole project at once.
+*   Continuing from any version but the latest, or comparing two versions.
+*   Deleting one version's files. Removing the document deletes them all.
+*   One answer that fills in other documents' gates.
+*   Bringing together work done in two releases after going back (section 10).
+*   Signing the report.
+*   Any change to how a cleaned file is written (`engine/pdf/`).
+
+## Open Questions
+
+*   **A file without approving.** Today's preview download stays until slice 6. Whether it stays after that is
+    the owner's to decide before slice 6. Without it, saving a file always makes a version. With it, some
+    files leave with no record.
+*   **How long an approval takes, and how much disk space it uses.** Writing a 100-page scan took 17 to 28
+    seconds under Node ([ocr-and-images.md](./ocr-and-images.md), section on measurements), so the dialog says
+    that the file is being made. Slice 2 measures both in the app, and the owner decides from them whether
+    anything must change.
+
+## Critical User Journeys (CUJs)
+
+The last column of the build plan says in which slice each journey is tested as written.
+
+### CUJ 1: From a new file to a download
+
+*   **Given** a new document and the default settings.
+*   **When** the user presses Run Auto, unticks a wrong value, marks a name Auto missed, presses Approve, and
+    Approve in the dialog.
+*   **Then** the document is Approved as version 1, and Download gives the redacted file. The unticked value
+    is in it and the others are not.
+
+### CUJ 2: An age
+
+*   **Given** "30" at four places, one of them the tenant's age, in a project where another document hides
+    "30".
+*   **When** the user selects the age and presses "Only here" beside a type, and approves.
+*   **Then** that place alone is hidden. The row says "1 of 4 places" and offers "Hide all 4". No other
+    document changes, and none is asked because of this one.
+
+### CUJ 3: A name that is also a word
+
+*   **Given** a run that found the person "Will" at 2 places, in a document with the word "will" at 9.
+*   **Then** the row says "9 more places", ticked.
+*   **When** the user unticks that line and approves.
+*   **Then** the 2 places are hidden and the 9 are not, in this version and the next, also after an app
+    update.
+
+### CUJ 4: A second version
+
+*   **Given** an approved version 1 that hides "Project Heron".
+*   **When** the user presses New version, unticks "Project Heron", runs Auto again, which finds a phone
+    number, and approves.
+*   **Then** the dialog lists the number as newly hidden and "Project Heron" as no longer hidden. Version 1
+    can still be downloaded, after a line that says version 2 replaced it.
+
+### CUJ 5: A value from another document
+
+*   **Given** Invoice.pdf, approved, which shows "Dana Whitlock".
+*   **When** the user approves Lease.pdf with that name hidden.
+*   **Then** Invoice.pdf stays approved, with "1 to check" in the document list. Downloading it warns. Opening
+    it shows the gate. "Hide" starts version 2 as a draft. "Keep visible" starts none, and the warning goes.
+
+### CUJ 6: Changing one's mind at the gate
+
+*   **Given** the draft that "Hide" started in CUJ 5.
+*   **When** the user downloads version 1. **Then** it still warns.
+*   **When** they discard the draft. **Then** the proposal is unanswered again.
+
+### CUJ 7: An approval that is cut short
+
+*   **Given** an approval under way.
+*   **When** the disk is full, or the tab closes, or the user presses Cancel.
+*   **Then** the document is still in Review, with its rows, ticks and edges as they were, and no version is
+    listed.
+
+### CUJ 8: An update of the app during a review
+
+*   **Given** a draft with 40 ticked findings and 3 unticked ones.
+*   **When** a build with another reader tag opens the project.
+*   **Then** the 43 are listed with the same ticks. One that can't be placed on the new text is listed as
+    lost, and the document can't be approved until it is marked again, unticked or removed.
+
+### CUJ 9: A project from today's build
+
+*   **Given** a project with one approved document and one with findings open and no marks.
+*   **When** the build of slice 2 opens it.
+*   **Then** both are in Review as first drafts, the findings as they were. Approving the first again makes
+    its file. An earlier release still opens the project as that release last saved it.
+
+### CUJ 10: A second run
+
+*   **Given** 40 ticked findings, one of them "Dana Whitlock".
+*   **When** the user turns the model off and runs Auto again, which does not find that name, or stops the run
+    half way.
+*   **Then** "Dana Whitlock" is still listed and ticked.
+
+## Technical Plan (Architecture)
+
+Most of the change is in the Session (`engine/core/session/`, the open project's commands and state), the
+stored project, and the app's side panel and top bar. The workers' code does not change; the PDF worker's
+existing search is asked more often. There is no new outbound request.
+
+```text
+   Auto (patterns, model)       hand marks       proposals answered
+            |                       |               |            |
+            v                       v             Hide      Keep visible
+   findings (hits, changes)      marks  <-----------+            |
+            |      settle          ^                             v
+            +----------------------+----------------------->  visible
+            |                      |                             |
+            +----------+-----------+-----------------------------+
+                       v
+              the list, and the preview
+                       |  Approve
+                       v
+   hold -> complete the list -> plan -> dialog, with the file written behind it
+                                              |  Approve in the dialog
+                                              v
+        keep the files in .localguard/versions/...   then save .localguard/project-4.json
+                                                                 |
+                                       project.hidden  ->  proposals in the other documents
+```
+
+### 1. What a document holds
+
+`document.marks` keeps its one meaning: every place in it is deleted when a file is written. Nothing that
+reads it today needs to change to stay safe. What the user leaves readable is a list of its own.
+
+| Field of `ProjectDocument` | Meaning |
+|---|---|
+| `marks` | As today, the hidden places. A mark may also hold `source`: `pattern`, `model`, `manual`, or `project` for one made by an answer at the gate; absent means it was not recorded. `reach: "here"` when its row reaches only here. `merged: true` for a merge (section 5). `isNew` keeps today's meaning, brought by an approval in an older build. Which rows are new in a version is worked out from `draft.start` and not stored |
+| `visible` | New. The visible places, each kept as a mark is, with the same fields. They are never written |
+| `draft` | New. Present while the document is in Review: the number of the version it began from, if any; `start`, the `marks`, `visible` and `shown` it began with; and `runs`, what Auto did in it, for the report |
+| `versions` | New. For each: its number, its folder, the time of approval, and each file's kind, name, size and SHA-256 |
+| `shown`, `rejected` | Today's lists of value keys. `shown` counts as an answer at the gate; nothing is added to it from slice 3. A key in `rejected` starts unticked in a run; nothing is added to it from slice 4 |
+| `review` | Removed in slice 2, when the phase is worked out (section 2) |
+| `download` | Removed in slice 2. Nothing sets it today |
+
+**`project.hidden`** is the project's list of values hidden across it. Each entry gains the documents that
+hide it.
+
+*   **It changes only when a document is approved.** The document is added to each value it has ticked with
+    the reach "every place", and taken off every other value. "Only here" values never join. So a document
+    hides a value while its latest approval did, whether or not it has a draft now.
+*   **Removing a document** leaves its id in the entries, so its values are still proposed. When the file is
+    added again under its old id ([ocr-and-images.md](./ocr-and-images.md), T43), that id is taken off every
+    list in the same change, and the document is asked about those values too. An entry with an empty list, as
+    in a project from today's build, is proposed to every document.
+*   **An approval removes an entry only when it takes the last document off,** never because the list was
+    empty. So a value whose only documents were removed is asked about for good. Accepted: it errs towards
+    asking.
+*   **An entry's type** is the one it was last approved with.
+*   **Approving never removes a mark,** here or in another document. Today's rule that stops hiding a value
+    everywhere is removed.
+
+### 2. The phases
+
+The phase is worked out from the record, so it can't disagree with it.
+
+| Phase | When | Main button | Also in the bar |
+|---|---|---|---|
+| Auto | No draft and no version | Run Auto | Skip, patterns, model on or off, marking tools |
+| Review, a run going | A draft, and Auto runs on it | Stop | Marking tools, undo and redo, preview |
+| Review | A draft | Approve | The same; Run Auto again with its patterns and model; and once there is a version: Discard draft, the version's Download |
+| Approved | A version and no draft | Download | Report, New version, older versions |
+
+Add documents, Restore and Settings stay in every phase. The Redact and Pseudonymise switch stands beside the
+preview, and in Approved it says which file the preview button and Download give.
+
+| Event | From | To |
+|---|---|---|
+| Run Auto, Skip, or a first mark by hand | Auto | Review |
+| A run ends, is stopped or fails | Review | Review |
+| Approve | Review | Approved |
+| New version, or "Hide" at the gate | Approved | Review |
+| "Keep visible" at the gate | Any | The same. In Approved it is saved with no draft and makes no step of undo |
+| Discard draft | Review, with a version | Approved, with `marks`, `visible` and `shown` as in `draft.start`. The app asks first; it can't be undone. It ends the draft's findings, with their files, and the document's undo |
+| An approval of another document | Any | The same |
+| An app update | Any | The same, but for the first one to format 4 (section 10) |
+
+*   **Approve is refused** during a run, with a proposal unanswered, or with a lost mark. The button says
+    which. It is allowed with nothing hidden, and with nothing changed since the last version, which is how a
+    file gets a new colour.
+*   **In Approved** the engine refuses marks, ticks and runs. New version is one press away.
+*   **Undoing the step that started a draft** leaves the draft. A first draft can't be discarded: the user
+    unticks what they don't want, or removes the document. Removing is refused only during a run, an approval
+    or another operation.
+*   **A document still being read by OCR** has no phase until it joins.
+*   **Until slice 6 brings the Auto phase and Skip,** the gate shows whenever a document has proposals, in
+    every state. From slice 2, Approve and Hide on a document with no draft and no version start its first
+    draft themselves, with an empty `start`.
+
+### 3. The list
+
+One panel takes the place of the findings panel and the marks panel. A row is one value. Its places come from
+`marks`, `visible` and the draft's findings, and are shown together.
+
+**Rules for a row**
+
+1.  **Every place of a listed value is in the list,** ticked or not. No place of a value is in both `marks`
+    and `visible`.
+2.  **Section.** Pattern if the patterns found it, else Model, else Manual. Under Manual, a value from the
+    gate says "From another document", and one with no source "Made before versions".
+3.  **The type's name, and "Hide all",** tick every place, those left visible before too, and set the reach to
+    every place.
+4.  **"Only here"** ticks its one place and unticks nothing. If the value was not listed, its other places
+    join unticked and the reach is only here. If the value already reaches every place, it stays so, and the
+    picker says that the place is already hidden when it is.
+5.  **"Only the ticked places",** in the row's menu, sets the reach to only here and changes no tick.
+6.  **Unticking** a place moves it to `visible`; ticking moves it back. The cross on the page does so for its
+    place, or for all with the row selected. The row's box does so for all of them.
+7.  **Remove,** in the menu of a row with no finding, takes the row away with all its places.
+8.  **Overlaps.** An unticked place holds back only its own value. Where a ticked value overlaps it, hiding
+    wins, and the unticked row says "Partly hidden by Dana Whitlock".
+9.  **Lost places** are listed as lost. Unticking or removing a lost mark lifts the block on approval. A lost
+    visible place blocks nothing. If its value reaches every place, the text there joins ticked as new at the
+    next approval, and the dialog names it.
+
+**What a run may offer is judged by place.** A finding's place that is already in `marks` or `visible` for its
+value is not offered again. A place it finds that is in neither joins its row, ticked when the row reaches
+every place and unticked otherwise. In both cases it is new.
+
+**New** rows and rows with new places come first in their section, in a group of that name. It does not show
+in a first draft, where everything would be in it.
+
+**The places Auto did not find.** For each finding, the PDF worker is asked where else its text stands, by the
+matching rules of spreading. Approval hides those places today and shows only their number. Now the row has
+one more line, "9 more places", with a tick of its own, ticked at first. Each place can also be unticked by
+itself. A value is searched once, as its first page is read.
+
+### 4. Marking by hand
+
+The type picker has two targets for each type: its name, for every place, and "Only here". Enter takes the
+first and Shift+Enter the second. The key help is for screen readers only.
+
+*   "Only here" always shows for text, and for a box that lies mostly on an image. The picker's foot says
+    "Also at 3 more places, and in 2 other documents" once the search has answered. It never waits.
+*   One Undo takes back the mark and every place that came with it. Mark all in the search bar hides every
+    match and reaches every place.
+
+### 5. Merging
+
+Rows of any section can be picked on one page, hand marks too. Merging settles the picked rows, and every
+finding that lies inside the stretch, and adds one mark over the whole stretch, with the first part's type,
+the reach every place and `merged: true`. Every other place where the whole text stands gets one too.
+
+*   **The parts stay,** as marks under it. While the merged mark is ticked, a mark that lies wholly under it
+    is not listed, does not spread, does not join `project.hidden` and is not counted in the report. Its other
+    places are listed as before.
+*   **Split** removes the merged marks, and the parts are listed again. It works after a reload, since it
+    reads no undo step.
+*   **Unticking a merged row** leaves its parts hidden and listed, to be unticked themselves.
+*   It is one step of undo. Undone, the settled findings are findings again, since their hits are still kept.
+*   If any picked row reached only here, so does the merged one.
+
+### 6. Settling
+
+**Settling** is one function in `engine/model/`. From the draft's findings, with their ticks, types, edges and
+places, it makes the marks and visible places they stand for, with their source. It is today's Accept
+(`engine/model/findingMarks.ts`), extended to what is unticked.
+
+Findings belong to the last run. **Whatever would end them settles them first:** Run Auto again, an approval,
+and an update to a new reader tag. Only Discard draft, removing the document, and an update that can't read
+them end them without.
+
+*   **Before a new run,** the project is saved before the old findings files are deleted. It ends the
+    document's undo, since an older step would bring back marks without the settled ones. After it, what the
+    first run found has no edge handles.
+*   **If findings can't be settled,** because their hits no longer read on their pages, the action stops.
+    Those findings are dropped, with a notice that names the values. Pressing the button again goes on without
+    them.
+*   **An update** settles while the project is taken over, with the older build's stored text, before anything
+    is prepared again. The other places of each value are found in that text with `findAll`
+    (`engine/model/match.ts`), which needs no worker. Then `marks`, `visible` and `draft.start` are placed on
+    the new text as marks are today. If the older text can't be read, the findings are dropped with the
+    notice.
+*   **Files left behind** by a tab that closed after an approval are deleted when a document with no draft
+    opens.
+
+**Undo** stops at the start of a run only while the run goes. After it, undo reaches the steps before the run
+again.
+
+**The preview** is written from the marks and what the ticked findings settle to, by the function the
+approval's plan uses. Its record of what it was made from counts changes of the findings too, so any tick puts
+it out of date. In Pseudonymise it gives lasting stand-ins, as today's does, so a value unticked later leaves
+a gap in the numbers.
+
+### 7. Approving
+
+1.  **Hold.** From the press until the end, every command that changes the project or its findings is refused
+    as `busy-approving`, and no other document opens until the file is written: the PDF worker writes the one
+    it has open. The document approved must be that one. An update that is needed meanwhile waits for the end
+    of the hold.
+2.  **Complete the list.** Each value that reaches every place is searched again, and so are proposals. New
+    places join their rows ticked, as new. If a search fails, the approval stops and says so. If a proposal
+    turns up, it stops and shows the gate.
+3.  **Plan.** The marks, `visible`, the version's entry, no draft, and `project.hidden`. Settling and
+    completing are part of the plan: nothing lands yet.
+4.  **The dialog opens.** It lists what is newly hidden and no longer hidden since `draft.start`, the places
+    step 2 added, the values with places left visible, the documents that will ask, and what preparing the
+    file removed. Behind it the redacted file is written from the planned marks, and checked, while a line
+    says "Making the file…". The worker reports no amount done, so the line shows none.
+5.  **Warnings** of the check show in the same dialog. Its Approve button works once the check is done, or
+    could not run. If the file can't be written at all, the dialog says why, and only Cancel is left.
+6.  **Approve keeps and commits.** The files and `version.json` are written to a new folder, outside the save
+    queue, and each is read back and compared by SHA-256. Then, once every write waiting has landed, the
+    project record is written: the plan applied to the record as it is then, changing this document and
+    `project.hidden` only, so a run that ended on another document meanwhile keeps what it recorded. It fails
+    only if this document or `project.hidden` changed since the plan. That one write makes the version exist.
+    Only then does the document show as Approved, and its findings files are deleted.
+
+**Cancel** works until the write of the project record begins; from then on the dialog waits for its result.
+It ends the hold and removes the folder, if there is one. The rows, ticks, edges and undo are as they were.
+The worker can't be stopped in the middle of a file: it finishes, its answer is dropped, and pages may be slow
+to draw until then. **A failure** in step 6 does the same, with the dialog still open to try again. The folder
+is removed only once the record is known not to have landed. If the tab closes first, the folder is left and
+no record names it: opening the project removes it, unless the project holds a record of a newer format.
+Approving ends the document's undo, as today.
+
+**The worker holds one written file at a time.** So writing or showing a file for an approval or a version
+first drops the preview's, as making a file does today. If the preview was on, its kept file is shown again,
+or made again, before any more of its pages are drawn.
+
+### 8. Versions
+
+`.localguard/versions/<document id>/<random name>/` holds:
+
+*   **`version.json`,** written once: the marks and visible places; the reader tag, colour and label setting
+    they were written with; the build; the pages' sizes; and the report's facts (section 9).
+*   **The redacted file,** exactly as downloaded. For an image document, also the PDF it was drawn from, which
+    the app shows.
+*   **The pseudonymised file,** once it was asked for, with `pseudonymised.json`, its own facts: hash, size,
+    warnings, build, and the stand-ins written.
+
+It sits beside the reader tags' folders, as OCR words do, since a build may make everything in those again.
+The project's copies, moves and imports take it with them. A downloaded file's name carries its version:
+`Lease-v2-redacted.pdf`.
+
+**The pseudonymised file** is made at its first download, from the version's marks, always placed again on the
+current working copy's text, in the version's colour. It is kept, read back and recorded before it is handed
+over, so no file is out that can't be had again. If a mark is lost or the table of stand-ins can't be read,
+the app says that this version can't be pseudonymised, and offers New version. Its warnings show as a file's
+do today.
+
+**A version's kept file can always be had.** It is read and checked against its hash with no document open.
+Only making the pseudonymised file, and showing pages, need the document. A document that can't be opened, as
+when its original is gone, still offers its versions, and counts as not checked for proposals.
+
+**Showing a version.** In Approved, the preview button shows the kept file, whatever the settings are now.
+With no pseudonymised file yet it says "Made at its first download."
+
+**A kept file that is missing or whose hash differs** is never made again under its number. The app says "This
+file was changed or removed outside the app", and offers New version.
+
+**Removing a document** deletes its versions, and its dialog says how many. The entry of a removed file keeps
+the last version's number and hands it to the document if the file is added again, so a number is not used
+twice.
+
+**The warning at download.** A click stands before the download in three cases. The dialog names the values,
+in the app only.
+
+| Case | It says | Buttons |
+|---|---|---|
+| The document has proposals | "This file shows 3 values you hid in other documents" | Download anyway; Review, which opens the gate |
+| The latest version, while its draft hides letters the version shows | "Your draft hides 2 values that this file shows" | Download anyway; Review, which opens the draft |
+| A version that is not the latest | "Version 2 replaced this one" | Download anyway; Download version 2 |
+
+The second compares the letters covered in `draft.start` and in the draft, findings settled, on one text, by
+the rule the resolver has (`engine/model/resolver.ts:64-71`). It does not count, so it sees an "Only here"
+moved from the wrong "30" to the right one. While proposals are still being searched, Download waits. If the
+search failed, it says "Not checked against your other documents", with the same buttons.
+
+### 9. Proposals and the gate, and the report
+
+**A document has a proposal** for a value of `project.hidden` when:
+
+*   its entry names another document, or its list is empty;
+*   the value stands here at a **readable place**: one with a letter under no mark, whatever the value of that
+    mark, or for a part of an image, one that no box covers;
+*   that place is not in `visible`, and the value's key is not in `shown`.
+
+It goes by place, so a mark on two places of five answers for those two. From slice 3 a row holds every place
+of its value, and any row is then an answer. Before that, three things hold:
+
+*   If the document already has a mark of the value, the gate offers Hide alone, and an approval is not held
+    back: it hides those places itself, as today. The warning at download shows all the same.
+*   Removing a mark whose value would then be proposed adds its key to `shown`, so it counts as an answer.
+    Marking the value again takes the key off, as today.
+*   An open finding is no answer until slice 5, since Close can end it.
+
+**The search** runs in memory, as the project opens, and again for what changed: a value that joins
+`project.hidden`, a document that is added or joins after OCR, and an update. Each document is searching, done
+or failed. The document list says "3 to check", "Checking…" or "Couldn't check", with Try again. When an
+approval's own search finds a proposal, the gate comes forward and takes the focus.
+
+**The gate** is at the top of the panel once Review begins, and over an approved document that has proposals.
+From slice 6 it does not show in the Auto phase: what Auto finds answers many of them. Each proposal shows the
+value, its type, its places and the documents that hide it, or "a removed document". Selecting it goes to its
+place on the page. A part of an image shows its picture.
+
+*   **Hide** ticks every place, with the source `project`. In Approved it starts a draft.
+*   **Keep visible** makes a row with every place unticked.
+*   **Hide all** answers all that are listed. Each answer is one step of undo in a draft.
+*   A proposed value that is retyped here says that this document's stand-in will differ from the other's.
+
+**The report** is a web page in one file (`.html`) that loads nothing from the network. It is made when asked
+for, from `version.json` and `pseudonymised.json`, so a later run or update can't change it. Its name and
+title are "Redaction report, version 2". It holds:
+
+*   the version's number, time of approval and build;
+*   for each file made: its kind, SHA-256 and number of check warnings;
+*   counts of the values and places removed, by type and by source: Pattern, Model, Manual, from another
+    document, source not recorded. A custom type prints as "Custom type";
+*   the kinds of hidden content that preparing the file removed;
+*   whether the patterns and the model ran, in this version or an earlier one, and a count of the pages they
+    did not search and of the pages with pictures that were not read, those left out while OCR was off
+    included;
+*   the sentence "This report shows what was removed. It does not show that nothing was missed.";
+*   a reference, if the user types one. The field says that whoever gets the report will read it.
+
+Which pages those are shows in the app only.
+
+### 10. The stored project
+
+**Format 4** is one file, `.localguard/project-4.json`, beside the reader tags' folders. It names the reader
+tag it was last written with. Its findings files are in that tag's folder under names of their own
+(`findings-4/`), so no earlier release touches them. A later format gets a file name of its own again.
+
+**Reading.** `project-4.json`, if it is there. Otherwise `project.json`, in the order used today, taken over.
+`project.json` is never written again.
+
+**Taking over** is one function, for the home page too. It runs before the first write of any kind, a findings
+file included, and until then in memory only: listing projects writes nothing. It fills in the letters that
+old marks lack from the older stored text, copies the open findings, or writes the notice that an update
+dropped them, and writes `project-4.json` last. While that file is absent, a copy made earlier is made afresh.
+
+| Format 3 | Format 4 |
+|---|---|
+| A document with marks, with findings open, or in review or approved | A first draft with the same marks, no source recorded, and an empty `start`. An approved one has to be approved once more before it is a version, since no file of it was kept |
+| Any other document | The same, in the Auto phase |
+| Open findings | Copied into the new names |
+| `shown`, `rejected`, removed files, profile | The same |
+| A hidden value with a list, from slice 1 | The same |
+| A hidden value with one document, or none | The same value, with that document and every document that marks it, approved or not |
+
+**Going back to an earlier release.**
+
+*   The release of slice 1 already looks for `project-4.json`. If it is there, it says "A newer release has
+    worked on this project. That work is not shown here", and deletes no file of a removed document, neither
+    as the project opens nor when one is removed there. A duplicate, or an import that gets a new id, leaves
+    out `project-4.json`, `findings-4/` and `versions/`, so no two projects share an id.
+*   Back in the newer release: `project-4.json` holds the path and hash of the `project.json` it came from. If
+    the one that would be read now has another path or hash, the app says once "An earlier release changed
+    this project on its own. Those changes are not here." The path is relative to the project's folder. A copy
+    with a new id keeps neither, and with nothing to compare there is no notice.
+*   A project made in format 4 does not appear in an earlier release.
+*   Two releases of format 4 with different reader tags share the one record. Each places the marks on its own
+    text, as at any opening. When the record names another tag, a release first deletes findings files it left
+    under its own.
+*   If two folders hold one id, as a release from before slice 1 can leave them, the second is given a new one
+    before either can be changed.
+*   **Going back from slice 1** to a release before it: that release reads an unanswered proposal as a value
+    no longer hidden. Approving the document there stops hiding it in the whole project, and its dialog says
+    so. Accepted; proposals should be answered first.
+*   **Accepted:** a release from before slice 1 can delete the project's copy of a document that was removed
+    there and added again in the newer one. The document can't be opened then. Its versions stay.
+
+**Copies.** A move, and an import that keeps its id, copy everything. A duplicate, and an import that gets a
+new id, are taken over first and written as `project-4.json` with the new id, and only then leave out every
+`project.json`.
+
+**The shapes.** Slice 2 reads, keeps and writes all of this, so going back to it from a later slice loses
+nothing. A field it does not know is dropped. One it knows and can't read makes the file damaged, as today.
+
+```text
+project-4.json     today's fields, version 4, and
+                   reader: ReaderTag;  takenFrom?: { path, sha256 }
+  document         today's, without review and download, and
+                   visible: Mark[];  versions: Version[]
+                   draft?: { from?: number;  start: { marks, visible, shown };  runs: Run[] }
+  Mark             today's, and source?: "pattern" | "model" | "manual" | "project"
+                   reach?: "here";  merged?: true
+  Run              { stage: "patterns" | "model";  ended;  notSearched: PageIndex[] }
+  Version          { number;  folder;  approved: ISO time;  files: VersionFile[] }
+  VersionFile      { kind: "redacted" | "pseudonymised";  name;  size;  sha256 }
+  hidden value     today's, and documents: DocumentId[]
+  removed file     today's, and lastVersion?: number
+a finding's change today's, and reach?: "here";  unticked?: FindingPlace[]
+                   more?: false            "more places" unticked; absent means ticked
+version.json       number;  approved;  reader;  build;  appearance;  pages: { width, height }[]
+                   marks;  visible;  shown;  removed: RemovalKind[];  warnings: CheckReport
+                   runs: (Run and version: number)[];  notRead: PageIndex[]
+pseudonymised.json name;  size;  sha256;  build;  warnings: CheckReport;  standIns
+```
+
+A pseudonymised file's hash is in the record and in its own facts; the record's counts. The report's counts
+are worked out from `marks`.
+
+**Two rules for originals,** in slice 1, so that every release that can be gone back to has them. A new
+original takes a name that is free in the folder itself, not only in the record
+(`engine/core/stored/projects.ts`, `writeOriginals`). And an original is used only if its SHA-256 is the one
+recorded; another counts as missing. The check is in `findOriginal`, which an update, the reading queue and a
+duplicate share.
+
+### 11. The tour
+
+The first-time tour ([walkthrough.md](./walkthrough.md)) runs on the app's own controls and stops, with a
+notice, when one it waits for is not there. So it changes in the same slice as each control it uses.
+
+| Slice | What would stop or mislead the tour | What changes |
+|---|---|---|
+| 1 | "Hide a name once, and it's hidden in all", and Approve's words, are no longer true | New words for the first and last step |
+| 2 | The approval's dialog now always comes, and its button works only once the file is checked. The tour waits 1.2 seconds for a dialog that may not come. After the approval, Approve is gone | It waits for the dialog, for its button, then for Approved, and lights whichever of Download and Approve is there |
+| 3 | It finds "Person" by the whole text of its row in the picker, which gains "Only here" | "Only here" is kept out of the text it looks for |
+| 4 | It unticks a row by the row's first tick box | The row's own box stays first |
+| 5 | Accept is gone | Its step goes: nine steps until slice 6 |
+| 6 | The two panels go. It marks by hand first, which would leave the Auto phase before the tour shows it | The order below. The demo project is made in the step on patterns |
+
+**The order from slice 6.** The words are drafts: the owner words each step.
+
+| # | Step | Draft words |
+|---|---|---|
+| 1 | Projects | "A project groups related documents. Hide a name in one, and the others ask about it." |
+| 2 | Patterns | As today |
+| 3 | Run Auto | As today |
+| 4 | Untick two rows | As today |
+| 5 | Drag an edge | "Drag the edges to adjust what Auto found." |
+| 6 | Mark the client's name by hand | "Auto missed a name? Drag across it, then choose what it is." |
+| 7 | The list | "Everything found or marked is in this list. Ticked values are hidden." |
+| 8 | Redact, Pseudonymise and the preview | As today |
+| 9 | Approve | "Approve when you're done. It saves this version for good." |
+| 10 | Download, lit and not pressed | "Download the cleaned file. To change something later, start a new version." |
+
+The hand mark comes after Auto because names are what patterns alone don't find. The tour shows neither the
+gate, which needs a second document, nor merging.
+
+### 12. Risks
+
+| Risk | What happens | Answer |
+|---|---|---|
+| A first project from today's build | Every approved document has to be approved once more, and that takes the time of a write for each | It is said once, as the project opens. There are about six accounts |
+| A proposal is not answered | A value hidden in one file is readable in another, from slice 1 on. Someone with both can match a stand-in to its name | The document list, the message after an approval, the gate and the warning at download |
+| Spreading hides ordinary words | "will" is blacked out beside "Will" | The places show in the list, the picker says how many there are, and the dialog names what it added |
+| A first run's wrong values stay after a second run | The user unticks them again | The alternative drops values that were ticked |
+| The project grows | Each version adds a file about as large as its document, with no limit | The size is shown for each version. A full disk stops an approval and loses nothing. In the browser's own storage, clearing its data deletes versions with the rest, as it does projects today |
+| Approving a long scan is slow | The user waits in the dialog, and after Cancel the pages are slow until the worker is done | The line in the dialog. Showing how far it is needs a change to the PDF worker, and can follow if slice 2's measurements ask for it |
+
+## Alternatives Considered
+
+### Alternative A: Write every found value into the project as a row at once
+
+*   **Pros**: One place for everything.
+*   **Cons**: A run finds values page by page, and an edge moved on page 2 must apply to what page 20 brings.
+    The resolver does this by working rows out again from the hits. Saved rows would need the same done to
+    them in place, during a run and after it.
+*   **Reason for Rejection**: Settling gives the same promise and keeps the resolver as it is.
+
+### Alternative B: A tick on each mark, in one list
+
+*   **Pros**: One list in place of `marks` and `visible`.
+*   **Cons**: Every reader of `marks` would have to leave out the unticked ones: the writer, stand-ins,
+    counts, the page, the label export. One that forgets hides what the user chose to show.
+*   **Reason for Rejection**: `marks` should keep one meaning.
+
+### Alternative C: Keep a version's marks only, and make its file again
+
+*   **Pros**: Almost no disk space.
+*   **Cons**: A newer reader can lose a mark, and any change to the writer changes the bytes.
+*   **Reason for Rejection**: Rejected by author: an old version must give back the exact file.
+
+### Alternative D: Both files at approval
+
+*   **Pros**: Everything about a version is fixed at one moment.
+*   **Cons**: A project whose table of stand-ins can't be read could approve nothing. Twice the time and
+    space. People who only redact would get a table of the values they removed.
+*   **Reason for Rejection**: A file not yet made was never sent.
+
+### Alternative E: The redacted file at its first download too
+
+*   **Pros**: Approving is instant.
+*   **Cons**: "Approved" would not mean that a checked file exists, and a version never downloaded might not
+    be possible to make later.
+*   **Reason for Rejection**: The user should learn of a warning before approving, not after.
+
+### Alternative F: Approval marks the other documents, as today
+
+*   **Pros**: One decision covers the project. Nothing stays readable while it waits.
+*   **Cons**: It changes documents the user has finished, and spreads "30" or "Will" with no question.
+*   **Reason for Rejection**: Rejected by author: values go to other documents as proposals.
+
+### Alternative G: One answer for every document that asks
+
+*   **Pros**: A name first hidden in the last of 30 files takes one answer, not 29.
+*   **Cons**: The gates close with nobody looking at the pages.
+*   **Reason for Rejection**: Rejected by author: each document is answered on its own.
+
+### Alternative H: A question after each hand mark, "Found 3 more places, hide there as well?"
+
+*   **Pros**: The choice is made with the places in view.
+*   **Cons**: Two steps for every mark.
+*   **Reason for Rejection**: Rejected by author, who also made spreading the default.
+
+### Alternative I: Keep Accept, Close and the two tabs
+
+*   **Pros**: Far less work.
+*   **Cons**: Two confirmations stay, and version 2 would show found and carried values under different tabs.
+*   **Reason for Rejection**: It leaves the first two problems. It is the state after slice 4, where the work
+    can pause.
+
+### Alternative J: A second run replaces the first one's findings
+
+*   **Pros**: Wrong values from a run with the wrong settings go by themselves.
+*   **Cons**: A ticked value that the second run does not find, or does not reach, becomes readable with
+    nothing said.
+*   **Reason for Rejection**: It is a leak.
+
+### Alternative K: A tick for each way a value is written
+
+*   **Pros**: "WILL" can be hidden and "will" left, in one press.
+*   **Cons**: More lines and more rules for the same result: one tick for "9 more places", and single places,
+    cover the case it was made for.
+*   **Reason for Rejection**: It can be added if users ask.
+
+### Alternative L: Ask which record to use after going back a release
+
+*   **Pros**: Work done in the earlier release is not lost.
+*   **Cons**: A dialog, a new command and rules for every way two records can differ, for a step only the
+    owners can take.
+*   **Reason for Rejection**: A notice says what happened. The work can be done again.
+
+### Alternative M: Raise the format version in `project.json`
+
+*   **Pros**: No second file.
+*   **Cons**: After a return to an earlier release, that release can't open the project.
+*   **Reason for Rejection**: Rejected by author: the old project file is never written over.
+
+### Alternative N: The report as a PDF
+
+*   **Pros**: What a client or a regulator expects to receive.
+*   **Cons**: The bundled MuPDF has no page layout from HTML, so our own code would place each line.
+*   **Reason for Rejection**: Rejected by author: a web page opens in any browser, prints to PDF, and is the
+    least work.
+
+### Alternative O: Count the new items nobody looked at, in the approval dialog
+
+*   **Pros**: Warns a user who approves without reading.
+*   **Cons**: The app can't know what was looked at, and the count would be lost on a reload.
+*   **Reason for Rejection**: A number that is often wrong teaches people to ignore the dialog.
+
+--------------------------------------------------------------------------------
+
+## Non-Functional Requirements
+
+*   **Privacy.** Nothing new leaves the browser. `version.json` and `pseudonymised.json` hold marked text, as
+    the project record and the table of stand-ins do today. Kept files hold none of the hidden values. Errors
+    and the report carry no document text.
+*   **Leaks.** Every way a file is made ends in a test judged by the outside checker: section "Tests" names
+    each.
+*   **Speed.** A tick waits for no search. Progress never enters the engine's root state.
+*   **Accessibility.** WCAG 2.2 AA holds. "New", "lost", "left visible" and "partly hidden" are words, not
+    only colours. Each change of phase is announced, and focus goes to the panel's heading when the control
+    that had it goes. The approval's dialog says when its button starts to work.
+*   **Going back.** Slice 2 reads and keeps every field of format 4 and of its findings files, those that
+    later slices fill included, so going back from any later slice to slice 2 loses no choice. Before slice 2,
+    section 10 holds.
+
+--------------------------------------------------------------------------------
+
+## Detailed Implementation Plan
+
+### Order of work
+
+| Slice | What the user sees after it | Still worse than today if work stops here | Journeys tested as written |
+|---|---|---|---|
+| **1. Proposals** | Other documents ask, in a strip at the top of the Marks panel, and no longer change. The warning at download | A value stays readable elsewhere until it is answered, in each document | 5, but for the version it starts |
+| **2. Versions** | Approve keeps the file. Approved documents are read-only, with New version, Discard draft and older versions | Approved documents need approving once more. Approving waits for the file | 5, 6, 7, 9 |
+| **3. Only here** | The second target in the type picker. Visible places in the Marks panel, with ticks | Nothing more | 2 |
+| **4. More places** | "9 more places" in a finding's row. Findings survive an app update | Nothing more | 3, 8 |
+| **5. One confirmation** | Approve takes the findings with it, and the preview hides the ticked ones. Accept and Close are gone; the tabs stay | A run's findings can be unticked, not thrown away together | 1, 4, 10 |
+| **6. One panel and the phases** | The bar of each phase, one list, the gate in it | A file may need Approve first (Open Questions) | 1 and 4 again, in the new screens |
+| **7. Merge across sections** | Merging any rows, and Split | Nothing more | |
+| **8. The report** | Report, for every version since slice 2 | Nothing more | |
+
+**The safest pause is after slice 5.** Slice 2 is the largest. It is two pull requests, the record and then
+versions, in one release: no release holds the first alone.
+
+Each slice changes the README beside each folder it touches, adds a note at the top of each design it
+overrides, and changes the tour as section 11 says. New files fall in zones `.fallowrc.json` has.
+
+### Commands added or changed
+
+Each returns a `Result`. "Busy" stands for the refusals the gate gives today while another operation runs
+(`busy-applying` and the like), and `busy-approving`, `busy-updating`, `still-reading` and `session-closed`.
+
+| Command | Slice | Gives | Refused with |
+|---|---|---|---|
+| `proposals.answer(document, keys, "hide" or "keep")` | 1 | Nothing. All of `keys` are one step | Busy; `unknown-proposal` |
+| `proposals.search(document)` | 1 | Whether the search landed. For Try again | Busy; `search-failed` |
+| `approval.plan(document)` | 1, 2, 5 | Slice 1: as today, but it changes no other document, and the dialog also opens when another document will ask. Slice 2: opens the dialog always, and gives the plan's id | As today; from slice 1 `proposals-open`; from slice 2 `approved` with no draft, `mark-lost`, and `stale-handle` when the document is not the open one; `findings-open` until slice 5 |
+| `approval.confirm(planId)` | 2 | The version's number | `no-plan`; `not-checked-yet`; `save-failed`, with the dialog still open |
+| `approval.cancel(planId)` | 2 | Nothing. Drops the answer of a write under way | `no-plan`; `committing` once the record is being written |
+| `versions.start(document)` | 2 | Nothing | Busy; `has-draft`; `no-version` |
+| `versions.discard(document)` | 2 | Nothing | Busy; `busy-detecting`; `no-version`; `no-draft` |
+| `versions.file(document, number, mode)` | 2 | The bytes, and the check's warnings for a file made now | `version-file-changed`. For a file made now also busy, `mark-lost`, `stand-ins-unreadable`, `save-failed`, and `stale-handle` when the document is not the open one |
+| `versions.show(document, number, mode)` | 2 | The pages to show | Busy; `stale-handle`; `version-file-changed`; `not-made-yet` |
+| `marks.add`, `marks.addAll` | 3 | As today, with `reach` | As today, and `approved` from slice 2 |
+| `marks.setHidden(document, places, hidden)` | 3 | Nothing. `places` are mark ids, of `marks` or `visible` | Busy; `approved`; `unknown-mark` |
+| `marks.setReach(document, key, reach)` | 3 | Nothing. "Every place" ticks all; "only here" changes no tick | Busy; `approved`; `unknown-mark` |
+| `marks.places(handle, target)` | 3 | How many other places here, and in how many other documents | `stale-handle`; `search-failed` |
+| `findings.setPlaces(document, stage, key, places, ticked)` | 4 | Nothing. `places` are the found ones by index, or "more" | As `findings.setTicked` |
+| `findings.confirm`, `findings.close` | 5 | Removed | |
+| `review.skip(document)` | 6 | Nothing | Busy; `has-draft` |
+| `marks.merge(document, picks)`, `marks.split(document, markId)` | 7 | The merged mark's id; nothing. A pick is a key and a place. `findings.merge` is removed | Busy; `approved`; `unknown-mark`; `unmergeable`, with why |
+| `versions.report(document, number, reference)` | 8 | The page's text | `version-file-changed` |
+
+**State added to `SessionState`:** slice 1: `proposals`, for each document its search (`searching`, `done`,
+`failed`) and its values with places; and why Approve is refused, if it is. Slice 2: each document's `phase`;
+what Download warns of; and `approval`, with the plan's lists and its file (`writing`, `ready` with warnings,
+or `failed`). Slice 5: findings that could not be settled, by value.
+
+### Slice 1. Proposals
+
+| File | What changes, and why |
+|---|---|
+| `engine/model/project.ts` | A hidden value may list its documents. `withoutDocument` leaves the lists alone. When a record without lists is read, each is worked out: the value's old document and every document that marks it. `withDocuments` takes the id of a file added again off every list |
+| `engine/model/spread.ts` | `approve` changes the approved document and `project.hidden` only, with two lists of its own: the values it hides, whose marks it never removes, and those that spread. `stopped`, `keptMarks` and `spreadToAdded` go. `reachOf` stays; `newFrom` goes, and marks still flagged new keep their strip without the names of documents |
+| `engine/model/proposals.ts` | New. Section 9's rule, from the hidden values, where they stand, and a document |
+| `engine/core/formats/project.ts` | Reads and writes the lists, an optional field of format 3, and goes on writing `from`. An earlier release drops the lists, and they are worked out again |
+| `engine/core/stored/projects.ts` | The two rules for originals, the second in `findOriginal`. Finding `project-4.json`, for the notice. What a copy leaves out |
+| `engine/core/library/effects/open.ts`, `engine/core/session/effects/remove.ts` | With `project-4.json` there: the notice, and no file of a removed document deleted, by either |
+| `engine/core/session/effects/proposals.ts`, `slices/proposals.ts` | New. The search, in the PDF worker, and answers. Hide makes marks at every place; Keep visible adds the key to `shown`, and is a "note" (`slices/marks.ts`), so an approved document stays approved |
+| `engine/core/session/effects/plan.ts` | Searches again itself, refuses with a proposal open, and names the documents that will ask |
+| `engine/core/session/effects/add.ts`, `ocrQueue.ts` | A document joins with no marks from hidden values, and is searched. Adding is no longer refused when that search fails |
+| `engine/core/session/effects/reprepare.ts` | A search again after an update |
+| `engine/core/session/facade.ts`, `gate.ts`, `changes.ts`, `selectors.ts`, `slices/index.ts`, `slices/marks.ts`, `slices/operation.ts` | The commands and state above. Removing a mark adds its key to `shown` when section 9 would then propose it; `marks.keepHere` goes, being the same |
+| `engine/api/facade.ts`, `state.ts`, `errors.ts` | The same, published |
+| `app/ProposalGate.tsx`, `app/DownloadWarning.tsx` | New. The gate, first shown in the Marks panel; the warning |
+| `app/MarksPanel.tsx`, `app/Explorer.tsx`, `app/ApproveDialog.tsx`, `app/TopBar.tsx`, `app/ProjectView.tsx`, `app/Workspace.tsx`, `app/NewMarks.tsx`, `app/useCleanedView.ts`, `app/useMessages.ts`, `app/undoSteps.ts`, `app/errors.ts` | The gate in place of "Don't hide here"; "to check"; why Approve is refused, on its button; which documents will ask; the warning before a download, a preview too; the message after an approval |
+| `app/Home.tsx`, `app/tourSteps.ts` | The words that promise "hidden everywhere" |
+
+**Tests.** New: `proposals.spec.ts`: CUJ 5; each answer; an image part; a removed source; a document that
+joins by adding and after OCR; a search that fails; a value un-hidden in one document that stays hidden in
+another; a document removed and added again, asked about its own old values, whose approval unmarked leaves
+the other document asked; Auto's findings accepted at 2 of 5 places, before and after the other document's
+approval, with the warning; a document that is not started; why Approve is refused; a file downloaded after
+"Hide", judged by the outside checker. `engine/model/proposals.test.ts`. In `projects.spec.ts`: two files with
+one name, one of them not in the record; an original changed on disk; with a `project-4.json` there, a
+document removed, and the project duplicated and imported. **Existing:** `spreading`, `approval`, `reading`,
+`images`, `remove`, `stand-ins`, `history`, `round-trip`, `tour`, `auto-review`, `cleaned-view`, `kept-file`,
+`labelling`, `mark-in-review`, `model-stored`, `model-undo`, `page-clicks`, `panel-tabs`, `pseudonymise`,
+`restore-text`, `review-undo`, `golden` with `goldenSession.ts`, and the helper `approvalLands` in `app.ts`,
+where an approval marks another document or "Don't hide here" is pressed, and `engine/model/spread.test.ts`,
+`engine/core/session/facade.test.ts`. In `remove.spec.ts`, the last check of the test at line 192, that the
+value is still on the project's list, must pass as it is.
+
+### Slice 2. Versions
+
+**First pull request, the record:**
+
+| File | What changes, and why |
+|---|---|
+| `engine/model/project.ts`, `engine/model/marks.ts` | The shapes of section 10, those that later slices fill included. `download` goes. `review` stays until the second pull request, so that approving works in the first; no release holds the first alone |
+| `engine/core/formats/project.ts` | Reads and writes format 4 whole; reads formats 1 to 3 and takes them over |
+| `engine/core/formats/findings.ts`, `engine/core/stored/findings.ts`, `modelFindings.ts` | The new names, copied from the old once. A change may hold the reach, the places unticked and whether "more places" is ticked: read and kept from here, filled from slice 4 |
+| `engine/core/stored/projects.ts` | The one record, the order of reading, taking over, the path and hash it came from, and what each kind of copy takes (section 10) |
+| `engine/core/library/facade.ts`, `library/effects/open.ts`, `manage.ts`, `move.ts`, `create.ts`, `refresh.ts` | Read and save through the same functions; approved documents are counted by phase; the notice about an earlier release's changes |
+| `engine/core/session/effects/reprepare.ts`, `changes.ts`, `slices/marks.ts` | `visible` and `draft.start` are placed on a new text as marks are. A mark of `draft.start` that can't be placed is listed as lost after Discard |
+| `engine/core/session/effects/remove.ts` | Deletes the findings files of format 3 too |
+
+**Second pull request, versions:**
+
+| File | What changes, and why |
+|---|---|
+| `engine/model/project.ts`, `engine/core/formats/project.ts`, `engine/model/spread.ts` | `review` goes. `phaseOf`. Starting, discarding and approving a draft, as pure functions. The last version's number on a removed file, handed back when it is added again |
+| `engine/core/session/effects/ocrQueue.ts`, `spreadHere.ts`, `add.ts`, `slices/marks.ts`, `slices/index.ts`, `app/ProjectView.tsx`, `app/TopBar.tsx`, `app/Explorer.tsx`, `app/useCleanedView.ts` | Read the phase where they read `review`. An update leaves a document approved. Discard and an approval end the document's undo |
+| `engine/model/proposals.ts`, `engine/core/session/effects/proposals.ts` | Hide gives the source `project` and starts a draft in Approved. A place in `visible` is an answer, and a mark with `reach: "here"` stays out of `project.hidden`, as a record from slice 3 needs |
+| `engine/model/versions.ts` | New. A version's entry and contents, the report's facts, what changed since `draft.start`, and the letters the draft hides that the version shows |
+| `engine/core/formats/versions.ts`, `engine/core/stored/versions.ts` | New. `version.json` and `pseudonymised.json`; writing a folder with each file read back; reading a file against its hash; removing folders no record names |
+| `engine/core/session/effects/save.ts` | `commit(project)`: waits for the writes before it, writes that record, says whether it landed |
+| `engine/core/session/effects/apply.ts` | For an approval, writes from marks and a colour it is given, and returns the file. The preview publishes its own as today |
+| `engine/core/session/effects/plan.ts`, `slices/approval.ts`, `slices/operation.ts` | Section 7. The approval respects `visible`. The end of an approval ends no update |
+| `engine/core/session/effects/versions.ts` | New. Start; discard, which ends the draft's findings with their files; a version's file; and showing it |
+| `engine/core/session/effects/standIns.ts` | Gives stand-ins to one document's values |
+| `engine/core/session/effects/remove.ts` | Deletes the versions and keeps the last number |
+| `engine/core/session/effects/detect.ts`, `engine/model/detection.ts` | A draft's `runs`: which stages ran, and the pages not searched |
+| `engine/model/findingMarks.ts`, `engine/core/session/facade.ts` | Each mark made from now on gets its `source`. Closing the project waits for an approval's files, or cancels one whose dialog waits |
+| `engine/core/session/gate.ts`, `changes.ts`, `selectors.ts`, `slices/output.ts`, `engine/api/*.ts` | The hold; `approved`; a run started by the user makes a draft, and is refused in Approved, as Accept is; an unticked place of `visible` is never spread to; the commands and state |
+| `engine/core/createEngine.ts`, `engine/host-browser/createBrowserEngine.ts`, `app/App.tsx`, `deploy/release` | The build's name. `deploy/release` hands its commit id to the build as `VITE_BUILD`; without it, "development" |
+| `app/tourSteps.ts` | The last step, as section 11 says |
+| `app/ApproveDialog.tsx`, `app/VersionsMenu.tsx`, `app/TopBar.tsx`, `app/DownloadWarning.tsx`, `app/RemoveDocumentDialog.tsx`, `app/download.ts`, `app/useCleanedView.ts`, `app/errors.ts` | The dialog, with "Making the file…" and the warnings. The menu of older versions, with their sizes, is new, and shows for a document that can't be opened. New version, Discard draft, the other two warnings, how many versions a removal deletes, and the kept file on show |
+
+**Tests.** New: `versions.spec.ts`: CUJs 6, 7 and 9, a second version with a mark removed; a store that fails
+at each write of section 7, step 6; Cancel before and after the check; another document opened meanwhile; an
+approval whose check warns; a kept file changed on disk; a document removed and added again; a copy and an
+import that carry versions; a new colour; version 1's hash after version 2 and after an update; a version
+downloaded with its original gone; an update during a second draft, then Discard; Hide, the mark removed and
+the draft discarded, with the warning back; a run on another document that ends while the dialog is open; an
+update needed during the hold; Cancel while the record is being written; the preview after a cancelled
+approval. The redacted file of both versions, and a pseudonymised file made after a change of reader tag, are
+judged by the outside checker. `earlier-release.spec.ts`: a project taken there and back, both notices,
+findings open in both; findings closed or ticked with no other change, and a rename from the home page, then
+opened again; a move before and after taking over; a record that slice 3 would write. A file with every later
+field filled is read, written and compared. `engine/model/versions.test.ts`; format 4 in
+`engine/core/formats/project.test.ts`. **Existing:** the helpers in `tests/e2e/app.ts` that approve and that
+read `project.json`, through which most specs change, and `goldenSession.ts`; the specs that name
+`project.json` (`anchoring`, `approval`, `auto-review`, `auto-stored`, `folder`, `golden`, `projects`,
+`pseudonymise`, `saving`, `spreading`, `stand-ins`, `top-bar`, `account-paid`, `account-sign-in`); those that
+approve and then mark; those that name the findings folder: the helpers `auto.ts` and `fakes.ts`, `auto-edit`
+and `remove`; `golden.spec.ts` must hide each file's hash; the tests in `engine/core/session/` that set
+`review` or `download`, or make writes to `/project.json` fail.
+
+### Slice 3. Only here
+
+| File | What changes, and why |
+|---|---|
+| `engine/model/marks.ts`, `engine/model/spread.ts` | Rules 1, 3, 4, 5 and 8 of section 3. A row that reaches only here does not join `project.hidden`, and leaves it if it was there; its marks stay |
+| `engine/model/resolver.ts` | Leaves out a place that `visible` has for its value |
+| `engine/core/session/effects/spreadHere.ts` | The other places join ticked or unticked, by the reach. Also answers the picker's question |
+| `engine/core/session/slices/marks.ts`, `slices/index.ts`, `changes.ts`, `facade.ts`, `selectors.ts`, `gate.ts`, `engine/api/*.ts` | The commands. Each undo step holds `visible` beside the marks |
+| `engine/model/proposals.ts`, `engine/core/session/effects/proposals.ts` | "Keep visible" makes unticked places, and adds no key to `shown`. Any row is an answer |
+| `app/TypePicker.tsx`, `app/PageList.tsx`, `app/useMarks.ts`, `app/keyboardMarking.ts` | The second target, Shift+Enter, and the foot. Retyping and Mark all use the picker without either |
+| `app/MarksPanel.tsx`, `app/PageView.tsx`, `app/PlaceCross.tsx`, `app/usePointerMarking.ts`, `app/undoSteps.ts` | Ticks for rows and places, "1 of 4 places", "Hide all 4", "Only the ticked places". Hidden places solid, visible ones with a thin outline. A cross on a mark acts on its place, on a finding as today |
+
+**Tests.** New: `only-here.spec.ts`: CUJ 2, by mouse and keyboard, for text and for a box on an image; a value
+hidden in version 1 and made "Only here" in version 2; "Only here" on a value already listed; two values that
+overlap; an update. Each file is judged by the outside checker. **Existing:** `marking`, `keyboard`,
+`page-clicks`, `place-steps`, `type-groups`, `history`, `spreading`.
+
+### Slice 4. More places
+
+| File | What changes, and why |
+|---|---|
+| `engine/model/settle.ts` | New, from `findingMarks.ts`, which goes. Section 6. Used by Accept, whose unticked rows now go to `visible`, not to `rejected`, and by an update |
+| `engine/model/findings.ts`, `engine/core/session/slices/findings.ts`, `effects/findings.ts` | Each finding's other places, searched once for each new value; the ticks of places and of "more places" |
+| `engine/core/stored/projects.ts`, `engine/core/session/effects/reprepare.ts` | Taking a project over to another reader tag settles the findings on the older stored text, with no worker, so a rename or an archive from the home page does it too |
+| `app/FindingRow.tsx`, `app/FoundValues.tsx`, `app/useFindings.ts`, `app/PlaceSteps.tsx` | "9 more places" and its tick; one place unticked from the row's steps; those places on the page |
+
+**Tests.** New: `more-places.spec.ts`: CUJ 3; a value whose search fails. CUJ 8 in `anchoring.spec.ts`. Both
+judged by the outside checker. `engine/model/settle.test.ts`, with values that overlap. **Existing:**
+`auto-stored` and `model-stored`, which expect an update to drop the findings; the specs that read `rejected`
+from storage: `auto-review`, `auto-stored`, `model-review`, `model-undo`.
+
+### Slice 5. One confirmation
+
+| File | What changes, and why |
+|---|---|
+| `engine/core/session/effects/findings.ts`, `detect.ts` | `confirm` and `close` go. A new run settles first. What can't be settled is dropped, by name |
+| `engine/core/session/effects/plan.ts`, `apply.ts`, `standIns.ts`, `slices/output.ts` | The plan and the preview start from the settled findings; the preview's stand-ins too; what a file was made from counts changes of the findings |
+| `engine/core/session/gate.ts`, `selectors.ts`, `slices/undoOrder.ts`, `slices/findings.ts` | Only a run going refuses an approval or another run. Undo's limit holds only during a run. An approval and Discard end the findings. Removing a document no longer waits for them |
+| `app/FindingsPanel.tsx`, `app/AutoControls.tsx`, `app/ApproveDialog.tsx`, `app/undoSteps.ts`, `app/errors.ts`, `app/useMessages.ts` | No Accept or Close. Run Auto with findings open. The words of Undo's limit |
+| `app/ConfirmFindingsDialog.tsx`, `app/CloseFindingsDialog.tsx`, `app/UndoFindingsDialog.tsx`, `app/useNotAccepted.ts` | Go, with what they were for |
+
+**Tests.** New: `one-confirmation.spec.ts`: CUJs 1, 4 and 10; a run stopped, failed and reloaded; findings
+that don't read; a preview with ticked findings, in both modes, downloaded and judged by the outside checker,
+as each approved file is. **Existing:** the 26 specs that press Accept or Close, most through the helper
+`auto.ts`; `mark-in-review`, `model-lock` and `review-undo` for undo; `engine/core/session/facade.test.ts`.
+
+### Slice 6. One panel and the phases
+
+| File | What changes, and why |
+|---|---|
+| `app/ReviewPanel.tsx`, `app/ReviewSection.tsx`, `app/ReviewRow.tsx`, `app/useReview.ts` | New. One row for each value from marks, visible places and findings; the sections; "New" first, in place of `app/NewMarks.tsx`. They take over the groups by type, the merge bar, the run's notices, the gate, lost marks, retyping, the place steps and the link field for labelling. The "Whole project" view stays, as a second view of the panel, and so does "Stays in this document" on a box |
+| `app/MarksPanel.tsx`, `app/FindingsPanel.tsx`, `app/FindingRow.tsx`, `app/PanelTabs.tsx`, `app/usePanelTab.ts`, `app/NewMarks.tsx` | Go |
+| `app/TopBar.tsx`, `app/AutoControls.tsx`, `app/SettingsPanel.tsx` | The bar of each phase. The model's switch beside the patterns, and in Settings as today |
+| `app/Workspace.tsx`, `app/ProjectView.tsx`, `app/PageList.tsx`, `app/PageView.tsx`, `app/FoundValues.tsx`, `app/usePointerMarking.ts`, `app/useFindings.ts`, `app/useMarks.ts` | One panel. A cross acts on one place, of a finding too, and on all with the row selected |
+| `engine/core/session/facade.ts`, `gate.ts`, `selectors.ts`, `engine/api/*.ts` | `review.skip` |
+| `app/tourSteps.ts` | The new order |
+| `app/useCleanedView.ts`, `app/download.ts` | The preview's download, as the owner decides |
+
+**Tests.** New: `review-list.spec.ts`: one main button in each phase; the rules of section 3; "New" first in a
+second version, and not shown in a first; the gate in Review and over an approved document.
+`panel-tabs.spec.ts` goes. **Existing:** `tests/e2e/app.ts` finds the panel named "Marks"; about 28 specs look
+for one of the two panels. If the preview's download goes, `applyAndDownload` and `downloadIn` in `app.ts`
+approve first, for `leak-suite` and the 15 other specs that download without approving, and slice 5's test of
+a preview reads its bytes from the page.
+
+### Slice 7. Merge across sections
+
+| File | What changes, and why |
+|---|---|
+| `engine/model/merges.ts`, `engine/model/settle.ts` | Which rows can be merged, and the marks a merge makes |
+| `engine/model/resolver.ts`, `engine/model/spread.ts` | What lies under a ticked merged mark is left out, does not spread and does not join `project.hidden`. `joins` in stored findings are still read |
+| `engine/core/session/facade.ts`, `effects/findings.ts`, `changes.ts`, `slices/marks.ts`, `slices/index.ts`, `engine/api/*.ts` | The two commands; `findings.merge` goes |
+| `app/ReviewPanel.tsx`, `app/ReviewRow.tsx`, `app/useReview.ts`, `app/undoSteps.ts` | The merge bar over all sections, and Split |
+
+**Tests.** `merge-findings.spec.ts` grows: a finding of each section with a hand mark; Undo; Split after a
+reload, an approval and an update; the parts' other places not hidden by the merge, and the parts not proposed
+elsewhere. Judged by the outside checker.
+
+### Slice 8. The report
+
+| File | What changes, and why |
+|---|---|
+| `engine/model/report.ts` | New. The page's text from a version's facts. It takes no value, file name or hash of an original, so none can be put in |
+| `engine/core/session/effects/versions.ts`, `facade.ts`, `engine/api/*.ts` | `versions.report` |
+| `app/ReportDialog.tsx`, `app/TopBar.tsx`, `app/download.ts` | The finished report on show, the reference, and Save |
+
+**Tests.** New: `report.spec.ts`: the text searched for every marked value, the file name, the original's
+hash, the account's address and a custom type's name; each hash against its file, the pseudonymised one too;
+pages not read with OCR off; a run in version 1 named in version 2's; the page asks the network for nothing; a
+reference that holds HTML shows as text.
+
+### Verification Plan
+
+*   **For each slice:** `pnpm test`, which runs the typecheck, the module boundaries, the unit and browser
+    tests, the outside checker's tests and `fallow audit`. The lists of existing specs were made by reading,
+    so each run has the last word.
+*   **Before the release with slice 2:** a project is opened by the new build, by the release before it, and
+    by the new build again. The time and disk space of an approval are measured on a long text document and a
+    large scan, and given to the owner.
+*   **Before slice 6 merges:** the owner takes a long document through two versions by hand.
+
+### Changes for the owner to make elsewhere
+
+The PRD (goal 4, SET-2, SET-6, REV-4, REV-7, REV-9, RED-4, RED-5, AUD-1), the HLD (working sets, D11, what an
+export keeps) and the Implementation Plan's phase 2 describe today's behaviour.
+
+## Order of decisions
+
+Decided by the owner in the brainstorm of 24 and 25 December 2026:
+
+| Point | Choice |
+|---|---|
+| Phases | Auto, which can be skipped; Review; Approved |
+| The list | Three sections: Pattern, Model, Manual. New items flagged and first in each |
+| Versions | An old one gives back the exact file. A new one starts from the last. Old projects are approved once more, and their file is never written over |
+| Spreading by hand | The default. "Only here" is the second choice, in the same picker, and never spreads |
+| Other documents | Proposals at a gate, not marks. Each document is answered on its own |
+| Merging | Across all sections, hand marks included |
+| The report | The user's own record, one kind, always safe to send. A web page, not a PDF |
+| After the review | Every place in the list, ticked or not. A second run settles the first. A notice in place of the question about earlier releases. One tick for more places. No gate in the Auto phase. No deleting of one version's files. Proposals built first |
+
+The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
+once Accept is gone, a user must be able to untick what an approval would add.
+
+--------------------------------------------------------------------------------
+
+*Drafted with EGM*
