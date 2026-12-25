@@ -3,7 +3,6 @@ import type { Session } from "../engine/api/facade";
 import type { ApprovalPlan } from "../engine/api/state";
 import { removalKinds, type RemovalKind } from "../engine/model/document";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
-import { listed } from "./errors";
 
 /** One line per kind of content preparing a document removes, as the design's Appendix A.3 words it. */
 const removalLines: Record<RemovalKind, string> = {
@@ -32,25 +31,12 @@ const removalLines: Record<RemovalKind, string> = {
 
 const places = (count: number) => (count === 1 ? "1 place" : `${count} places`);
 
-
-/** What approving will do beyond this document, said in a sentence or two. */
-function consequences(approval: ApprovalPlan, documents: readonly ProjectDocument[]): string[] {
-  const files = new Map(documents.map((document) => [document.id, document.file]));
-  const file = (id: DocumentId) => files.get(id) ?? "";
-  const total = (field: "hidden" | "shown" | "retyped") => approval.changes.reduce((sum, change) => sum + change[field], 0);
-  const others = approval.changes.map((change) => file(change.document));
+/** What approving will do beyond this document's state, in a line or two. It changes no other document. */
+function consequences(approval: ApprovalPlan): string[] {
   const lines: string[] = [];
-  if (others.length > 0) {
-    const what = [
-      total("hidden") > 0 && `hides ${places(total("hidden"))}`,
-      total("shown") > 0 && `stops hiding ${places(total("shown"))}`,
-      total("retyped") > 0 && `changes the type of ${places(total("retyped"))}`,
-    ].filter((part) => part !== false);
-    lines.push(
-      `It ${listed(what)} in ${listed(others)}. ${others.length === 1 ? "That document goes" : "Those documents go"} back to In review, with the changes shown as new.`,
-    );
-  }
-  if (approval.here.hidden > 0) lines.push(`It also hides ${places(approval.here.hidden)} more in this document, where the same values or images appear.`);
+  if (approval.hidden > 0) lines.push(`It also hides ${places(approval.hidden)} more in this document, where the same values or images appear.`);
+  const asking = approval.asks.length;
+  if (asking > 0) lines.push(`${asking === 1 ? "1 other document" : `${asking} other documents`} will need checking.`);
   return lines;
 }
 
@@ -59,11 +45,14 @@ interface ApproveDialogProps {
   /** The approval waiting for its heads-up, from the state. */
   readonly approval: ApprovalPlan;
   readonly documents: readonly ProjectDocument[];
+  /** Once the approval has landed, with its document. */
+  readonly onApproved: (document: DocumentId) => void;
 }
 
 /**
- * The heads-up before an approval, while one waits: where it spreads to, and what preparing the
- * document removed that no earlier approval of it listed. Approving can't be undone.
+ * The heads-up before an approval, while one waits: the more places it hides here, the other
+ * documents that will ask about its values, and what preparing the document removed that no
+ * earlier approval of it listed. Approving can't be undone.
  */
 export function ApproveDialog({ approval, ...props }: Omit<ApproveDialogProps, "approval"> & { readonly approval: ApprovalPlan | undefined }) {
   return approval && <HeadsUp approval={approval} {...props} />;
@@ -91,12 +80,15 @@ function Removed({ removed }: { readonly removed: readonly RemovalKind[] }) {
   );
 }
 
-function HeadsUp({ session, approval, documents }: ApproveDialogProps) {
+function HeadsUp({ session, approval, documents, onApproved }: ApproveDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const approveRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const name = documents.find((document) => document.id === approval.document)?.file ?? "";
-  const onApprove = () => void session.approval.confirm(approval.planId);
+  const onApprove = () =>
+    void session.approval.confirm(approval.planId).then((confirmed) => {
+      if (confirmed.ok) onApproved(approval.document);
+    });
   const onCancel = () => session.approval.cancel(approval.planId);
   useEffect(() => {
     dialogRef.current?.showModal();
@@ -114,7 +106,7 @@ function HeadsUp({ session, approval, documents }: ApproveDialogProps) {
         <h2 id={titleId} className="font-display font-semibold text-lg wrap-anywhere">
           Approve “{name}”?
         </h2>
-        {consequences(approval, documents).map((line) => (
+        {consequences(approval).map((line) => (
           <p key={line} className="wrap-anywhere">
             {line}
           </p>

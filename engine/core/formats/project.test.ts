@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { readerTag, type PageText, type PlacedImage } from "../../model/document";
 import { isPageIndex, pointBox } from "../../model/geometry";
 import type { ImageAnchor } from "../../model/images";
-import { defaultSettings, type Project, type Settings } from "../../model/project";
+import { defaultSettings, newDocumentId, type Project, type Settings } from "../../model/project";
 import { imagesJson, parseImages, parseProject, parseSettings, parseTexts, projectJson, settingsJson, textsJson } from "./project";
 
 const box = pointBox(72, 99.123, 98.456, 115.6);
@@ -47,11 +47,51 @@ describe("parseProject", () => {
       ...project,
       documents: [{ ...first, marks: anchored, removedSeen: ["metadata", "form-data"] }, ...project.documents.slice(1)],
       hidden: [
-        { key: "jane roe", text: "Jane Roe", type: "person", from: first.id },
-        { key: "Image 0f0f0f0f0f0f0f0f 0 0 0.9 1", text: "Box", type: "person", from: first.id, image },
+        { key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [first.id] },
+        { key: "Image 0f0f0f0f0f0f0f0f 0 0 0.9 1", text: "Box", type: "person", hiddenBy: [first.id], image },
       ],
     };
     expect(parseProject(projectJson(approved))).toEqual(approved);
+  });
+
+  test("keeps each hidden value's documents, a removed one's id too, and writes `from` for earlier builds as the first still in the project", () => {
+    const project = parseProject(versionOne);
+    if (typeof project === "string") throw new Error(project);
+    const [first, second] = project.documents;
+    if (first === undefined || second === undefined) throw new Error("No documents");
+    const gone = newDocumentId();
+    const hidden: Project = { ...project, hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [gone, second.id, first.id] }] };
+    const written = projectJson(hidden);
+    expect(JSON.parse(written).hidden).toEqual([{ key: "jane roe", text: "Jane Roe", type: "person", documents: [gone, second.id, first.id], from: second.id }]);
+    expect(parseProject(written)).toEqual(hidden);
+    // A list with only removed documents' ids writes no `from`, as an earlier build did once its document was removed.
+    const onlyGone = projectJson({ ...project, hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [gone] }] });
+    expect(JSON.parse(onlyGone).hidden[0]).not.toHaveProperty("from");
+  });
+
+  test("works out the documents of a value an earlier build wrote without them: its `from`, and every document that marks it", () => {
+    const jane = { id: 1, type: "person", linkId: "", isNew: false, target: { kind: "text", text: "Jane Roe", pieces: [{ page: 0, start: 0, end: 8, boxes: [box], text: "Jane Roe" }] } };
+    const document = (id: string, marks: readonly unknown[]) => ({ id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, review: "in-review", download: "none", shown: [] });
+    const stored = (from?: string) =>
+      JSON.stringify({
+        format: "redactorator-project",
+        version: 3,
+        id: "p1",
+        name: "Letters",
+        created: "2026-11-21T00:00:00.000Z",
+        archived: false,
+        documents: [document("d1", []), document("d2", [jane]), document("d3", [])],
+        hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", ...(from !== undefined && { from }) }],
+      });
+    const lists = (text: string) => {
+      const project = parseProject(text);
+      if (typeof project === "string") throw new Error(project);
+      return project.hidden.map(({ hiddenBy }) => hiddenBy);
+    };
+    expect(lists(stored("d1"))).toEqual([["d1", "d2"]]);
+    expect(lists(stored("d2"))).toEqual([["d2"]]);
+    // Its document was removed in that build, and none marks it: proposed to every document.
+    expect(lists(stored().replace(jane.target.text, "Someone"))).toEqual([[]]);
   });
 
   test("reads a file of any version without a profile or rejected values as having no profile and nothing rejected", () => {

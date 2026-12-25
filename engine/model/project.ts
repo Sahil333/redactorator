@@ -40,7 +40,10 @@ export interface ProjectDocument {
   readonly marks: readonly Mark[];
   readonly review: ReviewState;
   readonly download: DownloadState;
-  /** Keys of hidden values the user chose not to hide in this document ("Don't hide here"). */
+  /**
+   * Keys of hidden values the user keeps visible in this document: answered Keep visible at the
+   * gate, or whose marks were removed here (docs/designs/phased-workbench.md, section 9).
+   */
   readonly shown: readonly string[];
   /** What preparing it removed, by kind, as the approval dialog last listed it: a later approval lists only other kinds. */
   readonly removedSeen: readonly RemovalKind[];
@@ -59,8 +62,9 @@ export interface ProjectDocument {
 }
 
 /**
- * A value, or a part of an image, hidden in every document of the project; set when a document
- * that marks it is approved.
+ * A value, or a part of an image, hidden across the project: set when a document that marks it is
+ * approved, and proposed to the project's other documents (docs/designs/phased-workbench.md,
+ * sections 1 and 9).
  */
 export interface HiddenValue {
   /** A value's normalised form (engine/model/match.ts), which every spelling of it shares, or an image part's key (engine/model/images.ts). */
@@ -69,10 +73,10 @@ export interface HiddenValue {
   readonly text: string;
   readonly type: MarkType;
   /**
-   * The document whose approval set it; absent once that document was removed, and then the value
-   * came from no document (docs/designs/ocr-and-images.md, T40).
+   * The documents whose latest approval hides it. A removed document's id stays, so the value is
+   * still proposed; an empty list, as an earlier build can leave, is proposed to every document.
    */
-  readonly from?: DocumentId;
+  readonly hiddenBy: readonly DocumentId[];
   /** For a part of an image: the image and the part. */
   readonly image?: ImageAnchor;
 }
@@ -133,23 +137,24 @@ function withHeld(project: Project, held: readonly HeldFile[]): Project {
 }
 
 /**
- * `project` without the document `held.id`, whose file joins the list of removed files. Each value
- * on the list of hidden values stays, and one that came from that document loses the note (T40).
+ * `project` without the document `held.id`, whose file joins the list of removed files. The hidden
+ * values keep its id in their lists, so they are still proposed to the other documents
+ * (docs/designs/phased-workbench.md, section 1).
  */
 export function withoutDocument(project: Project, held: HeldFile): Project {
-  const hidden = project.hidden.map((value): HiddenValue => {
-    if (value.from !== held.id) return value;
-    const { from: _gone, ...rest } = value;
-    return rest;
-  });
   const documents = project.documents.filter(({ id }) => id !== held.id);
-  return withHeld({ ...project, documents, hidden }, [...(project.held ?? []), held]);
+  return withHeld({ ...project, documents }, [...(project.held ?? []), held]);
 }
 
-/** `project` with `added` after its documents, each id they take out of the list of removed files (T43). */
+/**
+ * `project` with `added` after its documents, each id they take out of the list of removed files
+ * (T43) and off every hidden value's list, so a file added again under its old id is asked about
+ * the values it hid before.
+ */
 export function withDocuments(project: Project, added: readonly ProjectDocument[]): Project {
   const ids = new Set(added.map(({ id }) => id));
-  return withHeld({ ...project, documents: [...project.documents, ...added] }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
+  const hidden = project.hidden.map((value) => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value));
+  return withHeld({ ...project, documents: [...project.documents, ...added], hidden }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
 }
 
 export const autoRuns = ["patterns", "patterns-and-model"] as const;

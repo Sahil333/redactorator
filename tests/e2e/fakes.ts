@@ -210,16 +210,17 @@ export async function stopRestoreWorker(page: Page): Promise<void> {
   await workerFake(page, "stopRestoreWorker", { prelude });
 }
 
-/** From the PDF worker's next start, it throws on the first search for values instead of answering it. */
-export async function stopWorkerOnSearch(page: Page): Promise<void> {
-  const prelude = sourceOf((scope: WorkerScope, acted) => {
+/** From the PDF worker's next start, it throws on a search for values instead of answering it: the first after `after` it answered. */
+export async function stopWorkerOnSearch(page: Page, after = 0): Promise<void> {
+  const prelude = sourceOf((scope: WorkerScope, acted, after: number) => {
+    let passed = 0;
     scope.addEventListener("message", (event) => {
-      if (event.data.type !== "match") return;
+      if (event.data.type !== "match" || passed++ < after) return;
       event.stopImmediatePropagation();
       acted("stopWorkerOnSearch");
       throw new Error("The fake stopped the PDF worker");
     });
-  });
+  }, after);
   await workerFake(page, "stopWorkerOnSearch", { prelude });
 }
 
@@ -498,6 +499,25 @@ export async function holdReadFromStart(page: Page, file: string, nth: number): 
   const fakes = await fakesOf(page);
   await page.addInitScript(holdReads, { file, nth, key: "holdReadFromStart" });
   return () => releaseRead(page, fakes, "holdReadFromStart");
+}
+
+/** Run in the page: the `nth` read of a file named `file` fails, as an unreadable disk would. */
+function failRead({ file, nth }: { readonly file: string; readonly nth: number }) {
+  const original = Blob.prototype.bytes;
+  let count = 0;
+  Blob.prototype.bytes = async function () {
+    if (this instanceof File && this.name === file && ++count === nth) {
+      void Reflect.get(globalThis, "fakeActed")("failReadFromStart");
+      throw new DOMException("The file could not be read", "NotReadableError");
+    }
+    return original.call(this);
+  };
+}
+
+/** Fails the `nth` read of a file named `file`, counting from the start of each later load of the page (from 1). */
+export async function failReadFromStart(page: Page, file: string, nth: number): Promise<void> {
+  (await fakesOf(page)).expected.add("failReadFromStart");
+  await page.addInitScript(failRead, { file, nth });
 }
 
 /** Makes every write to the browser's private storage fail from now on, or only the `nth` one (counting from 1). */

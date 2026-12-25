@@ -1,4 +1,4 @@
-import type { EditStep, ReviewStep, UndoStep } from "../../../api/state";
+import type { EditStep, ProposalStep, ReviewStep, UndoStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
 import { byPlace, itemKey, type Mark } from "../../../model/marks";
 import { everyDocument, type DocumentId, type Project } from "../../../model/project";
@@ -10,9 +10,10 @@ import { detection, firstDetection, type DetectionPart } from "./detection";
 import { documents, firstDocuments, type DocumentsPart } from "./documents";
 import { findings, firstFindings, reviewKeeping, type FindingsPart } from "./findings";
 import { history, withNoHistory, withoutRedo, type HistoryPart, type Keeping } from "./history";
-import { firstMarks, marks, type MarksPart } from "./marks";
+import { answerKind, firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
+import { firstProposals, proposals, type ProposalsPart } from "./proposals";
 import { kept, mode, output, warnings, type KeptPart, type OutputPart, type WarningsPart } from "./output";
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstUndoOrder, undoOrder, type UndoOrderPart } from "./undoOrder";
@@ -36,6 +37,7 @@ export interface SessionParts {
   readonly undoOrder: UndoOrderPart;
   readonly standIns: StandInsPart;
   readonly ocr: OcrPart;
+  readonly proposals: ProposalsPart;
 }
 
 export const firstParts = (project: Project, table: StandInTable | "unreadable"): SessionParts => ({
@@ -53,9 +55,10 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   undoOrder: firstUndoOrder,
   standIns: firstStandIns(table),
   ocr: firstOcr,
+  proposals: firstProposals,
 });
 
-/** What a step of a document's marks undoes: a change of them by the user, or the marks a run's Accept made, with its counts. */
+/** What a step of a document's marks undoes: a change of them by the user, an answer to its proposals, or the marks a run's Accept made, with its counts. */
 type MarkStep = Exclude<UndoStep, ReviewStep>;
 
 const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(project).find((each) => each.id === id);
@@ -70,7 +73,7 @@ function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => b
   return one && marked.filter((mark) => itemKey(mark) === itemKey(one)).toSorted(byPlace)[0];
 }
 
-type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" | "keptHere" }>;
+type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" }>;
 
 /** The words of the step a change of `document`'s marks makes: a new mark's come from the change, the others' from the marks before it. */
 function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
@@ -84,11 +87,19 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
       const first = firstOf(before, change.document, ({ id }) => id === change.markId);
       return first && { ...named(first), change: change.type === "markRemoved" ? "removed" : "type" };
     }
-    case "keptHere": {
-      const first = firstOf(before, change.document, (mark) => itemKey(mark) === change.key);
-      return first && { ...named(first), change: "keptHere" };
-    }
   }
+}
+
+/**
+ * The step an answer to proposals makes, when it is an edit (`marks.ts:answerKind`). Its words
+ * name the value when it is one and has text.
+ */
+function answerStep(change: Extract<SessionChange, { readonly type: "proposalsAnswered" }>, before: MarksPart): ProposalStep | undefined {
+  if (answerKind(change.answer, documentIn(before, change.document)?.review) === "note") return undefined;
+  const [key] = change.keys;
+  const value = change.keys.length === 1 ? before.project.hidden.find((each) => each.key === key && each.image === undefined) : undefined;
+  const [first] = change.marks;
+  return { kind: "proposal", answer: change.answer, values: change.keys.length, ...(value && { text: value.text }), ...(first && { mark: first.id }) };
 }
 
 /**
@@ -105,9 +116,12 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
     switch (change.type) {
       case "markAdded":
       case "markRetyped":
-      case "markRemoved":
-      case "keptHere": {
+      case "markRemoved": {
         const tag = editStep(change, before);
+        return tag && { document: change.document, tag };
+      }
+      case "proposalsAnswered": {
+        const tag = answerStep(change, before);
         return tag && { document: change.document, tag };
       }
       case "findingsApplied":
@@ -125,10 +139,7 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
   restored: (document, edits) => ({ type: "restored", document, ...edits }),
   // A new mark's other places are found after it lands: they belong to its step, whatever was done since.
   amended: (change) => (change.type === "markSpread" ? { document: change.document, amend: (edits) => ({ ...edits, marks: spreadHere(edits.marks, change) ?? edits.marks }) } : undefined),
-  ends(change) {
-    if (change.type === "approved") return change.changedDocuments;
-    return change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : [];
-  },
+  ends: (change) => (change.type === "approved" || change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : []),
 };
 
 const marksHistory = history(marks, marksKeeping);
@@ -159,6 +170,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     detection: detection(parts.detection, change),
     standIns: standIns(parts.standIns, change),
     ocr: ocr(parts.ocr, change),
+    proposals: proposals(parts.proposals, change),
   };
   const same =
     next.record === parts.record &&
@@ -174,6 +186,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.findings === parts.findings &&
     next.undoOrder === parts.undoOrder &&
     next.standIns === parts.standIns &&
-    next.ocr === parts.ocr;
+    next.ocr === parts.ocr &&
+    next.proposals === parts.proposals;
   return same ? parts : next;
 }

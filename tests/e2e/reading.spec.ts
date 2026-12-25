@@ -31,6 +31,7 @@ import {
   storedNamesIn,
   storedPages,
   inAccount,
+  hideAll,
 } from "./app";
 import { fakeOcrEngine, readAs, type FakeOcrPicture } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -62,7 +63,7 @@ async function joins(page: Page, file: string): Promise<void> {
   await expect(row(page, file)).toContainText(/Not started|In review|Approved/, { timeout: 15000 });
 }
 
-test("a scan is read, joins with its words as its page text, and the value approved meanwhile is marked in it (CUJ 1)", async ({ page }) => {
+test("a scan is read, joins with its words as its page text, and is asked about the value approved meanwhile (CUJ 1)", async ({ page }) => {
   const engine = await fakeOcrEngine(page, { pictures: janeRoeOnPage2.map((picture) => (picture.page === 1 ? { ...picture, does: "hold" } : picture)) });
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, oneWordPdf);
@@ -71,19 +72,21 @@ test("a scan is read, joins with its words as its page text, and the value appro
   // At once in the list, being read, and it cannot be opened.
   await expect(row(page, "ocr-scan.pdf")).toContainText("Reading page 1 of 3");
   await expect(row(page, "ocr-scan.pdf")).toBeDisabled();
-  // A value approved while the scan is read reaches it when it joins.
+  // A value approved while the scan is read is proposed in it when it joins.
   await show(page, "one-word.pdf");
   await markText(page, 1, janeRoe, "Person");
   await approve(page, undefined);
   await engine.release();
   await joins(page, "ocr-scan.pdf");
 
-  await expect(row(page, "ocr-scan.pdf")).toContainText("In review");
+  await expect(row(page, "ocr-scan.pdf")).toContainText("Not started");
+  await expect(row(page, "ocr-scan.pdf")).toContainText("1 to check");
   const pages = await storedPages(page, "ocr-scan.pdf");
   expect(pages[0]).toContain("Claimant: Marisol Quintero-Hale");
   expect(pages[1]).toContain("Witness: Jane Roe");
   expect(pages[2]).toContain("Payee: Ottilie Brannagh-Moss");
   await show(page, "ocr-scan.pdf");
+  await hideAll(page);
   await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Jane Roe");
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0"]);
   // The queue is empty, so no OCR worker is alive (T17).

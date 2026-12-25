@@ -32,12 +32,21 @@ import {
 } from "../../model/project";
 import type { Refusal } from "../../api/errors";
 import type { LockPort } from "../ports";
+import { sha256 } from "../hash";
 import type { Store } from "../../storage/store";
 import { stateJson } from "../formats/findings";
 import { findingsFiles, modelFindingsFiles, readHits } from "./findings";
 import { readModelHits } from "./modelFindings";
 
 const SETTINGS_FILE = `${RECORDS_FOLDER}/settings.json`;
+/**
+ * The record a newer release keeps beside the reader tags' folders (docs/designs/phased-workbench.md,
+ * section 10), with its findings files in each tag folder and its versions. This release reads none
+ * of them, and copies none to a project with a new id.
+ */
+const NEWER_RECORD = "project-4.json";
+const NEWER_FINDINGS = "findings-4";
+const VERSIONS_FOLDER = "versions";
 // `folder` is "" for the store's root, as when one project's own folder is imported.
 const inFolder = (folder: string, name: string) => (folder === "" ? name : `${folder}/${name}`);
 const decoder = new TextDecoder();
@@ -232,7 +241,11 @@ export interface Written {
  * others are removed, and their chosen files are refused with the reason `keep` gave.
  */
 export async function writeOriginals(store: Store, { folder, project }: StoredProject, added: readonly NewDocument[], tag: ReaderTag, keep: Keep): Promise<Written> {
-  const taken = everyDocument(project).map((document) => document.file);
+  // A name is free only when no file in the folder has it, whether the record lists that file or
+  // not: one a closed tab left, or one put there by hand, is never written over. A new project's
+  // folder is not there yet.
+  const there = await store.files(folder).catch((): string[] => []);
+  const taken = [...everyDocument(project).map((document) => document.file), ...there];
   const started: { readonly document: ProjectDocument; readonly chosen: string; readonly paths: readonly string[] }[] = [];
   let decided: Awaited<ReturnType<Keep>>;
   try {
@@ -332,9 +345,29 @@ export function createProject(
 }
 
 /**
+ * Whether a newer release keeps a record of the project in `folder`, which this one does not read.
+ * A records folder that can't be listed counts as holding one, so no file of a removed document is
+ * deleted on a guess.
+ */
+export const hasNewerRecord = async (store: Store, folder: string): Promise<boolean> =>
+  (await store.files(inFolder(folder, RECORDS_FOLDER)).catch((): string[] => [NEWER_RECORD])).includes(NEWER_RECORD);
+
+/**
+ * Whether `path`, inside a project's folder, is what a copy with a new id leaves out: the newer
+ * release's record, its findings files in each tag folder, and its versions, so no two projects
+ * share an id there (docs/designs/phased-workbench.md, section 10).
+ */
+function newerOnly(path: string): boolean {
+  const [records, name, inside, ...rest] = path.split("/");
+  if (records !== RECORDS_FOLDER || name === undefined || rest.length > 0) return false;
+  if (inside === undefined) return name === NEWER_RECORD || name === VERSIONS_FOLDER;
+  return inside === NEWER_FINDINGS && isReaderTag(name);
+}
+
+/**
  * Copies a project's originals and its whole `.localguard/` folder, older tag folders
- * included, into a folder named by the copy's own id, then gives the copy that id and its name in
- * this build's tag folder only.
+ * included, but for what only a newer release reads, into a folder named by the copy's own id,
+ * then gives the copy that id and its name in this build's tag folder only.
  */
 export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag): Promise<StoredProject> {
   const { folder, project } = read;
@@ -342,7 +375,7 @@ export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (target) => {
     for (const document of everyDocument(project)) await store.write(`${target}/${document.file}`, await readOriginal(store, folder, document));
-    await copyFolder(store, `${folder}/${RECORDS_FOLDER}`, store, `${target}/${RECORDS_FOLDER}`);
+    await copyFolder(store, `${folder}/${RECORDS_FOLDER}`, store, `${target}/${RECORDS_FOLDER}`, { leave: newerOnly, at: RECORDS_FOLDER });
     const copied = await inTag(store, { ...read, folder: target }, tag);
     const copy = { folder: target, project: { ...copied, id, name, created: new Date().toISOString() } };
     await saveProject(store, copy, tag);
@@ -359,16 +392,25 @@ function copyName(name: string, taken: readonly string[]): string {
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, at) => byte === b[at]);
 
-/** Copies the folder at `fromPath` into `intoPath`, file by file, each read back and checked whole. */
-async function copyFolder(from: Store, fromPath: string, into: Store, intoPath: string): Promise<void> {
-  for (const name of await from.files(fromPath)) {
+/** What a copy leaves out: each path, inside the project's folder, for which `leave` is true; `at` is where the folder copied sits in it. */
+interface LeftOut {
+  readonly leave: (path: string) => boolean;
+  readonly at: string;
+}
+
+const leavesNothing: LeftOut = { leave: () => false, at: "" };
+
+/** Copies the folder at `fromPath` into `intoPath`, file by file, each read back and checked whole, but for what `left` leaves out. */
+async function copyFolder(from: Store, fromPath: string, into: Store, intoPath: string, left: LeftOut = leavesNothing): Promise<void> {
+  const kept = (names: readonly string[]) => names.filter((name) => !left.leave(inFolder(left.at, name)));
+  for (const name of kept(await from.files(fromPath))) {
     const file = await from.read(inFolder(fromPath, name));
     if (file === undefined) throw new Error("A file went while it was copied");
     await into.write(`${intoPath}/${name}`, file);
     const copy = await into.read(`${intoPath}/${name}`);
     if (copy === undefined || !sameBytes(file, copy)) throw new Error("A copied file does not match its original");
   }
-  for (const name of await from.folders(fromPath)) await copyFolder(from, inFolder(fromPath, name), into, `${intoPath}/${name}`);
+  for (const name of kept(await from.folders(fromPath))) await copyFolder(from, inFolder(fromPath, name), into, `${intoPath}/${name}`, { ...left, at: inFolder(left.at, name) });
 }
 
 /**
@@ -385,7 +427,8 @@ async function copyProjectInto(from: Store, folder: string, into: Store, tag: Re
   const twin = own !== undefined && there.some(({ id }) => id === own);
   const newId = crypto.randomUUID();
   await intoNewFolder(into, twin ? newId : (name ?? own ?? folder), async (target) => {
-    await copyFolder(from, folder, into, target);
+    // A copy that will get a new id leaves out what only a newer release reads, which holds the old one.
+    await copyFolder(from, folder, into, target, twin ? { leave: newerOnly, at: "" } : leavesNothing);
     const copied = await readProject(into, target, tag);
     const readable = copied !== undefined && "project" in copied ? copied : undefined;
     // The folder may have changed since its documents were claimed.
@@ -499,9 +542,16 @@ export async function importProject(from: Store, into: Store, tag: ReaderTag, al
 /** The path of a document's original in the project's folder. */
 export const originalPath = (folder: string, document: Pick<ProjectDocument, "file">) => `${folder}/${document.file}`;
 
-/** A document's original, or undefined when it is gone from the project's folder. */
-export const findOriginal = (store: Store, folder: string, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer> | undefined> =>
-  store.read(originalPath(folder, document));
+/**
+ * A document's original, or undefined when it is gone from the project's folder, or the file there
+ * is not the one recorded: its SHA-256 differs, so it counts as missing
+ * (docs/designs/phased-workbench.md, section 10). An update, the reading queue and a duplicate all
+ * read the original through this.
+ */
+export async function findOriginal(store: Store, folder: string, document: Pick<ProjectDocument, "file" | "sha256">): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const bytes = await store.read(originalPath(folder, document));
+  return bytes !== undefined && (await sha256(bytes)) === document.sha256 ? bytes : undefined;
+}
 
 async function readOriginal(store: Store, folder: string, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer>> {
   const file = await findOriginal(store, folder, document);

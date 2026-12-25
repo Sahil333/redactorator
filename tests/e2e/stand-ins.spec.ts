@@ -28,6 +28,8 @@ import {
   writeStored,
   type PointBox,
   READER,
+  asks,
+  hideAll,
 } from "./app";
 import { runButton } from "./auto";
 import { test } from "./coverage";
@@ -85,7 +87,9 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await openPdf(page, first, second, twoValues);
   await show(page, "pseudonym-overlap-h-1.pdf");
   await markText(page, 1, [136, 79.1, 268.1, 95.6], "Person");
-  await approve(page, /hides 1 place/);
+  await approve(page, asks());
+  await show(page, "pseudonym-overlap-h-2.pdf");
+  await hideAll(page);
   await show(page, "pseudonym-two-values.pdf");
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, phone, "Phone");
@@ -195,21 +199,17 @@ test("with the Stand-ins tab in front, the tools, Auto, the eye, undo, Download 
   await expect(banner(page).getByRole("button", { name: "Undo" })).toBeEnabled();
 });
 
-test("G8: the marks panel names no stand-in, in this document or the whole project, while the pseudonymised pages show", async ({ page }) => {
+test("G8: the marks panel names no stand-in while the pseudonymised pages show", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, phone, "Phone");
-  // Approved, so the whole project lists the values too.
   await approve(page, undefined);
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   await expect(page.getByRole("button", { name: "PERSON_1" })).toBeVisible();
 
   const marksPanel = page.getByRole("complementary", { name: "Marks" });
-  await expect(marksPanel).toContainText("Jane Roe");
-  await expect(marksPanel).not.toContainText(/PERSON_|PHONE_/);
-  await marksPanel.getByRole("button", { name: "Whole project" }).click();
   await expect(marksPanel).toContainText("Jane Roe");
   await expect(marksPanel).not.toContainText(/PERSON_|PHONE_/);
 });

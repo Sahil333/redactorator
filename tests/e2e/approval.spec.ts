@@ -3,7 +3,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { holdReadFromStart } from "./fakes";
-import { addDocuments, approveButton, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson, writeStored, READER } from "./app";
+import { addDocuments, approveButton, asks, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson, writeStored, READER } from "./app";
 
 const dialog = (page: Page) => page.getByRole("dialog", { name: /^Approve/ });
 const removedList = (page: Page) => dialog(page).getByRole("region", { name: "Removed from this file" }).getByRole("listitem");
@@ -106,13 +106,13 @@ test("a document can't be approved until its prepared files are read, so the dia
   await expect(removedList(page)).toHaveText(oneWordRemoved);
 });
 
-test("a dialog for an approval that spreads also lists what was removed", async ({ page }) => {
+test("a dialog for an approval that another document will ask about also lists what was removed", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await addDocuments(page, letterB);
   await show(page, "one-word.pdf");
   await markText(page, 1, janeRoe, "Person");
   await approveButton(page).click();
-  await expect(dialog(page)).toContainText(/hides 2 places in letter-b\.pdf/);
+  await expect(dialog(page)).toContainText(asks());
   await expect(removedList(page)).toHaveText(oneWordRemoved);
 });

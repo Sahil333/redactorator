@@ -7,7 +7,7 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { addDocuments, approve, dear, drawBox, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, pickType, setMode, show, tabTo, type PointBox } from "./app";
+import { addDocuments, approve, dear, drawBox, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, pickType, setMode, show, tabTo, type PointBox, asks, hideAll, proposalGate } from "./app";
 import { accept, announced, checked, chooseProfile, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, statement, stopButton, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
@@ -130,11 +130,10 @@ test("a found value picked to merge on the page with Marks in front brings Findi
   await expect(announced(page, `${account} picked, 1 picked`)).toBeAttached();
 });
 
-test("the marks just accepted show, whatever view and folds the Marks tab was left with", async ({ page }) => {
+test("the marks just accepted show, whatever folds the Marks tab was left with", async ({ page }) => {
   await reviewed(page);
   await marksTab(page).click();
   await marksPanel(page).getByRole("button", { name: "Person · 1" }).click();
-  await marksPanel(page).getByRole("button", { name: "New", exact: true }).click();
   await findingsTab(page).click();
   await accept(page, 2);
   await expect(marksPanel(page).getByRole("listitem")).toHaveCount(3);
@@ -354,17 +353,23 @@ test("undo and redo of a step on marks bring Marks forward when the mark is ther
   await steps(page, "Redo", "remove Ref", "Findings", "Findings");
 });
 
-test("undo and redo of Don't hide here bring Marks forward only as the marks come back", async ({ page }) => {
-  await reviewed(page);
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await approve(page, undefined);
+test("undo and redo of Hide at the gate bring Marks forward only as the marks come back", async ({ page }) => {
+  const copy = join(await mkdtemp(join(tmpdir(), "tabs-copy-")), "edges-copy.pdf");
+  await copyFile(edgesPdf, copy);
+  await fakeDetection(page, preparedHits, [[account, "us-bank-account", checked], [member, "phone", checked]]);
+  await openApp(page);
+  await openPdf(page, edgesPdf, copy);
+  await show(page, "edges-copy.pdf");
+  await markText(page, 1, ref, "Person");
+  await approve(page, asks());
+  await show(page, "auto-edges.pdf");
+  await chooseProfile(page, []);
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(2);
   await marksTab(page).click();
-  await marksPanel(page).getByRole("button", { name: /^Don't hide Ref/ }).click();
-  await steps(page, "Undo", "Don't hide Ref here", "Findings", "Marks", "Ref");
-  await steps(page, "Redo", "Don't hide Ref here", "Findings", "Findings");
+  await proposalGate(page).getByRole("button", { name: "Hide Ref" }).click();
+  await steps(page, "Undo", "hide Ref", "Findings", "Findings");
+  await steps(page, "Redo", "hide Ref", "Findings", "Marks", "Ref");
 });
 
 test("undo and redo of a review step bring Findings forward with its row selected; one of every row leaves the tab", async ({ page }) => {
@@ -405,22 +410,25 @@ test("undo and redo of a merge bring Findings forward with the row they leave", 
   await steps(page, "Redo", `merge of ${account}`, "Marks", "Findings", account);
 });
 
-test("an undo of a tick whose value an approval has marked meanwhile selects no row and leaves the tab", async ({ page }) => {
+test("an undo after Hide marked a value whose finding was unticked takes back Hide first, which selects no row and leaves the tab, then the untick", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "tabs-copy-")), "edges-copy.pdf");
   await copyFile(edgesPdf, copy);
   await fakeDetection(page, preparedHits, [[account, "us-bank-account", checked], [member, "phone", checked]]);
   await openApp(page);
   await openPdf(page, edgesPdf, copy);
   await chooseProfile(page, []);
+  await show(page, "edges-copy.pdf");
+  await markText(page, 1, [120.7, 79.1, 177.4, 95.6], "Person");
+  await approve(page, asks());
   await show(page, "auto-edges.pdf");
   await runButton(page).click();
   await rowOf(page, account).getByRole("checkbox").uncheck();
-  await show(page, "edges-copy.pdf");
-  await markText(page, 1, [120.7, 79.1, 177.4, 95.6], "Person");
-  await approve(page, /hides 3 places in auto-edges\.pdf/);
-  await show(page, "auto-edges.pdf");
+  await marksTab(page).click();
+  await hideAll(page);
+  await findingsTab(page).click();
   await expect(findingRows(page)).toHaveCount(1);
-  await steps(page, "Undo", `untick ${account}`, "Marks", "Marks");
+  await steps(page, "Undo", `hide ${account}`, "Marks", "Marks");
+  await steps(page, "Undo", `untick ${account}`, "Marks", "Findings", account);
 });
 
 test("focus left in the panel behind by an undo goes to the heading of the panel in front", async ({ page }) => {

@@ -4,8 +4,9 @@
 
 The asynchronous work behind the Session's commands: opening a document in the
 PDF worker, applying (writing the cleaned file), planning and confirming an
-approval, adding documents, reading stored readings, preparing documents again
-for this build, saving the project record, and Auto mode's runs, findings
+approval, adding documents, reading stored readings, searching the documents
+for the project's hidden values and answering proposals, preparing documents
+again for this build, saving the project record, and Auto mode's runs, findings
 reviews and profile. Each effect receives its
 dependencies (store, folder, PDF client, the host's image codec, the gate's `allowed`, `view`,
 `dispatch` and `change`, and for adding, `intake`, which reads the chosen files
@@ -74,10 +75,18 @@ records that the [slices](../slices/README.md) reduce.
     its pages and `close(id)` lets it go. None keeps, dispatches or saves anything.
 - `plan.ts`
   - `approvalOf(host)`: builds `Session["approval"]` (`plan`, `confirm`,
-    `cancel`) plus `settled()`. A plan waits for the heads-up when it changes
-    other places, when the document's removed kinds (`documentStatus`)
-    hold one no earlier approval of it listed, or when the document's findings
-    review is open; otherwise it lands at once.
+    `cancel`) plus `settled()`. `plan` reads every joined document's reading
+    and finds the hidden values and the document's own in them, then hands
+    what it found to `host.searched`, the proposals' `record`, for every
+    document. When the document then has a proposal it must answer
+    (`model/proposals.ts:holdsApproval`), it dispatches `approvalCancelled`
+    and is refused with `proposals-open`. Otherwise `model/spread.ts:approve`
+    works out the record. A plan waits for the heads-up when it hides more
+    places in the document (`hidden`), when another document will ask about
+    its values (`asks`: each other joined document with a proposal of a value
+    the approval makes the document hide), or when the document's removed
+    kinds (`documentStatus`) hold one no earlier approval of it listed;
+    otherwise it lands at once. `approved` names the document alone.
 - `spreadHere.ts`
   - `spreaderOf(host)`: `spread(document, marks)`, which spreads new marks to
     the other places of their values in their document and lands them as
@@ -90,15 +99,19 @@ records that the [slices](../slices/README.md) reduce.
 - `add.ts`
   - `adderOf(host)`: builds `documents.add` plus `settled()`. `addStarted`
     names the chosen documents `../../intake.ts:chosenDocuments` gives. A file intake
-    marks to be read is written still being read (`ocr: "pending"`), with no
-    spread, and queued (`ocrQueued`); `add` names it in `reading` as well as
+    marks to be read is written still being read (`ocr: "pending"`) and
+    queued (`ocrQueued`); `add` names it in `reading` as well as
     in `added` (docs/designs/ocr-and-images.md, T5). Intake gets the
     project's `held`; a file given a removed document's id has that id's
     stored words and findings files removed through the save queue, after any
-    removal under way, before anything is written (T43); the change that
-    writes the documents takes their ids out of `held`.
+    removal under way, before anything is written (T43), unless a newer
+    release keeps a record of the project (`host.newer`); the change that
+    writes the documents takes their ids out of `held` and off every hidden
+    value's list. Every document joins with no marks; the proposals' search
+    takes it up from `documentsAdded`.
 - `remove.ts` (docs/designs/ocr-and-images.md, T40)
-  - `removerOf(host)`: builds `documents.remove` plus `settled()`.
+  - `removerOf(host)`: builds `documents.remove` plus `settled()`. With
+    `host.newer` set it saves the record and deletes no file.
   - `queuedFiles(folder, document)`: a document's stored words folder and its
     six findings files in this build's tag folder, removed through the save
     queue.
@@ -121,10 +134,10 @@ records that the [slices](../slices/README.md) reduce.
     asked for, and its answer written and waited for, a page the engine gives
     no words asked for once more; the layer step; the working copy and text
     saved in the tag folder, and the words left out marked `unplaced`; and the
-    join, which spreads the project's hidden values as they are then, with the
-    code adding uses, and writes the record before it dispatches
+    join, with no marks, which writes the record before it dispatches
     `documentJoined`, so a record that cannot be saved leaves the document
-    still being read and stops the queue with `save-failed`.
+    still being read and stops the queue with `save-failed`. The proposals'
+    search takes the document up from `documentJoined`.
   - The setting `ocr` is checked before each page: off, the page in hand
     finishes, the rest are recorded `none`, and every document waiting, or
     stopped, joins unread, with its layer when pages were read (T6).
@@ -148,12 +161,37 @@ records that the [slices](../slices/README.md) reduce.
     ended by a pause starts again at the layer step on `unpause`, on the
     stored working copy when this Session read a page of the document, and
     on the document prepared again otherwise (T16).
+- `proposals.ts` (docs/designs/phased-workbench.md, section 9)
+  - `proposalsOf(host)`: the search for where the project's hidden values
+    stand in each document, and the answers. `searchAll()` searches every
+    joined document; `facade.ts:begin` calls it as the project opens when no
+    update runs. `landed(change)`, told of every change, searches the
+    documents of `documentsAdded` that joined, the document of
+    `documentJoined`, and every document after `updateFinished`.
+    `record(from, to, readings, places)` lands an approval's own search, for
+    every joined document of `from`, with the hidden values of both records.
+    `commands` is `Session["proposals"]`: `answer` and `search`.
+  - A search dispatches `proposalsSearching`, reads each document's reading on
+    its own (`readings.ts:documentReadings`), finds the text values with
+    `readings.ts:findPlaces`, and dispatches `proposalsSearched` with each
+    document's `Standing` (`model/proposals.ts:standingOf`), and
+    `proposalsFailed` for each document whose reading could not be had or
+    whose search threw. With nothing hidden it lands an empty `Standing` for
+    each document and reads nothing.
+  - `answer(document, keys, answer)` passes the gate as `mark`; it is refused
+    with `unknown-proposal` unless every key is one of the document's
+    proposals and, for `"keep"`, none is `hideOnly`. Hide makes its marks with
+    `model/proposals.ts:hideMarks` from the document's last `Standing`. Both
+    land as one `proposalsAnswered`, through `change`, which saves it.
+  - `search(document)` passes the gate as `search`, and resolves to
+    `search-failed` when the document could not be searched.
 - `readings.ts`
   - `ReadingSource`: `store`, `folder`, `failed(document)` (it could not be
     prepared again) and `unavailable()` (a reading is missing or damaged).
   - `documentReadings(source, documents)`: each document's reading (page texts
-    and images) from the tag folder; documents whose original is gone, or that
-    could not be prepared again, are left out.
+    and images) from the tag folder; documents whose original is gone or is
+    not the one recorded (`stored/projects.ts:findOriginal`), or that could
+    not be prepared again, are left out.
   - `imagesOf(source, document)`: a document's placed images.
   - `findPlaces(client, keys, documents)`: every place `PdfClient.match` finds
     each key in each document's text.
@@ -336,15 +374,20 @@ records that the [slices](../slices/README.md) reduce.
   refuses it with `mark-lost`, as in Redact.
 - An approval lands only on the project record it was worked out from: `run`
   and `confirm` dispatch `approvalFailed` when the current record differs
-  (`plan.ts:approvalOf`). A plan with no changes elsewhere and nothing changed
-  in the approved document lands at once without a heads-up (`plan.ts:run`).
+  (`plan.ts:approvalOf`). A plan that hides no more places in the document,
+  that no other document will ask about, and that lists no new removed kind
+  lands at once without a heads-up (`plan.ts:run`).
+- An approval changes the approved document and `project.hidden` only, and
+  ends the undo history of that document alone (`plan.ts:approved`,
+  `../slices/index.ts:marksKeeping`).
 - `confirm` and `cancel` act only on the waiting plan whose `planId` matches;
   otherwise they return `no-plan` (`plan.ts:waiting`).
-- Adding searches for the project's hidden values before writing any file, so
-  no document joins without them spread in; a failed search or write refuses
-  every chosen file and adds none (`add.ts:run`, `add-search-failed`,
-  `add-save-failed`). Any other failure, such as `intake` rejecting, also
-  refuses every chosen file with `add-save-failed` (`add.ts:adderOf`).
+- Adding writes no mark into the documents it adds, and no search stands
+  before the write: a failed write refuses every chosen file and adds none
+  (`add.ts:run`, `add-save-failed`). Any other failure, such as `intake`
+  rejecting, also refuses every chosen file with `add-save-failed`
+  (`add.ts:adderOf`). A search of the added documents that fails leaves them
+  added and not checked (`proposals.ts:land`, `proposalsFailed`).
 - Adding writes, then counts: once every file is written, `writeOriginals`
   claims their ids from the allowance (`claim.ts:keepClaimed`), removes the
   files of those not granted, and only the granted documents join; the others
@@ -358,9 +401,14 @@ records that the [slices](../slices/README.md) reduce.
   images and original removed. Older builds' tag folders are left as they are
   (`remove.ts:removerOf`). A delete that fails is tried again when the project
   next opens (`remove.ts:clearRemoved`, called from
-  `library/effects/open.ts:openProject`).
-- An approval plan counts every found value of the document's open findings
-  review, ticked or not, as `unmarkedFindings` (`plan.ts:run`).
+  `library/effects/open.ts:openProject`). While a newer release keeps a
+  record of the project, `.localguard/project-4.json`, neither the removal,
+  nor adding the file again, nor the opening deletes any file of it
+  (docs/designs/phased-workbench.md, section 10).
+- Each document's latest search wins: searches are numbered, and one that
+  lands after a later search of the same document started, or after the
+  document was removed, is dropped (`proposals.ts:land`). Nothing of a search
+  is stored.
 - A confirm builds one mark per place of each ticked finding with
   `engine/model/findingMarks.ts`, whose targets come from `textTarget`, as a
   hand mark's do. It marks nothing when any hit's text no longer reads at its
@@ -434,7 +482,7 @@ records that the [slices](../slices/README.md) reduce.
 - PDF worker calls through `PdfClient`: `open`, `text`, `render` (`open.ts`),
   `apply` (`apply.ts`), `encode` and `cutProfile` (`cleanedImage.ts`),
   `prepare` and `wrap` (`reprepare.ts`, `ocrQueue.ts`) and `match`
-  (`readings.ts:findPlaces`, used by `add.ts` and `plan.ts`).
+  (`readings.ts:findPlaces`, used by `plan.ts` and `proposals.ts`).
 - Host image codec calls through `ImageCodec`: `decode` (`reprepare.ts`,
   `ocrQueue.ts`, `cleanedImage.ts`) and `encodeWebp` (`cleanedImage.ts`).
 - Restore worker calls through `RestoreClient`: `restore`, `page` and `close`
@@ -442,7 +490,8 @@ records that the [slices](../slices/README.md) reduce.
 - Dispatches `SessionChange` records to the engine state, including
   `opening`, `opened`, `pageTextLoaded`, `applyStarted`, `applied`,
   `applyFailed`, `planning`, `planned`, `approved`, `approvalFailed`,
-  `approvalCancelled`, `addStarted`, `documentsAdded`, `addFailed`, `saved`,
+  `approvalCancelled`, `proposalsSearching`, `proposalsSearched`,
+  `proposalsFailed`, `proposalsAnswered`, `addStarted`, `documentsAdded`, `addFailed`, `saved`,
   `saveFailed`, `updateStarted`, `updateFinished`, `documentPrepared`,
   `preparationFailed`, `reanchored`, `profileSet`, `projectRenamed`, and Auto mode's records,
   among them `findingsOpened`, `findingChanged`, `findingsApplying`,

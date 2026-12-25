@@ -37,16 +37,31 @@ limit this folder to importing [engine/model](../model/README.md) and
   `subscribeProgress()` tell the download's bytes as they arrive, apart from
   `EngineState` (appendix D, D-11).
 - `Session` is one open, locked project. It has these groups:
-  - `marks`: `add`, `retype`, `remove`, `keepHere`
+  - `marks`: `add`, `retype`, `remove`. Removing the marks of a value hidden
+    in another document keeps it visible here, so it is not proposed again
+    (`facade.ts:Session.marks.remove`)
+  - `proposals`: `answer(document, keys, answer)` and `search(document)`, the
+    values hidden in other documents that stand readable in a document
+    (docs/designs/phased-workbench.md, section 9). `answer` takes `"hide"`,
+    which marks every place of each value, or `"keep"`, which keeps each
+    visible here; all of `keys` are one step, and a key that is not one of the
+    document's proposals, or one it can only hide, is refused with
+    `unknown-proposal`. `search` searches the document again (Try again), and
+    is refused with `search-failed` when that fails
   - `history`: `undo` and `redo`, per document: of the steps on its marks and
     of its open findings review (docs/designs/review-undo.md) in one order,
     down to the start of the run while one goes or its review is open
     (docs/designs/mark-during-review.md, section 3)
-  - `approval`: `plan`, `confirm`, `cancel`. `plan` lands the approval at once
+  - `approval`: `plan`, `confirm`, `cancel`. An approval changes the
+    approved document and the project's hidden values only; the other
+    documents are asked about its values as proposals. `plan` searches every
+    document again first, and is refused with `proposals-open` while the
+    document has a proposal it must answer. It lands the approval at once
     (`{ landed: true }`) when it changes nothing beyond the document's review
-    state. Otherwise it resolves to `{ landed: false, plan }`, and the plan
-    waits in the state for `confirm` or `cancel` (`facade.ts:Session.approval`).
-  - `documents`: `add`, whose result names in `reading` the documents written still to be read; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto or a findings review is on it (docs/designs/ocr-and-images.md, T40)
+    state and no other document will ask. Otherwise it resolves to
+    `{ landed: false, plan }`, and the plan waits in the state for `confirm`
+    or `cancel` (`facade.ts:Session.approval`).
+  - `documents`: `add`, whose result names in `reading` the documents written still to be read, each joining with no marks and then searched for the project's hidden values; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto or a findings review is on it; the hidden values keep its id in their lists (docs/designs/ocr-and-images.md, T40; docs/designs/phased-workbench.md, section 1)
   - `viewer`: `open`, `render`, `pageText`, `images`
   - `detection`: `run` (with an optional profile for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
@@ -113,8 +128,10 @@ limit this folder to importing [engine/model](../model/README.md) and
   (including `"updating"`, while documents are prepared again for this
   build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
   `writtenStandIns`, `warnings` (for each document, what the check found in the last file
-  written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`, `reach`,
-  `newFrom`, `documentStatus`: per document, its removed kinds, the ids of
+  written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`,
+  `proposals`: per joined document from its first search, its
+  `DocumentProposals`; `approveRefused`, the code the open document's
+  approval is refused with now, when it is; `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
   and `detection`: per joined document, its `DocumentDetection`. The operation
   `"marking"` runs while confirmed findings become marks, and `"joining"` while
@@ -129,7 +146,7 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `StandInRow`: one row of the Stand-ins tab, for a stand-in in use: the
   stand-in, its spellings with its own first (each a key and a text, so a
   spelling can be split off), its record's type, and `reach`,
-  its places and documents in the shape `reach` has for a value.
+  its places and documents (`Reach`).
   `SessionState.standIns` holds the rows in Pseudonymise, in the order the
   stand-ins were given, none in Redact, and `"unreadable"` in both modes while
   the table can't be read.
@@ -142,11 +159,21 @@ limit this folder to importing [engine/model](../model/README.md) and
   `nextUndo` and `nextRedo` (`UndoStep`: an `EditStep`, what the user
   did to the marks, of which value and at which mark, a run's Accept with the
   run's id, its `values` and its `marks`, or a `ReviewStep`, what the user
-  changed in the open review and on which finding), `earlierSteps`, whether
+  changed in the open review and on which finding, or a `ProposalStep`, an
+  answer to proposals: Hide, or Keep visible in a document in review, of how
+  many values, with the value's text when it is one and the first mark Hide
+  made), `earlierSteps`, whether
   undo has steps from before the run it does not reach yet, and `can` (`run`, `stop`, `confirm` and `close` for every stage's
   review together, and `dismiss` per stage) (docs/designs/model-stage.md,
   Technical Plan, sections 8 and 9, and appendix C).
-- `DocumentHandle` and `ApprovalPlan`.
+- `DocumentProposals`: a document's search for where the project's hidden
+  values stand in it, `searching`, `done` or `failed` (not checked), and its
+  `values`, each a `model/proposals.ts:Proposal`. While it searches, or once
+  it failed, `values` are those of its last search, if any.
+- `DocumentHandle` and `ApprovalPlan`. A plan holds `hidden`, the more places
+  of its own values the approval hides in the document, `asks`, the other
+  documents that will ask about its values, and `removed`; it changes no
+  other document.
 
 ### `errors.ts`
 
@@ -176,6 +203,16 @@ limit this folder to importing [engine/model](../model/README.md) and
     Auto mode ended as failed;
   - `RestoreErrorCode` from [engine/model](../model/README.md): `restore-failed`,
     an AI's PDF that could not be written or failed restore's check twice;
+  - `proposals-open`: an approval refused while the document has a value
+    hidden in another document that it has not answered; `search-running`:
+    one refused while the document is still being checked for them;
+    `search-failed`:
+    where the hidden values stand in a document could not be found, so it is
+    not checked; `unknown-proposal`: an answer to a key that is not one of
+    the document's proposals;
+  - `newer-release`: a notice as a project opens whose folder holds
+    `.localguard/project-4.json`, a newer release's record that this one
+    does not read;
   - `stand-ins-unreadable`: the project's table of stand-ins can't be used.
     It is raised as a notice, with the file's path as `file`, once the project
     has opened, and refuses what would give, link or restore a stand-in;
@@ -236,6 +273,12 @@ These are contracts stated in the type docs. The implementation in
   (`facade.ts:Session.marks.addAll`; docs/designs/search-and-mark.md).
 - Retyping a mark retypes every mark of the same value, because a value has one
   type (`facade.ts:Session.marks.retype`).
+- Approving a document changes no other document. Its values join
+  `project.hidden`, and each other document that shows one readable is asked
+  about it there (`facade.ts:Session.approval`).
+- `proposals.answer` with `"keep"` leaves an approved document approved, and
+  makes a step of undo only in a document in review
+  (`facade.ts:Session.proposals.answer`).
 - No chosen file is left out silently. Each file that is not added comes back
   as a `Refusal` (`errors.ts:Refusal`, DOC-4).
 - `IncomingFile.read()` is called only for PDFs and PNG, JPEG and WebP files,

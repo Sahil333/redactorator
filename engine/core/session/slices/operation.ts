@@ -17,7 +17,7 @@ const changesRecord = new Set<SessionChange["type"]>([
   "markSpread",
   "markRetyped",
   "markRemoved",
-  "keptHere",
+  "proposalsAnswered",
   "linked",
   "undo",
   "redo",
@@ -39,8 +39,6 @@ const operationAfter: Partial<Record<SessionChange["type"], SessionState["operat
   planning: "planning",
   planned: "confirming",
   approved: "idle",
-  approvalFailed: "idle",
-  approvalCancelled: "idle",
   applyStarted: "applying",
   applied: "idle",
   applyFailed: "idle",
@@ -56,6 +54,9 @@ const operationAfter: Partial<Record<SessionChange["type"], SessionState["operat
 function operationOf(operation: SessionState["operation"], change: SessionChange): SessionState["operation"] {
   // A join ends only the join: an update the document's missing files started meanwhile goes on.
   if (change.type === "ocrStopped" || change.type === "documentJoined") return operation === "joining" ? "idle" : operation;
+  // An approval that fails or is cancelled ends only the approval: its search may have found a
+  // reading missing and started an update, which goes on.
+  if (change.type === "approvalFailed" || change.type === "approvalCancelled") return operation === "planning" || operation === "confirming" ? "idle" : operation;
   return operationAfter[change.type] ?? operation;
 }
 

@@ -40,6 +40,8 @@ import {
   workingCopyName,
   type PointBox,
   READER,
+  asks,
+  hideAll,
 } from "./app";
 import { test } from "./coverage";
 import { delayApplied } from "./fakes";
@@ -155,17 +157,20 @@ test("a mark added, removed or retyped is never served from the file kept before
   await judge(oneWordPdf, await madeAndSaved(page, "pseudonymised"), [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "EMAIL_1")]);
 });
 
-test("an approval of another document that spreads a value into this one makes its file again", async ({ page }) => {
+test("an approval of another document keeps this one's file, and Hide there makes it again", async ({ page }) => {
   await openHeld(page, letterA, letterB);
   await show(page, "letter-b.pdf");
   await showCleaned(page);
 
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, /letter-b\.pdf/);
+  await approve(page, asks());
 
-  await backMadeAgain(page, "letter-b.pdf", "cleaned");
-  const saved = await saveFile(page, () => downloadButton(page).click());
+  // Nothing changed in letter-b.pdf: its file shows again as it was.
+  await backToKept(page, "letter-b.pdf");
+  await showOriginal(page);
+  await hideAll(page);
+  const saved = await madeAndSaved(page, "cleaned");
   await judge(letterB, saved, [
     { check: "absent", values: ["JANE ROE", "Jane Roe"] },
     { check: "present", text: "Monroe Street" },

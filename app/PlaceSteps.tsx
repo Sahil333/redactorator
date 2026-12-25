@@ -5,7 +5,23 @@ import { plural } from "./marks";
 export const stepFrom = (at: number | undefined, by: number, count: number) => (at === undefined ? (by > 0 ? 0 : count - 1) : (at + by + count) % count);
 
 /** "3 places", or "Place 2 of 3" while one of them is shown. */
-export const placesText = (count: number, at: number | undefined) => (at === undefined ? plural(count, "place") : `Place ${at + 1} of ${count}`);
+const placesText = (count: number, at: number | undefined) => (at === undefined ? plural(count, "place") : `Place ${at + 1} of ${count}`);
+
+/**
+ * `placesText`, in the room its longest form takes, "Place 3 of 3", so what follows it, the arrows,
+ * stays under the pointer as the text changes. The longest form is drawn hidden, beside the text and
+ * out of its text content.
+ */
+export function PlacesCount({ count, at }: { readonly count: number; readonly at: number | undefined }) {
+  return (
+    <span
+      data-widest={placesText(count, count - 1)}
+      className="inline-grid tabular-nums after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-widest)]"
+    >
+      <span className="col-start-1 row-start-1">{placesText(count, at)}</span>
+    </span>
+  );
+}
 
 export const stepArrows = {
   previous: { label: "Previous", path: "m6 12 4-4 4 4", by: -1 },

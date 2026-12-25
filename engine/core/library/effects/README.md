@@ -23,9 +23,11 @@ calls these effects after its gate allows a command.
   - `readFailed`: the `projects-read-failed` error.
 - `open.ts`
   - `openProject(host, listed, store): Promise<Result<Session>>`: locks a
-    listed project, reads it again with its table of stand-ins, clears what a
-    removed document's deletes left (`session/effects/remove.ts:clearRemoved`),
-    opens a Session that holds the lock and the table, and dispatches `opened`. The
+    listed project, reads it again with its table of stand-ins and whether a
+    newer release keeps a record of it (`stored/projects.ts:hasNewerRecord`),
+    clears what a removed document's deletes left
+    (`session/effects/remove.ts:clearRemoved`), opens a Session that holds the
+    lock, the table and `newer`, and dispatches `opened`. The
     close callback it gives the Session dispatches `closed` and refreshes the
     list.
   - `raised(host, error)`: dispatches `problemRaised` and returns the error as
@@ -86,6 +88,11 @@ calls these effects after its gate allows a command.
   `opened`, which clears every problem, `stand-ins-unreadable` is raised with
   the file's path as `file`. It stays until the project closes
   (`open.ts:openProject`, `../../problems.ts:problems`).
+- With `.localguard/project-4.json` in the project's folder, a newer
+  release's record, `openProject` clears nothing a removed document left, and
+  raises `newer-release` after `opened`. The Session it opens deletes no file
+  of a removed document either (`open.ts:notices`;
+  docs/designs/phased-workbench.md, section 10).
 - Only the newest list lands. A list result is dispatched only when
   `library.list.started` is unchanged since that list began
   (`refresh.ts:listAgain`).

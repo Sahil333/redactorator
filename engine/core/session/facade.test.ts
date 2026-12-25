@@ -63,6 +63,9 @@ function onePage(): PageModel & { readonly box: Box } {
 }
 const { box, ...page } = onePage();
 
+/** The SHA-256 of the four bytes "%PDF", the original the tests of Auto mode store. */
+const PDF_SHA256 = "315d429b7714cedb6ad04ac31240145257692630457f3c88253c5beceac76027";
+
 /** A project of one one-page document, "a.pdf", with `marks`; and that document. */
 function projectWith(marks: ProjectDocument["marks"]): { readonly project: Project; readonly document: ProjectDocument } {
   const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, review: "in-review", download: "none", shown: [], removedSeen: [], rejected: [] };
@@ -119,7 +122,7 @@ function sessionOver(
     codec,
     addCustomType: () => undefined,
   };
-  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns }, { release: () => undefined }, () => undefined);
+  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns, newer: false }, { release: () => undefined }, () => undefined);
   const { session } = open;
   // Each document's prepared files read, with nothing removed, as `begin` finds them.
   for (const { id } of project.documents) host.dispatch(session, { type: "documentPrepared", document: id, removed: [], lost: [] });
@@ -165,14 +168,13 @@ describe("marks.add", () => {
 describe("approval", () => {
   const jane: Mark = { id: 1, type: "person", linkId: "", isNew: false, target: { kind: "text", text: "Jane", pieces: [{ page: page.index, start: 0, end: 4, boxes: [box], text: "Jane" }] } };
   const dear: Mark = { ...jane, id: 2, target: { kind: "box", page: page.index, box } };
-  const none = (document: ProjectDocument["id"]) => ({ document, hidden: 0, shown: 0, retyped: 0 });
 
   /** A Session whose approval of its document waits for its heads-up, as `planned` leaves it. */
   function waitingForHeadsUp() {
     const { project, document } = projectWith([jane]);
     const opened = sessionOver(project);
     const approved: Project = { ...project, documents: [{ ...document, review: "approved" }] };
-    const plan = { planId: 1, document: document.id, changes: [], here: { ...none(document.id), hidden: 1 }, removed: [] };
+    const plan = { planId: 1, document: document.id, hidden: 1, asks: [], removed: [] };
     opened.land({ type: "planned", plan, from: project, project: approved });
     return { ...opened, document, approved };
   }
@@ -332,7 +334,8 @@ describe("Auto mode", () => {
     const withRecord: Project = {
       ...project,
       ...(withProfile ? { profile } : {}),
-      documents: [{ ...document, pages: lines.length, rejected: [...rejected] }],
+      // The original's SHA-256 is the one recorded, so it is found (docs/designs/phased-workbench.md, section 10).
+    documents: [{ ...document, pages: lines.length, rejected: [...rejected], sha256: PDF_SHA256 }],
     };
     const stored = memoryStore();
     await stored.write(`Letters/${document.file}`, "%PDF");
@@ -658,7 +661,7 @@ describe("a pseudonymised file", () => {
     expect(sent).toHaveLength(1);
     // Nothing new to give, but the project record cannot be saved: no file either.
     failing = true;
-    expect(session.marks.keepHere(first.id, 1)).toEqual({ ok: true, value: undefined });
+    expect(session.marks.remove(first.id, 1)).toEqual({ ok: true, value: undefined });
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "save-failed" } });
     expect(sent).toHaveLength(1);
   });

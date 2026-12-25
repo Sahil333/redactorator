@@ -4,7 +4,9 @@ import type { Stage } from "../../model/detection";
 import { modelKinds } from "../../model/kinds";
 import { modelSpec } from "../../model/modelSpec";
 import { everyDocument, type DocumentId, type Settings } from "../../model/project";
+import { holdsApproval } from "../../model/proposals";
 import type { SessionParts } from "./slices";
+import { proposalsIn } from "./slices/proposals";
 
 /** What the Session's gate and selectors read: the PDF worker's status, the settings, the model's state and the open Session's state. */
 export interface SessionView {
@@ -27,7 +29,8 @@ export interface SessionView {
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
  * `standIns` is `standIns.link` and `standIns.split`, which change the table alone and are taken
  * at any time, a file being made included: it gives stand-ins from the table as it is then.
- * `remove` is `documents.remove`, which has rules of its own (`removing`).
+ * `remove` is `documents.remove`, which has rules of its own (`removing`). `proposals.answer` is
+ * `mark`; `search` is `proposals.search`, which reads the documents' stored text.
  */
 type SessionCommand =
   | "add"
@@ -50,6 +53,7 @@ type SessionCommand =
   | "profile"
   | "restore"
   | "standIns"
+  | "search"
   | "remove";
 
 /** Refused while documents are prepared again for this build: each would act on marks, working copies or page texts about to change. */
@@ -69,6 +73,7 @@ const waitsForUpdate = new Set<SessionCommand>([
   "closeFindings",
   "dismissNotice",
   "profile",
+  "search",
 ]);
 /** Refused until the document's prepared files are read: approving lists what preparing it removed, and Auto mode reads its page texts. */
 const waitsForPrepared = new Set<SessionCommand>(["approve", "run", "findings", "reviewHistory", "confirmFindings", "closeFindings", "dismissNotice"]);
@@ -77,7 +82,7 @@ const waitsForPrepared = new Set<SessionCommand>(["approve", "run", "findings", 
  * Refused on a document still being read: it takes no part in the project's work until it joins
  * (docs/designs/ocr-and-images.md, T3 and T4).
  */
-const needsJoined = new Set<SessionCommand>(["add", "mark", "history", "open", "apply", "approve", "run", "findings", "reviewHistory", "confirmFindings", "closeFindings", "dismissNotice"]);
+const needsJoined = new Set<SessionCommand>(["add", "mark", "history", "open", "apply", "approve", "run", "findings", "reviewHistory", "confirmFindings", "closeFindings", "dismissNotice", "search"]);
 
 /** Refused while the PDF worker is starting or stopped. */
 const needsWorker = new Set<SessionCommand>(["history", "apply", "approve"]);
@@ -199,6 +204,19 @@ function removing({ operation, documents, detection, findings }: SessionView["pa
   return busy ? "remove-while-busy" : undefined;
 }
 
+/**
+ * Why approving `document` is refused for its proposals: it is still being checked for the
+ * project's hidden values, or one waits for an answer (docs/designs/phased-workbench.md, section 2).
+ */
+function answering({ record, proposals }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+  if (command !== "approve" || document === undefined) return undefined;
+  const { project } = record.present;
+  const found = everyDocument(project).find(({ id }) => id === document);
+  const checked = found && proposalsIn(project, found, proposals);
+  if (checked?.search === "searching") return "search-running";
+  return checked !== undefined && holdsApproval(checked.values) ? "proposals-open" : undefined;
+}
+
 /** Why `command` on `document` is refused for the document itself: it is not in the project, or is still being read. */
 function documentRefusal(parts: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
   if (document === undefined) return undefined;
@@ -219,19 +237,15 @@ export function gate(view: SessionView, command: SessionCommand, document?: Docu
   if (missing !== undefined) return missing;
   if (command === "remove") return removing(parts, document);
   if (parts.operation.operation === "updating" && waitsForUpdate.has(command)) return "busy-updating";
-  const unprepared = preparing(parts, command, document);
-  if (unprepared !== undefined) return unprepared;
-  const approval = approving(parts.operation, command);
-  if (approval !== undefined) return approval;
-  const busyWith = running(command, parts.operation.operation);
-  if (busyWith !== undefined) return busyWith;
-  const detected = detecting(parts, command, document, stage);
-  if (detected !== undefined) return detected;
-  const table = needsTable(parts, command);
-  if (table !== undefined) return table;
-  const model = needsModel(view, command, stage);
-  if (model !== undefined) return model;
-  if (waitsForWorker(worker, command)) return "worker-not-ready";
-  if (command === "apply" && parts.viewer.handle === undefined) return "stale-handle";
-  return undefined;
+  return (
+    preparing(parts, command, document) ??
+    approving(parts.operation, command) ??
+    running(command, parts.operation.operation) ??
+    detecting(parts, command, document, stage) ??
+    answering(parts, command, document) ??
+    needsTable(parts, command) ??
+    needsModel(view, command, stage) ??
+    (waitsForWorker(worker, command) ? "worker-not-ready" : undefined) ??
+    (command === "apply" && parts.viewer.handle === undefined ? "stale-handle" : undefined)
+  );
 }

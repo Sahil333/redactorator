@@ -8,7 +8,8 @@ import type { PageIndex } from "../../model/geometry";
 import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
-import type { DocumentId, HeldFile, Project, ProjectDocument, ReviewState } from "../../model/project";
+import type { DocumentId, HeldFile, Project, ProjectDocument } from "../../model/project";
+import type { ProposalAnswer, Standing } from "../../model/proposals";
 import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
@@ -46,10 +47,22 @@ export type SessionChange =
   | { readonly type: "spreadFailed" }
   /** Retypes every mark of the item `markId` belongs to, since a value has one type. */
   | { readonly type: "markRetyped"; readonly document: DocumentId; readonly markId: number; readonly markType: MarkType }
-  /** Removes every mark of the item `markId` belongs to. */
-  | { readonly type: "markRemoved"; readonly document: DocumentId; readonly markId: number }
-  /** Keeps the value `key` visible in this document only. */
-  | { readonly type: "keptHere"; readonly document: DocumentId; readonly key: string }
+  /**
+   * Removes every mark of the item `markId` belongs to. `keep`: the item's key, when its value is
+   * hidden in another document and so is kept visible here, not proposed again.
+   */
+  | { readonly type: "markRemoved"; readonly document: DocumentId; readonly markId: number; readonly keep?: string }
+  /**
+   * The user answered proposals of `keys` (docs/designs/phased-workbench.md, section 9): "hide"
+   * adds `marks`, one at every place of each value; "keep" keeps each visible here (`shown`).
+   */
+  | { readonly type: "proposalsAnswered"; readonly document: DocumentId; readonly keys: readonly string[]; readonly answer: ProposalAnswer; readonly marks: readonly Mark[] }
+  /** Where the project's hidden values stand in `documents` is being found. */
+  | { readonly type: "proposalsSearching"; readonly documents: readonly DocumentId[] }
+  /** Where they stand in each document `found` names. */
+  | { readonly type: "proposalsSearched"; readonly found: ReadonlyMap<DocumentId, Standing> }
+  /** They could not be found in `documents`, which count as not checked. */
+  | { readonly type: "proposalsFailed"; readonly documents: readonly DocumentId[] }
   /** Labelling data: not undone, and the document's review is unchanged. */
   | { readonly type: "linked"; readonly document: DocumentId; readonly markId: number; readonly linkId: string }
   | { readonly type: "undo"; readonly document: DocumentId }
@@ -60,21 +73,21 @@ export type SessionChange =
   | { readonly type: "planning"; readonly document: DocumentId }
   /** An approval waits for its heads-up: the record it was worked out from, and the record it would make. */
   | { readonly type: "planned"; readonly plan: ApprovalPlan; readonly from: Project; readonly project: Project }
-  /** An approval landed: the project it made, and the documents it changed, the approved one first. */
-  | { readonly type: "approved"; readonly project: Project; readonly changedDocuments: readonly DocumentId[] }
+  /** An approval landed: the project it made, which changes `document` and the hidden values only. */
+  | { readonly type: "approved"; readonly project: Project; readonly document: DocumentId }
   /** Nothing was approved: the readings could not be had or searched, or the record changed since the plan. */
   | { readonly type: "approvalFailed" }
   | { readonly type: "approvalCancelled" }
   /** Chosen files are being added to the project: `files`, the PDFs among them, by name. */
   | { readonly type: "addStarted"; readonly files: readonly string[] }
-  /** Documents joined the project, with its hidden values spread into them, or were written still to be read (`ocr`). */
+  /** Documents joined the project, with no marks, or were written still to be read (`ocr`). */
   | { readonly type: "documentsAdded"; readonly documents: readonly ProjectDocument[] }
   /** No chosen file joined the project. */
   | { readonly type: "addFailed" }
   /**
    * The document was removed from the project, with its marks; its file joins the list of removed
-   * files, `held`, and each hidden value that came from it loses that note
-   * (docs/designs/ocr-and-images.md, T40 and T43).
+   * files, `held`, and the hidden values keep its id in their lists (docs/designs/ocr-and-images.md,
+   * T40 and T43; docs/designs/phased-workbench.md, section 1).
    */
   | { readonly type: "documentRemoved"; readonly document: DocumentId; readonly held: HeldFile }
   /** The PDF worker is asked to open `document`: what was open, and its output, are gone. */
@@ -231,14 +244,8 @@ export type SessionChange =
   /** A document whose reading ended joins the project: the operation `joining` (T14). */
   | { readonly type: "joinStarted"; readonly document: DocumentId }
   /**
-   * The document joined: no longer still being read, with the project's hidden values spread into
-   * it as `marks`, and its review state as adding sets it. `unread`: its pages OCR gave no words,
-   * and whether that is every page with pictures.
+   * The document joined: no longer still being read, with no marks; it is then searched for the
+   * project's hidden values. `unread`: its pages OCR gave no words, and whether that is every page
+   * with pictures.
    */
-  | {
-      readonly type: "documentJoined";
-      readonly document: DocumentId;
-      readonly marks: readonly Mark[];
-      readonly review: ReviewState;
-      readonly unread: PagesNotRead;
-    };
+  | { readonly type: "documentJoined"; readonly document: DocumentId; readonly unread: PagesNotRead };

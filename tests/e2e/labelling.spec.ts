@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { crossPagePdf, dragAcrossPages, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saveDownload, selectText, type PointBox } from "./app";
+import { crossPagePdf, dragAcrossPages, drawBox, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, saveDownload, selectText, type PointBox, hideAll } from "./app";
 import { validateTruth } from "./oracle";
 
 const signature: PointBox = [300, 400, 420, 440];
@@ -117,7 +117,7 @@ test("a mark across pages exports as one entity with an occurrence on each page"
   });
 });
 
-test("labels exported from a document include the marks other documents' approval spread to it", async ({ page }) => {
+test("labels exported from a document include the marks Hide made there, of a value another document's approval proposed", async ({ page }) => {
   const letterA = new URL("../../fixtures/letter-a.pdf", import.meta.url).pathname;
   const letterB = new URL("../../fixtures/letter-b.pdf", import.meta.url).pathname;
   await openApp(page, "/?label");
@@ -128,6 +128,7 @@ test("labels exported from a document include the marks other documents' approva
   await page.getByRole("dialog", { name: /^Approve/ }).getByRole("button", { name: "Approve" }).click();
   await page.getByRole("navigation", { name: "Documents" }).getByRole("button", { name: /^letter-b\.pdf/ }).click();
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/letter-b\.pdf/);
+  await hideAll(page);
 
   const { truth } = await exportTruth(page);
   expect(truth).toMatchObject({

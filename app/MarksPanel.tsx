@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import type { PlacedImage } from "../engine/model/document";
 import { anchorOf } from "../engine/model/images";
-import { byPlace, firstPage, itemKey, markKey, markName, markPages, type Mark } from "../engine/model/marks";
+import { byPlace, firstPage, itemKey, markName, markPages, type Mark } from "../engine/model/marks";
 import { pagesLabel, pagesList, plural } from "./marks";
 import { markTypeLabel, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
 import { headingFocus } from "./PanelTabs";
-import { placesText, PlaceSteps } from "./PlaceSteps";
+import { PlacesCount, PlaceSteps } from "./PlaceSteps";
 import { groupByType, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useKeptInView } from "./useKeptInView";
 import type { MarkFocus } from "./useMarks";
 import type { PanelTab } from "./usePanelTab";
 import { markRowId, showMark } from "./pageGeometry";
-import type { HiddenValue } from "../engine/model/project";
-import type { Reach } from "../engine/model/spread";
 import type { PanelWidth } from "./Splitter";
 import { TypePicker } from "./TypePicker";
 
@@ -24,34 +22,21 @@ interface MarksPanelProps {
   /** The tab in front, its own or the findings'; undefined while there are no tabs and it stands alone. */
   readonly front: PanelTab | undefined;
   readonly marks: readonly Mark[];
-  /** Whether the marks can be changed: removed, retyped, kept visible here or linked. */
+  /** Whether the marks can be changed: removed, retyped or linked. */
   readonly canMark: boolean;
-  /** The values hidden in the whole project, and how far each reaches. */
-  readonly hidden: readonly HiddenValue[];
-  readonly reach: ReadonlyMap<string, Reach>;
   /** The document's images a box can spread over; undefined until they are read. */
   readonly images: readonly PlacedImage[] | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
   /** The mark under the pointer here or on its page, and the one clicked on its page or stepped to from its row, whose row is tinted and kept in view. */
   readonly focus: MarkFocus;
   readonly onRetype: (mark: Mark, type: MarkTypeOption) => void;
-  /** "Don't hide here": keeps a hidden value visible in this document only. */
-  readonly onKeepHere: (mark: Mark) => void;
   /** Labelling mode only: gives each item a link id field. */
   readonly onLink?: (mark: Mark, linkId: string) => void;
   /** Marks that no longer match the page, which the user marks again. */
   readonly lost: ReadonlySet<Mark["id"]>;
-  /** Shown under the heading, such as the strip that steps through the new marks. */
+  /** Shown under the heading, such as the gate and the strip that steps through the new marks. */
   readonly children?: ReactNode;
 }
-
-type View = "document" | "project" | "new";
-
-const views: readonly { readonly id: View; readonly label: string }[] = [
-  { id: "document", label: "This document" },
-  { id: "project", label: "Whole project" },
-  { id: "new", label: "New" },
-];
 
 /** One row of the list: every mark of one value, or one box. */
 type Item = readonly [Mark, ...Mark[]];
@@ -73,53 +58,6 @@ function placesLabel([first, ...rest]: Item): string {
   return `${rest.length + 1} places, ${pagesList(pages)}`;
 }
 
-function ViewPicker({ view, onView, newCount }: { readonly view: View; readonly onView: (view: View) => void; readonly newCount: number }) {
-  return (
-    <div role="group" aria-label="Show" className="mx-4 mb-2 flex rounded-md border border-rule bg-paper p-0.5 text-xs">
-      {views.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={view === option.id}
-          onClick={() => onView(option.id)}
-          className="flex-1 rounded px-2 py-1 text-ink-muted aria-pressed:bg-paper-raised aria-pressed:text-ink aria-pressed:shadow-[0_0_0_1px_var(--color-rule)]"
-        >
-          {option.label}
-          {option.id === "new" && newCount > 0 && ` (${newCount})`}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The values hidden in every document of the project, under their types, and how far each reaches. */
-function ProjectList({ hidden, reach, folded }: Pick<MarksPanelProps, "hidden" | "reach"> & { readonly folded: Folded }) {
-  if (hidden.length === 0) {
-    return <p className="px-4 text-ink-muted">Nothing is marked across the project yet. Approving a document marks its marked text, and its boxes over images, in every document.</p>;
-  }
-  return (
-    <div role="group" aria-label="Hidden in this project" className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
-      <TypeGroups groups={groupByType(hidden, (value) => value.type)} folded={folded} heading="h3">
-        {(values) => (
-          <ul>
-            {values.map((value) => {
-              const { places = 0, documents = 0 } = reach.get(value.key) ?? {};
-              return (
-                <li key={value.key} className="border-b border-rule px-4 py-2">
-                  <span className="block truncate">{value.text}</span>
-                  <span className="text-xs text-ink-muted">
-                    {markTypeLabel(value.type)} · {plural(places, "place")} in {plural(documents, "document")}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </TypeGroups>
-    </div>
-  );
-}
-
 interface ItemRowProps extends Pick<MarksPanelProps, "canMark" | "typeOptions" | "onLink"> {
   readonly onHighlight: MarkFocus["highlight"];
   readonly item: Item;
@@ -132,8 +70,6 @@ interface ItemRowProps extends Pick<MarksPanelProps, "canMark" | "typeOptions" |
   readonly lost: boolean;
   readonly onRemove: () => void;
   readonly onRetype: (type: MarkTypeOption) => void;
-  /** Given when its value is hidden across the project, so it can be kept visible here alone. */
-  readonly onKeepHere: (() => void) | undefined;
   readonly onSelect: MarkFocus["select"];
 }
 
@@ -191,7 +127,7 @@ function TypeLine({ item, places, selected, where, canMark, onRetype, onStep }: 
         onClick={onRetype}
         className="min-h-6 rounded text-left enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
       >
-        {markTypeLabel(mark.type)} · {placesText(item.length, at)}
+        {markTypeLabel(mark.type)} · <PlacesCount count={item.length} at={at} />
       </button>
       <PlaceSteps
         name={markName(mark)}
@@ -207,28 +143,17 @@ function TypeLine({ item, places, selected, where, canMark, onRetype, onStep }: 
   );
 }
 
-interface ItemOptionsProps extends Pick<ItemRowProps, "stays" | "canMark" | "onKeepHere"> {
+interface ItemOptionsProps extends Pick<ItemRowProps, "stays" | "canMark"> {
   readonly mark: Mark;
   readonly where: string;
   readonly onLink: ItemRowProps["onLink"] | undefined;
 }
 
-/** "Stays in this document" for a box no approval spreads, "Don't hide here" for a value hidden across the project, and in labelling mode the link id field. */
-function ItemOptions({ mark, where, stays, canMark, onKeepHere, onLink }: ItemOptionsProps) {
+/** "Stays in this document" for a box no approval spreads, and in labelling mode the link id field. */
+function ItemOptions({ mark, where, stays, canMark, onLink }: ItemOptionsProps) {
   return (
     <>
       {stays && <p className="text-xs text-ink-muted">Stays in this document</p>}
-      {onKeepHere !== undefined && (
-        <button
-          type="button"
-          aria-label={`Don't hide ${where} here`}
-          disabled={!canMark}
-          onClick={onKeepHere}
-          className="block min-h-6 rounded text-xs text-ink-muted underline enabled:hover:text-ink disabled:opacity-40"
-        >
-          Don't hide here
-        </button>
-      )}
       {onLink !== undefined && (
         <input
           aria-label={`Link id for ${where}`}
@@ -243,7 +168,7 @@ function ItemOptions({ mark, where, stays, canMark, onKeepHere, onLink }: ItemOp
   );
 }
 
-function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOptions, onHighlight, onRetype, onLink, onRemove, onKeepHere, onSelect }: ItemRowProps) {
+function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOptions, onHighlight, onRetype, onLink, onRemove, onSelect }: ItemRowProps) {
   const [retyping, setRetyping] = useState(false);
   const [mark] = item;
   const where = `${markName(mark)} on ${placesLabel(item)}`;
@@ -283,12 +208,12 @@ function ItemRow({ item, highlighted, selected, stays, lost, canMark, typeOption
             showMark(to.id);
           }}
         />
-        <ItemOptions mark={mark} where={where} stays={stays} canMark={canMark} onKeepHere={onKeepHere} onLink={onLink} />
+        <ItemOptions mark={mark} where={where} stays={stays} canMark={canMark} onLink={onLink} />
       </div>
       <button
         type="button"
         aria-label={`Remove mark ${where}`}
-        title={onKeepHere === undefined ? "Remove" : "Stop hiding everywhere, once this document is approved"}
+        title="Remove"
         disabled={!canMark}
         onClick={onRemove}
         className="min-h-6 min-w-6 rounded text-ink-muted enabled:hover:bg-paper-sunk enabled:hover:text-ink disabled:opacity-40"
@@ -353,17 +278,10 @@ function useFocusAfterChange(marks: readonly Mark[]) {
   };
 }
 
-/** "Don't hide here" for a mark whose value is hidden across the project; nothing for another. */
-function keepHereFor(mark: Mark, hiddenKeys: ReadonlySet<string>, keep: () => void): (() => void) | undefined {
-  const key = markKey(mark);
-  return key !== undefined && hiddenKeys.has(key) ? keep : undefined;
-}
-
 /** What every row of the list shares: the panel's state and its handlers, and where focus goes after a change. */
-interface RowContext extends Pick<MarksPanelProps, "focus" | "images" | "lost" | "onRetype" | "onKeepHere"> {
+interface RowContext extends Pick<MarksPanelProps, "focus" | "images" | "lost" | "onRetype"> {
   readonly row: Pick<MarksPanelProps, "canMark" | "typeOptions" | "onLink">;
   readonly chosen: Mark | undefined;
-  readonly hiddenKeys: ReadonlySet<string>;
   readonly folded: Folded;
   readonly refocus: Pick<ReturnType<typeof useFocusAfterChange>, "removing" | "retyping">;
 }
@@ -392,16 +310,11 @@ function itemRowProps(item: Item, index: number, context: RowContext): ItemRowPr
       }
       context.onRetype(mark, type);
     },
-    onKeepHere: keepHereFor(mark, context.hiddenKeys, () => {
-      refocus.removing(index);
-      context.onKeepHere(mark);
-    }),
     onSelect: focus.select,
   };
 }
 
-/** What a view with no marks says: that none is new, or how to make one. */
-const emptyText = (view: View) => (view === "new" ? "No marks are new here." : "Select text or draw a box on a page to mark it.");
+const emptyText = "Select text or draw a box on a page to mark it.";
 
 /** The panel's name and its count of marks; the name is for screen readers only while the tab says it (`tabbed`). */
 function Heading({ headingRef, tabbed, count }: { readonly headingRef: Ref<HTMLHeadingElement>; readonly tabbed: boolean; readonly count: number }) {
@@ -415,26 +328,21 @@ function Heading({ headingRef, tabbed, count }: { readonly headingRef: Ref<HTMLH
   );
 }
 
-export function MarksPanel({ id, front, marks, hidden, reach, images, focus, lost, onRetype, onKeepHere, children, ...row }: MarksPanelProps) {
-  const [view, setView] = useState<View>("document");
+export function MarksPanel({ id, front, marks, images, focus, lost, onRetype, children, ...row }: MarksPanelProps) {
   const { listRef, headingRef, ...refocus } = useFocusAfterChange(marks);
   const chosen = marks.find((mark) => mark.id === focus.selected);
   const folded = useFolded(chosen?.type);
-  const newMarks = marks.filter((mark) => mark.isNew);
-  const groups = groupByType(itemsOf(view === "new" ? newMarks : marks), ([mark]) => mark.type);
+  const groups = groupByType(itemsOf(marks), ([mark]) => mark.type);
   // Each shown row's place among the rows shown, where focus goes once it is removed.
   const rowAt = new Map(groups.filter((group) => folded.isOpen(group.type)).flatMap((group) => group.rows).map((item, at) => [item, at]));
-  const context: RowContext = { focus, images, lost, onRetype, onKeepHere, row, chosen, hiddenKeys: new Set(hidden.map((value) => value.key)), folded, refocus };
+  const context: RowContext = { focus, images, lost, onRetype, row, chosen, folded, refocus };
 
   return (
     <aside id={id} aria-label="Marks" data-tour="marks" hidden={front === "findings"} className="flex min-h-0 flex-1 flex-col">
       <Heading headingRef={headingRef} tabbed={front !== undefined} count={marks.length} />
       {children}
-      <ViewPicker view={view} onView={setView} newCount={newMarks.length} />
-      {view === "project" ? (
-        <ProjectList hidden={hidden} reach={reach} folded={folded} />
-      ) : groups.length === 0 ? (
-        <p className="px-4 text-ink-muted">{emptyText(view)}</p>
+      {groups.length === 0 ? (
+        <p className="px-4 text-ink-muted">{emptyText}</p>
       ) : (
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
           <TypeGroups groups={groups} folded={folded} heading="h3">

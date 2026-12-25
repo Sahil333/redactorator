@@ -64,8 +64,6 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "prepare-failed": () => "This PDF can't be prepared for cleaning here.",
   "unreadable-file": () => "This file could not be read. Choose it again.",
   "add-save-failed": () => "This file could not be saved in the project. Check that the disk has space, then add it again.",
-  "add-search-failed": () =>
-    "This file could not be searched for the project's hidden values, so it wasn't added. Reload the page, then add it again.",
   "add-while-approving": () => "This file wasn't added while a document was being approved. Add it again once the approval is done.",
   "add-while-applying": () => "This file wasn't added while a document was being previewed. Add it again once the preview is done.",
   "free-limit": () => `Not added: you have used your ${freeDocuments} free documents.`,
@@ -73,6 +71,10 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "original-missing": (data) => `${data("file")} is missing from the project's folder, so it can't be shown. Add the file again with Add documents.`,
   "save-failed": () => "Your latest changes could not be saved. Check that the disk has space; the next change tries again.",
   "approval-failed": () => "The documents' text could not be read, so nothing was approved. Reload the page and approve again.",
+  "proposals-open": () => "Check the hidden values first",
+  "search-running": () => "Checking for hidden values",
+  "search-failed": () => "Couldn't check against your other documents.",
+  "newer-release": () => "This project was changed in a newer version. Those changes aren't shown here.",
   "spread-failed": () => "The other places of this value couldn't be marked. Approving the document marks them.",
   "confirm-failed": () => "The findings could not be marked because of an error. Nothing was marked; try again.",
   "busy-adding": () => "Documents are being added. Try again once they are in the project.",
@@ -139,7 +141,7 @@ export type RestoreRefusal = EngineError | { readonly code: "not-plain-text" };
 export const restoreRefusalText = (refusal: RestoreRefusal): string | undefined => (refusal.code === "not-plain-text" ? notPlainText : errorText(refusal));
 
 /** "a", "a and b", or "a, b and c". */
-export function listed(items: readonly string[]): string {
+function listed(items: readonly string[]): string {
   const last = items.at(-1) ?? "";
   return items.length < 2 ? last : `${items.slice(0, -1).join(", ")} and ${last}`;
 }

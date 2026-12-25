@@ -32,6 +32,8 @@ import {
   warnedPlaces,
   type PointBox,
   READER,
+  asks,
+  hideAll,
 } from "./app";
 import { test } from "./coverage";
 import { failWrites, restoreWrites } from "./fakes";
@@ -84,7 +86,10 @@ test("CUJ 3: the same value marked in two documents is written with the same sta
   await openPdf(page, first, second);
   await show(page, "pseudonym-overlap-h-1.pdf");
   await markText(page, 1, [136, 79.1, 268.1, 95.6], "Person");
-  await approve(page, /hides 1 place/);
+  await approve(page, asks());
+  await show(page, "pseudonym-overlap-h-2.pdf");
+  await hideAll(page);
+  await show(page, "pseudonym-overlap-h-1.pdf");
   await setMode(page, "Pseudonymise");
   const firstOutput = await downloadIn(page, "Pseudonymise");
   await show(page, "pseudonym-overlap-h-2.pdf");
@@ -200,9 +205,10 @@ test("decision 56: a value with a bracket at its end is hidden across documents 
   await openPdf(page, brackets, other);
   await show(page, "pseudonym-brackets.pdf");
   await markText(page, 1, bracketsLine(0, 100, 185.4), "Phone");
-  await approve(page, /hides 1 place/);
+  await approve(page, asks());
   await show(page, "pseudonym-punctuation.pdf");
-  // The spread mark covers the opening bracket, so Redact deletes it with the rest of the value.
+  await hideAll(page);
+  // The mark Hide made covers the opening bracket, so Redact deletes it with the rest of the value.
   const redacted = await downloadIn(page, "Redact");
   await judge(other, redacted, [{ check: "absent", values: ["(555) 123-4567"] }, { check: "covered", word: "(555) 123-4567" }]);
   await showOriginal(page);

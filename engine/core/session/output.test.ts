@@ -38,14 +38,14 @@ describe("the output", () => {
   if (!isStandIn(standIn)) throw new Error("Not a stand-in");
   const newRecord: SessionChange = { type: "standInsGiven", table: { given: [{ standIn, type: "person", key: "jane roe", text: "Jane Roe" }], links: [] }, found: new Map() };
 
-  test("is dropped when another document's approval spreads into its document, which shows its marks again", () => {
+  test("is dropped when its own document is approved, which may hide more places of its values", () => {
     expect(after(project, showing).output).toBe(handle);
-    const approved: SessionChange = { type: "approved", project, changedDocuments: [other.id, shown.id] };
+    const approved: SessionChange = { type: "approved", project, document: shown.id };
     expect(after(project, [...showing, approved]).output).toBeUndefined();
   });
 
-  test("stays when an approval changes only other documents", () => {
-    const approved: SessionChange = { type: "approved", project, changedDocuments: [other.id] };
+  test("stays when another document is approved, which changes no other document", () => {
+    const approved: SessionChange = { type: "approved", project, document: other.id };
     expect(after(project, [...showing, approved]).output).toBe(handle);
   });
 

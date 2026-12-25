@@ -189,7 +189,7 @@ async function pickCountry(hands: Hands) {
 }
 
 export const tourSteps: readonly TourStep[] = [
-  { text: "A project groups related documents. Hide a name once, and it's hidden in all.", lit: lit("projects"), side: "below" },
+  { text: "A project groups related documents. Hide a name in one, and the others ask about it.", lit: lit("projects"), side: "below" },
   {
     text: "With Select text, drag across a name, then choose what it is.",
     // The type picker is lit with the name once it opens below it, so the text stands above.
@@ -283,7 +283,7 @@ export const tourSteps: readonly TourStep[] = [
     },
   },
   {
-    text: "Approve to hide these values in the project's other documents too. Download saves the cleaned file.",
+    text: "Approve when you're done: the project's other documents then ask whether to hide these values. Download saves the cleaned file.",
     lit: () => around(rectOf(target("download")), rectOf(target("approve"))),
     side: "below",
     act: async (hands) => {

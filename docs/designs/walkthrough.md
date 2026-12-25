@@ -8,6 +8,13 @@
     2026-12-20, from renders (section 11).
 *   **Date:** 2026-12-19, revised 2026-12-20
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 1 (section 11, row 1).**
+> Approving no longer hides a document's values in the project's other documents: they are asked
+> about them. The words of steps 1 and 10 in section 3 are no longer true, and the build says, as
+> drafts for the owner to word: step 1, "A project groups related documents. Hide a name in one,
+> and the others ask about it."; step 10, "Approve when you're done: the project's other documents
+> then ask whether to hide these values. Download saves the cleaned file."
+
 The owner's feedback of 2026-12-19, in their words: "A walk through the
 workbench experience for the first time user."
 

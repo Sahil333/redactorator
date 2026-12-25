@@ -1,7 +1,6 @@
 import type { DocumentDetection, DocumentStatus, SessionState, StageReview, UndoStep } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
 import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
-import { newFrom, reachOf } from "../../model/spread";
 import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
@@ -9,6 +8,7 @@ import type { OutputTag } from "./changes";
 import type { OpenFindings } from "./slices/findings";
 import type { OutputPart } from "./slices/output";
 import { stepsOf, type HistoryPart } from "./slices/history";
+import { proposalsIn } from "./slices/proposals";
 
 /**
  * The number undo and redo stop at in `document`: while a run goes on it or a findings review is
@@ -208,6 +208,15 @@ function ocrState({ ocr }: SessionView["parts"]): SessionState["ocr"] {
   return { documents, stopped: ocr.stopped, ...(ocr.interrupted && { interrupted: ocr.interrupted }) };
 }
 
+/** Each joined document's proposals, from its first search on. */
+function proposalsState({ parts }: SessionView): SessionState["proposals"] {
+  const { project } = parts.record.present;
+  return new Map(joined(project).flatMap((document) => {
+    const found = proposalsIn(project, document, parts.proposals);
+    return found === undefined ? [] : [[document.id, found] as const];
+  }));
+}
+
 /** The open Session's part of the published state. */
 export function sessionState(view: SessionView, folder: string): SessionState {
   const { project } = view.parts.record.present;
@@ -215,6 +224,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
   const document = handle && joined(project).find(({ id }) => id === handle.document);
   const valid = validOutput(view);
   const { approval } = view.parts;
+  const approveRefused = document === undefined ? undefined : gate(view, "approve", document.id);
   return {
     project,
     folder,
@@ -228,8 +238,8 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     warnings: view.parts.warnings,
     standIns: standInRows(view),
     can: can(view),
-    reach: reachOf(project),
-    newFrom: document === undefined ? [] : newFrom(project, document),
+    proposals: proposalsState(view),
+    ...(approveRefused === undefined ? {} : { approveRefused }),
     documentStatus: documentStatus(view),
     detection: new Map(joined(project).map(({ id }) => [id, documentDetection(view, id)])),
     ocr: ocrState(view.parts),

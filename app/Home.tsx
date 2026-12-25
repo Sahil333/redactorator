@@ -90,28 +90,80 @@ const button = "rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk";
 const pickFocus = "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent";
 const darkButton = `cursor-pointer rounded-md bg-ink text-paper hover:bg-ink/85 has-disabled:cursor-not-allowed has-disabled:opacity-50 ${pickFocus}`;
 
-const steps: readonly { readonly title: string; readonly text: string; readonly marked: number }[] = [
-  { title: "Add related documents", text: "A client file, a case, a study. Add them all at once.", marked: 0 },
-  { title: "Hide a name once", text: "Select it in any document and say what it is.", marked: 1 },
-  { title: "It's hidden everywhere", text: "In every document of the project, and in any you add later.", marked: 3 },
+/** A blank sheet's outline, and a line of text on it, for the pictures of the steps. */
+const sheetOf = (x: number, y: number, width: number, height: number) => <rect x={x} y={y} width={width} height={height} rx="1.5" className="fill-white stroke-rule" />;
+const lineOf = (x: number, y: number, width: number, fill = "fill-rule") => <rect x={x} y={y} width={width} height="3" className={fill} />;
+
+/** Each step's picture: a page added, then marked, then cleaned. */
+const pictures = {
+  add: (
+    <>
+      {sheetOf(8, 10, 34, 44)}
+      {sheetOf(22, 6, 34, 44)}
+      {sheetOf(36, 2, 34, 44)}
+      {lineOf(41, 10, 20)}
+      {lineOf(41, 16, 16)}
+      {lineOf(41, 22, 20)}
+      <circle cx="66" cy="44" r="9" className="fill-pass" />
+      <path d="M66 39.5v9M61.5 44h9" className="stroke-white" strokeWidth="2" strokeLinecap="round" />
+    </>
+  ),
+  review: (
+    <>
+      {sheetOf(10, 4, 44, 50)}
+      {lineOf(16, 10, 30)}
+      <rect x="15" y="16" width="24" height="5" className="fill-accent-wash stroke-accent" strokeDasharray="2 1.5" />
+      {lineOf(16, 25, 28)}
+      <rect x="15" y="30" width="18" height="5" className="fill-none stroke-field" strokeDasharray="2 1.5" />
+      {lineOf(16, 39, 26)}
+      <rect x="15" y="44" width="22" height="5" className="fill-mark-wash stroke-mark" />
+      <rect x="60" y="15" width="8" height="8" rx="1.5" className="fill-accent" />
+      <path d="M61.8 19l1.8 1.8 3-3.4" className="fill-none stroke-white" strokeWidth="1.4" />
+      <rect x="60" y="29" width="8" height="8" rx="1.5" className="fill-white stroke-field" />
+    </>
+  ),
+  approve: (
+    <>
+      {sheetOf(14, 4, 40, 50)}
+      {lineOf(20, 11, 28)}
+      <rect x="19" y="18" width="22" height="5" className="fill-ink" />
+      {lineOf(20, 27, 26)}
+      <rect x="19" y="33" width="16" height="5" className="fill-ink" />
+      {lineOf(20, 42, 24)}
+      <circle cx="62" cy="16" r="8" className="fill-pass" />
+      <path d="M58.5 16l2.5 2.5 4.5-5" className="fill-none stroke-white" strokeWidth="1.8" />
+      <path d="M62 33v13M57 41.5l5 5 5-5" className="fill-none stroke-ink" strokeWidth="2" strokeLinecap="round" />
+    </>
+  ),
+};
+
+/** The steps of the work, as the home page shows them (owner, 25 December 2026: option C); the words are easy to change here. */
+const steps: readonly { readonly title: string; readonly text: string; readonly picture: keyof typeof pictures }[] = [
+  { title: "Add documents", text: "Drop the files of one client or case.", picture: "add" },
+  { title: "Review what to hide", text: "Auto finds personal data. You check it, correct it, and mark what it missed.", picture: "review" },
+  { title: "Approve and download", text: "Approve, then download the cleaned file.", picture: "approve" },
 ];
 
-function Steps() {
+/** One strip from start to end: each step's picture and words, with an arrow between them. `lit` marks it as what the tour's first step lights. */
+function Steps({ lit }: { readonly lit: boolean }) {
   return (
-    <ol data-tour="projects" className="grid gap-3 sm:grid-cols-3">
+    <ol {...(lit && { "data-tour": "projects" })} className="flex flex-col gap-4 rounded-xl border border-rule bg-paper-raised p-5 sm:flex-row sm:items-center">
       {steps.map((step, index) => (
-        <li key={step.title} className="flex flex-col gap-2 rounded-lg border border-rule bg-paper-raised p-4">
-          <span aria-hidden="true" className="flex gap-1.5">
-            {[0, 1, 2].map((sheet) => (
-              <span key={sheet} className="page-sheet relative block h-11 w-8 border border-rule">
-                <span className={`absolute top-3.5 left-1 h-[3px] w-4 ${sheet < step.marked ? "bg-ink" : "bg-rule"}`} />
-              </span>
-            ))}
+        <li key={step.title} className="flex flex-1 items-center gap-3">
+          {index > 0 && (
+            <span aria-hidden="true" className="hidden text-2xl text-ink-muted sm:block">
+              →
+            </span>
+          )}
+          <span className="flex flex-1 items-center gap-3 sm:flex-col sm:gap-2 sm:text-center">
+            <svg aria-hidden="true" viewBox="0 0 80 56" className="h-[84px] w-[120px] shrink-0 rounded-md bg-paper p-1">
+              {pictures[step.picture]}
+            </svg>
+            <span className="flex flex-col gap-0.5">
+              <span className="font-display font-semibold text-base">{step.title}</span>
+              <span className="text-ink-muted">{step.text}</span>
+            </span>
           </span>
-          <span className="font-display font-semibold text-base">
-            {index + 1} · {step.title}
-          </span>
-          <span className="text-ink-muted">{step.text}</span>
         </li>
       ))}
     </ol>
@@ -194,7 +246,7 @@ function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
       <h2 id={HOME_HEADING_ID} tabIndex={-1} className="font-display font-semibold text-3xl text-balance">
         Hide personal data across a whole project
       </h2>
-      <Steps />
+      <Steps lit />
       <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-field bg-paper-raised p-8 text-center">
         <p className="font-display font-semibold text-xl">Drop PDFs or images here to start a project</p>
         <div className="flex flex-wrap justify-center gap-2">
@@ -469,6 +521,12 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making 
           {making !== undefined && <CreatingTile creating={making} />}
         </ProjectTiles>
       )}
+      <details className="group">
+        <summary className="cursor-pointer py-1 font-display font-semibold text-base">How it works</summary>
+        <div className="mt-3">
+          <Steps lit={false} />
+        </div>
+      </details>
       {/* Once its card is put off, the one warning left that the browser can delete them. */}
       {where?.kind === "browser" && later && (
         <p className="text-ink-muted">Projects are kept in this browser on this device. Clearing this site's data in the browser deletes them.</p>

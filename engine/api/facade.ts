@@ -3,6 +3,7 @@ import type { Profile, Stage } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
 import type { MarkType } from "../model/markTypes";
+import type { ProposalAnswer } from "../model/proposals";
 import type { Restored } from "../model/restore";
 import type { DocumentId, Settings } from "../model/project";
 import type { TextPieceRange } from "../model/selection";
@@ -85,10 +86,26 @@ export interface Session {
     addAll(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly targets: readonly TargetInput[] }): Result<{ readonly marks: number }>;
     /** Retypes every mark of the value, since a value has one type. */
     retype(document: DocumentId, markId: number, type: MarkType): Result<void>;
-    /** Stops hiding the mark's value here, every place of it. */
+    /**
+     * Stops hiding the mark's value here, every place of it. When the value is hidden in another
+     * document, it is kept visible here, so it is not proposed again.
+     */
     remove(document: DocumentId, markId: number): Result<void>;
-    /** "Don't hide here": keeps a value hidden across the project visible in this document only. */
-    keepHere(document: DocumentId, markId: number): Result<void>;
+  };
+  /**
+   * The values hidden in other documents that stand readable in a document
+   * (docs/designs/phased-workbench.md, section 9), in `SessionState.proposals`.
+   */
+  readonly proposals: {
+    /**
+     * Answers the proposals of `keys` in `document`, all of them one step: "hide" marks every place
+     * of each value; "keep" keeps each visible here, which leaves an approved document approved and
+     * makes no step of undo but in a document in review. Refused with `unknown-proposal` when a key
+     * is not one of the document's proposals, or one it can only hide.
+     */
+    answer(document: DocumentId, keys: readonly string[], answer: ProposalAnswer): Result<void>;
+    /** Searches `document` again for where the project's hidden values stand in it: Try again. Refused with `search-failed` when it fails. */
+    search(document: DocumentId): Promise<Result<void>>;
   };
   /**
    * Each document's own undo and redo; changing nothing when there is nothing to go back to.
@@ -100,11 +117,16 @@ export interface Session {
     undo(document: DocumentId): Result<void>;
     redo(document: DocumentId): Result<void>;
   };
-  /** Approving a document: its values become hidden in the whole project, and spread to the other documents. */
+  /**
+   * Approving a document: its values become hidden across the project, and are proposed to the
+   * other documents, which do not change.
+   */
   readonly approval: {
     /**
-     * Works out what approving `document` spreads. It lands at once when it changes nothing beyond
-     * the document's review state; otherwise the plan waits, in the state, for `confirm` or `cancel`.
+     * Searches every document again, then works out what approving `document` does. Refused with
+     * `proposals-open` while it has a proposal to answer. It lands at once when it changes nothing
+     * beyond the document's review state and no other document will ask; otherwise the plan waits,
+     * in the state, for `confirm` or `cancel`.
      */
     plan(document: DocumentId): Promise<Result<{ readonly landed: true } | { readonly landed: false; readonly plan: ApprovalPlan }>>;
     confirm(planId: number): Promise<Result<void>>;
@@ -112,9 +134,9 @@ export interface Session {
   };
   readonly documents: {
     /**
-     * Adds the files that can be added, with the project's hidden values spread into them, or, when
-     * they have pictures to read and the setting `ocr` is on, still to be read: those are in `reading`
-     * too. The rest are refused.
+     * Adds the files that can be added, or, when they have pictures to read and the setting `ocr` is
+     * on, still to be read: those are in `reading` too. The rest are refused. Each joins with no
+     * marks, and is searched for the project's hidden values, which it is asked about.
      */
     add(files: readonly IncomingFile[]): Promise<Result<{ readonly added: readonly DocumentId[]; readonly reading: readonly DocumentId[]; readonly refused: readonly Refusal[] }>>;
     /** Moves a document still being read to the front of the queue: it is read next, after the page in hand. */
@@ -125,8 +147,8 @@ export interface Session {
      * Removes `document` from the project, with its marks, its stored words and its files; it cannot
      * be undone. Refused while an operation runs, or a run of Auto or a findings review is on it; a
      * document being read is taken out of the queue. The table of stand-ins, other documents' marks
-     * and the hidden values stay, and the file, added again, takes its id
-     * (docs/designs/ocr-and-images.md, T40 and T43).
+     * and the hidden values, with its id in their lists, stay, and the file, added again, takes its
+     * id (docs/designs/ocr-and-images.md, T40 and T43).
      */
     remove(document: DocumentId): Promise<Result<void>>;
   };

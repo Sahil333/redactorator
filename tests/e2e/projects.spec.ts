@@ -40,6 +40,7 @@ import {
   showPageList,
   standInForFolderPicker,
   storedNames,
+  storedNamesIn,
   storedText,
   tablePdf,
   tabTo,
@@ -48,6 +49,7 @@ import {
   writeStored,
   READER,
   documentButtons,
+  documentId,
 } from "./app";
 
 const projectName = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
@@ -786,4 +788,102 @@ test("if the engine stops while files are being added, the rest are listed as no
 
   await expectNotAdded(page, "The PDF engine stopped. Reload the page to try again.", ["one-word.pdf"]);
   await expectNotAdded(page, "The PDF engine is not running. Reload the page to try again.", ["two-pages.pdf"]);
+});
+
+// The two rules for originals, and going back from a newer release (docs/designs/phased-workbench.md, section 10).
+
+test("a new original takes a name free in the folder itself, so a file there that the record does not list is never written over", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  const folder = await projectFolder(page, firstProject);
+  // Left by a tab that closed while adding it, or put there by hand.
+  await writeStored(page, `${folder}/letter-b.pdf`, "not in the record");
+
+  await addDocuments(page, letterB);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^letter-b \(2\)\.pdf/]);
+  expect(await filesInFolder(page, firstProject)).toEqual(["letter-b (2).pdf", "letter-b.pdf", "one-word.pdf"]);
+  expect(await storedText(page, `${folder}/letter-b.pdf`)).toBe("not in the record");
+});
+
+test("an original whose bytes are not the ones recorded counts as missing", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf, twoPagePdf);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  const folder = await projectFolder(page, firstProject);
+  // Another file under its name, and no working copy to show, so the original would be read.
+  await writeStored(page, `${folder}/two-pages.pdf`, "%PDF-1.7 another file");
+  await page.evaluate(async ({ path, tag }) => {
+    let records = await navigator.storage.getDirectory();
+    for (const name of path.split("/")) records = await records.getDirectoryHandle(name);
+    await (await records.getDirectoryHandle(tag)).removeEntry("working", { recursive: true });
+  }, { path: inAccount(`${folder}/.localguard`), tag: READER });
+
+  await explorer(page).getByRole("button", { name: /^two-pages\.pdf/ }).click();
+  await expect(notifications(page).getByRole("alert")).toHaveText("two-pages.pdf is missing from the project's folder, so it can't be shown. Add the file again with Add documents.");
+});
+
+test("with a newer release's record there, the project says so, keeps every file of a removed document, and a copy with a new id leaves that release's files out", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf, twoPagePdf);
+  await saved(page);
+  const folder = await projectFolder(page, firstProject);
+  const newer = [".localguard/project-4.json", ".localguard/versions/two/version.json", `.localguard/${READER}/findings-4/two.json`];
+  for (const path of newer) await writeStored(page, `${folder}/${path}`, "{}");
+  await page.reload();
+  await expect(notifications(page)).toContainText("This project was changed in a newer version. Those changes aren't shown here.");
+
+  const kept = async (project: string) => {
+    const at = await projectFolder(page, project);
+    return Promise.all(newer.map(async (path) => (await storedText(page, `${at}/${path}`)) !== undefined));
+  };
+  const workingCopies = () => storedNamesIn(page, inAccount(`${folder}/.localguard/${READER}/working`));
+  const workingBefore = await workingCopies();
+
+  const removedId = await documentId(page, firstProject, "two-pages.pdf");
+  await explorer(page).getByRole("button", { name: "Remove two-pages.pdf" }).click();
+  await page.getByRole("dialog", { name: "Remove two-pages.pdf from this project?" }).getByRole("button", { name: "Remove" }).click();
+  await expect(inExplorer(page, "two-pages.pdf")).toHaveCount(0);
+  await saved(page);
+  // Opened again, nothing of it is cleared either.
+  await page.reload();
+  await expect(inExplorer(page, "one-word.pdf")).toBeVisible();
+  expect(await filesInFolder(page, firstProject)).toEqual(["one-word.pdf", "two-pages.pdf"]);
+  expect(await workingCopies()).toEqual(workingBefore);
+  expect(await kept(firstProject)).toEqual([true, true, true]);
+
+  // Added again, the file takes its old id and a name free in the folder, and what it left in this
+  // build's tag folder is not cleared either.
+  const left = `${folder}/.localguard/${READER}/findings/${removedId}.state.json`;
+  await writeStored(page, left, "{}");
+  await addDocuments(page, twoPagePdf);
+  await expect(inExplorer(page, "two-pages (2).pdf")).toBeVisible();
+  expect(await documentId(page, firstProject, "two-pages (2).pdf")).toBe(removedId);
+  await saved(page);
+  expect(await storedText(page, left)).toBe("{}");
+  expect(await filesInFolder(page, firstProject)).toEqual(["one-word.pdf", "two-pages (2).pdf", "two-pages.pdf"]);
+
+  // A duplicate, and an import of the same project, which comes in with an id of its own.
+  await goHome(page);
+  await rowAction(page, firstProject, "Duplicate");
+  await expect(projectRow(page, `${firstProject} (copy)`)).toBeVisible();
+  expect(await kept(`${firstProject} (copy)`)).toEqual([false, false, false]);
+  await page.evaluate(async (path) => {
+    const root = await navigator.storage.getDirectory();
+    let project = root;
+    for (const name of path.split("/")) project = await project.getDirectoryHandle(name);
+    const copy = async (from: FileSystemDirectoryHandle, into: FileSystemDirectoryHandle) => {
+      for await (const [name, entry] of from.entries()) {
+        if (entry instanceof FileSystemFileHandle) {
+          const writable = await (await into.getFileHandle(name, { create: true })).createWritable();
+          await writable.write(await entry.getFile());
+          await writable.close();
+        } else if (entry instanceof FileSystemDirectoryHandle) await copy(entry, await into.getDirectoryHandle(name, { create: true }));
+      }
+    };
+    await copy(project, await (await root.getDirectoryHandle("Brought", { create: true })).getDirectoryHandle("From laptop", { create: true }));
+  }, inAccount(folder));
+  await standInForFolderPicker(page, "Brought/From laptop");
+  await page.getByRole("button", { name: "Import a project" }).click();
+  await expect(page.getByRole("button", { name: `${firstProject} (2)`, exact: true })).toBeVisible();
+  expect(await kept(`${firstProject} (2)`)).toEqual([false, false, false]);
 });
