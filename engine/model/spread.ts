@@ -10,7 +10,7 @@ import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
 import { markKey, markName, nextId, type Mark, type MarkTarget, type TextTarget } from "./marks";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 
-/** How far a hidden value reaches in the project. */
+/** How far a stand-in reaches in the project: the places it is written, and the documents they are in. */
 export interface Reach {
   readonly places: number;
   readonly documents: number;

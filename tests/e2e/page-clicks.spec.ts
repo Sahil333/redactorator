@@ -74,6 +74,8 @@ test("a click on a mark brings its row into view in a long marks panel", async (
   await page.setViewportSize({ width: 1280, height: 360 });
   await statementsAndCards(page);
   await accept(page, 4);
+  // Low enough that the marks panel is longer than the screen.
+  await page.setViewportSize({ width: 1280, height: 280 });
   const cardRow = row(page, lastCard);
   // Pointing at the row draws its mark stronger, with its type on a tag: that is the card's mark on page 12.
   await cardRow.hover();
