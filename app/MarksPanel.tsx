@@ -12,8 +12,6 @@ import { useKeptInView } from "./useKeptInView";
 import type { MarkFocus } from "./useMarks";
 import type { PanelTab } from "./usePanelTab";
 import { markRowId, showMark } from "./pageGeometry";
-import type { HiddenValue } from "../engine/model/project";
-import type { Reach } from "../engine/model/spread";
 import type { PanelWidth } from "./Splitter";
 import { TypePicker } from "./TypePicker";
 
@@ -26,9 +24,6 @@ interface MarksPanelProps {
   readonly marks: readonly Mark[];
   /** Whether the marks can be changed: removed, retyped or linked. */
   readonly canMark: boolean;
-  /** The values hidden in the whole project, and how far each reaches. */
-  readonly hidden: readonly HiddenValue[];
-  readonly reach: ReadonlyMap<string, Reach>;
   /** The document's images a box can spread over; undefined until they are read. */
   readonly images: readonly PlacedImage[] | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
@@ -42,14 +37,6 @@ interface MarksPanelProps {
   /** Shown under the heading, such as the gate and the strip that steps through the new marks. */
   readonly children?: ReactNode;
 }
-
-type View = "document" | "project" | "new";
-
-const views: readonly { readonly id: View; readonly label: string }[] = [
-  { id: "document", label: "This document" },
-  { id: "project", label: "Whole project" },
-  { id: "new", label: "New" },
-];
 
 /** One row of the list: every mark of one value, or one box. */
 type Item = readonly [Mark, ...Mark[]];
@@ -69,58 +56,6 @@ function placesLabel([first, ...rest]: Item): string {
   if (rest.length === 0) return pagesLabel(first.target);
   const pages = [...new Set([first, ...rest].flatMap((mark) => markPages(mark.target)))].toSorted((a, b) => a - b).map((page) => page + 1);
   return `${rest.length + 1} places, ${pagesList(pages)}`;
-}
-
-function ViewPicker({ view, onView, newCount }: { readonly view: View; readonly onView: (view: View) => void; readonly newCount: number }) {
-  return (
-    <div role="group" aria-label="Show" className="mx-4 mb-2 flex rounded-md border border-rule bg-paper p-0.5 text-xs">
-      {views.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={view === option.id}
-          onClick={() => onView(option.id)}
-          className="flex-1 rounded px-2 py-1 text-ink-muted aria-pressed:bg-paper-raised aria-pressed:text-ink aria-pressed:shadow-[0_0_0_1px_var(--color-rule)]"
-        >
-          {option.label}
-          {option.id === "new" && newCount > 0 && ` (${newCount})`}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The values hidden in every document of the project, under their types, and how far each reaches. */
-function ProjectList({ hidden, reach, folded }: Pick<MarksPanelProps, "hidden" | "reach"> & { readonly folded: Folded }) {
-  if (hidden.length === 0) {
-    return (
-      <p className="px-4 text-ink-muted">
-        Nothing is hidden across the project yet. Approving a document hides its marked text, and its boxes over images, across the project: each other document that
-        shows them asks whether to hide them there.
-      </p>
-    );
-  }
-  return (
-    <div role="group" aria-label="Hidden in this project" className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
-      <TypeGroups groups={groupByType(hidden, (value) => value.type)} folded={folded} heading="h3">
-        {(values) => (
-          <ul>
-            {values.map((value) => {
-              const { places = 0, documents = 0 } = reach.get(value.key) ?? {};
-              return (
-                <li key={value.key} className="border-b border-rule px-4 py-2">
-                  <span className="block truncate">{value.text}</span>
-                  <span className="text-xs text-ink-muted">
-                    {markTypeLabel(value.type)} · {plural(places, "place")} in {plural(documents, "document")}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </TypeGroups>
-    </div>
-  );
 }
 
 interface ItemRowProps extends Pick<MarksPanelProps, "canMark" | "typeOptions" | "onLink"> {
@@ -379,8 +314,7 @@ function itemRowProps(item: Item, index: number, context: RowContext): ItemRowPr
   };
 }
 
-/** What a view with no marks says: that none is new, or how to make one. */
-const emptyText = (view: View) => (view === "new" ? "No marks are new here." : "Select text or draw a box on a page to mark it.");
+const emptyText = "Select text or draw a box on a page to mark it.";
 
 /** The panel's name and its count of marks; the name is for screen readers only while the tab says it (`tabbed`). */
 function Heading({ headingRef, tabbed, count }: { readonly headingRef: Ref<HTMLHeadingElement>; readonly tabbed: boolean; readonly count: number }) {
@@ -394,13 +328,11 @@ function Heading({ headingRef, tabbed, count }: { readonly headingRef: Ref<HTMLH
   );
 }
 
-export function MarksPanel({ id, front, marks, hidden, reach, images, focus, lost, onRetype, children, ...row }: MarksPanelProps) {
-  const [view, setView] = useState<View>("document");
+export function MarksPanel({ id, front, marks, images, focus, lost, onRetype, children, ...row }: MarksPanelProps) {
   const { listRef, headingRef, ...refocus } = useFocusAfterChange(marks);
   const chosen = marks.find((mark) => mark.id === focus.selected);
   const folded = useFolded(chosen?.type);
-  const newMarks = marks.filter((mark) => mark.isNew);
-  const groups = groupByType(itemsOf(view === "new" ? newMarks : marks), ([mark]) => mark.type);
+  const groups = groupByType(itemsOf(marks), ([mark]) => mark.type);
   // Each shown row's place among the rows shown, where focus goes once it is removed.
   const rowAt = new Map(groups.filter((group) => folded.isOpen(group.type)).flatMap((group) => group.rows).map((item, at) => [item, at]));
   const context: RowContext = { focus, images, lost, onRetype, row, chosen, folded, refocus };
@@ -409,11 +341,8 @@ export function MarksPanel({ id, front, marks, hidden, reach, images, focus, los
     <aside id={id} aria-label="Marks" data-tour="marks" hidden={front === "findings"} className="flex min-h-0 flex-1 flex-col">
       <Heading headingRef={headingRef} tabbed={front !== undefined} count={marks.length} />
       {children}
-      <ViewPicker view={view} onView={setView} newCount={newMarks.length} />
-      {view === "project" ? (
-        <ProjectList hidden={hidden} reach={reach} folded={folded} />
-      ) : groups.length === 0 ? (
-        <p className="px-4 text-ink-muted">{emptyText(view)}</p>
+      {groups.length === 0 ? (
+        <p className="px-4 text-ink-muted">{emptyText}</p>
       ) : (
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto border-t border-rule">
           <TypeGroups groups={groups} folded={folded} heading="h3">

@@ -199,21 +199,17 @@ test("with the Stand-ins tab in front, the tools, Auto, the eye, undo, Download 
   await expect(banner(page).getByRole("button", { name: "Undo" })).toBeEnabled();
 });
 
-test("G8: the marks panel names no stand-in, in this document or the whole project, while the pseudonymised pages show", async ({ page }) => {
+test("G8: the marks panel names no stand-in while the pseudonymised pages show", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, phone, "Phone");
-  // Approved, so the whole project lists the values too.
   await approve(page, undefined);
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   await expect(page.getByRole("button", { name: "PERSON_1" })).toBeVisible();
 
   const marksPanel = page.getByRole("complementary", { name: "Marks" });
-  await expect(marksPanel).toContainText("Jane Roe");
-  await expect(marksPanel).not.toContainText(/PERSON_|PHONE_/);
-  await marksPanel.getByRole("button", { name: "Whole project" }).click();
   await expect(marksPanel).toContainText("Jane Roe");
   await expect(marksPanel).not.toContainText(/PERSON_|PHONE_/);
 });

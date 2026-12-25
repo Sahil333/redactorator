@@ -9,6 +9,7 @@ import { EdgeHandles, useEdgeMoving, type EdgeMoving } from "./EdgeHandles";
 import { PageView, type CheckedPlace } from "./PageView";
 import type { StandIn } from "../engine/model/standIns";
 import { StandInMarks } from "./StandInMarks";
+import { ProposedPlaces, type Proposed } from "./ProposedPlaces";
 import { SearchMatches, type Shown } from "./SearchMatches";
 import { PICKER_WIDTH, TypePicker } from "./TypePicker";
 import type { RenderDetail } from "./usePageImages";
@@ -43,6 +44,8 @@ interface PageListProps {
   readonly standIns: StandInsShown | undefined;
   /** The find bar's matches by page; none while it is closed. */
   readonly search: Shown;
+  /** The open document's proposed places, on the original pages while there are any. */
+  readonly proposed: Proposed | undefined;
 }
 
 export interface StandInsShown {
@@ -119,6 +122,7 @@ export function PageList(props: PageListProps) {
           checked={props.checked.filter((place) => place.page === page.index)}
         >
           <SearchMatches page={page} text={texts.get(page.index)} drawn={props.search.get(page.index) ?? []} />
+          {props.proposed && <ProposedPlaces page={page} text={texts.get(page.index)} proposed={props.proposed} />}
           <SelectedEdges page={page} text={texts.get(page.index)} review={review} moving={edgeMoving} />
           {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
           {end?.page === page.index && (

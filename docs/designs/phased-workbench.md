@@ -512,9 +512,12 @@ the focus.
 **The gate** is at the top of the panel once Review begins, and over an approved document that has proposals.
 From slice 6 it does not show in the Auto phase: what Auto finds answers many of them. Its heading says "These
 values are hidden in other documents", and nothing more. Each proposal shows the value, its type and its
-places; neither it nor the heading says which document hides it. Arrows in the heading, with "1 of 5", step
-through the places of every proposal in page order: each step selects its row and brings its place into view.
-Selecting a row goes to its first place. A part of an image shows its picture.
+places; neither it nor the heading says which document hides it. Hide all stands beside the heading. Each row's
+arrows step through its value's places in page order, "Place 1 of 2", as a mark's row does: each step selects
+the row and brings the place into view. Selecting a row goes to its first place. The page outlines every
+proposed place faintly, dashed, and the one stepped to stronger. Hide and Keep visible stand side by side under
+the row, alike in outline, Hide filled. A single line, not a box, sets the gate off from the marks. A part of an
+image shows its picture.
 
 *   **Hide** ticks every place, with the source `project`. In Approved it starts a draft.
 *   **Keep visible** makes a row with every place unticked.
@@ -853,7 +856,8 @@ or `failed`). Slice 5: findings that could not be settled, by value.
 | `engine/core/session/effects/reprepare.ts` | A search again after an update |
 | `engine/core/session/facade.ts`, `gate.ts`, `changes.ts`, `selectors.ts`, `slices/index.ts`, `slices/marks.ts`, `slices/operation.ts` | The commands and state above. Removing a mark adds its key to `shown` when section 9 would then propose it; `marks.keepHere` goes, being the same |
 | `engine/api/facade.ts`, `state.ts`, `errors.ts` | The same, published |
-| `app/ProposalGate.tsx`, `app/DownloadWarning.tsx` | New. The gate, first shown in the Marks panel, with its arrows through the proposed places; Download off for a document not approved, and the one line before an approved file's download |
+| `app/ProposalGate.tsx`, `app/ProposedPlaces.tsx`, `app/DownloadWarning.tsx` | New. The gate, first shown in the Marks panel, each row with its arrows through its places; the proposed places drawn on the page; Download off for a document not approved, and the one line before an approved file's download |
+| `app/MarksPanel.tsx` | Its views go: no "This document", "Whole project" or "New", and nothing in their place |
 | `app/MarksPanel.tsx`, `app/Explorer.tsx`, `app/ApproveDialog.tsx`, `app/TopBar.tsx`, `app/ProjectView.tsx`, `app/Workspace.tsx`, `app/NewMarks.tsx`, `app/useCleanedView.ts`, `app/useMessages.ts`, `app/undoSteps.ts`, `app/errors.ts` | The gate in place of "Don't hide here"; "to check"; why Approve and Download are off, on their buttons; how many documents will need checking; the line before an approved file's download; the message after an approval, "Lease.pdf is approved." |
 | `app/Home.tsx`, `app/tourSteps.ts` | The words that promise "hidden everywhere". The home page's steps, option C of the prototype (Order of decisions) |
 
@@ -980,7 +984,7 @@ as each approved file is. **Existing:** the 26 specs that press Accept or Close,
 
 | File | What changes, and why |
 |---|---|
-| `app/ReviewPanel.tsx`, `app/ReviewSection.tsx`, `app/ReviewRow.tsx`, `app/useReview.ts` | New. One row for each value from marks, visible places and findings; the sections; "New" first, in place of `app/NewMarks.tsx`. They take over the groups by type, the merge bar, the run's notices, the gate, lost marks, retyping, the place steps and the link field for labelling. The "Whole project" view stays, as a second view of the panel, and so does "Stays in this document" on a box |
+| `app/ReviewPanel.tsx`, `app/ReviewSection.tsx`, `app/ReviewRow.tsx`, `app/useReview.ts` | New. One row for each value from marks, visible places and findings; the sections; "New" first, in place of `app/NewMarks.tsx`. They take over the groups by type, the merge bar, the run's notices, the gate, lost marks, retyping, the place steps and the link field for labelling. The "Whole project" view went in slice 1; "Stays in this document" on a box stays |
 | `app/MarksPanel.tsx`, `app/FindingsPanel.tsx`, `app/FindingRow.tsx`, `app/PanelTabs.tsx`, `app/usePanelTab.ts`, `app/NewMarks.tsx` | Go |
 | `app/TopBar.tsx`, `app/AutoControls.tsx`, `app/SettingsPanel.tsx` | The bar of each phase. The model's switch beside the patterns, and in Settings as today |
 | `app/Workspace.tsx`, `app/ProjectView.tsx`, `app/PageList.tsx`, `app/PageView.tsx`, `app/FoundValues.tsx`, `app/usePointerMarking.ts`, `app/useFindings.ts`, `app/useMarks.ts` | One panel. A cross acts on one place, of a finding too, and on all with the row selected |
@@ -1051,6 +1055,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | The report | The user's own record, one kind, always safe to send. A web page, not a PDF |
 | After the review | Every place in the list, ticked or not. A second run settles the first. A notice in place of the question about earlier releases. One tick for more places. No gate in the Auto phase. No deleting of one version's files. Proposals built first |
 | After the prototype of slice 1 (25 December 2026) | Fewer words. The gate says "These values are hidden in other documents", and neither it nor a row says which document. Arrows step through every proposed place. The approval dialog says "2 other documents will need checking." The message after an approval is "Lease.pdf is approved." A document not approved can't be downloaded while it shows an unanswered value, or while it is searched; an approved one always downloads, after one line. A version's Download is always available. The home page is option C, one page from start to end: "Add documents", "Review what to hide", "Approve and download", folded under "How it works" once there are projects; "Change it later" waits for slice 2 |
+| After the owner tried slice 1 (25 December 2026) | The Marks panel loses its views, "This document", "Whole project" and "New", with nothing in their place. Each row of the gate has its own arrows through its places, in place of one set for the gate. The page outlines every proposed place, the one stepped to stronger. Hide and Keep visible side by side, alike in outline, Hide filled. One line, not a box, sets the gate off |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
 once Accept is gone, a user must be able to untick what an approval would add.

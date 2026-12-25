@@ -425,7 +425,7 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 
 ### Spreading hidden values (`spread.ts`)
 
-- `Reach`, `reachOf`.
+- `Reach`: how many places, in how many documents, a stand-in is written.
 - `TextPlace`, `textTargetAt(text, place)`: a text place's target, or
   undefined when its range has no boxes; `markedText`, whether a text mark of
   the same value holds the whole of a place; `coveredBox`, whether a box mark

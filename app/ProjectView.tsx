@@ -137,10 +137,8 @@ function usePanels() {
 }
 
 /** The open document's place in the project's review, for the workspace: its proposals among it. */
-function reviewOf(session: Session, { project, reach, documentStatus, proposals }: SessionState, document: ProjectDocument | undefined): Review {
+function reviewOf(session: Session, { documentStatus, proposals }: SessionState, document: ProjectDocument | undefined): Review {
   return {
-    hidden: project.hidden,
-    reach,
     lost: new Set(document && documentStatus.get(document.id)?.lost),
     proposals: document && proposals.get(document.id),
     onAnswer: (keys, answer) => {

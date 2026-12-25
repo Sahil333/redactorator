@@ -96,8 +96,8 @@ added to the top bar.
 Proposals (docs/designs/phased-workbench.md, section 9): approving a document
 marks nothing in the project's other documents. A value it hides that another
 document shows readable is listed there, in the gate at the top of the Marks
-panel, with Hide and Keep visible, Hide all, and arrows through every proposed
-place. While the open document has one it must answer, or is still being
+panel, with Hide and Keep visible, Hide all, and each row's arrows through its
+places, which the page outlines. While the open document has one it must answer, or is still being
 checked, Approve is disabled with the sentence for `proposals-open` ("Check
 the hidden values first") or `search-running` ("Checking for hidden values")
 as its description; an approval whose own search finds one brings the Marks
@@ -582,18 +582,23 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `ProposalGate`, `focusGate` (ProposalGate.tsx): the gate at the top of the
   Marks panel, above the new marks strip, while the open document has
   proposals. Its heading says "These values are hidden in other documents",
-  and nothing says which document hides a value. Under it, arrows with "3 of
-  5" ("5 places" before the first step) step through every proposed place in
-  page order: each step selects its row (`aria-current`) and brings the place
-  into view, and a screen reader hears "3 of 5, page 1". Hide all stands
-  beside them. Each row shows the value, or for a part of an image its picture
-  cut from the drawn page, its type (the one the document marks it with, when
-  it marks it already) and its places, with "partly hidden here" for a value
-  already marked; a click on it goes to its first place. Hide, and Keep visible
-  but for a value the document already marks, call
+  and nothing says which document hides a value; Hide all stands beside it.
+  A single line, not a box, sets it off from the marks. Each row shows the
+  value, or for a part of an image its picture cut from the drawn page, its
+  type (the one the document marks it with, when it marks it already) and
+  "2 places", or "Place 1 of 2" while one is shown, with "partly hidden here"
+  for a value already marked; a click on it goes to its first place. Its
+  arrows (`PlaceSteps`) step through its places in page order: each step
+  selects the row (`aria-current`), brings the place into view, and the page
+  draws it stronger (`Workspace` holds the place shown). Hide, filled, and Keep
+  visible, outlined alike beside it, but for a value the document already marks, call
   `session.proposals.answer`; they are disabled while marks can't be changed
   and while the cleaned pages show. `focusGate` puts focus on the heading. The
   gate's words sit in one constant, to change easily.
+- `ProposedPlaces`, `samePlace` (ProposedPlaces.tsx): the open document's
+  proposed places on each page, outlined faintly and dashed, the one stepped
+  to from the gate filled (`data-proposed="current"`). `samePlace` tells two
+  places of one value apart, a box by its page and box.
 - `useDownloadRules` (DownloadWarning.tsx): Download and the values hidden in
   other documents. For a document not approved, Download, "Download preview"
   too, is off while a proposal waits, while the document is checked and after
@@ -705,12 +710,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   type in every view. A row's line says its type and "3 places", or "Place 2
   of 3" while one is shown; the arrows step through them. The row of the
   mark clicked on its page, or stepped to, is tinted and brought into view;
-  a retyped row moves to its new group with focus on its type. A view picker switches between
-  "This document", "Whole project" and "New". "Whole project"
-  (`MarksPanel.tsx:ProjectList`) lists the values hidden across the project and
-  how many places and documents each reaches; with none it says that
-  approving a document hides its values across the project, and that each
-  other document that shows them asks. Delete on a row removes it while
+  a retyped row moves to its new group with focus on its type. Delete on a row removes it while
   marks can be changed (`MarksPanel.tsx:removeOnDelete`). Under its tab, while a
   document has a findings panel, its heading is for screen readers only. With no
   marks it says how to make one.

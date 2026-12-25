@@ -207,16 +207,20 @@ test("while a document is still checked, Approve and its Download are off, and s
   await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
 });
 
-test("the gate's arrows step through every proposed place in page order, selecting each one's row", async ({ page }) => {
+test("each row's arrows step through its value's places in page order, and the page draws every proposed place, the one shown stronger", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aJaneRoe, "Person");
   await markText(page, 1, aAccount, "Financial account");
   await approve(page, asks());
   await show(page, "letter-b.pdf");
-  const steps = proposalGate(page).getByRole("group", { name: "Proposed places" });
-  const next = steps.getByRole("button", { name: "Next proposed place" });
-  const previous = steps.getByRole("button", { name: "Previous proposed place" });
-  await expect(steps).toContainText("4 places");
+  const drawn = page.locator("#page-1 [data-proposed]");
+  const current = page.locator('#page-1 [data-proposed="current"]');
+  // Four places, "Jane / Roe" across a line drawn in two parts; none is shown yet.
+  await expect(drawn).toHaveCount(5);
+  await expect(current).toHaveCount(0);
+  const jane = gateRow(page, "Jane Roe");
+  const account = gateRow(page, "1234 5678");
+  await expect(jane).toContainText("Person · 2 places");
   // A step brings its place into view: from the foot of the page, back up to the letter's name.
   const pane = page.getByRole("main");
   const bottom = await pane.evaluate((main) => {
@@ -224,29 +228,32 @@ test("the gate's arrows step through every proposed place in page order, selecti
     return main.scrollTop;
   });
   expect(bottom).toBeGreaterThan(0);
+  const next = jane.getByRole("button", { name: "Next place of Jane Roe" });
   await next.click();
-  await expect(steps).toContainText("1 of 4");
+  await expect(jane).toContainText("Place 1 of 2");
+  await expect(jane).toHaveAttribute("aria-current", "true");
+  await expect(current).toHaveCount(1);
   await expect.poll(() => pane.evaluate((main) => main.scrollTop)).toBeLessThan(bottom);
-  await expect(gateRow(page, "Jane Roe")).toHaveAttribute("aria-current", "true");
   await next.click();
+  await expect(jane).toContainText("Place 2 of 2");
+  await expect(current).toHaveCount(2);
+  await expect(page.locator(".sr-only[aria-live=polite]", { hasText: "Place 2 of 2, page 1" })).toBeAttached();
+  // Round from the last place to the first, and back.
   await next.click();
-  await expect(steps).toContainText("3 of 4");
-  await expect(gateRow(page, "1234 5678")).toHaveAttribute("aria-current", "true");
-  await expect(gateRow(page, "Jane Roe")).not.toHaveAttribute("aria-current");
-  // Round from the first place to the last.
-  for (let back = 0; back < 3; back++) await previous.click();
-  await expect(steps).toContainText("4 of 4");
-  await expect(page.locator(".sr-only[aria-live=polite]", { hasText: "4 of 4, page 1" })).toBeAttached();
+  await expect(jane).toContainText("Place 1 of 2");
+  await jane.getByRole("button", { name: "Previous place of Jane Roe" }).click();
+  await expect(jane).toContainText("Place 2 of 2");
   // Choosing a row goes to its first place.
-  await gateRow(page, "Jane Roe").getByRole("button", { name: "Jane Roe", exact: true }).click();
-  await expect(steps).toContainText("1 of 4");
+  await account.getByRole("button", { name: "1234 5678", exact: true }).click();
+  await expect(account).toContainText("Place 1 of 2");
+  await expect(account).toHaveAttribute("aria-current", "true");
+  await expect(jane).not.toHaveAttribute("aria-current");
+  await expect(jane).toContainText("Person · 2 places");
   // An answer to another row leaves the place shown where it is.
-  await next.click();
-  await next.click();
-  await expect(gateRow(page, "1234 5678")).toHaveAttribute("aria-current", "true");
-  await gateRow(page, "Jane Roe").getByRole("button", { name: "Keep Jane Roe visible" }).click();
-  await expect(gateRow(page, "1234 5678")).toHaveAttribute("aria-current", "true");
-  await expect(steps).toContainText("2 of 2");
+  await jane.getByRole("button", { name: "Keep Jane Roe visible" }).click();
+  await expect(account).toContainText("Place 1 of 2");
+  await expect(account).toHaveAttribute("aria-current", "true");
+  await expect(drawn).toHaveCount(2);
 });
 
 test("a part of an image is proposed with its picture, and Hide covers every copy of it", async ({ page }) => {
@@ -256,13 +263,14 @@ test("a part of an image is proposed with its picture, and Hide covers every cop
   await approve(page, asks());
 
   await show(page, "logo-b.pdf");
-  const row = gateRow(page, "Redacted · 3 places");
+  // The only row: its name is the picture.
+  const row = proposalGate(page).getByRole("listitem");
+  await expect(row).toContainText("Redacted · 3 places");
   await expect(row.getByRole("img", { name: "Part of an image" })).toBeVisible();
   // The arrows step through its three places, though all are on one page.
-  const steps = proposalGate(page).getByRole("group", { name: "Proposed places" });
-  for (const at of ["1 of 3", "2 of 3", "3 of 3"]) {
-    await steps.getByRole("button", { name: "Next proposed place" }).click();
-    await expect(steps).toContainText(at);
+  for (const at of ["Place 1 of 3", "Place 2 of 3", "Place 3 of 3"]) {
+    await row.getByRole("button", { name: "Next place of Part of an image" }).click();
+    await expect(row).toContainText(at);
   }
   await row.getByRole("button", { name: "Hide Part of an image" }).click();
   await expect(marks(page)).toHaveText([/Box.*· 3 places/]);
@@ -416,9 +424,8 @@ test("a value that one document stops hiding stays hidden while another hides it
   // Hidden in letter-b.pdf, so removing it keeps it visible here: nothing is proposed.
   await expect(proposalGate(page)).toHaveCount(0);
   await approve(page, undefined);
-  await page.getByRole("button", { name: "Whole project" }).click();
-  await expect(page.getByRole("group", { name: "Hidden in this project" }).getByRole("listitem")).toHaveText([/Jane Roe.*2 places in 1 document/]);
 
+  // Still hidden across the project: a document added now is asked.
   await addDocuments(page, oneWordPdf);
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
 });

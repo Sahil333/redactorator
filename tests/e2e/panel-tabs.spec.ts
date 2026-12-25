@@ -130,11 +130,10 @@ test("a found value picked to merge on the page with Marks in front brings Findi
   await expect(announced(page, `${account} picked, 1 picked`)).toBeAttached();
 });
 
-test("the marks just accepted show, whatever view and folds the Marks tab was left with", async ({ page }) => {
+test("the marks just accepted show, whatever folds the Marks tab was left with", async ({ page }) => {
   await reviewed(page);
   await marksTab(page).click();
   await marksPanel(page).getByRole("button", { name: "Person · 1" }).click();
-  await marksPanel(page).getByRole("button", { name: "New", exact: true }).click();
   await findingsTab(page).click();
   await accept(page, 2);
   await expect(marksPanel(page).getByRole("listitem")).toHaveCount(3);

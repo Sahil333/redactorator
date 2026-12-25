@@ -16,18 +16,6 @@ export interface Reach {
   readonly documents: number;
 }
 
-/** How many places, in how many documents, each value is marked, by key. */
-export function reachOf(project: Project): Map<string, Reach> {
-  const reach = new Map<string, Reach>();
-  for (const document of joined(project)) {
-    const keys = document.marks.flatMap((mark) => markKey(mark) ?? []);
-    for (const key of new Set(keys)) {
-      const { places = 0, documents = 0 } = reach.get(key) ?? {};
-      reach.set(key, { places: places + keys.filter((each) => each === key).length, documents: documents + 1 });
-    }
-  }
-  return reach;
-}
 
 /** Where a key was found in one document's stored text. */
 export interface TextPlace {

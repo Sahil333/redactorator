@@ -395,10 +395,11 @@ test("Keep visible keeps a value in one document only", async ({ page }) => {
   await expect(proposalGate(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
   await expect(newMarksStrip(page)).toHaveCount(0);
-  // The value is still hidden across the project.
-  await page.getByRole("button", { name: "Whole project" }).click();
-  await expect(page.getByRole("group", { name: "Hidden in this project" }).getByRole("listitem")).toHaveText([/Jane Roe.*1 place in 1 document/]);
-  await page.getByRole("button", { name: "This document" }).click();
+  // The value is still hidden across the project: a document added now is asked.
+  await addDocuments(page, oneWordPdf);
+  await show(page, "one-word.pdf");
+  await expect(proposalGate(page).getByRole("listitem").filter({ hasText: "Jane Roe" })).toBeVisible();
+  await show(page, "letter-b.pdf");
 
   await markText(page, 1, bStatement, "Redacted");
   const output = await applyAndDownload(page);
@@ -508,8 +509,6 @@ test("a value its only document stops hiding, once approved so, is no longer hid
 
   await approve(page, undefined);
   await expect(inExplorer(page, "letter-b.pdf")).not.toContainText("to check");
-  await page.getByRole("button", { name: "Whole project" }).click();
-  await expect(page.getByText("Nothing is hidden across the project yet.")).toBeVisible();
 });
 
 test("a value's type is the one it was last approved with, as the other documents are asked", async ({ page }) => {
@@ -816,8 +815,6 @@ test("cancelling the approval heads-up approves nothing and asks no other docume
   await show(page, "letter-b.pdf");
   await expect(marks(page)).toHaveCount(0);
   await expect(proposalGate(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Whole project" }).click();
-  await expect(page.getByText("Nothing is hidden across the project yet.")).toBeVisible();
 });
 
 test("an approval reaches OCR text in a joined scan, which is asked about it", async ({ page }) => {

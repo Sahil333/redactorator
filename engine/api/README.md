@@ -128,7 +128,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   (including `"updating"`, while documents are prepared again for this
   build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
   `writtenStandIns`, `warnings` (for each document, what the check found in the last file
-  written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`, `reach`,
+  written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`,
   `proposals`: per joined document from its first search, its
   `DocumentProposals`; `approveRefused`, the code the open document's
   approval is refused with now, when it is; `documentStatus`: per document, its removed kinds, the ids of
@@ -146,7 +146,7 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `StandInRow`: one row of the Stand-ins tab, for a stand-in in use: the
   stand-in, its spellings with its own first (each a key and a text, so a
   spelling can be split off), its record's type, and `reach`,
-  its places and documents in the shape `reach` has for a value.
+  its places and documents (`Reach`).
   `SessionState.standIns` holds the rows in Pseudonymise, in the order the
   stand-ins were given, none in Redact, and `"unreadable"` in both modes while
   the table can't be read.

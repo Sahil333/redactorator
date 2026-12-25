@@ -1,7 +1,6 @@
 import type { DocumentDetection, DocumentStatus, SessionState, StageReview, UndoStep } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
 import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
-import { reachOf } from "../../model/spread";
 import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
@@ -239,7 +238,6 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     warnings: view.parts.warnings,
     standIns: standInRows(view),
     can: can(view),
-    reach: reachOf(project),
     proposals: proposalsState(view),
     ...(approveRefused === undefined ? {} : { approveRefused }),
     documentStatus: documentStatus(view),

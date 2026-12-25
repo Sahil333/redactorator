@@ -126,8 +126,6 @@ export interface SessionState {
     /** Whether `restore.text` is taken: not while the table of stand-ins can't be read. */
     readonly restore: boolean;
   };
-  /** How far each hidden value reaches, by its key: the places marked, and the documents they are in. */
-  readonly reach: ReadonlyMap<string, Reach>;
   /**
    * Per joined document, the values hidden in other documents that stand readable in it, not yet
    * answered, and how its search for them went (docs/designs/phased-workbench.md, section 9).

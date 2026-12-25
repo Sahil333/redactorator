@@ -54,7 +54,7 @@ parts into the published `SessionState`.
     `parts`, as the gate and selectors read them.
 - `selectors.ts`
   - `sessionState(view, folder)`: the Session's part of the published state,
-    including `can`, `reach`, `proposals` (per joined document, from its
+    including `can`, `proposals` (per joined document, from its
     first search), `approveRefused` (the gate's code for approving the open
     document, when it is refused), the Stand-ins tab's rows (`standInRows`)
     and, per document, `detection`.

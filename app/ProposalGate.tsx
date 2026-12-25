@@ -1,13 +1,14 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { DocumentProposals } from "../engine/api/state";
 import type { PageModel } from "../engine/model/document";
 import type { Box, PageIndex } from "../engine/model/geometry";
-import { byPlace, firstPage, type MarkTarget } from "../engine/model/marks";
+import { firstPage, type MarkTarget } from "../engine/model/marks";
 import { markTypeLabel } from "../engine/model/markTypes";
 import type { Proposal, ProposalAnswer } from "../engine/model/proposals";
 import { plural } from "./marks";
 import { pageFrameId } from "./pageGeometry";
-import { StepArrow, stepArrows, stepFrom } from "./PlaceSteps";
+import { placesText, PlaceSteps } from "./PlaceSteps";
+import { samePlace, type ProposedPlace } from "./ProposedPlaces";
 
 const GATE_ID = "proposal-gate";
 
@@ -55,48 +56,6 @@ function ImagePart({ image, box, pageWidth }: { readonly image: ImageData | unde
   return <canvas ref={canvasRef} role="img" aria-label={words.image} className="max-h-12 max-w-full rounded border border-rule" />;
 }
 
-interface GatePlace {
-  readonly key: string;
-  readonly target: MarkTarget;
-}
-
-const sameBox = (a: Box, b: Box) => a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
-
-/** `byPlace` ranks boxes on a page alike, so it cannot tell two places apart. */
-function samePlace(a: MarkTarget, b: MarkTarget): boolean {
-  if (a.kind === "box" || b.kind === "box") return a.kind === "box" && b.kind === "box" && a.page === b.page && sameBox(a.box, b.box);
-  return a.pieces[0].page === b.pieces[0].page && a.pieces[0].start === b.pieces[0].start;
-}
-
-/** Every proposed place, in page order, with the value it is of. */
-function placesOf(values: readonly Proposal[]): GatePlace[] {
-  return values.flatMap(({ key, places }) => places.map((target) => ({ key, target }))).toSorted(byPlace);
-}
-
-/** The gate's arrows through every proposed place, and "3 of 5", or "5 places" before the first step; said to a screen reader as each step lands. */
-function GateSteps({ count, at, page, onStep }: { readonly count: number; readonly at: number | undefined; readonly page: PageIndex | undefined; readonly onStep: (at: number) => void }) {
-  return (
-    <div role="group" aria-label="Proposed places" className="flex min-w-0 flex-1 items-center gap-0.5 text-xs">
-      {[stepArrows.previous, stepArrows.next].map((arrow) => (
-        <button
-          key={arrow.label}
-          type="button"
-          aria-label={`${arrow.label} proposed place`}
-          title={`${arrow.label} place`}
-          onClick={() => onStep(stepFrom(at, arrow.by, count))}
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-paper-sunk"
-        >
-          <StepArrow path={arrow.path} />
-        </button>
-      ))}
-      <span aria-hidden="true">{at === undefined ? plural(count, "place") : `${at + 1} of ${count}`}</span>
-      <span aria-live="polite" className="sr-only">
-        {at === undefined || page === undefined ? "" : `${at + 1} of ${count}, page ${page + 1}`}
-      </span>
-    </div>
-  );
-}
-
 interface ProposalGateProps {
   readonly proposals: DocumentProposals | undefined;
   /** Whether answers are taken now. */
@@ -106,34 +65,43 @@ interface ProposalGateProps {
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
   /** By page index. */
   readonly pages: readonly PageModel[];
+  /** The place stepped to, which the page draws stronger, while one is. */
+  readonly shown: ProposedPlace | undefined;
+  readonly onShow: (place: ProposedPlace) => void;
 }
 
 interface ProposalRowProps extends Pick<ProposalGateProps, "canAnswer" | "onAnswer" | "pageImages" | "pages"> {
   readonly proposal: Proposal;
-  readonly selected: boolean;
-  readonly onSelect: () => void;
+  /** The place of it stepped to, while one is. */
+  readonly at: number | undefined;
+  readonly onStep: (at: number) => void;
 }
 
-function ProposalRow({ proposal, selected, onSelect, canAnswer, onAnswer, pageImages, pages }: ProposalRowProps) {
+const buttonStyle = "rounded border border-ink px-2 py-0.5 text-xs disabled:opacity-40";
+
+/** A value's row: its name, which goes to its first place, its type and places with the arrows through them, and Hide beside Keep visible. */
+function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pages }: ProposalRowProps) {
   const [first] = proposal.places;
   const page = first === undefined ? undefined : firstPage(first);
   const name = proposal.image === undefined ? proposal.text : words.image;
-  const kind = [markTypeLabel(proposal.typeHere ?? proposal.type), plural(proposal.places.length, "place"), ...(proposal.hideOnly ? [words.partly] : [])].join(" · ");
+  const shownPlace = at === undefined ? undefined : proposal.places[at];
+  const kind = [markTypeLabel(proposal.typeHere ?? proposal.type), placesText(proposal.places.length, at), ...(proposal.hideOnly ? [words.partly] : [])].join(" · ");
   return (
-    <li aria-current={selected ? "true" : undefined} className="flex items-start gap-2 border-t border-accent/30 px-3 py-2 aria-[current=true]:bg-paper-raised">
-      <div className="min-w-0 flex-1">
-        <button type="button" onClick={onSelect} className="block min-h-6 max-w-full truncate text-left leading-6 hover:underline">
-          {first?.kind === "box" && page !== undefined ? <ImagePart image={pageImages.get(page)} box={first.box} pageWidth={pages[page]?.width ?? 1} /> : name}
-        </button>
-        <span className="block text-xs text-ink-muted">{kind}</span>
+    <li aria-current={at === undefined ? undefined : "true"} className="group px-4 py-2 aria-[current=true]:bg-mark-wash">
+      <button type="button" onClick={() => onStep(0)} className="block min-h-6 max-w-full truncate text-left leading-6 hover:underline">
+        {first?.kind === "box" && page !== undefined ? <ImagePart image={pageImages.get(page)} box={first.box} pageWidth={pages[page]?.width ?? 1} /> : name}
+      </button>
+      <div className="flex items-center text-xs text-ink-muted">
+        <span className="min-h-6 leading-6">{kind}</span>
+        <PlaceSteps name={name} count={proposal.places.length} at={at} page={shownPlace && firstPage(shownPlace)} onStep={onStep} />
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
+      <div className="mt-1 flex items-center gap-1.5">
         <button
           type="button"
           aria-label={`${words.hide} ${name}`}
           disabled={!canAnswer}
           onClick={() => onAnswer([proposal.key], "hide")}
-          className="rounded border border-ink px-2 py-0.5 text-xs enabled:hover:bg-paper-sunk disabled:opacity-40"
+          className={`${buttonStyle} bg-ink text-paper enabled:hover:bg-ink/85`}
         >
           {words.hide}
         </button>
@@ -143,7 +111,7 @@ function ProposalRow({ proposal, selected, onSelect, canAnswer, onAnswer, pageIm
             aria-label={`Keep ${name} visible`}
             disabled={!canAnswer}
             onClick={() => onAnswer([proposal.key], "keep")}
-            className="rounded px-2 py-0.5 text-xs text-ink-muted underline enabled:hover:text-ink disabled:opacity-40"
+            className={`${buttonStyle} enabled:hover:bg-paper-sunk`}
           >
             {words.keep}
           </button>
@@ -156,53 +124,41 @@ function ProposalRow({ proposal, selected, onSelect, canAnswer, onAnswer, pageIm
 /**
  * The gate at the top of the Marks panel (docs/designs/phased-workbench.md, section 9): each value
  * hidden in another document that stands readable here and is not answered, with Hide and Keep
- * visible, Hide all, and arrows through every proposed place in page order, each step selecting
- * its row and bringing the place into view. A value already marked here offers Hide alone, in the
- * type it is marked with here. Nothing while there are none.
+ * visible, and Hide all. Each row's arrows step through its places, bringing each into view, where
+ * the page draws it stronger. A value already marked here offers Hide alone, in the type it is
+ * marked with here. Nothing while there are none.
  */
-export function ProposalGate({ proposals, pages, ...row }: ProposalGateProps) {
+export function ProposalGate({ proposals, shown, onShow, pages, ...row }: ProposalGateProps) {
   const headingId = useId();
-  // The place shown, not its index: an answer to another row changes the list under it.
-  const [shown, setShown] = useState<GatePlace | undefined>(undefined);
   const values = proposals?.values ?? [];
-  const places = placesOf(values);
-  const found = shown === undefined ? -1 : places.findIndex((place) => place.key === shown.key && samePlace(place.target, shown.target));
-  const at = found === -1 ? undefined : found;
   if (values.length === 0) return undefined;
-  const step = (to: number) => {
-    const place = places[to];
-    if (place === undefined) return;
-    setShown(place);
-    showPlace(pages[firstPage(place.target)], place.target);
+  const step = (proposal: Proposal, to: number) => {
+    const target = proposal.places[to];
+    if (target === undefined) return;
+    onShow({ key: proposal.key, target });
+    showPlace(pages[firstPage(target)], target);
   };
   return (
-    <section id={GATE_ID} aria-labelledby={headingId} className="mx-4 mb-2 rounded-md border border-accent/40 bg-accent-wash">
-      <h3 id={headingId} tabIndex={-1} className="px-3 pt-2 font-semibold">
-        {words.heading}
-      </h3>
-      <div className="flex items-center gap-2 px-3 py-1.5">
-        <GateSteps count={places.length} at={at} page={at === undefined ? undefined : shown && firstPage(shown.target)} onStep={step} />
+    <section id={GATE_ID} aria-labelledby={headingId} className="pb-1">
+      <div className="flex items-start justify-between gap-2 px-4">
+        <h3 id={headingId} tabIndex={-1} className="font-semibold">
+          {words.heading}
+        </h3>
         <button
           type="button"
           aria-label={`${words.hideAll}, ${plural(values.length, "value")}`}
           disabled={!row.canAnswer}
           onClick={() => row.onAnswer(values.map(({ key }) => key), "hide")}
-          className="shrink-0 rounded border border-ink px-2 py-0.5 text-xs enabled:hover:bg-paper-sunk disabled:opacity-40"
+          className={`${buttonStyle} shrink-0 enabled:hover:bg-paper-sunk`}
         >
           {words.hideAll}
         </button>
       </div>
       <ul>
-        {values.map((proposal) => (
-          <ProposalRow
-            key={proposal.key}
-            proposal={proposal}
-            selected={at !== undefined && shown?.key === proposal.key}
-            onSelect={() => step(places.findIndex(({ key }) => key === proposal.key))}
-            pages={pages}
-            {...row}
-          />
-        ))}
+        {values.map((proposal) => {
+          const at = shown === undefined ? -1 : proposal.places.findIndex((target) => samePlace({ key: proposal.key, target }, shown));
+          return <ProposalRow key={proposal.key} proposal={proposal} at={at === -1 ? undefined : at} onStep={(to) => step(proposal, to)} pages={pages} {...row} />;
+        })}
       </ul>
     </section>
   );
