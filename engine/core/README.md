@@ -97,6 +97,11 @@ through `AllowancePort` in `engine/api/facade.ts`.
     table of stand-ins can't be read, and lasts until its project closes:
     `storeLoaded`, `storeLoadFailed`, `changeStarted` and `imported` keep it,
     and `closed` removes it (`problems.ts:untilClosed`).
+  - `newer-release` is raised just after `opened` when the project's folder
+    holds `.localguard/project-4.json`, a newer release's record
+    (`library/effects/open.ts:notices`). It is kept as any raised problem is:
+    the next `storeLoaded`, `opened`, `changeStarted` or `imported` replaces
+    or clears it, and `closed` keeps it.
 - Intake (`intake.ts:intake`) skips hidden files (names starting with `.`) and
   reads the rest sorted by path. Once as many files are accepted as the budget
   allows, every later document is refused with `free-limit`; a file refused for any

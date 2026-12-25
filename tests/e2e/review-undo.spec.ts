@@ -12,7 +12,7 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox } from "./app";
+import { approve, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox, asks } from "./app";
 import { keyOf } from "../../engine/model/match";
 import {
   accept,
@@ -299,7 +299,7 @@ test("a reload keeps the review as the last undo left it, and loses its steps", 
 
 test("approving another document during a review leaves the review's steps in reach, those made before it and after it", async ({ page }) => {
   await edgesAndCopy(page);
-  // A step from before the run, which the approval ends.
+  // A step from before the run, which the open review keeps out of reach.
   await markText(page, 1, acct, "Redacted");
   await expect(marks(page)).toHaveCount(1);
   await runButton(page).click();
@@ -307,7 +307,7 @@ test("approving another document during a review leaves the review's steps in re
 
   await show(page, "edges-copy.pdf");
   await markText(page, 1, ref, "Redacted");
-  await approve(page, /hides 1 place in auto-edges\.pdf/);
+  await approve(page, asks("auto-edges.pdf"));
   await show(page, "auto-edges.pdf");
   await tickOf(page, account).uncheck();
   await saysStep(undoButton(page), "Undo", `untick ${account}`);
@@ -318,7 +318,7 @@ test("approving another document during a review leaves the review's steps in re
 
   await show(page, "edges-copy.pdf");
   await markText(page, 1, memberWord, "Redacted");
-  await approve(page, /hides 2 places in auto-edges\.pdf/);
+  await approve(page, asks("auto-edges.pdf"));
   await show(page, "auto-edges.pdf");
   await tickOf(page, member).uncheck();
   await undoButton(page).click();

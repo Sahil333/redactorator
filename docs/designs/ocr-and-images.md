@@ -11,6 +11,14 @@
     the reader found it (G15, T25, T26, T47; measured in Appendix D).
 *   **Date:** 2026-12-13
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 1 (sections 1 and 9).** T40:
+> removing a document no longer takes its id off the hidden values: the id stays in each value's
+> list of the documents that hide it, so the value is still proposed to the other documents. T43
+> stands: the same file added again takes its old id, which then comes off every value's list, so
+> the document is asked about its own old values. T5 and T14: a document added, or joining after
+> its reading, joins with no marks from the hidden values; it is searched for them and asked
+> about each one, at the gate in its Marks panel. Approving a document marks no other document.
+
 This is the design for phase 7 of the Implementation Plan
 (`docs/Implementation-Plan.md`). It covers the whole phase in one document:
 reading scanned PDFs, image files, files that arrive with another program's

@@ -2,15 +2,12 @@ import { useState } from "react";
 import { firstPage, type Mark } from "../engine/model/marks";
 import { StepArrow, stepArrows, stepFrom } from "./PlaceSteps";
 
-function fromText(from: readonly string[]): string {
-  if (from.length === 0) return "";
-  if (from.length > 2) return ` from ${from.length} other documents`;
-  return ` from ${from.join(" and ")}`;
-}
-
-/** "3 new marks from 08-client-a.pdf. Check each one, then approve this document.", for the notification area. */
-export function newMarksText(count: number, from: readonly string[]): string {
-  return `${count === 1 ? "1 new mark" : `${count} new marks`}${fromText(from)}. Check each one, then approve this document.`;
+/**
+ * "3 new marks. Check each one, then approve this document.", for the notification area: marks an
+ * earlier build's approval of another document brought, still flagged new.
+ */
+export function newMarksText(count: number): string {
+  return `${count === 1 ? "1 new mark" : `${count} new marks`}. Check each one, then approve this document.`;
 }
 
 interface NewMarksStripProps {
@@ -20,8 +17,9 @@ interface NewMarksStripProps {
 }
 
 /**
- * The strip under the Marks panel's heading that steps through the marks other documents' approval
- * brought here: "New · 1 of 3, page 1" and two arrows. Nothing while there are none.
+ * The strip under the Marks panel's heading that steps through the marks an earlier build's
+ * approval of another document brought here: "New · 1 of 3, page 1" and two arrows. Nothing while
+ * there are none.
  */
 export function NewMarksStrip({ marks, onShow }: NewMarksStripProps) {
   const [at, setAt] = useState<number | undefined>(undefined);

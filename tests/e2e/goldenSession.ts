@@ -4,6 +4,9 @@ import { expect, type Page } from "@playwright/test";
 import {
   applyAndDownload,
   approve,
+  asks,
+  hideAll,
+  proposalGate,
   crossPagePdf,
   dear,
   dragAcrossPages,
@@ -49,16 +52,19 @@ export async function goldenSession(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Redo" }).click();
 
   await show(page, "logo-a.pdf");
-  await approve(page, /hides 3 places in logo-b\.pdf/);
+  await approve(page, asks("logo-b.pdf"));
   await show(page, "one-word.pdf");
-  await approve(page, /one-word \(2\)\.pdf/);
+  await approve(page, asks("one-word (2).pdf"));
 
+  // The other documents are asked, and Hide marks the values there; Keep visible keeps one, in logo-b.pdf.
   await show(page, "one-word (2).pdf");
+  await hideAll(page);
   await markText(page, 1, dear, "Client");
   await (await openSettings(page, "Appearance")).getByText("White", { exact: true }).click();
   await page.keyboard.press("Escape");
 
   await show(page, "logo-b.pdf");
+  await proposalGate(page).getByRole("button", { name: "Keep Part of an image visible" }).click();
   await applyAndDownload(page);
   await showOriginal(page);
   // The eye in Pseudonymise gives every value its stand-in and stores the table; nothing is downloaded.

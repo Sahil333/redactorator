@@ -1,12 +1,13 @@
 // Spreading: how a mark hides its value, or its part of an image, at every other place of it in
-// its own document as it is made, and how approving a document hides its values in the project's
-// other documents. Pure functions over the project, the documents' stored readings and where the
-// engine found each value in their text; nothing reaches another document until approval.
+// its own document as it is made, and how approving a document hides its values across the
+// project. Pure functions over the project, the documents' stored readings and where the engine
+// found each value in their text. Approving changes no other document: its values are proposed
+// there (docs/designs/phased-workbench.md, sections 1 and 9).
 import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
-import { anchorOf, placesOnCopies } from "./images";
-import { markKey, markName, nextId, type Mark, type MarkTarget } from "./marks";
+import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
+import { markKey, markName, nextId, type Mark, type MarkTarget, type TextTarget } from "./marks";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 
 /** How far a hidden value reaches in the project. */
@@ -28,15 +29,6 @@ export function reachOf(project: Project): Map<string, Reach> {
   return reach;
 }
 
-/** The files whose approval brought `document`'s new marks. */
-export function newFrom(project: Project, document: ProjectDocument): string[] {
-  const hidden = new Map(project.hidden.map((value) => [value.key, value]));
-  const from = new Set(document.marks.filter((mark) => mark.isNew).flatMap((mark) => hidden.get(markKey(mark) ?? "")?.from ?? []));
-  return joined(project)
-    .filter((each) => from.has(each.id) && each.id !== document.id)
-    .map((each) => each.file);
-}
-
 /** Where a key was found in one document's stored text. */
 export interface TextPlace {
   readonly document: DocumentId;
@@ -56,26 +48,13 @@ interface ImagePlace {
 
 type Place = TextPlace | ImagePlace;
 
-/** What a spread did to one document. */
-export interface Change {
-  readonly document: DocumentId;
-  /** Places newly hidden. */
-  readonly hidden: number;
-  /** Places no longer hidden, because their value stopped being hidden. */
-  readonly shown: number;
-  /** Marks given their value's new type. */
-  readonly retyped: number;
-}
-
-export const changed = (change: Change) => change.hidden + change.shown + change.retyped > 0;
-
 /**
  * Whether a text mark of the same value already holds the whole of `place`. A mark of another
  * value, however wide, does not: the value needs a mark of its own, or approving the document
- * would find it unmarked and stop hiding it everywhere. Nor does a mark of the same value over
- * only part of the place, which would leave the rest of it visible.
+ * would find it unmarked and take the document off the value's list. Nor does a mark of the same
+ * value over only part of the place, which would leave the rest of it visible.
  */
-const markedText = (marks: readonly Mark[], { key, page, start, end }: TextPlace) =>
+export const markedText = (marks: readonly Mark[], { key, page, start, end }: Pick<TextPlace, "key" | "page" | "start" | "end">) =>
   marks.some(
     (mark) =>
       mark.target.kind === "text" &&
@@ -87,7 +66,7 @@ const markedText = (marks: readonly Mark[], { key, page, start, end }: TextPlace
 const BOX_TOLERANCE = 0.5;
 
 /** Whether a box mark already covers `box` on `page`. */
-const coveredBox = (marks: readonly Mark[], page: PageIndex, box: Box) =>
+export const coveredBox = (marks: readonly Mark[], page: PageIndex, box: Box) =>
   marks.some(
     ({ target }) =>
       target.kind === "box" &&
@@ -98,66 +77,26 @@ const coveredBox = (marks: readonly Mark[], page: PageIndex, box: Box) =>
       target.box.y1 >= box.y1 - BOX_TOLERANCE,
   );
 
-/** `marks` without those of stopped values, and each of a hidden value in that value's type, flagged new when `flag` is set. */
-function keptMarks(marks: readonly Mark[], hidden: ReadonlyMap<string, HiddenValue>, stopped: ReadonlySet<string>, flag: boolean) {
-  let shown = 0;
-  let retyped = 0;
-  const kept: Mark[] = [];
-  for (const mark of marks) {
-    const key = markKey(mark);
-    const value = key === undefined ? undefined : hidden.get(key);
-    if (key !== undefined && stopped.has(key)) shown++;
-    else if (value !== undefined && value.type !== mark.type) {
-      retyped++;
-      kept.push({ ...mark, type: value.type, isNew: mark.isNew || flag });
-    } else kept.push(mark);
-  }
-  return { marks: kept, shown, retyped };
-}
-
-/** A mark of `value` over [start, end) on a page, or undefined when that range has no boxes. */
-function textMark(id: number, value: HiddenValue, text: PageText, { page, start, end }: TextPlace, isNew: boolean): Mark | undefined {
+/** The target of a text place: its range of the page, with the boxes and letters there; undefined when that range has no boxes. */
+export function textTargetAt(text: PageText, { page, start, end }: Pick<TextPlace, "page" | "start" | "end">): TextTarget | undefined {
   const [first, ...rest] = rangeBoxes(text, start, end);
   if (first === undefined) return undefined;
   const letters = rangeText(text, start, end);
-  const piece = { page, start, end, boxes: [first, ...rest], text: letters };
-  return { id, type: value.type, linkId: "", isNew, target: { kind: "text", text: letters, pieces: [piece] } };
+  return { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [first, ...rest], text: letters }] };
+}
+
+/** The target of a place: of a text place, its range on its page; of a part of an image, its box there. */
+function targetAt(texts: readonly PageText[], place: Place, image: ImageAnchor | undefined): MarkTarget | undefined {
+  if ("box" in place) return { kind: "box", page: place.page, box: place.box, ...(image && { image }) };
+  const text = texts[place.page];
+  return text && textTargetAt(text, place);
 }
 
 /** A mark of `value` at `place`, unless a mark there already holds it. */
-function placeMark(marks: readonly Mark[], value: HiddenValue, texts: readonly PageText[], place: Place, isNew: boolean): Mark | undefined {
-  const id = nextId(marks);
-  if (!("box" in place)) {
-    const text = texts[place.page];
-    return text === undefined || markedText(marks, place) ? undefined : textMark(id, value, text, place, isNew);
-  }
-  if (coveredBox(marks, place.page, place.box)) return undefined;
-  const image = value.image && { image: value.image };
-  return { id, type: value.type, linkId: "", isNew, target: { kind: "box", page: place.page, box: place.box, ...image } };
-}
-
-/**
- * `document` with every place of each hidden value marked, unless it keeps that value visible,
- * marks of stopped values gone, and each mark of a hidden value in that value's type. Marks this
- * adds or retypes are new when `flag` is set, for the user to review.
- */
-function spreadInto(
-  document: ProjectDocument,
-  texts: readonly PageText[],
-  places: readonly Place[],
-  hidden: ReadonlyMap<string, HiddenValue>,
-  stopped: ReadonlySet<string>,
-  flag: boolean,
-): { readonly document: ProjectDocument; readonly change: Change } {
-  const { marks, shown, retyped } = keptMarks(document.marks, hidden, stopped, flag);
-  const before = marks.length;
-  const keptVisible = new Set(document.shown);
-  for (const place of places) {
-    const value = hidden.get(place.key);
-    const mark = value === undefined || keptVisible.has(place.key) ? undefined : placeMark(marks, value, texts, place, flag);
-    if (mark !== undefined) marks.push(mark);
-  }
-  return { document: { ...document, marks }, change: { document: document.id, hidden: marks.length - before, shown, retyped } };
+function placeMark(marks: readonly Mark[], value: HiddenValue, texts: readonly PageText[], place: Place): Mark | undefined {
+  const held = "box" in place ? coveredBox(marks, place.page, place.box) : markedText(marks, place);
+  const target = held ? undefined : targetAt(texts, place, value.image);
+  return target && { id: nextId(marks), type: value.type, linkId: "", isNew: false, target };
 }
 
 /** The keys of text values hidden in the project. */
@@ -170,7 +109,7 @@ export function keysToFind(project: Project, id: DocumentId): string[] {
 }
 
 /** Where each hidden part of an image falls on every copy of its image in the documents read. */
-function imagePlaces(values: Iterable<HiddenValue>, readings: ReadonlyMap<DocumentId, Reading>): ImagePlace[] {
+export function imagePlaces(values: Iterable<HiddenValue>, readings: ReadonlyMap<DocumentId, Reading>): ImagePlace[] {
   const places: ImagePlace[] = [];
   for (const { key, image } of values) {
     if (image === undefined) continue;
@@ -197,29 +136,55 @@ function ownValues(document: Pick<ProjectDocument, "id" | "marks">): Map<string,
     const key = markKey(mark);
     if (key === undefined) continue;
     const image = mark.target.kind === "box" ? mark.target.image : undefined;
-    own.set(key, { key, text: markName(mark), type: mark.type, from: document.id, ...(image && { image }) });
+    own.set(key, { key, text: markName(mark), type: mark.type, hiddenBy: [document.id], ...(image && { image }) });
   }
   return own;
 }
 
+/** `marks` with a mark at each of `places` of a value of `values` that no mark there holds yet. */
+function withPlaces(marks: readonly Mark[], values: ReadonlyMap<string, HiddenValue>, texts: readonly PageText[], places: readonly Place[]): Mark[] {
+  const spread = [...marks];
+  for (const place of places) {
+    const value = values.get(place.key);
+    const mark = value && placeMark(spread, value, texts, place);
+    if (mark !== undefined) spread.push(mark);
+  }
+  return spread;
+}
+
+/**
+ * The project's hidden values once document `id` is approved hiding `spreads`: it joins each of
+ * them, in the type it marks it with, and leaves every other. An entry goes only when this
+ * approval takes the last document off it, never because its list was already empty.
+ */
+function hiddenAfter(hidden: readonly HiddenValue[], id: DocumentId, spreads: ReadonlyMap<string, HiddenValue>): HiddenValue[] {
+  const after: HiddenValue[] = [];
+  for (const value of hidden) {
+    const own = spreads.get(value.key);
+    const hiddenBy = value.hiddenBy.filter((each) => each !== id);
+    if (own !== undefined) after.push({ ...own, hiddenBy: [...hiddenBy, id] });
+    else if (hiddenBy.length > 0 || !value.hiddenBy.includes(id)) after.push(hiddenBy.length === value.hiddenBy.length ? value : { ...value, hiddenBy });
+  }
+  const known = new Set(hidden.map(({ key }) => key));
+  return [...after, ...[...spreads.values()].filter(({ key }) => !known.has(key))];
+}
+
 export interface Approval {
   readonly project: Project;
-  /** What approving does to each other document it changes. */
-  readonly changes: readonly Change[];
-  /** What it does to the approved document itself: more places of its own values. */
-  readonly here: Change;
+  /** More places of its own values that it hides in the approved document. */
+  readonly hidden: number;
   /** The kinds preparing the approved document removed that its approval dialog has not listed before. */
   readonly removed: readonly RemovalKind[];
 }
 
 /**
- * Approves document `id`. Its values, and the parts of images its boxes lie mostly on, become
- * hidden in the whole project, in their types, and a hidden value it no longer marks where it
- * appears, and does not keep visible on purpose, stops being hidden anywhere. Every document
- * then has each hidden value marked wherever it is found; another document this changes goes
- * back to review with the changes flagged as new. `textPlaces` are where the engine found
- * `keysToFind`'s keys in every document's text; `readings` are every document's. `removed` is
- * what preparing document `id` removed, which its approval lists from then on as seen.
+ * Approves document `id`, changing it and the project's hidden values only. It hides its own
+ * values, and the parts of images its boxes lie mostly on, at every place of them in it, and
+ * never removes a mark. Those values spread: the document joins each one's entry in
+ * `project.hidden`, and leaves every other. The other documents are asked about them as
+ * proposals. `textPlaces` are where the engine found the document's own text values in its text;
+ * `readings` hold its reading. `removed` is what preparing it removed, which its approval lists
+ * from then on as seen.
  */
 export function approve(
   project: Project,
@@ -230,46 +195,22 @@ export function approve(
 ): Approval | undefined {
   const found = joined(project).find((document) => document.id === id);
   if (found === undefined) return undefined;
-  const approving = { ...found, marks: anchored(found.marks, readings.get(id)) };
-  const own = ownValues(approving);
-  const sought = new Map([...project.hidden, ...own.values()].map((value) => [value.key, value]));
-  const places: Place[] = [...textPlaces, ...imagePlaces(sought.values(), readings)];
-  const foundHere = new Set(places.filter((place) => place.document === id).map((place) => place.key));
-  // A value stops being hidden when this document no longer marks it but had it: it is in the
-  // document's text, or it came from this document (it may not be found again, as when it was
-  // marked across a page break).
-  const hadHere = (value: HiddenValue) => foundHere.has(value.key) || value.from === id;
-  const keptVisible = new Set(approving.shown);
-  const stopped = new Set(
-    project.hidden.filter((value) => !own.has(value.key) && !keptVisible.has(value.key) && hadHere(value)).map(({ key }) => key),
-  );
-  const hidden = new Map(project.hidden.filter(({ key }) => !stopped.has(key)).map((value) => [value.key, value]));
-  for (const [key, value] of own) {
-    const before = hidden.get(key);
-    hidden.set(key, before?.type === value.type ? before : value);
-  }
-
-  const changes: Change[] = [];
-  let here: Change = { document: id, hidden: 0, shown: 0, retyped: 0 };
-  // A document still being read takes no part: it joins with the values hidden as they are then.
-  const documents = everyDocument(project).map((each): ProjectDocument => {
-    if (each.ocr === "pending") return each;
-    const isApproving = each.id === id;
-    const document = isApproving ? approving : each;
-    const texts = readings.get(document.id)?.texts ?? [];
-    const spread = spreadInto(document, texts, places.filter((place) => place.document === document.id), hidden, stopped, !isApproving);
-    if (isApproving) {
-      here = spread.change;
-      const marks = spread.document.marks.map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
-      return { ...spread.document, marks, review: "approved", removedSeen: removed };
-    }
-    if (!changed(spread.change)) return each;
-    changes.push(spread.change);
-    return { ...spread.document, review: "in-review" };
-  });
+  const reading = readings.get(id);
+  const marks = anchored(found.marks, reading);
+  // Two lists: the values it hides, whose marks it never removes, and those that spread to the
+  // project. They are the same until a row can reach only its own document
+  // (docs/designs/phased-workbench.md, slice 3), whose values hide here and spread nowhere.
+  const hides = ownValues({ id, marks });
+  const spreads = hides;
+  const places: Place[] = [...textPlaces.filter((place) => place.document === id), ...imagePlaces(hides.values(), new Map(reading && [[id, reading]]))];
+  const spread = withPlaces(marks, hides, reading?.texts ?? [], places).map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
   const seen = new Set(found.removedSeen);
-  const unseen = removed.filter((kind) => !seen.has(kind));
-  return { project: { ...project, hidden: [...hidden.values()], documents }, changes, here, removed: unseen };
+  const documents = everyDocument(project).map((each): ProjectDocument => (each.id === id ? { ...each, marks: spread, review: "approved", removedSeen: removed } : each));
+  return {
+    project: { ...project, hidden: hiddenAfter(project.hidden, id, spreads), documents },
+    hidden: spread.length - marks.length,
+    removed: removed.filter((kind) => !seen.has(kind)),
+  };
 }
 
 /** The text keys of new marks: what their spread within their document looks for. */
@@ -301,27 +242,8 @@ export function spreadHere(marks: readonly Mark[], { document, made, reading, pl
   const spread = marks.map((mark) => sources.get(mark.id) ?? mark);
   for (const [at, place] of places.entries()) {
     const value = values.get(place.key);
-    const mark = value && placeMark(spread, value, reading.texts, place, false);
+    const mark = value && placeMark(spread, value, reading.texts, place);
     if (mark !== undefined) spread.push({ ...mark, id: firstId + at });
   }
   return spread.length > marks.length || own.some((mark) => sources.get(mark.id) !== mark) ? spread : undefined;
-}
-
-/**
- * Documents being added, with the project's hidden values and image parts marked wherever they
- * are found, as new. One with any is in review; one with none has not been started.
- */
-export function spreadToAdded(
-  project: Project,
-  added: readonly ProjectDocument[],
-  readings: ReadonlyMap<DocumentId, Reading>,
-  textPlaces: readonly TextPlace[],
-): ProjectDocument[] {
-  const hidden = new Map(project.hidden.map((value) => [value.key, value]));
-  const places: Place[] = [...textPlaces, ...imagePlaces(project.hidden, readings)];
-  return added.map((document) => {
-    const texts = readings.get(document.id)?.texts ?? [];
-    const spread = spreadInto(document, texts, places.filter((place) => place.document === document.id), hidden, new Set(), true);
-    return { ...spread.document, review: spread.document.marks.length > 0 ? "in-review" : "not-started" };
-  });
 }

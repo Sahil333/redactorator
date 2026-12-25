@@ -35,6 +35,8 @@ import {
   tabTo,
   toScreen,
   type PointBox,
+  asks,
+  hideAll,
 } from "./app";
 import {
   accept,
@@ -189,7 +191,7 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
   ]);
 });
 
-test("Mark all on a found value takes its row off Findings; undo, the mark's cross and Don't hide here each bring it back with its tick, type and edges", async ({ page }) => {
+test("Mark all on a found value takes its row off Findings; undo, the mark's cross and its row's Remove each bring it back with its tick, type and edges", async ({ page }) => {
   await namesRun(page, { 0: [rizvi, shams], 1: [rizvi], 2: [rizvi] });
   await rowOf(page, "Rizvi").getByRole("button", { name: "Change the type of Rizvi" }).focus();
   await page.keyboard.press("Enter");
@@ -228,19 +230,10 @@ test("Mark all on a found value takes its row off Findings; undo, the mark's cro
   await pressCross(page, "Hasan Rizvi", 1, [122.7, 79.1, 186.7, 95.6]);
   await isBack();
 
-  // Hidden across the project once an approval says so, the value can be kept visible here.
   await markIt();
-  await tab(page, "Findings").click();
-  await closeReview(page);
-  await approve(page, undefined);
-  await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
-  await tab(page, "Marks").click();
-  await markRow(page, "Hasan Rizvi").getByRole("button", { name: /^Don't hide Hasan Rizvi/ }).click();
-  await tab(page, "Findings").click();
-  await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-places", "3");
-  await expect(tickOf(page, "Rizvi")).toBeChecked();
-  await undo(page, "Don't hide Hasan Rizvi here");
+  await markRow(page, "Hasan Rizvi").getByRole("button", { name: /^Remove mark Hasan Rizvi/ }).click();
+  await isBack();
+  await undo(page, "remove Hasan Rizvi");
   await expect(rowOf(page, "Rizvi")).toHaveCount(0);
 });
 
@@ -388,12 +381,14 @@ test("a mark made after another document was approved during the run can be undo
   await markText(page, 1, follows, "Redacted");
   await show(page, "names-copy.pdf");
   await markText(page, 1, parkRoad, "Address");
-  await approve(page, /hides 1 place in merge-names\.pdf/);
+  await approve(page, asks("merge-names.pdf"));
 
   await show(page, "merge-names.pdf");
+  // The approval changed nothing here; Hide marks the address during the run.
+  await expect(tab(page, "Marks")).toHaveText("Marks 1");
+  await tab(page, "Marks").click();
+  await hideAll(page);
   await expect(tab(page, "Marks")).toHaveText("Marks 2");
-  // The approval ends the steps on marks made before it.
-  await expect(undoButton(page)).toBeDisabled();
   await markText(page, 3, calledOnThree, "Redacted");
   await undo(page, "mark called");
   await expect(tab(page, "Marks")).toHaveText("Marks 2");

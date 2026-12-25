@@ -6,8 +6,11 @@ Redactorator is a browser-only app that removes or pseudonymises personal data
 in documents. Nothing a user loads leaves the browser. Today it handles PDFs.
 
 The user marks the values to remove, by hand or with Auto mode, approves each
-document, and downloads a copy from which the marked content is deleted. Auto
-mode searches one document's text for numbers and codes with a fixed format,
+document, and downloads a copy from which the marked content is deleted.
+Approving a document changes no other document: each other document of the
+project that shows one of its values readable asks there whether to hide it,
+and a download of a file that shows one warns first
+(`docs/designs/phased-workbench.md`, section 9). Auto mode searches one document's text for numbers and codes with a fixed format,
 with the rules of the packs the project's profile chooses (the universal pack,
 five countries and three industries; the list is in
 [engine/detect/README.md](./engine/detect/README.md)). It offers what it finds
@@ -188,7 +191,10 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   stand-ins, `.localguard/stand-ins.json`, lives outside the reader folders,
   as it rests on values, not on how a build reads a PDF; it only ever gains
   records, and one that can't be read is never replaced
-  (`engine/core/stored/standIns.ts`).
+  (`engine/core/stored/standIns.ts`). A newer release's record,
+  `.localguard/project-4.json`, is never read or written; while it is there,
+  no file of a removed document is deleted, and a copy with a new id leaves
+  it out (`engine/core/stored/projects.ts`).
 - Redaction deletes text and blanks image pixels before it covers.
   `engine/pdf/write/redact.ts:redact` removes the glyphs under each mark
   (the areas are each text mark's ink band, or a drawn box) and sets image

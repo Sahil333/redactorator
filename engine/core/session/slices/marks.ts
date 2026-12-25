@@ -1,6 +1,7 @@
 import { itemKey, markKey, type Mark } from "../../../model/marks";
 import { everyDocument, withDocuments, withoutDocument, type DocumentId, type Project, type ProjectDocument } from "../../../model/project";
 import { spreadHere } from "../../../model/spread";
+import type { ProposalAnswer } from "../../../model/proposals";
 import type { Edits, SessionChange } from "../changes";
 
 export interface MarksPart {
@@ -54,6 +55,21 @@ function restored(project: Project, id: DocumentId, { marks, shown }: Edits): Pr
   return withEdits(project, id, { edits: { marks: marks.map((mark) => ({ ...mark, linkId: linkIds.get(mark.id) ?? mark.linkId })), shown }, kind: "edit" });
 }
 
+/**
+ * How an answer to proposals is kept. Hide is an edit. Keep visible changes nothing a file is
+ * written from: in a document in review it is an edit, a step of undo, and elsewhere a note, so an
+ * approved document stays approved and one not started stays so.
+ */
+export const answerKind = (answer: ProposalAnswer, review: ProjectDocument["review"] | undefined): EditKind =>
+  answer === "hide" || review === "in-review" ? "edit" : "note";
+
+/** A document's marks and kept-visible list after an answer to its proposals. */
+function answered({ marks, shown, review }: ProjectDocument, { answer, keys, marks: made }: Extract<SessionChange, { readonly type: "proposalsAnswered" }>): Edited {
+  const kind = answerKind(answer, review);
+  if (answer === "hide") return { edits: { marks: [...marks, ...made], shown }, kind };
+  return { edits: { marks, shown: [...shown, ...keys.filter((key) => !shown.includes(key))] }, kind };
+}
+
 /** A document's marks and kept-visible list after a mark command or a confirmed findings review. */
 function edited(document: ProjectDocument, change: SessionChange): Edited | undefined {
   const { marks, shown } = document;
@@ -78,10 +94,11 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
       return { edits: { marks: onItem(change.markId, (each) => ({ ...each, type: change.markType })), shown }, kind: "edit" };
     case "markRemoved": {
       const key = item(change.markId);
-      return { edits: { marks: marks.filter((each) => itemKey(each) !== key), shown }, kind: "edit" };
+      const kept = change.keep === undefined || shown.includes(change.keep) ? shown : [...shown, change.keep];
+      return { edits: { marks: marks.filter((each) => itemKey(each) !== key), shown: kept }, kind: "edit" };
     }
-    case "keptHere":
-      return { edits: { marks: marks.filter((each) => itemKey(each) !== change.key), shown: [...shown, change.key] }, kind: "edit" };
+    case "proposalsAnswered":
+      return answered(document, change);
     case "linked":
       return { edits: { marks: onItem(change.markId, (each) => ({ ...each, linkId: change.linkId })), shown }, kind: "note" };
     case "findingsApplied": {
@@ -116,12 +133,12 @@ function reanchored(project: Project, { document: id, marks, workingChanged }: E
   return { ...project, documents };
 }
 
-/** The document still being read, joined: no longer `ocr`, with the marks spread into it and its review state. */
-function joined(project: Project, { document: id, marks, review }: Extract<SessionChange, { readonly type: "documentJoined" }>): Project {
+/** The document still being read, joined: no longer `ocr`. */
+function joined(project: Project, { document: id }: Extract<SessionChange, { readonly type: "documentJoined" }>): Project {
   const documents = everyDocument(project).map((document): ProjectDocument => {
     if (document.id !== id) return document;
     const { ocr: _pending, ...rest } = document;
-    return { ...rest, marks, review };
+    return rest;
   });
   return { ...project, documents };
 }
@@ -133,14 +150,14 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
     case "markSpread":
     case "markRetyped":
     case "markRemoved":
-    case "keptHere":
+    case "proposalsAnswered":
     case "linked":
     case "findingsApplied":
       return markCommand(part, change);
     case "restored":
       return { project: restored(part.project, change.document, change), edits: counted(part.edits, [change.document]) };
     case "approved":
-      return { project: change.project, edits: counted(part.edits, change.changedDocuments) };
+      return { project: change.project, edits: counted(part.edits, [change.document]) };
     case "documentsAdded":
       return {
         project: withDocuments(part.project, change.documents),

@@ -30,6 +30,8 @@ import {
   showOriginal,
   spellingBoxes,
   standInRows,
+  asks,
+  hideAll,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -124,14 +126,15 @@ test("round trip 2: the app's own pseudonymised PDF given to Restore reads as ea
   ]);
 });
 
-test("round trip 3: a reply to document A restores to the same text after a type changed by another approval, a mark removed and made again, and a link", async ({ page }) => {
+test("round trip 3: a reply to document A restores to the same text after a type changed, a mark removed and made again, and a link", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA, fixturePath(`fixtures/${spellings}`));
-  // Approving letter-a.pdf marks "Jane Roe" as a Person in pseudonym-spellings.pdf too.
+  // Approving letter-a.pdf asks pseudonym-spellings.pdf about "Jane Roe", and Hide marks it there as a Person.
   await show(page, "letter-a.pdf");
   await markText(page, 1, janeRoe, "Person");
-  await approve(page, /hides 1 place in pseudonym-spellings.pdf/);
+  await approve(page, asks(spellings));
   await show(page, spellings);
+  await hideAll(page);
   await markText(page, 1, jRoe, "Person");
   await markText(page, 1, phone, "Phone");
   const documentA = await downloadIn(page, "Pseudonymise");
@@ -142,13 +145,16 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await restorePasted(page, reply);
   await expect(restoreResult(page)).toHaveText(before);
 
-  // CUJ 9: letter-a.pdf approved again with "Jane Roe" as an Address makes it an Address in A.
+  // CUJ 9: "Jane Roe" typed again as an Address, in letter-a.pdf, approved so, and in A.
   await show(page, spellings);
   await showOriginal(page);
   await show(page, "letter-a.pdf");
   await marks(page).getByRole("button", { name: /^Change type of / }).first().click();
   await pickType(page, "Address");
-  await approve(page, /./);
+  await approve(page, undefined);
+  await show(page, spellings);
+  await marks(page).filter({ hasText: "Jane Roe" }).getByRole("button", { name: /^Change type of / }).click();
+  await pickType(page, "Address");
   // CUJ 10: "J. Roe" unmarked and marked again.
   await show(page, spellings);
   await marks(page).filter({ hasText: "J. Roe" }).getByRole("button", { name: /^Remove mark / }).click();

@@ -6,16 +6,18 @@ import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, 
 import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
-import type { Mark, MarkTarget, TextPiece } from "../../model/marks";
+import { markKey, type Mark, type MarkTarget, type TextPiece } from "../../model/marks";
 import { modelSpec, type KindId } from "../../model/modelSpec";
 import { isFingerprint, optionalOcrWords, optionalPictures, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
 import {
   autoRuns,
   defaultSettings,
   downloadStates,
+  everyDocument,
   isDocumentId,
   ocrSettings,
   reviewStates,
+  type DocumentId,
   type HeldFile,
   type HiddenValue,
   type Project,
@@ -37,6 +39,9 @@ const SETTINGS_FORMAT = "redactorator-settings";
 // being read (`ocr`); one without the field has joined. From Phase 7 a project may carry the files
 // removed from it (`held`), and a hidden value may lack `from`; a file without `held` has none. From
 // Phase 7 a document made from an image file carries its `format`; one without the field is a PDF.
+// From the phased workbench's slice 1 a hidden value carries the documents that hide it
+// (`documents`); one without the list, as every earlier build writes it, gets the document of its
+// `from` and every document that marks it. `from` is still written, for those builds.
 const PROJECT_VERSION = 3;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -142,13 +147,32 @@ function optionalProfile(value: unknown): { profile?: Profile } | undefined {
   return profile && { profile };
 }
 
-function parseHiddenValue(value: unknown): HiddenValue | undefined {
+/** A hidden value as stored, and its list of documents, when the file has one. */
+type StoredHiddenValue = Omit<HiddenValue, "hiddenBy"> & { readonly listed?: readonly DocumentId[]; readonly from?: DocumentId };
+
+function parseHiddenValue(value: unknown): StoredHiddenValue | undefined {
   if (!isRecord(value)) return undefined;
-  const { key, text, type, from } = value;
+  const { key, text, type, from, documents } = value;
   const anchor = optionalAnchor(value.image);
   // A value whose document was removed came from no document (Phase 7).
   if (from !== undefined && !isDocumentId(from)) return undefined;
-  return anchor && isText(key) && key !== "" && isText(text) && isText(type) ? { key, text, type, ...(from !== undefined && { from }), ...anchor } : undefined;
+  const listed = documents === undefined ? undefined : parseAll(documents, (id) => (isDocumentId(id) ? id : undefined));
+  if (documents !== undefined && listed === undefined) return undefined;
+  return anchor && isText(key) && key !== "" && isText(text) && isText(type)
+    ? { key, text, type, ...(from !== undefined && { from }), ...(listed !== undefined && { listed }), ...anchor }
+    : undefined;
+}
+
+/**
+ * Each stored value with the documents that hide it: its list, or for one an earlier build wrote
+ * without a list, the document of its `from` and every document that marks it.
+ */
+function withLists(stored: readonly StoredHiddenValue[], documents: readonly ProjectDocument[]): HiddenValue[] {
+  return stored.map(({ listed, from, ...value }) => {
+    if (listed !== undefined) return { ...value, hiddenBy: [...new Set(listed)] };
+    const marking = documents.filter(({ marks }) => marks.some((mark) => markKey(mark) === value.key)).map(({ id }) => id);
+    return { ...value, hiddenBy: [...new Set([...(from === undefined ? [] : [from]), ...marking])] };
+  });
 }
 
 function parseHeldFile(value: unknown): HeldFile | undefined {
@@ -185,11 +209,22 @@ export function parseProject(text: string): Project | StoredFileProblem {
   const held = optionalHeld(data.held);
   const { id, name, created, archived } = data;
   if (!documents || !hidden || !profile || !held || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
-  return { id, name, created, archived, documents, hidden, ...profile, ...held };
+  return { id, name, created, archived, documents, hidden: withLists(hidden, documents), ...profile, ...held };
 }
 
-export const projectJson = (project: Project): string =>
-  JSON.stringify({ format: PROJECT_FORMAT, version: PROJECT_VERSION, ...project });
+/**
+ * A hidden value as stored: its list as `documents`, and as `from`, for earlier builds, the first
+ * document of the list that is still in the project.
+ */
+function storedValue({ hiddenBy, ...value }: HiddenValue, present: ReadonlySet<DocumentId>) {
+  const from = hiddenBy.find((id) => present.has(id));
+  return { ...value, documents: hiddenBy, ...(from !== undefined && { from }) };
+}
+
+export function projectJson(project: Project): string {
+  const present = new Set(everyDocument(project).map(({ id }) => id));
+  return JSON.stringify({ format: PROJECT_FORMAT, version: PROJECT_VERSION, ...project, hidden: project.hidden.map((value) => storedValue(value, present)) });
+}
 
 // A page's text as stored: its characters, four numbers for the box of each that has one, and
 // the ranges of our layer's words with their quads and letter edges. Boxes and quads are kept to a

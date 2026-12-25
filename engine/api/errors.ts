@@ -40,7 +40,6 @@ export type ErrorCode =
   | "unsupported-file"
   | "unreadable-file"
   | "add-save-failed"
-  | "add-search-failed"
   | "add-while-approving"
   | "add-while-applying"
   // A free account's: the allowance is used up, or the server that counts documents did not answer.
@@ -55,6 +54,12 @@ export type ErrorCode =
   | "stand-ins-unreadable"
   // The documents' readings could not be had or searched, so nothing was approved.
   | "approval-failed"
+  // The document has values hidden in other documents that it has not answered, so it is not approved.
+  | "proposals-open"
+  // Where the project's hidden values stand in a document could not be found: it is not checked.
+  | "search-failed"
+  // A notice as a project opens: a newer release keeps a record of it that this one does not read.
+  | "newer-release"
   // The other places of a new mark's value in its document could not be found, so only the mark itself stands.
   | "spread-failed"
   // A fault while found values were made into marks: nothing was marked.
@@ -83,6 +88,7 @@ export type ErrorCode =
   | "unknown-project"
   | "unknown-document"
   | "unknown-mark"
+  | "unknown-proposal"
   | "page-text-missing"
   | "empty-target"
   | "empty-box"

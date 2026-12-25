@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { DocumentDetection, OcrState, SessionState } from "../engine/api/state";
+import type { DocumentDetection, DocumentProposals, OcrState, SessionState } from "../engine/api/state";
 import type { DocumentId, ProjectDocument, ReviewState } from "../engine/model/project";
 import { Spinner } from "./Spinner";
 import type { PanelWidth } from "./Splitter";
@@ -34,6 +34,27 @@ function AutoMark({ detection }: { readonly detection: DocumentDetection | undef
       <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
       Findings to review
     </span>
+  );
+}
+
+/**
+ * How a document stands against the values hidden in the project's other documents, as a small
+ * label beside its state (docs/designs/phased-workbench.md, section 9): how many it shows, being
+ * checked, or not checked. Nothing once it is checked and shows none.
+ */
+function ProposalsLabel({ proposals }: { readonly proposals: DocumentProposals | undefined }) {
+  if (proposals?.search === "searching") return <span className="text-[11px] leading-4 text-ink-muted">Checking…</span>;
+  if (proposals?.search === "failed") return <span className="text-[11px] leading-4 text-mark">Couldn't check</span>;
+  const count = proposals?.values.length ?? 0;
+  return count > 0 && <span className="rounded border border-accent/40 bg-accent-wash px-1 text-[11px] leading-4 text-accent">{count} to check</span>;
+}
+
+/** Try again, for a document whose check against the other documents failed. */
+function TryAgain({ file, onRetry }: { readonly file: string; readonly onRetry: () => void }) {
+  return (
+    <button type="button" aria-label={`Check ${file} again`} onClick={onRetry} className="mb-2 ml-3 rounded border border-rule px-2 py-0.5 text-xs hover:bg-paper-sunk">
+      Try again
+    </button>
   );
 }
 
@@ -120,6 +141,9 @@ interface ExplorerProps {
   readonly onReadNext: (id: DocumentId) => void;
   /** Auto mode on each document, for its mark. */
   readonly detection: SessionState["detection"];
+  /** Each document's proposals, for its label, and what checks one again after its check failed. */
+  readonly proposals: SessionState["proposals"];
+  readonly onCheckAgain: (id: DocumentId) => void;
   /** The PDFs being added, by name, each shown until it joins the project or is refused. */
   readonly adding: readonly string[];
   readonly active: DocumentId | undefined;
@@ -133,7 +157,7 @@ interface ExplorerProps {
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab; each can be removed. */
-export function Explorer({ id, width, documents, ocr, onReadNext, detection, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
+export function Explorer({ id, width, documents, ocr, onReadNext, detection, proposals, onCheckAgain, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
   const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
     <nav id={id} aria-label="Documents" className="flex shrink-0 flex-col overflow-y-auto bg-paper" style={{ width }}>
@@ -158,9 +182,13 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, add
                 {document.pages === 1 ? "1 page" : `${document.pages} pages`}
                 {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
               </span>
-              <span className={`rounded border px-1 text-[11px] leading-4 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
+              <span className="flex flex-wrap items-center gap-1">
+                <span className={`rounded border px-1 text-[11px] leading-4 ${reviewChip[document.review]}`}>{reviewLabel[document.review]}</span>
+                <ProposalsLabel proposals={proposals.get(document.id)} />
+              </span>
               <AutoMark detection={detection.get(document.id)} />
             </button>
+            {proposals.get(document.id)?.search === "failed" && <TryAgain file={document.file} onRetry={() => onCheckAgain(document.id)} />}
             <RemoveButton file={document.file} onRemove={() => onRemove(document)} />
           </li>
           ),

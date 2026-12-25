@@ -10,13 +10,15 @@ import { MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
 import type { CheckedPlace } from "./PageView";
 import { PageList, type StandInsShown } from "./PageList";
-import type { HiddenValue } from "../engine/model/project";
+import type { DocumentId, HiddenValue } from "../engine/model/project";
+import type { ProposalAnswer } from "../engine/model/proposals";
 import type { Reach } from "../engine/model/spread";
 import { Splitter } from "./Splitter";
 import { Thumbnails, thumbnailsWidth } from "./Thumbnails";
 import type { EngineError } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
-import type { DocumentHandle } from "../engine/api/state";
+import type { DocumentHandle, DocumentProposals } from "../engine/api/state";
+import { ProposalGate } from "./ProposalGate";
 import { FindingsPanel } from "./FindingsPanel";
 import { PanelTabs } from "./PanelTabs";
 import { NewMarksStrip } from "./NewMarks";
@@ -53,7 +55,10 @@ export interface Review {
   readonly reach: ReadonlyMap<string, Reach>;
   /** Its marks that no longer match the page, which the user marks again. */
   readonly lost: ReadonlySet<Mark["id"]>;
-  readonly onKeepHere: (mark: Mark) => void;
+  /** The values hidden in other documents that it shows, for the gate, and each document's file name. */
+  readonly proposals: DocumentProposals | undefined;
+  readonly files: ReadonlyMap<DocumentId, string>;
+  readonly onAnswer: (keys: readonly string[], answer: ProposalAnswer) => void;
 }
 
 const newInOrder = (marks: readonly Mark[]) => marks.filter((mark) => mark.isNew).toSorted(byPlace);
@@ -196,7 +201,7 @@ export function Workspace(props: WorkspaceProps) {
         <ZoomControls zoom={zoom} find={props.find} />
         {props.find.open && <SearchBar bar={props.find} locked={props.locked} search={search} marks={marks} canMark={editing} />}
       </div>
-      <SidePanel {...props} />
+      <SidePanel {...props} editable={editing} pageImages={viewer.images.original} />
     </div>
   );
 }
@@ -222,12 +227,56 @@ function useFocusInFront(front: Tabs["front"]) {
 }
 
 /**
+ * What stands under the Marks panel's heading: why nothing can be changed while the cleaned pages
+ * show, the gate of values hidden in other documents, and the strip through the new marks.
+ */
+function MarksPanelHead({ cleaned, editable, review, marks, pageImages, pages }: {
+  readonly cleaned: boolean;
+  readonly editable: boolean;
+  readonly review: Review;
+  readonly marks: Marks;
+  readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
+  readonly pages: DocumentHandle["pages"];
+}) {
+  return (
+    <>
+      {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">{marksOnOriginal}</p>}
+      <ProposalGate proposals={review.proposals} files={review.files} canAnswer={editable} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} />
+      <NewMarksStrip
+        marks={newInOrder(marks.marks)}
+        onShow={(mark) => {
+          marks.highlight(mark.id);
+          showMark(mark.id);
+        }}
+      />
+    </>
+  );
+}
+
+/**
  * The marks panel at the right, and the splitter that resizes it. While a findings review is open,
  * or a run that has a model stage goes, the findings panel is there too, each under its tab: both
  * stay in the page, so what is folded, picked or open in one is kept while the other is in front.
  * Neither changes anything while the cleaned pages show.
  */
-function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMark, images, labelling }: WorkspaceProps) {
+function SidePanel({
+  output,
+  handle,
+  marks,
+  review,
+  panel,
+  tabs,
+  widths,
+  onWidths,
+  editable,
+  images,
+  labelling,
+  pageImages,
+}: WorkspaceProps & {
+  /** Whether the marks, and the answers at the gate, can be changed now: on the original pages only. */
+  readonly editable: boolean;
+  readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
+}) {
   useFocusAfterFindings(panel !== undefined);
   useFocusInFront(tabs.front);
   // Counts the presses of Accept, each of which starts the marks panel afresh, behind the findings,
@@ -263,25 +312,17 @@ function SidePanel({ output, marks, review, panel, tabs, widths, onWidths, canMa
           id={MARKS_PANEL_ID}
           front={panel && tabs.front}
           marks={marks.marks}
-          canMark={canMark && !cleaned}
+          canMark={editable}
           hidden={review.hidden}
           reach={review.reach}
           images={images}
           typeOptions={marks.typeOptions}
           focus={marks}
           onRetype={marks.retype}
-          onKeepHere={review.onKeepHere}
           lost={review.lost}
           {...(labelling && { onLink: marks.link })}
         >
-          {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">{marksOnOriginal}</p>}
-          <NewMarksStrip
-            marks={newInOrder(marks.marks)}
-            onShow={(mark) => {
-              marks.highlight(mark.id);
-              showMark(mark.id);
-            }}
-          />
+          <MarksPanelHead cleaned={cleaned} editable={editable} review={review} marks={marks} pageImages={pageImages} pages={handle.pages} />
         </MarksPanel>
       </div>
     </>

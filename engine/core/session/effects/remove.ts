@@ -2,7 +2,9 @@
 // record is saved first; then the document's stored words and findings files are deleted through
 // the Session's save queue, behind every write still waiting; then its other files in this build's
 // tag folder, and its original. A delete that fails is tried again when the project next opens
-// (`clearRemoved`). Older builds' tag folders are left as they are.
+// (`clearRemoved`). Older builds' tag folders are left as they are. While a newer release keeps a
+// record of the project, `project-4.json`, no file of a removed document is deleted at all
+// (docs/designs/phased-workbench.md, section 10).
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { everyDocument, type DocumentId, type Project } from "../../../model/project";
@@ -15,10 +17,11 @@ import { originalPath, preparedPaths, recordsIn } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 
-/** What removal uses: where the project is kept, the gate, how changes and files land, and the reading queue. */
+/** What removal uses: where the project is kept, whether a newer release keeps a record of it, the gate, how changes and files land, and the reading queue. */
 interface RemoveHost {
   readonly store: Store;
   readonly folder: string;
+  readonly newer: boolean;
   allowed(command: "remove", document: DocumentId): Result<SessionView>;
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
@@ -54,6 +57,10 @@ export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"
     if (halting !== undefined) host.reading.resume();
     if (!at.ok) return at;
     if (document === undefined) return { ok: false, error: { code: "unknown-document" } };
+    if (host.newer) {
+      await host.flush();
+      return { ok: true, value: undefined };
+    }
     for (const path of queuedFiles(folder, id)) host.file(path, undefined);
     // Until the record has landed, the document's working copy and original stay, so a project
     // whose record could not be saved still opens with it.

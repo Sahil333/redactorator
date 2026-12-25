@@ -12,6 +12,9 @@ import {
   approveButton,
   approvalLands,
   approve,
+  asks,
+  bStatement,
+  proposalGate,
   dear,
   downloadButton,
   drawBox,
@@ -192,20 +195,26 @@ test("while the cleaned pages show the marks can't change: the Marks panel's con
   await expect(marks(page)).toHaveCount(2);
 });
 
-test("while the cleaned pages show, Don't hide here and a link id are off too", async ({ page }) => {
+test("while the cleaned pages show, the answers at the gate and a link id are off too", async ({ page }) => {
   await openApp(page, "/?label");
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, /hides 2 places/);
+  await approve(page, asks("letter-b.pdf"));
   await show(page, "letter-b.pdf");
+  await markText(page, 1, bStatement, "Redacted");
   await showCleaned(page);
 
-  await expect(marksPanel(page).getByRole("button", { name: "Don't hide JANE ROE on 2 places, page 1 here" })).toBeDisabled();
-  await expect(marksPanel(page).getByRole("textbox", { name: "Link id for JANE ROE on 2 places, page 1" })).toBeDisabled();
+  const answers = [
+    proposalGate(page).getByRole("button", { name: "Hide Jane Roe" }),
+    proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" }),
+    proposalGate(page).getByRole("button", { name: /^Hide all/ }),
+  ];
+  for (const answer of answers) await expect(answer).toBeDisabled();
+  await expect(marksPanel(page).getByRole("textbox", { name: "Link id for Statement on page 1" })).toBeDisabled();
 
   await showOriginal(page);
-  await expect(marksPanel(page).getByRole("button", { name: "Don't hide JANE ROE on 2 places, page 1 here" })).toBeEnabled();
-  await expect(marksPanel(page).getByRole("textbox", { name: "Link id for JANE ROE on 2 places, page 1" })).toBeEnabled();
+  for (const answer of answers) await expect(answer).toBeEnabled();
+  await expect(marksPanel(page).getByRole("textbox", { name: "Link id for Statement on page 1" })).toBeEnabled();
 });
 
 test("while the cleaned pages show, an open findings review can't be changed: no tick, type, Accept or Close", async ({ page }) => {

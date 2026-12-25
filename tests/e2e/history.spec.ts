@@ -32,6 +32,9 @@ import {
   toScreen,
   twoPagePdf,
   workingCopyName,
+  asks,
+  proposalGate,
+  tjStringsPdf,
 } from "./app";
 import { delayApplied, holdApprovalSearch, holdPreparation, holdRead } from "./fakes";
 
@@ -84,9 +87,9 @@ test("Undo and Redo name each step on marks, and say it to a screen reader once 
   await expect(marks(page)).toHaveText([/Jane Roe/]);
 });
 
-test("the undo of Mark all names how many places it marked, and Don't hide here names its value", async ({ page }) => {
+test("the undo of Mark all names how many places it marked, and an answer at the gate names its value", async ({ page }) => {
   await openApp(page);
-  await openPdf(page, letterA);
+  await openPdf(page, letterA, letterB);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+f");
   const bar = page.getByRole("search", { name: "Find in this document" });
@@ -96,10 +99,15 @@ test("the undo of Mark all names how many places it marked, and Don't hide here 
   await expect(marks(page)).toHaveCount(0);
   await redoes(page, "mark 2 places");
 
-  await approve(page, undefined);
-  await page.getByRole("button", { name: /^Don't hide Roe on 2 places/ }).click();
-  await undoes(page, "Don't hide Roe here");
-  await expect(marks(page)).toContainText("Place 1 of 2");
+  await approve(page, asks("letter-b.pdf"));
+  await show(page, "letter-b.pdf");
+  await proposalGate(page).getByRole("button", { name: "Hide Roe" }).click();
+  await undoes(page, "hide Roe");
+  // In a document in review, Keep visible is a step too.
+  await markText(page, 1, bStatement, "Redacted");
+  await proposalGate(page).getByRole("button", { name: "Keep Roe visible" }).click();
+  await undoes(page, "keep Roe visible");
+  await expect(proposalGate(page)).toContainText("Roe");
 });
 
 test("a mark whose value is in other places too is named alone, and its removal undone selects its first place", async ({ page }) => {
@@ -176,23 +184,26 @@ test("undo and redo after a download keep the document in review", async ({ page
   await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
 });
 
-test("undoing Don't hide here brings the value back, and marking the value again stops keeping it visible", async ({ page }) => {
-  const keepHere = page.getByRole("button", { name: "Don't hide Jane Roe on page 1 here" });
+test("undoing Keep visible brings the proposal back, and marking the value again stops keeping it visible", async ({ page }) => {
+  const keep = proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" });
   const storedProject = () => projectFile(page, firstProject);
-  const shown = ["documents", "0", "shown"];
+  const shown = ["documents", "1", "shown"];
   await openApp(page);
-  await openPdf(page, oneWordPdf);
+  await openPdf(page, oneWordPdf, tjStringsPdf);
   await markText(page, 1, janeRoe, "Person");
-  await approve(page, undefined);
+  await approve(page, asks("tj-strings.pdf"));
+  await show(page, "tj-strings.pdf");
+  // In review, so the answer is a step of undo.
+  await markText(page, 1, dear, "Redacted");
 
-  await keepHere.click();
-  await expect(marks(page)).toHaveCount(0);
+  await keep.click();
+  await expect(proposalGate(page)).toHaveCount(0);
   await undoButton(page).click();
-  await expect(marks(page)).toHaveText([/Jane Roe/]);
+  await expect(keep).toBeVisible();
   await saved(page);
   expect(await storedProject()).toHaveProperty(shown, []);
 
-  await keepHere.click();
+  await keep.click();
   await saved(page);
   expect(await storedProject()).toHaveProperty([...shown, "length"], 1);
   await markText(page, 1, janeRoe, "Person");
@@ -200,7 +211,7 @@ test("undoing Don't hide here brings the value back, and marking the value again
   expect(await storedProject()).toHaveProperty(shown, []);
 });
 
-test("approval ends undo only in the documents it changed", async ({ page }) => {
+test("approval ends undo only in its own document, and changes no other", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA, letterB, twoPagePdf);
   await show(page, "letter-b.pdf");
@@ -210,11 +221,11 @@ test("approval ends undo only in the documents it changed", async ({ page }) => 
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
 
-  await approve(page, /hides 2 places in letter-b\.pdf/);
+  await approve(page, asks("letter-b.pdf"));
 
   await expect(undoButton(page)).toBeDisabled();
   await show(page, "letter-b.pdf");
-  await expect(undoButton(page)).toBeDisabled();
+  await expect(undoButton(page)).toBeEnabled();
   await show(page, "two-pages.pdf");
   await expect(undoButton(page)).toBeEnabled();
 });

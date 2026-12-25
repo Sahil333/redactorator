@@ -67,7 +67,7 @@ export const firstPage = (target: MarkTarget): PageIndex =>
   target.kind === "box" ? target.page : target.pieces[0].page;
 
 /** Page order: by first page, and on one page text by where it starts. */
-export const byPlace = (a: Mark, b: Mark) =>
+export const byPlace = (a: Pick<Mark, "target">, b: Pick<Mark, "target">) =>
   firstPage(a.target) - firstPage(b.target) || (a.target.kind === "text" && b.target.kind === "text" ? a.target.pieces[0].start - b.target.pieces[0].start : 0);
 
 /** The marked text, or "Box". Shown only in the marks list, never sent anywhere. */

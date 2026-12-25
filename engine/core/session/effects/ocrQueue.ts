@@ -8,7 +8,6 @@ import type { PageText, Picture, PlacedImage, RemovalKind } from "../../../model
 import type { OcrPageErrorCode, OcrStopCode } from "../../../model/errors";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
 import { everyDocument, type DocumentId, type ProjectDocument } from "../../../model/project";
-import { hiddenTextKeys, spreadToAdded } from "../../../model/spread";
 import type { OcrStamp, PageWord, ReadOutcome } from "../../../ocr-protocol/messages";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
@@ -22,7 +21,6 @@ import { findOriginal, saveProject, savePrepared, type PreparedFiles } from "../
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import { marks } from "../slices/marks";
-import { findPlaces } from "./readings";
 import { preparedFilesOf } from "./reprepare";
 
 /** What the queue uses: where the project is kept, the OCR and PDF workers, the Session's state, and how changes and files land. */
@@ -30,7 +28,7 @@ interface QueueHost {
   readonly store: Store;
   readonly folder: string;
   readonly ocr: OcrClient;
-  readonly pdf: Pick<PdfClient, "match" | "prepare" | "wrap">;
+  readonly pdf: Pick<PdfClient, "prepare" | "wrap">;
   /** The host's image decoder: an image file's original is decoded and wrapped before it is prepared again (T38). */
   readonly codec: Pick<ImageCodec, "decode">;
   view(): SessionView | undefined;
@@ -193,9 +191,10 @@ export function ocrQueueOf(host: QueueHost) {
   }
 
   /**
-   * Step 6, the join: the project's hidden values as they are now spread into the document's text,
-   * with the code adding uses, in one change that removes `ocr`. The record is written first: if it
-   * cannot be, the document stays still being read and the queue stops (T14).
+   * Step 6, the join: one change that removes `ocr`, with no marks; the document is then searched
+   * for the project's hidden values, which it is asked about (docs/designs/phased-workbench.md,
+   * section 9). The record is written first: if it cannot be, the document stays still being read
+   * and the queue stops (T14).
    */
   async function join(id: DocumentId, base: Base, unread: PagesNotRead): Promise<Turn> {
     await idle();
@@ -204,14 +203,9 @@ export function ocrQueueOf(host: QueueHost) {
     const from = view()?.parts.record.present.project;
     const document = from && everyDocument(from).find((each) => each.id === id);
     if (from === undefined || document === undefined) return "halted";
-    const [first, ...rest] = base.texts;
-    if (first === undefined) return stopped("save-failed");
-    let change: SessionChange;
+    if (base.texts.length === 0) return stopped("save-failed");
+    const change: SessionChange = { type: "documentJoined", document: id, unread };
     try {
-      const places = await findPlaces(host.pdf, hiddenTextKeys(from), [{ id, texts: base.texts }]);
-      const [spread] = spreadToAdded(from, [document], new Map([[id, { texts: [first, ...rest], images: base.images }]]), places);
-      if (spread === undefined) return stopped("save-failed");
-      change = { type: "documentJoined", document: id, marks: spread.marks, review: spread.review, unread };
       await saveProject(store, { folder, project: marks({ project: from, edits: new Map() }, change).project }, READER_TAG);
     } catch {
       return stopped("save-failed");

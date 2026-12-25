@@ -4,7 +4,7 @@
 // any page leaves its notice once; the run file holds no text of the document and outlives
 // Accept. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, writeStored, type PointBox } from "./app";
+import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, writeStored, asks, hideAll, type PointBox } from "./app";
 import {
   accept,
   chooseProfile,
@@ -271,7 +271,7 @@ test("a reload while the model reads, with everything found so far marked and no
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
 });
 
-test("a mark spread in while the model reads that leaves its section with no row keeps the section and its stored hits, also once the stage has ended", async ({ page }) => {
+test("a mark made by Hide while the model reads that leaves its section with no row keeps the section and its stored hits, also once the stage has ended", async ({ page }) => {
   // auto-card.pdf's "Statement for June 2026" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
   const statementOnCard: PointBox = [72, 79.1, 126.7, 95.6];
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
@@ -284,8 +284,12 @@ test("a mark spread in while the model reads that leaves its section with no row
 
   await show(page, "auto-card.pdf");
   await markText(page, 1, statementOnCard, "Redacted");
-  await approve(page, /auto-pages\.pdf/);
+  await approve(page, asks("auto-pages.pdf"));
   await show(page, "auto-pages.pdf");
+  const tabs = page.getByRole("tablist", { name: "Findings and marks" });
+  await tabs.getByRole("tab", { name: /^Marks/ }).click();
+  await hideAll(page);
+  await tabs.getByRole("tab", { name: /^Findings/ }).click();
 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
   await expect(sectionRows(page, "Model")).toHaveCount(0);

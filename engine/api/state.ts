@@ -1,5 +1,6 @@
 import type { FileWarnings } from "../model/check";
-import type { Change, Reach } from "../model/spread";
+import type { Reach } from "../model/spread";
+import type { Proposal, ProposalAnswer } from "../model/proposals";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
 import type { NothingFound, RunRecord, Stage } from "../model/detection";
@@ -127,8 +128,13 @@ export interface SessionState {
   };
   /** How far each hidden value reaches, by its key: the places marked, and the documents they are in. */
   readonly reach: ReadonlyMap<string, Reach>;
-  /** The files whose approval brought the open document's new marks. */
-  readonly newFrom: readonly string[];
+  /**
+   * Per joined document, the values hidden in other documents that stand readable in it, not yet
+   * answered, and how its search for them went (docs/designs/phased-workbench.md, section 9).
+   */
+  readonly proposals: ReadonlyMap<DocumentId, DocumentProposals>;
+  /** Why the open document can't be approved now, when it can't. */
+  readonly approveRefused?: ErrorCode;
   /** Per document, once it is read: what preparing it removed, its lost marks' ids, and why it could not be prepared again, if it could not. */
   readonly documentStatus: ReadonlyMap<DocumentId, DocumentStatus>;
   /** Auto mode, per joined document of the project. */
@@ -195,17 +201,38 @@ export type ReviewStep =
 
 /**
  * A step on a document's marks: the user made `marks` marks, not counting the places a spread
- * added; or removed a value's marks, changed their type, or kept the value visible here ("Don't
- * hide here"). `text` is the value, absent for a box; `mark` the id of the first of the marks made,
- * or of the value's marks in page order.
+ * added; or removed a value's marks, or changed their type. `text` is the value, absent for a box;
+ * `mark` the id of the first of the marks made, or of the value's marks in page order.
  */
 export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly mark: number } & (
   | { readonly change: "marked"; readonly marks: number }
-  | { readonly change: "removed" | "type" | "keptHere" }
+  | { readonly change: "removed" | "type" }
 );
 
-/** What one undo or redo on a document acts on: a step on its marks, the Accept of a run, or a step of its open findings review. */
-export type UndoStep = EditStep | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number } | ReviewStep;
+/**
+ * An answer to proposals: Hide, or Keep visible in a document in review, of `values` values; `text`
+ * is the value's when there is one, absent for a part of an image; `mark`, the first mark Hide made.
+ */
+export interface ProposalStep {
+  readonly kind: "proposal";
+  readonly answer: ProposalAnswer;
+  readonly values: number;
+  readonly text?: string;
+  readonly mark?: number;
+}
+
+/** What one undo or redo on a document acts on: a step on its marks, an answer to its proposals, the Accept of a run, or a step of its open findings review. */
+export type UndoStep = EditStep | ProposalStep | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number } | ReviewStep;
+
+/**
+ * A document's proposals, and its search for where the project's hidden values stand in it:
+ * under way, done, or failed, when it counts as not checked. While it searches, or once it
+ * failed, `values` are those of its last search, if any.
+ */
+export interface DocumentProposals {
+  readonly search: "searching" | "done" | "failed";
+  readonly values: readonly Proposal[];
+}
 
 /** A document's run of Auto mode, its findings review and notice per stage, and what the app may do with them now. */
 export interface DocumentDetection {
@@ -255,14 +282,17 @@ export interface DocumentHandle {
   readonly pages: readonly [PageModel, ...PageModel[]];
 }
 
-/** An approval worked out and waiting for `approval.confirm` or `approval.cancel`: what it changes beyond its document's review state. */
+/**
+ * An approval worked out and waiting for `approval.confirm` or `approval.cancel`: what it does
+ * beyond its document's review state. It changes no other document.
+ */
 export interface ApprovalPlan {
   readonly planId: number;
   readonly document: DocumentId;
-  /** Per other document it changes: the places it hides, shows and retypes there. */
-  readonly changes: readonly Change[];
   /** More places of its own values that it hides in the approved document. */
-  readonly here: Change;
+  readonly hidden: number;
+  /** The other documents that will ask about its values. */
+  readonly asks: readonly DocumentId[];
   /** What preparing the approved document removed, by kind, that no earlier approval of it listed. */
   readonly removed: readonly RemovalKind[];
 }

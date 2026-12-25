@@ -37,46 +37,47 @@ const documentOf = (id: DocumentId, file: string, marks: Mark[]): ProjectDocumen
 
 const place = (document: DocumentId, key: string, page: PageIndex, start: number, end: number): TextPlace => ({ document, key, page, start, end });
 
+const projectOf = (documents: ProjectDocument[], hidden: Project["hidden"] = []): Project => ({ id: "p", name: "Letters", created: "2026-11-21T00:00:00.000Z", archived: false, hidden, documents });
+
 describe("approve", () => {
-  test("stops hiding a value its document no longer marks, though the value can't be found in its text", () => {
-    const id = newDocumentId();
-    const project: Project = {
-      id: "p",
-      name: "Letters",
-      created: "2026-11-21T00:00:00.000Z",
-      archived: false,
-      // Marked across a page break once, so no search of single pages finds it again.
-      hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", from: id }],
-      documents: [{ id, file: "a.pdf", sha256: "00", pages: 2, marks: [], review: "in-review", download: "none", shown: [], removedSeen: [], rejected: [] }],
-    };
-    expect(approve(project, id, new Map(), [], [])?.project.hidden).toEqual([]);
+  test("never removes a mark, takes the document off each value it no longer hides, and drops a value only when it took the last document off", () => {
+    const [a, b] = [newDocumentId(), newDocumentId()];
+    const value = (key: string, hiddenBy: DocumentId[]) => ({ key, text: key, type: "person", hiddenBy });
+    const text = line("Jane Roe");
+    const jane = textMark(1, "person", text, 0, 8);
+    const project = projectOf(
+      [documentOf(a, "a.pdf", [jane]), documentOf(b, "b.pdf", [])],
+      [value("jane roe", [b]), value("sam", [a, b]), value("ines", [a]), value("ana", [])],
+    );
+    const approved = approve(project, a, new Map([[a, { texts: [text], images: [] }]]), [], []);
+    expect(approved?.project.hidden).toEqual([{ ...value("jane roe", [b, a]), text: "Jane Roe" }, value("sam", [b]), value("ana", [])]);
+    expect(approved?.project.documents.find((document) => document.id === a)?.marks).toEqual([jane]);
   });
 
-  test("marks a value inside a wider mark of another value, so approving that document keeps the value hidden", () => {
+  test("changes no other document, and joins a value in the type it marks it with", () => {
     const [a, b] = [newDocumentId(), newDocumentId()];
-    const [textA, textB] = [line("1234 5678 is hers"), line("Account 1234 5678 closed")];
-    const wider = textMark(1, "other", textB, 0, 17);
-    const project: Project = {
-      id: "p",
-      name: "Letters",
-      created: "2026-11-21T00:00:00.000Z",
-      archived: false,
-      hidden: [],
-      documents: [documentOf(a, "a.pdf", [textMark(1, "financial-account", textA, 0, 9)]), documentOf(b, "b.pdf", [wider])],
-    };
-    const readings = new Map<DocumentId, Reading>([[a, { texts: [textA], images: [] }], [b, { texts: [textB], images: [] }]]);
-    const account = [place(a, "12345678", first, 0, 9), place(b, "12345678", first, 8, 17)];
+    const text = line("Jane Roe");
+    const other = documentOf(b, "b.pdf", [textMark(1, "person", text, 0, 8)]);
+    const project = projectOf([documentOf(a, "a.pdf", [textMark(1, "other", text, 0, 8)]), other], [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [b] }]);
+    const approved = approve(project, a, new Map([[a, { texts: [text], images: [] }]]), [], []);
+    expect(approved?.project.documents.find((document) => document.id === b)).toBe(other);
+    expect(approved?.project.hidden).toEqual([{ key: "jane roe", text: "Jane Roe", type: "other", hiddenBy: [b, a] }]);
+    expect(approved?.project.documents.find((document) => document.id === a)?.review).toBe("approved");
+  });
 
-    const approvedA = approve(project, a, readings, account, []);
-    const marksB = approvedA?.project.documents.find((document) => document.id === b)?.marks;
-    expect(marksB).toMatchObject([
-      { type: "other", isNew: false, target: { text: "Account 1234 5678" } },
-      { type: "financial-account", isNew: true, target: { text: "1234 5678" } },
+  test("hides its own value at every other place in it, inside a wider mark of another value too", () => {
+    const a = newDocumentId();
+    const text = line("1234 5678 and Account 1234 5678");
+    const wider = textMark(2, "other", text, 14, 31);
+    const project = projectOf([documentOf(a, "a.pdf", [textMark(1, "financial-account", text, 0, 9), wider])]);
+    const readings = new Map<DocumentId, Reading>([[a, { texts: [text], images: [] }]]);
+    const account = [place(a, "12345678", first, 0, 9), place(a, "12345678", first, 22, 31)];
+    const approved = approve(project, a, readings, account, []);
+    expect(approved?.hidden).toBe(1);
+    expect(approved?.project.documents[0]?.marks).toMatchObject([
+      { type: "financial-account", target: { text: "1234 5678" } },
+      { type: "other", target: { text: "Account 1234 5678" } },
+      { type: "financial-account", isNew: false, target: { text: "1234 5678", pieces: [{ start: 22, end: 31 }] } },
     ]);
-
-    const wholeB = place(b, "account 12345678", first, 0, 17);
-    const approvedB = approvedA && approve(approvedA.project, b, readings, [...account, wholeB], []);
-    expect(approvedB?.project.hidden.map(({ key }) => key)).toEqual(["12345678", "account 12345678"]);
-    expect(approvedB?.project.documents.find((document) => document.id === a)?.marks).toHaveLength(1);
   });
 });

@@ -32,7 +32,9 @@ export interface Editing {
   readonly review: ReviewState;
   /** Whether the Session takes an approval of the document now: not, for one, during its run of Auto mode. */
   readonly canApprove: boolean;
-  /** Approves the document, spreading its values to the project's other documents. */
+  /** Why it is refused, when values hidden in other documents wait for an answer here. */
+  readonly approveWhy?: string | undefined;
+  /** Approves the document; its values are proposed to the project's other documents. */
   readonly onApprove: () => void;
   /** Labelling mode only. */
   readonly onExportLabels: () => void;
@@ -314,7 +316,7 @@ function Approve({ editing, lock }: { readonly editing: Editing; readonly lock: 
         Approved
       </span>
     );
-  const why = lockText("approve", lock);
+  const why = lockText("approve", lock) ?? editing.approveWhy;
   return (
     <button
       type="button"

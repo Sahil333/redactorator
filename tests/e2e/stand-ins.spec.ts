@@ -28,6 +28,8 @@ import {
   writeStored,
   type PointBox,
   READER,
+  asks,
+  hideAll,
 } from "./app";
 import { runButton } from "./auto";
 import { test } from "./coverage";
@@ -85,7 +87,9 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await openPdf(page, first, second, twoValues);
   await show(page, "pseudonym-overlap-h-1.pdf");
   await markText(page, 1, [136, 79.1, 268.1, 95.6], "Person");
-  await approve(page, /hides 1 place/);
+  await approve(page, asks("pseudonym-overlap-h-2.pdf"));
+  await show(page, "pseudonym-overlap-h-2.pdf");
+  await hideAll(page);
   await show(page, "pseudonym-two-values.pdf");
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, phone, "Phone");

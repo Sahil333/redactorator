@@ -11,7 +11,7 @@ test.describe.configure({ timeout: 120_000 });
 
 /** Every step's text, in order, as section 3 of the design gives them. */
 const texts = [
-  "A project groups related documents. Hide a name once, and it's hidden in all.",
+  "A project groups related documents. Hide a name in one, and the others ask about it.",
   "With Select text, drag across a name, then choose what it is.",
   "Every value you hide is listed here.",
   "Tell Auto which countries' ID numbers to look for.",
@@ -20,7 +20,7 @@ const texts = [
   "Drag the edges to adjust the findings.",
   "Accept turns the ticked findings into marks.",
   "Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1.",
-  "Approve to hide these values in the project's other documents too. Download saves the cleaned file.",
+  "Approve when you're done: the project's other documents then ask whether to hide these values. Download saves the cleaned file.",
 ] as const;
 const endText = "That's it. The demo is deleted when you finish. Take the tour again from your account menu.";
 

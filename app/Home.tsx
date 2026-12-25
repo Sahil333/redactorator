@@ -93,7 +93,7 @@ const darkButton = `cursor-pointer rounded-md bg-ink text-paper hover:bg-ink/85 
 const steps: readonly { readonly title: string; readonly text: string; readonly marked: number }[] = [
   { title: "Add related documents", text: "A client file, a case, a study. Add them all at once.", marked: 0 },
   { title: "Hide a name once", text: "Select it in any document and say what it is.", marked: 1 },
-  { title: "It's hidden everywhere", text: "In every document of the project, and in any you add later.", marked: 3 },
+  { title: "The others ask about it", text: "Each other document of the project that shows it asks before hiding it, and so does any you add later.", marked: 3 },
 ];
 
 function Steps() {

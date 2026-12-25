@@ -30,6 +30,9 @@ import {
   toScreen,
   twoPagePdf,
   type PointBox,
+  asks,
+  flagNew,
+  hideAll,
 } from "./app";
 import { accept, checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton, throughSurface } from "./auto";
 import { test } from "./coverage";
@@ -160,11 +163,14 @@ test("a mark's cross is a small circle in its outline's colour diagonally above 
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
 });
 
-test("the cross of a new mark, which another document's approval brought, is blue as its outline is", async ({ page }) => {
+test("the cross of a new mark, which an earlier build's approval of another document brought, is blue as its outline is", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, /hides 2 places in letter-b\.pdf/);
+  await approve(page, asks("letter-b.pdf"));
+  await show(page, "letter-b.pdf");
+  await hideAll(page);
+  await flagNew(page, "letter-b.pdf");
   await show(page, "letter-b.pdf");
   // Pointing at its row shows its cross.
   const newRow = marksPanel(page).getByRole("listitem").first();

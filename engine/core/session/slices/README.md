@@ -18,7 +18,8 @@ and the facade do that.
     `warnings: WarningsPart`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
     `detection: DetectionPart`, `findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>`,
-    `undoOrder: UndoOrderPart`, `standIns: StandInsPart`, `ocr: OcrPart`.
+    `undoOrder: UndoOrderPart`, `standIns: StandInsPart`, `ocr: OcrPart`,
+    `proposals: ProposalsPart`.
   - `firstParts(project, table)`: the parts of a freshly opened Session, with
     the project's table of stand-ins as read, or `"unreadable"`.
   - `session(parts, change)`: the combined reducer; returns `parts` itself when
@@ -51,8 +52,10 @@ and the facade do that.
   `marks` and `shown` (`Edits`), its tag a `MarkStep`: an `EditStep`, which
   says what the user did, the value, unless it is a box, and the id of its
   first mark, a new mark's from the record and the others' from the marks
-  before it (`editStep`); or `{ kind: "findings", run, values, marks }`, the
-  run's id and its Accept's counts.
+  before it (`editStep`); a `ProposalStep`, an answer to proposals: its
+  answer, how many values, the value's text when it is one value with text,
+  and the first mark Hide made (`answerStep`); or `{ kind: "findings", run,
+  values, marks }`, the run's id and its Accept's counts.
 - `findings.ts`: `reviewKeeping`, the history of a document's findings
   reviews (docs/designs/review-undo.md): a snapshot is each open stage's
   `changes` (`ReviewEdits`), its tag the record's `ReviewStep`; `reviewUndo`
@@ -90,6 +93,25 @@ and the facade do that.
     written again, and a kept file shown again brings none.
   - `mode(part, change)`: the Session's mode, set by `modeSet`; Redact in
     `firstParts`.
+- `proposals.ts` (docs/designs/phased-workbench.md, section 9)
+  - `ProposalsPart`: per joined document, from its first search until it is
+    removed, its `search` (`searching`, `done` or `failed`) and `standing`,
+    where the project's hidden values stand in it as its last search that
+    landed found (`model/proposals.ts:Standing`). `firstProposals` is empty.
+  - `proposals(part, change)`: `proposalsSearching` and `proposalsFailed` set
+    each of their documents searching or failed, keeping its last `standing`;
+    `proposalsSearched` sets each document it names done, with what was
+    found; `documentRemoved` drops its document; `updateStarted` sets every
+    document searching with nothing found, since the places found may sit at
+    offsets this build no longer reads, so nothing is proposed or answered
+    until the search after the update lands. The searcher
+    (`effects/proposals.ts:landed`) drops any search under way as the update
+    starts.
+  - `proposalsIn(project, document, part)`: the document's
+    `DocumentProposals`, worked out with `model/proposals.ts:proposalsOf`, or
+    undefined before its first search. It is worked out again only when the
+    document, its search, the project's hidden values or the number of
+    documents change.
 - `approval.ts`
   - `ApprovalPart`: the `plan` waiting for its heads-up, the record it was
     worked out `from`, and the `project` record it makes.
@@ -165,12 +187,17 @@ and the facade do that.
   which the facade and the findings effect work out: the document's lost marks
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
   CUJ 7). One `markAdded` carries every mark of a search's Mark all.
-- Only `markAdded`, `markRetyped`, `markRemoved` and `keptHere`, tagged
-  `edit`, and `findingsApplied` with marks, tagged `findings` with its run's
-  id and its counts, are undoable on the marks (`index.ts:marksKeeping`). `linked` is labelling data, and
-  `findingsApplied` with no marks only adds rejected values: neither is undone,
-  counts as an edit or changes the document's review state (`marks.ts:edited`,
-  `marks.ts:withEdits` with `kind: "note"`).
+- Only `markAdded`, `markRetyped` and `markRemoved`, tagged `edit`,
+  `proposalsAnswered`, tagged `proposal`, and `findingsApplied` with marks,
+  tagged `findings` with its run's id and its counts, are undoable on the
+  marks (`index.ts:marksKeeping`). `proposalsAnswered` with `"keep"` is
+  undoable only in a document in review (`index.ts:answerStep`, by
+  `marks.ts:answerKind`, which `marks.ts:answered` keeps it by too). `linked` is labelling data,
+  `findingsApplied` with no marks only adds rejected values, and Keep visible
+  in a document not in review changes nothing a file is written from: none of
+  them is undone, counts as an edit or changes the document's review state
+  (`marks.ts:edited`, `marks.ts:answered`, `marks.ts:withEdits` with
+  `kind: "note"`). So Keep visible leaves an approved document approved.
 - `findingsApplied` adds its marks and its `rejected` keys not yet in the
   document's `rejected` list. An undo restores marks and `shown` only, so
   rejected values stay rejected (`marks.ts:withEdits`).
@@ -193,12 +220,12 @@ and the facade do that.
 - The counter is never worked out from the steps there are: `approved` empties
   a document's history, and the numbers of the steps made after it would start
   again below the document's limit, out of reach of undo (`undoOrder.ts`).
-- `approved` removes the undo and redo history of every document it changed,
-  and `reanchored` that of its document, as the snapshots hold offsets this
+- `approved` removes the undo and redo history of the approved document, the
+  one document it changes, and `reanchored` that of its document, as the snapshots hold offsets this
   build no longer reads (`history.ts:history`).
 - `documentRemoved` (docs/designs/ocr-and-images.md, T40) removes its document
-  from the record with `withoutDocument`: the file joins `held`, each hidden
-  value from it loses `from`, and its edit count goes; it changes the record,
+  from the record with `withoutDocument`: the file joins `held`, the hidden
+  values keep its id in their lists, and its edit count goes; it changes the record,
   so it is saved (`marks.ts`, `operation.ts:changesRecord`). Every other slice
   drops what it holds for the document: its undo and redo
   history and limit, its output and kept file, the open document when it is the one,
@@ -206,13 +233,13 @@ and the facade do that.
   place in the reading queue with its progress and pages not read; a queue
   stopped for a page of it interrupted twice is no longer stopped; and the
   values stand-ins found in it (`standIns.ts`), while the table of stand-ins
-  keeps every record.
+  keeps every record, and its search for proposals (`proposals.ts`).
   `approval.ts` holds nothing for it, as removal is refused while approval
-  plans or waits. `documentsAdded` takes the ids it adds out of `held`
-  (`withDocuments`).
-- `documentJoined` removes its document's `ocr` field and gives it the marks
-  spread into it and its review state, counting an edit; it changes the record,
-  so it is saved (`marks.ts:joined`, `operation.ts:changesRecord`).
+  plans or waits. `documentsAdded` takes the ids it adds out of `held` and
+  off every hidden value's list (`withDocuments`).
+- `documentJoined` removes its document's `ocr` field and changes nothing
+  else of it: it joins with no marks. It counts an edit, and it changes the
+  record, so it is saved (`marks.ts:joined`, `operation.ts:changesRecord`).
   `joinStarted` sets the operation `joining`, which `documentJoined` and
   `ocrStopped` end; neither ends any other operation, such as an update that
   started meanwhile.
@@ -228,10 +255,13 @@ and the facade do that.
   (`marks.ts:withEdits`). A `restored` change, so an undo or redo, is applied
   as an `edit` and does the same (`marks.ts:restored`).
 - `markRetyped` and `markRemoved` act on every mark of the same item, matched
-  by `itemKey`; `keptHere` removes every mark whose `itemKey` is the key and
-  adds the key to `shown` (`marks.ts:edited`).
+  by `itemKey`; `markRemoved` with `keep` also adds that key to `shown`
+  (`marks.ts:edited`).
+- `proposalsAnswered` with `"hide"` adds its marks; with `"keep"` it adds its
+  keys to `shown` and no mark (`marks.ts:answered`). It changes the record,
+  so it is saved (`operation.ts:changesRecord`).
 - Each document's edit counter rises on every edit, `restored`, `approved`
-  (for each changed document) and `documentsAdded` (`marks.ts:marks`,
+  (for the approved document), `documentsAdded` and `documentJoined` (`marks.ts:marks`,
   `marks.ts:counted`). The facade's output validity check compares against it.
 - Every change that alters the project record sets `save` to `"saving"`
   (`operation.ts:changesRecord`, `operation.ts:saveAfter`); `saved` and

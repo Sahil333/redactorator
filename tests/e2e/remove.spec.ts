@@ -37,7 +37,9 @@ import {
   standInRows,
   storedText,
   twoPagePdf,
+  hideAll,
   type PointBox,
+  asks,
 } from "./app";
 import { chooseProfile, findingRows, runButton } from "./auto";
 import { fakeOcrEngine, holdPreparation, readAs } from "./fakes";
@@ -126,9 +128,10 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   await expect(notifications(page)).toContainText(`Page 3 of ${scan} was not read. Draw boxes on it by hand.`);
   await show(page, scan);
   await markJaneRoeOnScan(page);
-  await approve(page, /one-word\.pdf/);
+  await approve(page, asks("one-word.pdf"));
   // A stand-in is given for the name, so the table has a record.
   await show(page, "one-word.pdf");
+  await hideAll(page);
   await expect(marks(page)).toContainText("Jane Roe");
   await downloadIn(page, "Pseudonymise");
   await show(page, scan);
@@ -149,22 +152,23 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   await expect.poll(() => filesOf(page, id, scan)).toEqual([]);
   const removed = await record(page);
   expect(removed.documents.map(({ file }) => file)).toEqual(["one-word.pdf"]);
-  // The other document keeps its marks, the name stays hidden with no note of where it came from, and the table is as it was.
+  // The other document keeps its marks, the name stays hidden with the removed document's id on its list but no `from`, and the table is as it was.
   expect(removed.documents[0]).toEqual(otherMarks);
   expect(removed.hidden).toEqual([expect.objectContaining({ text: "Jane Roe" })]);
   expect(removed.hidden[0]).not.toHaveProperty("from");
   expect(removed.held).toEqual([{ sha256: expect.any(String), id }]);
   expect(await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`)).toBe(standIns);
 
-  // Added again, it is read from its first page, this time with no page failing, and the name is marked where it is read.
+  // Added again, it is read from its first page, this time with no page failing, and it is asked about the name where it is read.
   engine.fromNextLoad(janeRoeOnPage2);
   await addDocuments(page, scanPdf);
   await joins(page, scan);
   expect(await documentId(page, firstProject, scan)).toBe(id);
   expect(engine.reads().slice(-3)).toEqual(["1 0", "2 0", "3 0"]);
   await expect(notifications(page)).not.toContainText("was not read");
-  await expect(inExplorer(page, scan)).toContainText("In review");
+  await expect(inExplorer(page, scan)).toContainText("1 to check");
   await show(page, scan);
+  await hideAll(page);
   await expect(marks(page)).toContainText("Jane Roe");
   await saved(page);
   expect((await record(page)).held).toBeUndefined();
@@ -189,7 +193,7 @@ test("a scan OCR could not read at all is removed and added again, and read (end
   await expect(notifications(page)).not.toContainText(couldNot);
 });
 
-test("a value approved in a removed document stays hidden: it is marked in a document added afterwards, and when the same file, added again, no longer shows it, approving it hides it still", async ({ page }) => {
+test("a value approved in a removed document stays hidden: a document added afterwards is asked about it, and when the same file, added again, no longer shows it, approving it hides it still", async ({ page }) => {
   const engine = await fakeOcrEngine(page, { pictures: janeRoeOnPage2 });
   await openApp(page, "/", { ocr: "on" });
   await openPdf(page, scanPdf);
@@ -202,8 +206,9 @@ test("a value approved in a removed document stays hidden: it is marked in a doc
   await remove(page, scan);
   await addDocuments(page, oneWordPdf);
 
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
+  await expect(inExplorer(page, "one-word.pdf")).toContainText("1 to check");
   await show(page, "one-word.pdf");
+  await hideAll(page);
   await expect(marks(page)).toContainText("Jane Roe");
 
   // The same file again, read with its own name on page 2: no "Jane Roe" in it.

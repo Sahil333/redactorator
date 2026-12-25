@@ -25,11 +25,17 @@ import {
   storedJson,
   type PointBox,
   READER,
+  asks,
+  hideAll,
+  proposalGate,
 } from "./app";
 import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
+
+/** The side panel's tab `name`, while the findings panel stands beside the marks. */
+const tab = (page: Page, name: "Findings" | "Marks"): Locator => page.getByRole("tablist", { name: "Findings and marks" }).getByRole("tab", { name: new RegExp(`^${name} \\d+$`) });
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const offsetPdf = fixturePath("fixtures/auto-offset.pdf");
@@ -260,13 +266,17 @@ test("hits no regular expression made, with edges inside words, are listed under
   ]);
 });
 
-test("a value on the Don't hide here list is offered ticked, and confirming marks it and takes it off that list", async ({ page }) => {
+test("a value kept visible is offered ticked, and confirming marks it and takes it off the list of values kept visible", async ({ page }) => {
+  const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
+  await copyFile(cardPdf, copy);
   await openApp(page);
-  await openPdf(page, cardPdf);
+  await openPdf(page, cardPdf, copy);
   await chooseProfile(page, []);
+  await show(page, "card-copy.pdf");
   await markText(page, 1, wholeCard, "Payment card");
-  await approve(page, undefined);
-  await page.getByRole("button", { name: `Don't hide ${card} on page 1 here` }).click();
+  await approve(page, asks("auto-card.pdf"));
+  await show(page, "auto-card.pdf");
+  await proposalGate(page).getByRole("button", { name: `Keep ${card} visible` }).click();
   await expect(marks(page)).toHaveCount(0);
   expect(await storedField(page, firstProject, "shown")).toEqual(["4111111111111111"]);
 
@@ -374,7 +384,7 @@ test("approving with the findings panel open is refused: Approve is disabled and
   await expect(marks(page)).toHaveCount(1);
 });
 
-test("approving another document that marks the only found value leaves an empty findings review, also after a reload, which Accept or Close ends without asking", async ({ page }) => {
+test("Hide of a value approved in another document that marks the only found value leaves an empty findings review, also after a reload, which Accept or Close ends without asking", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
   await copyFile(cardPdf, copy);
   await openApp(page);
@@ -389,11 +399,14 @@ test("approving another document that marks the only found value leaves an empty
   await show(page, "card-copy.pdf");
   await approveButton(page).click();
   const approval = page.getByRole("dialog", { name: /^Approve/ });
-  await expect(approval).toContainText("hides 1 place in auto-card.pdf");
+  await expect(approval).toContainText(asks("auto-card.pdf"));
   await approval.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible();
 
   await show(page, "auto-card.pdf");
+  await tab(page, "Marks").click();
+  await hideAll(page);
+  await tab(page, "Findings").click();
   await expect(findingsPanel(page)).toContainText(everythingMarked);
   await expect(findingsPanel(page)).toContainText("0 findings");
   await expect(findingRows(page)).toHaveCount(0);
@@ -422,7 +435,7 @@ test("approving another document that marks the only found value leaves an empty
   await approve(page, undefined);
 });
 
-test("a finding widened to a full name stays when approving another document marks the short value inside it, and the whole name is removed", async ({ page }) => {
+test("a finding widened to a full name stays when Hide of a value approved in another document marks the short value inside it, and the whole name is removed", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "names-copy.pdf");
   await copyFile(namesPdf, copy);
@@ -439,12 +452,15 @@ test("a finding widened to a full name stays when approving another document mar
   await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
 
   await show(page, "names-copy.pdf");
-  await approve(page, /hides 3 places in merge-names\.pdf/);
+  await approve(page, asks("merge-names.pdf"));
   await show(page, "merge-names.pdf");
+  await tab(page, "Marks").click();
+  await hideAll(page);
+  await tab(page, "Findings").click();
   expect(await findingOf(findingRows(page).first())).toEqual({ text: "Rizvi", identifier: "person", places: 3 });
   await confirmFindings(page, "Accept 1 finding?");
-  await expect(marks(page)).toHaveText([/^NewRizvi.* · 3 places/, /^Hasan Rizvi.* · 3 places/]);
-  await approve(page, /hides 3 places in names-copy\.pdf/);
+  await expect(marks(page)).toHaveText([/^Rizvi.* · 3 places/, /^Hasan Rizvi.* · 3 places/]);
+  await approve(page, asks("names-copy.pdf"));
   await judge(namesPdf, await applyAndDownload(page), [
     { check: "absent", values: ["Rizvi", "Hasan"] },
     { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called Priya Natarajan and"] },

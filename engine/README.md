@@ -46,7 +46,7 @@ one may import (see Invariants).
 - Subdirectories:
   - [api](./api/README.md): the public contract. `Engine`, `Library`, `Session`, `EngineState` and the error model. Types only.
   - [core](./core/README.md): `createEngine`, which holds the dispatcher, the Library, the open Session, intake, and the PDF-worker, detection and restore clients.
-  - [model](./model/README.md): the shared data model and functions over it (geometry, text, marks, matching, images, projects, spreading, ground truth). All are pure except `newDocumentId`, which calls `crypto.randomUUID()`.
+  - [model](./model/README.md): the shared data model and functions over it (geometry, text, marks, matching, images, projects, spreading, proposals, ground truth). All are pure except `newDocumentId`, which calls `crypto.randomUUID()`.
   - [storage](./storage/README.md): the `Store` port, the only route to project storage, and `sha256`.
   - [browser-store](./browser-store/README.md): `Store` over the browser's File System Access API, for the page and the workers.
   - [pdf-protocol](./pdf-protocol/README.md): the request and reply messages between the core and the PDF worker, and their parsers.

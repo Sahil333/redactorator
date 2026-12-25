@@ -32,7 +32,10 @@ write project folders.
     file without `held` has none (docs/designs/ocr-and-images.md, T40, T43).
     A document made from an image file carries its `format`, `png`, `jpeg` or
     `webp`; a document without it is a PDF, and one with any other value makes
-    the file `"damaged"` (T38).
+    the file `"damaged"` (T38). A hidden value carries `documents`, the ids of
+    the documents that hide it (`HiddenValue.hiddenBy` in the model), and
+    still `from`, for earlier builds (docs/designs/phased-workbench.md,
+    slice 1).
   - `parseTexts(text, pages)` and `textsJson(texts, readerTag, removed,
     pictures?)`: format `redactorator-text`, version 2, `{ readerTag, removed,
     pages, pictures? }`, each page `{ chars, boxes, ocrWords? }`, the quads of
@@ -126,6 +129,16 @@ write project folders.
   written before are read the new way, with no migration. A build from
   Phase 4 up to this change reads a list this build saved as it always did and
   does not offer those values; it keeps the list when it saves.
+- It stays version 3 for the phased workbench's slice 1, with no migration. A
+  hidden value gains an optional `documents`, its list. One stored without
+  it, as every earlier build writes it, is read with the document of its
+  `from` and every document that marks it; each id is listed once
+  (`project.ts:withLists`). `projectJson` writes the list as `documents` and,
+  as `from`, the first document of the list that is still in the project, or
+  no `from` when none is (`project.ts:storedValue`). An earlier build drops
+  the list when it saves, and it is worked out again on the next read. A
+  `documents` that is not a list of document ids makes the file `"damaged"`
+  (`project.ts:parseHiddenValue`).
 - A record that fails any field check makes the whole file `"damaged"`
   (`parseProject`, `parseDocument`, `parseSettings`).
 - Stored text must have one entry per page, and its boxes must account for

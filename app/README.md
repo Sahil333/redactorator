@@ -69,8 +69,9 @@ The app has three screens:
 - **Shell** (`App`, `Home`, `ProjectView`): chooses where projects are kept,
   lists projects, and opens one. The open project is kept in the URL hash
   (`#project=<id>`).
-- **Workspace** (`Workspace`, `TopBar`, `MarksPanel`, banners and dialogs): the
-  open document, its marks, approval, and the checked output with its download.
+- **Workspace** (`Workspace`, `TopBar`, `MarksPanel`, `ProposalGate`, banners
+  and dialogs): the open document, its marks, the values hidden in other
+  documents that it shows, approval, and the checked output with its download.
 - **Viewer and marking** (`PageList`, `PageView`, zoom, selection hooks): pages
   drawn from engine pixels, and marks made by drawing a box or selecting text,
   with the pointer or the keyboard.
@@ -91,6 +92,16 @@ control the lock disables carries the lock's sentence (`errors.ts:lockText`)
 as its description for a screen reader and in its hover text (`title`); the
 message area says nothing of the lock (owner, 11 December 2026). Nothing is
 added to the top bar.
+
+Proposals (docs/designs/phased-workbench.md, section 9): approving a document
+marks nothing in the project's other documents. A value it hides that another
+document shows readable is listed there, in the gate at the top of the Marks
+panel, with Hide and Keep visible, and Hide all in the gate's heading. While
+the open document has one it must answer, Approve is disabled with the
+sentence for `proposals-open` as its description; an approval whose own
+search finds one brings the Marks panel forward and puts focus on the gate's
+heading. The document list says how each document stands against them, and a
+download of a file that shows one asks first (`DownloadWarning`).
 
 Marking by hand works all the while (docs/designs/mark-during-review.md): a
 found value whose places marks cover leaves Findings, and is back once they do
@@ -185,9 +196,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   count; the first screen's drop and pick area ("Choose files" and "Choose a
   folder"), import, and the delete confirmation dialog.
 - `ProjectView` (ProjectView.tsx): the open project. It holds `TopBar`,
-  `ApproveDialog`, `Explorer`, `DocumentTabs` and `Workspace`, and wires adding
-  files, applying, approving, undo and redo, label export, setting the
-  project's profile, and removing a document: `RemoveDocumentDialog` asks
+  `ApproveDialog`, the download warning, `Explorer`, `DocumentTabs` and
+  `Workspace`, and wires adding files, applying, approving, answering
+  proposals and searching a document again, undo and redo, label export,
+  setting the project's profile, and removing a document: `RemoveDocumentDialog` asks
   first, the document's tab closes once it is removed, and a refusal shows
   its sentence in the notification area, as a rename's does.
 - `useProjectsFolder`, `Waiting` (useProjectsFolder.ts): find the remembered
@@ -428,7 +440,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   not ("23 findings are not accepted yet.", with each cleaned file made, each
   time its pages come to the front and each Download, also of a kept file or
   one with warnings; `useNotAccepted`, docs/designs/mark-during-review.md, section 5), a download that saved nothing, a failed save, a problem outside the
-  project, the open document's new marks, the warnings of the check on its
+  project, the open document's marks still flagged new, after an approval the
+  documents that now ask about its values ("Lease.pdf now asks whether to
+  hide values that this document hides."), the warnings of the check on its
   last file (`useWarnings`), and the reading's: each joined
   document's pages not read, as it joined and again as each run of Auto on
   it ends, beside Auto's result ("Pages 4, 5 and 9 of scan.pdf were
@@ -524,7 +538,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   and from the keys.
 - `namedStepOf`, `NamedStep`, `stepText`, `steppedText`, `showStepped`
   (undoSteps.ts): the words of undo and redo, for steps on marks
-  (docs/designs/mark-during-review.md, section 3) and inside a findings
+  (docs/designs/mark-during-review.md, section 3), for answers to proposals
+  ("hide Dana Whitlock", "keep Dana Whitlock visible", "hide 3 values"), and
+  inside a findings
   review (docs/designs/review-undo.md); a run's Accept has none. The Undo and
   Redo buttons' hover text and description name the next step ("Undo: mark
   Jane Roe", "Undo: untick 7788 2211"); after each, a visually hidden live
@@ -532,7 +548,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   the step's place, and the mark there, if one is left, or the row the step
   changed, at its first place, is selected, its tab brought forward and its
   group opened, focus left
-  where it was unless its panel is then behind (`ProjectView.tsx:useHistory`). `useUndoKeys` takes the keys from any
+  where it was unless its panel is then behind (`ProjectView.tsx:useHistory`).
+  Redoing a Hide selects the first mark it made; undoing one, or a Keep
+  visible either way, selects none. `useUndoKeys` takes the keys from any
   input that takes no text, such as a row's tick, and none while a modal
   dialog is open.
 - `runLine`, `reviewLine`, `PanelNotice`, `droppedSentences` (RunNotices.tsx):
@@ -548,14 +566,35 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `Menu`, `MenuItem` (Menu.tsx): a ⋯ button and its menu of items, for
   projects on Home.
 - `ApproveDialog` (ApproveDialog.tsx): the heads-up shown while an
-  `ApprovalPlan` waits: where the approval spreads, how many found values of
-  the document's open findings review stay unmarked, and under "Removed from
-  this file" the plan's `removed` kinds, one line each in the design's
-  Appendix A.3 words and order. It confirms or cancels the plan.
+  `ApprovalPlan` waits: how many more places it hides in this document, the
+  other documents that will ask about its values, which change nothing until
+  answered, and under "Removed from this file" the plan's `removed` kinds,
+  one line each in the design's Appendix A.3 words and order. It confirms or
+  cancels the plan; once a confirm lands it gives `onApproved` the plan's
+  `asks`, for the message.
+- `ProposalGate`, `focusGate` (ProposalGate.tsx): the gate at the top of the
+  Marks panel, above the new marks strip, while the open document has
+  proposals. Its heading says where the values are hidden ("Hidden in
+  Lease.pdf", "Hidden in 3 other documents", "a removed document" for one no
+  longer in the project) and holds Hide all. Each row shows the value, or for
+  a part of an image its picture cut from the drawn page, its type, its places
+  and, when the rows' sources differ, its own; a click on it brings its first
+  page into view. Hide, and Keep visible but for a value the document already
+  marks, call `session.proposals.answer`; they are disabled while marks can't
+  be changed and while the cleaned pages show. `focusGate` puts focus on the
+  heading.
+- `useDownloadWarning` (DownloadWarning.tsx): the click before a download,
+  "Download preview" too, of a file whose document has proposals: "This file
+  shows 2 values you hid in other documents", naming them, with Download
+  anyway and Review, which brings the gate forward. While the document is
+  still searched the download waits, and Download is `aria-disabled`; once
+  the search lands it warns or goes on, unless another document came in
+  front meanwhile, which ends the wait. A document whose search failed says
+  "Not checked against your other documents".
 - `NewMarksStrip`, `newMarksText`, `LabelExport`: the strip under the Marks
-  panel's heading that steps through new marks brought in by another
-  document's approval ("New · 1 of 3, page 1"), and their sentence for the
-  notification area; and the ground-truth label form.
+  panel's heading that steps through marks still flagged new, which an earlier
+  build's approval of another document brought ("New · 1 of 3, page 1"), and
+  their sentence for the notification area; and the ground-truth label form.
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `explorerWidth`,
   `useTabs`, `Tab`, `tabKey`: the tab row and the document list, which a
   `Splitter` resizes and whose names show in full on hover; each PDF being
@@ -568,7 +607,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   those still to be read (T4). The list marks a document with a run
   going, "Auto is running" with a spinner, or else with a review that has
   rows, "Findings to review" with a dot; the words are in the document's
-  button, so they are part of its name. Every row, joined or still being
+  button, so they are part of its name. Beside a document's state a label
+  says how it stands against the values hidden in the other documents: "3 to
+  check", "Checking…" or "Couldn't check", the last with a Try again button
+  named "Check <file> again" that calls `session.proposals.search`. Every row, joined or still being
   read, has a Remove button named "Remove <file>", shown while the row is
   hovered or holds focus, which asks before it removes the document. A tab is one of three kinds: a document,
   the Stand-ins tab, or a restore result. The Stand-ins tab is pinned first
@@ -645,14 +687,16 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   type and its places, which are also its description; Escape, leaving or
   blurring hides them.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, with
-  retype, remove, keep-here and link controls, its rows under a heading per
+  retype, remove and link controls, its rows under a heading per
   type in every view. A row's line says its type and "3 places", or "Place 2
   of 3" while one is shown; the arrows step through them. The row of the
   mark clicked on its page, or stepped to, is tinted and brought into view;
   a retyped row moves to its new group with focus on its type. A view picker switches between
   "This document", "Whole project" and "New". "Whole project"
   (`MarksPanel.tsx:ProjectList`) lists the values hidden across the project and
-  how many places and documents each reaches. Delete on a row removes it while
+  how many places and documents each reaches; with none it says that
+  approving a document hides its values across the project, and that each
+  other document that shows them asks. Delete on a row removes it while
   marks can be changed (`MarksPanel.tsx:removeOnDelete`). Under its tab, while a
   document has a findings panel, its heading is for screen readers only. With no
   marks it says how to make one.
@@ -887,7 +931,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   busy. The eye, while off, and Download are too, and both work with no
   marks: the document then downloads as its working copy.
 - A file the check found something in is given out: Preview shows it and
-  Download saves it with no other click, and each finding's warning says what
+  Download saves it with no other click, but for the warning that the file
+  shows values hidden in other documents (`DownloadWarning.tsx`), and each finding's warning says what
   and where, with pages counted from 1, its boxes highlighted on its page
   (`useWarnings`, through `Workspace`, `PageList` and `PageView`, as
   `data-warned`) until its Dismiss or the document's next file. A refused
@@ -902,8 +947,11 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   line says "Updating documents…" (`ProjectView.tsx:statusText`).
   `ProjectView.tsx:useEditing` defines busy as: a mark waits for its type, or
   the engine cannot apply. Approve is also disabled while the engine cannot
-  approve, as during the document's run of Auto mode; the eye and Download
-  are not.
+  approve, as during the document's run of Auto mode or while it has a
+  proposal to answer (`approveRefused`, `TopBar.tsx:Approve`); the eye and
+  Download are not.
+- The download warning names the values in the app only, in its dialog
+  (`DownloadWarning.tsx:warningOf`).
 
 ### Projects folder
 
@@ -996,7 +1044,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 ## Side Effects
 
 - Engine state changes go through the `Session`. Marks: `marks.add`, `retype`,
-  `remove`, `keepHere`. Also `labelling.link`, `labelling.exportGroundTruth`
+  `remove`. Proposals: `proposals.answer` and `proposals.search`. Also `labelling.link`, `labelling.exportGroundTruth`
   (`ProjectView.tsx:saveLabels`), `documents.add`,
   `output.apply` and `bytes`, `restore.text`, `approval.plan`, `confirm` and `cancel`,
   `history.undo` and `redo`, `profile.set` (`Patterns.tsx`), `flush`, and

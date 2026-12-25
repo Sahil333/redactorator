@@ -99,7 +99,7 @@ export const documentButtons = (page: Page) => explorer(page).getByRole("button"
 export const inExplorer = (page: Page, file: string) => explorer(page).getByRole("button", { name: new RegExp(`^${literally(file)}`) });
 
 /** The open document's marks, in the marks panel. */
-export const marks = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
+export const marks = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("listitem").and(page.locator(":not(#proposal-gate li)"));
 
 /** The messages at the bottom-right of the pages. */
 export const notifications = (page: Page) => page.getByRole("list", { name: "Notifications" });
@@ -174,11 +174,47 @@ export async function approvalLands(page: Page, headsUp: RegExp | undefined): Pr
     // A dialog that opens only to list what was removed says nothing about other places.
     if (headsUp === undefined) {
       await expect(dialog.getByRole("region", { name: "Removed from this file" })).toBeVisible();
-      await expect(dialog).not.toContainText(/hides/);
+      await expect(dialog).not.toContainText(/hides|will ask/);
     }
     await dialog.getByRole("button", { name: "Approve" }).click();
   }
   await expect(approved).toBeVisible();
+}
+
+/**
+ * The gate at the top of the Marks panel: the values hidden in other documents that the open one
+ * shows (docs/designs/phased-workbench.md, section 9).
+ */
+export const proposalGate = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("region", { name: /^Hidden in / });
+
+/** Answers every proposal of the open document with Hide all, and waits for the gate to go. */
+export async function hideAll(page: Page): Promise<void> {
+  await proposalGate(page).getByRole("button", { name: /^Hide all/ }).click();
+  await expect(proposalGate(page)).toHaveCount(0);
+}
+
+/** What the approval dialog says when `file` will ask about the approved document's values. */
+export const asks = (file: string) => new RegExp(`${literally(file)} shows some of its values`);
+
+/** The click before a download of a file that shows values hidden in other documents. */
+export const downloadWarning = (page: Page) => page.getByRole("dialog", { name: /you hid in other documents$|^Not checked against your other documents$/ });
+
+/**
+ * Flags every mark of document `file` in the first project as new, as an earlier build's approval
+ * of another document left them, and reloads.
+ */
+export async function flagNew(page: Page, file: string): Promise<void> {
+  await saved(page);
+  const path = `${await projectFolder(page, firstProject)}/.localguard/${READER}/project.json`;
+  const project = await storedJson(page, path);
+  const documents: unknown = Reflect.get(Object(project), "documents");
+  if (!Array.isArray(documents)) throw new Error("No documents");
+  for (const document of documents) {
+    const marks: unknown = Reflect.get(Object(document), "marks");
+    if (Reflect.get(Object(document), "file") === file && Array.isArray(marks)) for (const mark of marks) Reflect.set(Object(mark), "isNew", true);
+  }
+  await writeStored(page, path, JSON.stringify(project));
+  await page.reload();
 }
 
 /** Opens `file` from the explorer in its tab. */

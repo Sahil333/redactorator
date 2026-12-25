@@ -10,7 +10,9 @@ an older build still finds the project as it last saw it
 (docs/designs/pdf-leak-suite.md, part 3). The one exception is removing a
 document: its files in this build's tag folder, its stored words and its
 original are deleted; older builds' tag folders keep theirs
-(docs/designs/ocr-and-images.md, T40; `../session/effects/remove.ts`).
+(docs/designs/ocr-and-images.md, T40; `../session/effects/remove.ts`). While
+the folder holds a newer release's record, below, no file of a removed
+document is deleted.
 
 - `<folder>/.localguard/project.json`, `text/<id>.json` and
   `images/<id>.json`: as the last build before reader tags wrote them; never
@@ -54,6 +56,13 @@ older build never touches it. It holds the marked values' text. Duplicating,
 moving and importing a project copy its whole `.localguard/` folder, so the
 file goes with it.
 
+`<folder>/.localguard/project-4.json`, `<folder>/.localguard/versions/` and
+`<folder>/.localguard/<tag>/findings-4/` are a newer release's record of the
+project, its versions and its findings files (docs/designs/phased-workbench.md,
+section 10). This build reads none of them. It looks only for
+`project-4.json`, for the notice that a newer release has worked on the
+project (`hasNewerRecord`).
+
 The app's settings live in `.localguard/settings.json` at the store's root.
 The files are encoded and decoded by [`../formats`](../formats/README.md).
 
@@ -93,11 +102,13 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       project, absent when none was kept, and the files refused for not being
       kept.
     - `duplicateProject(store, read, tag)`: in a new folder named by the
-      copy's id.
+      copy's id, without what only a newer release reads.
     - `writeOriginals(store, stored, added, tag, keep)`: returns the new
       `ProjectDocument`s, each with no marks and nothing `rejected`,
       `ocr: "pending"` when its `toRead` is set, and the `format` of an image
-      file. Each original keeps its chosen name, and so its type; one whose
+      file. Each original keeps its chosen name, and so its type, unless a
+      file in the folder already has it, whether the record lists that file
+      or not: then it gets ` (2)` and so on. One whose
       name leaves nothing once made safe is named `Document.pdf`, or for an
       image file `Document` with its format's ending (`imageFiles`). Once
       every file is written it asks `keep` which ids to keep,
@@ -125,7 +136,13 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       it claimed: one that holds any other, as when the picked folder changed
       during the claim, is removed and the import throws (`import-failed`).
   - Document records: `readTexts`, `readImages` and `readWorking` (from the tag
-    folder), and `findOriginal`.
+    folder), and `findOriginal(store, folder, document)`: the original, or
+    undefined when it is gone or its SHA-256 is not the one recorded. An
+    update, the reading queue, the readings a search or an approval uses,
+    opening a document and a duplicate all read the original through it.
+  - `hasNewerRecord(store, folder)`: whether the project's `.localguard/`
+    folder holds `project-4.json`; one that can't be listed counts as holding
+    it, so nothing of a removed document is deleted on a guess.
   - Settings: `loadSettings(store)` (returns `defaultSettings` when the file is
     absent) and `saveSettings(store, settings)`.
   - `unnamed(taken)`: "Unnamed (1)", "Unnamed (2)" and so on, the lowest not
@@ -183,6 +200,11 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   writes it yet.
 - An unreadable table of stand-ins is never read as an empty one, which would
   give its stand-ins to other values (`standIns.ts:readStandIns`).
+- A new original never writes over a file in the project's folder: a name is
+  free only when no file there has it, as well as no document of the record
+  (`projects.ts:writeOriginals`).
+- An original whose SHA-256 differs from the one recorded counts as missing
+  (`projects.ts:findOriginal`).
 - `writeOriginals` removes every file it started to write if any write fails,
   or `keep` throws, the original, working copy, text and images, so the folder
   never holds a file that the project does not list. The files of documents
@@ -194,6 +216,11 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   folder is copied, older tag folders included, and each copied file is read
   back and compared byte for byte; the copy throws on a mismatch
   (`copyFolder`). `duplicateProject` copies the originals with plain writes.
+  A duplicate, and an import or a move whose copy gets a new id, leave out
+  `.localguard/project-4.json`, `.localguard/versions/` and each tag folder's
+  `findings-4/`, which hold the old id, so no two projects share an id there
+  (`projects.ts:newerOnly`). A move or an import that keeps its id copies
+  them.
 - `duplicateProject` names the copy `<name> (copy)` and gives it a new id and
   creation time, in the tag folder only (`projects.ts:duplicateProject`).
 - A copy never writes over a project that is already in the target. A copy

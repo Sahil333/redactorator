@@ -5,8 +5,9 @@
 The engine's shared data model and the pure functions over it. It defines the
 types for documents, pages, text, images, marks, projects and settings, the
 parsers that turn `unknown` values (worker messages, stored JSON) into those
-types, and the rules for selecting text, matching values and spreading hidden
-values between a project's documents. The UI and the PDF worker both use these
+types, and the rules for selecting text, matching values, spreading a mark's
+value within its document, hiding values across a project and proposing them
+to its other documents. The UI and the PDF worker both use these
 functions, so a text mark is boxed the same way on screen and in the file
 (`pageText.ts` header comment).
 
@@ -401,17 +402,22 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   `Settings.ocr` (one of `ocrSettings`) is whether scanned pages and pictures
   are read, `"on"` by default. A document's optional `ocr: "pending"` says it
   is still being read; absent, it has joined (docs/designs/ocr-and-images.md,
-  T1 and T2). A hidden value's `from` names the document whose approval set
-  it; it is absent once that document was removed (T40). A document's
+  T1 and T2). A hidden value's `hiddenBy` lists the documents whose latest
+  approval hides it. A removed document's id stays on the list, so the value
+  is still proposed; an empty list, as an earlier build can leave, is proposed
+  to every document (docs/designs/phased-workbench.md, sections 1 and 9). A
+  document's `shown` holds the keys it keeps visible: answered Keep visible at
+  the gate, or whose marks were removed there. A document's
   optional `format` is that of the image file it was made from; absent, it is
   a PDF. The image is wrapped as a one-page PDF, and its cleaned file is
   written in this format (T38, T39).
 - `HeldFile` and `Project.held`: each file removed from the project, by the
   SHA-256 of its bytes and the id its document had; absent when there are
   none (T43). `withoutDocument(project, held)` removes a document: its file
-  joins `held`, and each hidden value from it loses `from`; the list of hidden
-  values keeps every value. `withDocuments(project, added)` adds documents
-  after the others and takes the ids they use out of `held`.
+  joins `held`, and the hidden values are left as they are, its id in their
+  lists. `withDocuments(project, added)` adds documents after the others and
+  takes the ids they use out of `held` and off every hidden value's list, so a
+  file added again under its old id is asked about the values it hid before.
 - `joined(project)`, `pending(project)` and `everyDocument(project)`: the
   documents list as each kind of code needs it (T3), each the same array for
   the same record. No other file reads `Project.documents`;
@@ -419,16 +425,44 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 
 ### Spreading hidden values (`spread.ts`)
 
-- `Reach`, `reachOf`, `newFrom`.
-- `TextPlace`, `Change`, `changed`.
+- `Reach`, `reachOf`.
+- `TextPlace`, `textTargetAt(text, place)`: a text place's target, or
+  undefined when its range has no boxes; `markedText`, whether a text mark of
+  the same value holds the whole of a place; `coveredBox`, whether a box mark
+  covers a box; `imagePlaces(values, readings)`, where each hidden part of an
+  image falls on every copy of its image.
 - `hiddenTextKeys`, `keysToFind`.
-- `Approval`, `approve(project, id, readings, textPlaces, removed)`. A value
-  stops being hidden when the approved document no longer marks it but holds
-  it in its text, or the value came from that document; a value without
-  `from` came from no document.
-- `spreadToAdded(project, added, readings, textPlaces)`.
+- `Approval`, `approve(project, id, readings, textPlaces, removed)`: the
+  record after approving document `id`, and `hidden`, how many more places
+  of its own values it hid there. It changes the approved document and
+  `project.hidden` only.
 - `keysOfMarks(marks)`, `SpreadHere`, `spreadHere(marks, spread)`: a new mark's spread within its own document
   (docs/designs/spread-in-document.md).
+
+### Proposals (`proposals.ts`)
+
+A proposal is a value hidden in another document of the project and readable
+in this one, which the user answers here (docs/designs/phased-workbench.md,
+section 9). `ProposalAnswer` is the user's answer, `"hide"` or `"keep"`, the one type
+the API, the Session's changes and the app share.
+
+- `Standing`: where each hidden value stands in one document, by key: each
+  place's target, and for text the letters and digits in it with their
+  offsets and boxes.
+  `standingOf(document, reading, hidden, textPlaces)` works it out from where
+  the engine found the text values and from the copies of each hidden part of
+  an image in the reading.
+- `Proposal`: a value's key, text, type and image part, its readable places
+  in page order, `hiddenIn`, the project's other documents that hide it,
+  `removed`, whether a removed document hides it or its list is empty, and
+  `hideOnly`, whether the document already marks the value somewhere.
+- `proposalsOf(project, document, standing)`: the document's proposals, in
+  the order of their first places.
+- `holdsApproval(proposals)`: whether one of them must be answered before the
+  document is approved: one that is not `hideOnly`.
+- `hideMarks(project, marks, standing, keys)`: the marks Hide makes, one at
+  each place of each value that no mark of that value holds whole, in the
+  value's type, not new, with ids following on from `marks`.
 
 ### Ground truth (`groundTruth.ts`)
 
@@ -498,8 +532,8 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 - `fingerprintOf` returns `undefined` when an image's 9 × 8 grey grid has a
   contrast below `MIN_IMAGE_CONTRAST` (12), so such an image is not listed
   (`images.ts:fingerprintOf`).
-- A new mark spreads within its own document only; nothing reaches another
-  document until its document is approved (`spread.ts` header). `spreadHere`
+- A new mark spreads within its own document only, and approving a document
+  changes no other document (`spread.ts` header). `spreadHere`
   marks each place of the new marks' values in their document that no mark of
   the same value holds, in the mark's type and not new, and for a box lying
   mostly on an image, anchors the box and marks the same part of each copy of
@@ -507,15 +541,18 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   when the marks are gone (`spread.ts:spreadHere`).
 - `approve` has these effects (`spread.ts:approve`):
   - The approved document becomes `review: "approved"`, and its marks are cleared of `isNew`.
-  - Every other document that the approval changes goes back to `review: "in-review"`, and its added or retyped marks have `isNew: true`.
+  - No other document changes: its marks, review state and `isNew` flags stay as they were.
   - Before anything spreads, each box mark of the approved document that is not
     anchored yet is anchored to the image it lies mostly on (`spread.ts:anchored`).
-  - A hidden value stops being hidden when the approved document had it but no
-    longer marks it and does not keep it visible. "Had it" means the value is
-    found in the document's text, or the value came from this document. The
-    value leaves `project.hidden`, its marks are dropped from every document, and
-    each dropped mark counts in `Change.shown` (`spread.ts:approve`,
-    `spread.ts:keptMarks`).
+  - Each of its own values, and each part of an image its boxes are anchored
+    to, is marked at every place of it in the document that no mark there
+    holds yet, in the type of the document's mark. No mark is removed
+    (`spread.ts:withPlaces`).
+  - The document joins the list of each value it marks, whose entry takes the
+    type it marks it with, and leaves the list of every other value. An entry
+    leaves `project.hidden` only when this approval takes the last document
+    off its list; an entry whose list was already empty stays
+    (`spread.ts:hiddenAfter`).
   - The approved document's `removedSeen` becomes the `removed` kinds it was
     given, and `Approval.removed` holds those not in its `removedSeen` before,
     which the approval dialog lists.
@@ -526,11 +563,17 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   block that holds an end of the selection is kept. A page left with nothing
   gets no range (`selection.ts:runningBlocks`, `selection.ts:pieceRange`).
 - Spreading skips a place that an existing mark already covers: text by its
-  range, boxes within `BOX_TOLERANCE` (0.5 pt). It also skips values that a
-  document keeps visible through `shown` (`spread.ts:placeMark`,
-  `spread.ts:spreadInto`).
-- `spreadToAdded` sets an added document to `"in-review"` when it has any marks,
-  and to `"not-started"` otherwise (`spread.ts:spreadToAdded`).
+  range, boxes within `BOX_TOLERANCE` (0.5 pt) (`spread.ts:placeMark`).
+- A document has a proposal for a value of `project.hidden` when its list
+  names another document or is empty, its key is not in the document's
+  `shown`, and it stands in the document at a readable place: for text, a
+  place with a letter or digit under no mark, whatever that mark's value; for
+  a part of an image, a place no box covers (`proposals.ts:proposalsOf`,
+  `proposals.ts:readable`). A value whose list names only this document is
+  never proposed to it.
+- A letter lies under a box mark when its box's middle is inside it, and
+  under a text mark when its offset is inside one of the mark's pieces on
+  its page (`proposals.ts:underMark`).
 - `groundTruth` always writes `schema_version: 1`, `box_unit: "pt"` and an empty
   `hidden_occurrences`. Its `countries`, `formats` and `splits` options come
   from the schema itself, so a file the app writes passes the schema
@@ -556,4 +599,5 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 
 - Run: `pnpm test`. It includes `tsc -p engine/model` and
   `pnpm exec fallow architecture --boundaries`. The unit tests that sit beside
-  this folder are `images.test.ts`, `match.test.ts` and `spread.test.ts`.
+  this folder include `images.test.ts`, `match.test.ts`, `proposals.test.ts`
+  and `spread.test.ts`.

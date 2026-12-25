@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
@@ -34,7 +35,9 @@ import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { earlierStepsText, errorText, marksOnOriginal } from "./errors";
+import { earlierStepsText, errorText, listed, marksOnOriginal } from "./errors";
+import { useDownloadWarning } from "./DownloadWarning";
+import { focusGate } from "./ProposalGate";
 import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
@@ -48,7 +51,7 @@ import { StandInsTab } from "./StandInsTab";
 import { isRemoval } from "../engine/model/stretches";
 import type { StandInsShown } from "./PageList";
 import { UndoFindingsDialog } from "./UndoFindingsDialog";
-import { usePanelTab } from "./usePanelTab";
+import { usePanelTab, type PanelTabs } from "./usePanelTab";
 import { useSaid } from "./useSaid";
 import { useUndoKeys } from "./useUndoKeys";
 import { focusSidePanel, initialWidths, Workspace, type PanelWidths, type Review } from "./Workspace";
@@ -133,17 +136,22 @@ function usePanels() {
   return { panels, togglePanel, widths, setWidths };
 }
 
-/** The open document's place in the project's review, for the workspace. */
-function reviewOf(session: Session, { project, reach, documentStatus }: SessionState, document: ProjectDocument | undefined): Review {
+/** The open document's place in the project's review, for the workspace: its proposals among it. */
+function reviewOf(session: Session, { project, reach, documentStatus, proposals }: SessionState, document: ProjectDocument | undefined): Review {
   return {
     hidden: project.hidden,
     reach,
     lost: new Set(document && documentStatus.get(document.id)?.lost),
-    onKeepHere: (mark) => {
-      if (document !== undefined) session.marks.keepHere(document.id, mark.id);
+    proposals: document && proposals.get(document.id),
+    files: new Map(everyDocument(project).map(({ id, file }) => [id, file])),
+    onAnswer: (keys, answer) => {
+      if (document !== undefined) session.proposals.answer(document.id, keys, answer);
     },
   };
 }
+
+/** What the message after an approval says: the documents that now ask about its values. */
+const askedText = (files: readonly string[]) => `${listed(files)} now ${files.length === 1 ? "asks" : "ask"} whether to hide values that this document hides.`;
 
 const documentOf = (project: Project, id: DocumentId | undefined) => joined(project).find((document) => document.id === id);
 
@@ -260,6 +268,36 @@ function useValues(
 }
 
 /**
+ * The open document's proposals in the top bar: the warning before its download, and Approve with
+ * why it is refused. An approval refused for a proposal its own search found, and Review in the
+ * warning, bring the gate forward with the focus.
+ */
+function useProposals(
+  session: Session,
+  { proposals, approveRefused }: Pick<SessionState, "proposals" | "approveRefused">,
+  active: DocumentId | undefined,
+  { panelTabs, cleaned }: { readonly panelTabs: PanelTabs; readonly cleaned: { readonly saving: boolean; readonly download: () => void } },
+) {
+  const showGate = () => {
+    flushSync(() => panelTabs.show("marks"));
+    focusGate();
+  };
+  const warning = useDownloadWarning(active, active === undefined ? undefined : proposals.get(active), cleaned.download, showGate);
+  // Download waits, as while a save runs, for the document's search.
+  const downloading = { saving: cleaned.saving || warning.waiting, onDownload: warning.onDownload };
+  const approving: Pick<Editing, "approveWhy" | "onApprove"> = {
+    ...(approveRefused === "proposals-open" && { approveWhy: errorText({ code: "proposals-open" }) }),
+    onApprove: () => {
+      if (active === undefined) return;
+      void session.approval.plan(active).then((planned) => {
+        if (!planned.ok && planned.error.code === "proposals-open") showGate();
+      });
+    },
+  };
+  return { warning, approving, downloading };
+}
+
+/**
  * Marking the open document: its findings review, its marks, undo and redo, its cleaned pages,
  * approving, and the controls the top bar shows. `away`: another kind of tab is in front of it, and
  * they are dimmed.
@@ -287,6 +325,7 @@ function useEditing(
   // Nothing changes under the cleaned pages but an approval.
   const { history, dialog: undo } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { say, review: findings.review, select: marking.select, showSelected: panelTabs.showSelected });
   const find = useFindBar(active, { away, shown: shown !== undefined });
+  const { warning, approving, downloading } = useProposals(session, opened, active, { panelTabs, cleaned });
 
   const editing: Editing = {
     tool,
@@ -294,12 +333,10 @@ function useEditing(
     markingOff: away || cleaned.shown,
     away,
     busy,
-    cleaned: { shown: cleaned.shown, making: cleaned.making, saving: cleaned.saving, onToggle: cleaned.toggle, onDownload: cleaned.download },
+    cleaned: { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, ...downloading },
     review: activeDocument?.review ?? "not-started",
     canApprove: can.approve,
-    onApprove: () => {
-      if (active !== undefined) void session.approval.plan(active);
-    },
+    ...approving,
     onExportLabels: labels.open,
   };
   // The top bar shows the document's controls once its pages show.
@@ -312,6 +349,7 @@ function useEditing(
     cleaned,
     labels: labels.dialog,
     undo,
+    warning: warning.dialog,
     said,
     panelTabs,
     images,
@@ -444,7 +482,7 @@ function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refus
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable, model }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable" | "model">,
-  { missing, activeDocument, findings, cleaned, unreadableRefusals, restore, closeTab }: {
+  { missing, activeDocument, findings, cleaned, unreadableRefusals, restore, closeTab, asked }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
@@ -454,6 +492,7 @@ function useProjectMessages(
     readonly unreadableRefusals: number;
     readonly restore: Parameters<typeof useMessages>[0]["restore"];
     readonly closeTab: (tab: Tab) => void;
+    readonly asked: Parameters<typeof useMessages>[0]["asked"];
   },
 ) {
   const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
@@ -478,7 +517,8 @@ function useProjectMessages(
     // Each refusal because the stand-ins file can't be read shows that notice again.
     problemAgain: problemUnreadable ? unreadableRefusals : 0,
     refusal,
-    newMarks: newMarksOf(activeDocument, opened.newFrom),
+    newMarks: newMarksOf(activeDocument),
+    asked,
     restore,
     modelReady,
     reading: {
@@ -512,10 +552,10 @@ function standInsShown({ writtenStandIns, standIns }: SessionState, cleanedShown
   return { written: writtenStandIns, rows: new Map(standIns === "unreadable" ? [] : standIns.map((row) => [row.standIn, row])) };
 }
 
-/** The open document's new marks for the notification area: how many, and the documents whose approval brought them. */
-function newMarksOf(document: ProjectDocument | undefined, from: readonly string[]) {
+/** The open document's marks still flagged new, for the notification area. */
+function newMarksOf(document: ProjectDocument | undefined) {
   const count = document?.marks.filter((mark) => mark.isNew).length ?? 0;
-  return document === undefined || count === 0 ? undefined : { document: document.id, count, from };
+  return document === undefined || count === 0 ? undefined : { document: document.id, count };
 }
 
 /**
@@ -589,7 +629,7 @@ export function ProjectView(props: ProjectViewProps) {
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
-  const { findings, marking, history, editing, panelTabs, tool, cleaned, labels, undo, said, images, autoOff, find, locked } = useEditing(
+  const { findings, marking, history, editing, panelTabs, tool, cleaned, labels, undo, warning, said, images, autoOff, find, locked } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents },
     settings,
@@ -597,7 +637,9 @@ export function ProjectView(props: ProjectViewProps) {
   );
   const { panels, togglePanel, widths, setWidths } = usePanels();
   const [pageInView, setPageInView] = useState<PageInView | undefined>(undefined);
+  const [asked, setAsked] = useState<{ readonly text: string } | undefined>(undefined);
   const { messages, warned, rename, removal } = useProjectMessages(props, {
+    asked,
     missing,
     activeDocument,
     findings,
@@ -641,7 +683,17 @@ export function ProjectView(props: ProjectViewProps) {
       {labels}
       {undo}
       {removal.dialog}
-      <ApproveDialog session={session} approval={props.opened.approval} documents={documents} />
+      {warning}
+      <ApproveDialog
+        session={session}
+        approval={props.opened.approval}
+        documents={documents}
+        onApproved={(asks) => {
+          const asking = new Set(asks);
+          const files = documents.filter(({ id }) => asking.has(id)).map(({ file }) => file);
+          setAsked(files.length === 0 ? undefined : { text: askedText(files) });
+        }}
+      />
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={togglePanel} />
         {panels.documents && (
@@ -653,6 +705,8 @@ export function ProjectView(props: ProjectViewProps) {
               ocr={props.opened.ocr}
               onReadNext={(id) => void session.documents.readNext(id)}
               detection={props.opened.detection}
+              proposals={props.opened.proposals}
+              onCheckAgain={(id) => void session.proposals.search(id)}
               adding={adding}
               active={tabs.inFront}
               canOpen={can.switchDocument}

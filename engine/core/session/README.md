@@ -3,7 +3,7 @@
 ## Overview
 
 The open Session: one project held open for editing. `openSession` builds the
-`Session` API (marks, history, approval, documents, viewer, detection,
+`Session` API (marks, proposals, history, approval, documents, viewer, detection,
 findings, profile, output, restore, labelling, flush, close) over a project record. Every command passes the gate first; the
 state it reads and changes is the `SessionParts` reduced by the
 [slices](./slices/README.md) from `SessionChange` records, and the asynchronous
@@ -16,6 +16,9 @@ parts into the published `SessionState`.
   - `openSession(host, opening, hold, onClosed): OpenSession`: the Session over
     `opening.project`, holding the `LockHold` until it closes, and holding
     `opening.standIns`, the project's table of stand-ins or `"unreadable"`.
+    `opening.newer`: a newer release keeps a record of the project,
+    `.localguard/project-4.json`, so no file of a removed document is deleted
+    (docs/designs/phased-workbench.md, section 10).
   - `OpenSession`: `session`, `store`, `folder`, `parts`, `begin()` and
     `ocrSettingChanged()`, which has the reading queue check the setting.
   - `SessionHost`: what the engine root gives a Session: `state()`,
@@ -27,7 +30,9 @@ parts into the published `SessionState`.
     `addCustomType`.
 - `changes.ts`
   - `SessionChange`: the union of every change to the Session's state
-    (mark commands, `undo`/`redo`/`restored`, `reviewUndo`/`reviewRedo`/
+    (mark commands, `proposalsAnswered`, and the search's
+    `proposalsSearching`, `proposalsSearched` and `proposalsFailed`,
+    `undo`/`redo`/`restored`, `reviewUndo`/`reviewRedo`/
     `reviewRestored` for the steps of a findings review, approval, adding,
     opening, applying, saving and closing records, and Auto
     mode's: a run, a findings review, notices and `profileSet`),
@@ -49,8 +54,10 @@ parts into the published `SessionState`.
     `parts`, as the gate and selectors read them.
 - `selectors.ts`
   - `sessionState(view, folder)`: the Session's part of the published state,
-    including `can`, `reach`, `newFrom`, the Stand-ins tab's rows
-    (`standInRows`) and, per document, `detection`.
+    including `can`, `reach`, `proposals` (per joined document, from its
+    first search), `approveRefused` (the gate's code for approving the open
+    document, when it is refused), the Stand-ins tab's rows (`standInRows`)
+    and, per document, `detection`.
   - `nextStep(view, document, direction)`: the step undo or redo takes next,
     its tag and the gate's command for it (see Invariants).
   - `validOutput(view)`: the output while it still matches what it was written
@@ -60,7 +67,8 @@ parts into the published `SessionState`.
 - Subdirectories
   - [Slices](./slices/README.md): pure reducers for `SessionParts`.
   - [Effects](./effects/README.md): opening, applying, approving, adding,
-    readings, saving, and Auto mode's runs, findings reviews and profile.
+    readings, proposals, saving, and Auto mode's runs, findings reviews and
+    profile.
 
 ## Invariants
 
@@ -73,10 +81,11 @@ parts into the published `SessionState`.
   read yet, or a run of Auto or a findings review is on it
   (`remove-while-busy`, `gate.ts:removing`); for every other command, a document still being read
   (`still-reading`) for `add`, `mark`, `history`, `open`, `apply`, `approve`,
-  `run` and the findings commands (docs/designs/ocr-and-images.md, T3 and T4), an update or prepared files not read yet
+  `run`, the findings commands and `proposals.search` (docs/designs/ocr-and-images.md, T3 and T4), an update or prepared files not read yet
   (`busy-updating`), a run on a document that could not be prepared (its
   reader error code), approval, another running operation, Auto mode (a run or
-  a findings review), an unreadable table of stand-ins for an apply in
+  a findings review), for `approve` a proposal the document must answer
+  (`proposals-open`, `gate.ts:unanswered`), an unreadable table of stand-ins for an apply in
   Pseudonymise, for `restore.text` and `restore.pdf`, and for `standIns.link`
   and `standIns.split` (`stand-ins-unreadable`), the model's state for a run
   the settings ask the model for,
@@ -147,7 +156,9 @@ parts into the published `SessionState`.
   stand-ins found in it included; the table of stand-ins keeps every
   record. Adding waits for a removal under way before it clears and writes
   a removed file's id again (`effects/add.ts`). Closing waits for a
-  removal under way.
+  removal under way. With `opening.newer` set, the record is saved and no
+  file is deleted, neither by the removal nor by adding the file again
+  (docs/designs/phased-workbench.md, section 10).
 - The OCR worker and the model worker are never alive together (T17). Before
   a run's model stage starts its worker, the Session dispatches `ocrPaused`,
   lets the page in hand finish, and ends the OCR worker, with a layer step in
@@ -240,8 +251,19 @@ parts into the published `SessionState`.
   waiting for its heads-up, and releases the lock only after the save
   succeeds; a failed save dispatches `closeFailed` and keeps the Session open
   (`facade.ts:close`).
-- `keepHere` acts only on a mark whose value has a key (`facade.ts`,
-  `marks.keepHere`, `markKey`).
+- `marks.remove` of a mark whose value is hidden in another document, or
+  whose list is empty, adds the value's key to the document's `shown`, so it
+  is not proposed there again; marking the value again takes the key off
+  (`facade.ts:keptVisible`, `slices/marks.ts:withEdits`).
+- `proposals.answer` passes the gate as `mark`, and `proposals.search` as
+  `search`, which waits for an update and for the document to join
+  (`gate.ts`). Each document's latest search wins, an approval's own search
+  among them: one that lands after a later search of the same document
+  started is dropped (`effects/proposals.ts:land`).
+- A document's proposals are searched as the project opens (after the update,
+  when there is one), for each document added or joined after OCR, after an
+  update, and in each approval's plan. Nothing of a search is stored
+  (`facade.ts:begin`, `effects/proposals.ts:landed`).
 
 ## Side Effects
 

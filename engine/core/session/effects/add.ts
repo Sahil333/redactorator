@@ -1,27 +1,25 @@
 import type { ErrorCode, Refusal, Result } from "../../../api/errors";
 import type { AllowancePort, IncomingFile, Session } from "../../../api/facade";
 import type { HeldFile, Project } from "../../../model/project";
-import { hiddenTextKeys, spreadToAdded, type TextPlace } from "../../../model/spread";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
 import { keepClaimed } from "../../claim";
 import { chosenDocuments, type Intake } from "../../intake";
-import type { PdfClient } from "../../pdf-client/client";
 import { writeOriginals, type NewDocument, type Written } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
-import { findPlaces } from "./readings";
 import { queuedFiles } from "./remove";
 
 /**
- * What adding documents uses: where the project is kept, intake, the PDF worker's search, the
- * account's allowance, the Session's gate, how changes and files land, and the removals under way.
+ * What adding documents uses: where the project is kept, intake, the account's allowance, the
+ * Session's gate, how changes and files land, the removals under way, and whether a newer release
+ * keeps a record of the project, when no file of a removed document is deleted.
  */
 interface AddHost {
   readonly store: Store;
   readonly folder: string;
-  readonly client: Pick<PdfClient, "match">;
   readonly allowance: AllowancePort;
+  readonly newer: boolean;
   /** Intake, which gives a file the project holds as removed its old id (T43). */
   intake(files: readonly IncomingFile[], held: readonly HeldFile[]): Promise<Intake>;
   allowed(command: "addDocuments"): Result<SessionView>;
@@ -41,12 +39,12 @@ type Added = Awaited<ReturnType<Session["documents"]["add"]>>;
 const refusals = (files: readonly string[], code: ErrorCode): Refusal[] => files.map((file) => ({ file, error: { code } }));
 
 /**
- * Adding chosen files to the project: intake within the allowance's budget, then the search for
- * the project's hidden values, then writing each file and claiming the written documents, and only
- * then the documents the claim granted join, with those values spread into them; the others are
- * refused with the reason. `settled` resolves once no add is under way.
+ * Adding chosen files to the project: intake within the allowance's budget, then writing each file
+ * and claiming the written documents, and only then the documents the claim granted join, with no
+ * marks; the others are refused with the reason. Each joined one is then searched for the
+ * project's hidden values (`effects/proposals.ts`). `settled` resolves once no add is under way.
  */
-export function adderOf({ store, folder, client, allowance, intake, allowed, dispatch, change, file, flush, removals }: AddHost): Pick<Session["documents"], "add"> & { settled(): Promise<unknown> } {
+export function adderOf({ store, folder, allowance, newer, intake, allowed, dispatch, change, file, flush, removals }: AddHost): Pick<Session["documents"], "add"> & { settled(): Promise<unknown> } {
   let underWay: Promise<unknown> = Promise.resolve();
 
   /** Ends the add with nothing added: `refused` are every chosen file it refuses. */
@@ -58,9 +56,11 @@ export function adderOf({ store, folder, client, allowance, intake, allowed, dis
   /**
    * Clears what a removed document left under each id of `again`, files added again under their old
    * ids, in case a delete of its removal had not landed (T43); false when that could not be saved.
+   * Nothing is cleared while a newer release keeps a record of the project, whose files they may be
+   * (docs/designs/phased-workbench.md, section 10).
    */
   async function clearHeld(again: readonly NewDocument[]): Promise<boolean> {
-    if (again.length === 0) return true;
+    if (again.length === 0 || newer) return true;
     await removals();
     for (const { id } of again) for (const path of queuedFiles(folder, id)) file(path, undefined);
     return flush();
@@ -72,15 +72,6 @@ export function adderOf({ store, folder, client, allowance, intake, allowed, dis
     const refuseAll = (code: ErrorCode) => failed([...taken.refused, ...refusals(taken.added.map(({ file }) => file), code)]);
     const heldIds = new Set(held.map(({ id }) => id));
     if (!(await clearHeld(taken.added.filter(({ id }) => heldIds.has(id))))) return refuseAll("add-save-failed");
-    // Searched before anything is written, so no document joins without the project's hidden values.
-    // A document still to be read joins later, with the values as they are then (T5).
-    let places: TextPlace[];
-    try {
-      const joining = taken.added.filter(({ toRead }) => !toRead);
-      places = await findPlaces(client, hiddenTextKeys(from), joining.map(({ id, reading }) => ({ id, texts: reading.texts })));
-    } catch {
-      return refuseAll("add-search-failed");
-    }
     let written: Written;
     try {
       written = await writeOriginals(store, { folder, project: from }, taken.added, READER_TAG, keepClaimed(allowance));
@@ -88,9 +79,7 @@ export function adderOf({ store, folder, client, allowance, intake, allowed, dis
       return refuseAll("add-save-failed");
     }
     const { documents } = written;
-    const readings = new Map(taken.added.map((each) => [each.id, each.reading]));
-    const spread = new Map(spreadToAdded(from, documents.filter(({ ocr }) => ocr === undefined), readings, places).map((document) => [document.id, document]));
-    change({ type: "documentsAdded", documents: documents.map((document) => spread.get(document.id) ?? document) });
+    change({ type: "documentsAdded", documents });
     const kept = new Set(documents.map(({ id }) => id));
     for (const { id, removed } of taken.added) if (kept.has(id)) dispatch({ type: "documentPrepared", document: id, removed, lost: [] });
     const toRead = documents.filter(({ ocr }) => ocr === "pending").map(({ id }) => id);

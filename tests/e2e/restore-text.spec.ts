@@ -41,6 +41,8 @@ import {
   unnamed,
   writeStored,
   type PointBox,
+  asks,
+  hideAll,
 } from "./app";
 import { test } from "./coverage";
 
@@ -127,29 +129,29 @@ test("CUJ 7: a .md file with stand-ins, a table and a link shows formatted with 
   });
 });
 
-test("CUJ 9: a stand-in given before the value's type changed by another document's approval still restores to its value", async ({ page }) => {
+test("CUJ 9: a stand-in given before the value's type changed still restores to its value", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, /hides 2 places/);
+  await approve(page, asks("letter-b.pdf"));
   await setMode(page, "Pseudonymise");
   await show(page, "letter-b.pdf");
+  await hideAll(page);
   await showCleaned(page);
   await showOriginal(page);
 
-  // Document A, approved again with the value as an Address, makes it an Address in B too.
-  await show(page, "letter-a.pdf");
+  // The value, typed again as an Address in B, is written there as an Address from now on.
   await marks(page).getByRole("button", { name: /^Change type of / }).first().click();
   await pickType(page, "Address");
-  await approve(page, /./);
-  await show(page, "letter-b.pdf");
   await showCleaned(page);
   await openStandIns(page);
-  expect((await standInRows(page)).map(([standIn]) => standIn)).toEqual(["ADDRESS_1"]);
+  // Letter A still marks it as a Person.
+  expect((await standInRows(page)).map(([standIn]) => standIn)).toEqual(["PERSON_1", "ADDRESS_1"]);
 
   await restorePasted(page, "PERSON_1 now lives at ADDRESS_1.");
 
-  await expect(result(page)).toHaveText("Jane Roe now lives at Jane Roe.");
+  // Each restores to the value as it was first given its stand-in: in letter A, and in letter B.
+  await expect(result(page)).toHaveText("Jane Roe now lives at JANE ROE.");
   await expect(notice(page, "Restored 2 stand-ins. This result is not saved.")).toBeVisible();
 });
 

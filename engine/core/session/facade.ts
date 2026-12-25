@@ -7,6 +7,7 @@ import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { Stage } from "../../model/detection";
 import { everyDocument, pending, type DocumentId, type HeldFile, type Project, type Settings } from "../../model/project";
+import { hiders } from "../../model/proposals";
 import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
@@ -26,6 +27,7 @@ import { ocrQueueOf } from "./effects/ocrQueue";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
 import { profileOf, projectOf } from "./effects/profile";
+import { searcherOf } from "./effects/proposals";
 import { removerOf } from "./effects/remove";
 import { restoreOf } from "./effects/restore";
 import { linkingOf } from "./effects/standIns";
@@ -83,6 +85,17 @@ const closed: Result<never> = { ok: false, error: { code: "session-closed" } };
 
 const documentIn = (project: Project, id: DocumentId) => everyDocument(project).find((document) => document.id === id);
 
+/**
+ * The key a removed mark's value is kept visible under in `document`, when the value is hidden in
+ * another document, or its list is empty, so it would be proposed again once its marks are gone
+ * (docs/designs/phased-workbench.md, section 9, before slice 3).
+ */
+function keptVisible(project: Project | undefined, document: DocumentId, mark: Mark): string | undefined {
+  const key = markKey(mark);
+  const value = key === undefined ? undefined : project?.hidden.find((each) => each.key === key);
+  return project !== undefined && value !== undefined && hiders(project, value, document) !== undefined ? key : undefined;
+}
+
 /** Whether a piece's offsets lie within its page's text; a page with no text yet is `textTarget`'s to refuse. */
 function fits(texts: Texts, { page, start, end }: TextPieceRange): boolean {
   const text = texts.get(page);
@@ -101,11 +114,19 @@ function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput): Mar
  * A Session over `opening.project`, holding `hold` on it until it closes. Closing saves, lets the
  * lock go, then runs `closed`, the Library's part. `migrated`: the project was just copied into
  * this build's tag folder, so every document is prepared again. `standIns`: the project's table of
- * stand-ins as read with it, or "unreadable".
+ * stand-ins as read with it, or "unreadable". `newer`: a newer release keeps a record of the
+ * project, so no file of a removed document is deleted (docs/designs/phased-workbench.md, section 10).
  */
 export function openSession(
   host: SessionHost,
-  opening: { readonly store: Store; readonly folder: string; readonly project: Project; readonly migrated: boolean; readonly standIns: StandInTable | "unreadable" },
+  opening: {
+    readonly store: Store;
+    readonly folder: string;
+    readonly project: Project;
+    readonly migrated: boolean;
+    readonly standIns: StandInTable | "unreadable";
+    readonly newer: boolean;
+  },
   hold: LockHold,
   onClosed: () => void,
 ): OpenSession {
@@ -125,7 +146,7 @@ export function openSession(
   // A record that changes a document's marks resolves its open findings review again; the reading
   // queue, and the spreads waiting to land, hear of every record.
   const dispatch = (change: SessionChange, ...effects: (() => void)[]) =>
-    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed());
+    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed(), () => proposals.landed(change));
   const saving = saver({ store, folder, latest: () => view()?.parts.record.present.project, dispatch });
   /** Dispatches a change to the project record, which saves it. */
   const change = (record: SessionChange) => dispatch(record, saving.changed);
@@ -224,9 +245,11 @@ export function openSession(
       ended?.resolve();
     },
   };
-  const approval = approvalOf({ source, view, allowed, dispatch, change });
-  const remover = removerOf({ store, folder, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
-  const adder = adderOf({ ...source, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
+  const proposals = searcherOf({ source, view, allowed, dispatch, change });
+  const approval = approvalOf({ source, view, allowed, dispatch, change, searched: proposals.record });
+  const { newer } = opening;
+  const remover = removerOf({ store, folder, newer, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
+  const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
   const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
@@ -252,7 +275,9 @@ export function openSession(
       if (files === undefined) needed = true;
       else if (latest !== undefined) anchorDocument({ dispatch, change, prepared }, latest, files, false);
     }
+    // An update searches every document for the proposals as it finishes; else they are searched now.
     if (needed && view() !== undefined) await updater.update();
+    else proposals.searchAll();
     stored.clear();
     // Every document still being read goes back in the queue, which starts once the update has settled (T13, T16).
     const now = view()?.parts.record.present.project;
@@ -316,14 +341,13 @@ export function openSession(
           change({ type: "markRetyped", document, markId, markType: type });
           rememberType(type);
         }),
-      remove: (document, markId) => onMark(document, markId, () => change({ type: "markRemoved", document, markId })),
-      keepHere: (document, markId) =>
+      remove: (document, markId) =>
         onMark(document, markId, (mark) => {
-          // Only a value with a key is hidden across the project.
-          const key = markKey(mark);
-          if (key !== undefined) change({ type: "keptHere", document, key });
+          const keep = keptVisible(view()?.parts.record.present.project, document, mark);
+          change({ type: "markRemoved", document, markId, ...(keep !== undefined && { keep }) });
         }),
     },
+    proposals: proposals.commands,
     history: { undo: step("undo"), redo: step("redo") },
     approval: { plan: approval.plan, confirm: approval.confirm, cancel: approval.cancel },
     documents: {

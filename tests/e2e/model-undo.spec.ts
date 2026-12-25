@@ -5,7 +5,7 @@
 // fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
-import { approve, firstProject, fixturePath, inExplorer, markText, marks, openPdf, projectFile, saved, show, type PointBox } from "./app";
+import { approve, asks, firstProject, fixturePath, hideAll, inExplorer, markText, marks, openPdf, projectFile, saved, show, type PointBox } from "./app";
 import { accept, chooseProfile, field, marksStored, openWithModel, runButton, sectionHeader, sectionHeaders, sectionRows, statement } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
@@ -113,7 +113,7 @@ test("after a reload during the run, the one Accept of the stored reviews is one
   await expect(undoButton(page)).toBeDisabled();
 });
 
-test("another document's approval that spreads a mark into this one while its reviews are open leaves the one Accept one undo step, which keeps the spread mark", async ({ page }) => {
+test("Hide of a value another document's approval proposes, while this one's reviews are open, leaves the one Accept one undo step, which keeps the mark Hide made", async ({ page }) => {
   // auto-pages.pdf's "Statement page 1" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
   const statementOnPages: PointBox = [72, 79.1, 126.7, 95.6];
   await openWithModel(page, { hits: { 0: [reference] } });
@@ -124,8 +124,12 @@ test("another document's approval that spreads a mark into this one while its re
 
   await show(page, "auto-pages.pdf");
   await markText(page, 1, statementOnPages, "Redacted");
-  await approve(page, /hides 1 place in auto-card\.pdf/);
+  await approve(page, asks("auto-card.pdf"));
   await show(page, "auto-card.pdf");
+  const tabs = page.getByRole("tablist", { name: "Findings and marks" });
+  await tabs.getByRole("tab", { name: /^Marks/ }).click();
+  await hideAll(page);
+  await tabs.getByRole("tab", { name: /^Findings/ }).click();
   await expect.poll(() => marksStored(page)).toBe(1);
   await accept(page, 2);
   await expect(marks(page)).toHaveCount(3);
@@ -133,5 +137,6 @@ test("another document's approval that spreads a mark into this one while its re
   await undoAfterDialog(page, "2 marks for 2 values.");
 
   await expect(marks(page)).toHaveText([/Statement/]);
-  await expect(undoButton(page)).toBeDisabled();
+  // Hide is a step of its own, before the Accept.
+  await expect(undoButton(page)).toHaveAccessibleDescription("hide Statement");
 });
