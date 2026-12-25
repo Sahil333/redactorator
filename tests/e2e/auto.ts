@@ -203,7 +203,7 @@ export const sectionRows = (page: Page, stage: "Patterns" | "Model"): Locator =>
 export const statement: FakeModelHit = { text: "Statement", identifier: "company", label: "company", strong: true };
 
 /** A document's findings file in the first project's reader folder. */
-export const findingsFile = async (page: Page, document: string, file: string) => `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings/${document}.${file}.json`;
+export const findingsFile = async (page: Page, document: string, file: string) => `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings-4/${document}.${file}.json`;
 
 export const field = (json: unknown, name: string): unknown => (typeof json === "object" && json !== null ? Reflect.get(json, name) : undefined);
 

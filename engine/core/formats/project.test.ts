@@ -2,13 +2,28 @@ import { describe, expect, test } from "vitest";
 import { readerTag, type PageText, type PlacedImage } from "../../model/document";
 import { isPageIndex, pointBox } from "../../model/geometry";
 import type { ImageAnchor } from "../../model/images";
-import { defaultSettings, newDocumentId, type Project, type Settings } from "../../model/project";
-import { imagesJson, parseImages, parseProject, parseSettings, parseTexts, projectJson, settingsJson, textsJson } from "./project";
+import { defaultSettings, newDocumentId, type Project, type ProjectDocument, type Settings } from "../../model/project";
+import { imagesJson, parseImages, parseProject, parseProject4, parseSettings, parseTexts, project4Json, settingsJson, textsJson } from "./project";
 
 const box = pointBox(72, 99.123, 98.456, 115.6);
 if (box === undefined) throw new Error("No box");
 const firstPage = 0;
 if (!isPageIndex(firstPage)) throw new Error("No page");
+
+const tag = readerTag("pdf-5");
+
+/** A document as format 4 reads it back: in review while it has a draft, approved with a version and none. */
+const stored4 = (document: ProjectDocument): ProjectDocument => ({ ...document, review: document.draft !== undefined ? "in-review" : document.versions.length > 0 ? "approved" : "not-started" });
+
+/** `project` written as `project-4.json` and read back, the reader tag checked. */
+function again(project: Project): Project {
+  const read = parseProject4(project4Json(project, tag));
+  if (typeof read === "string") throw new Error(read);
+  expect(read.reader).toBe(tag);
+  return read.project;
+}
+
+const asStored = (project: Project): Project => ({ ...project, documents: project.documents.map(stored4) });
 
 // A project as phase 2 slice 1 stored it: version 1, with no review states and no hidden values.
 const versionOne = JSON.stringify({
@@ -29,9 +44,9 @@ describe("parseProject", () => {
     const project = parseProject(versionOne);
     if (typeof project === "string") throw new Error(project);
     expect(project.hidden).toEqual([]);
-    expect(project.documents.map(({ review, download, shown }) => ({ review, download, shown }))).toEqual([
-      { review: "in-review", download: "none", shown: [] },
-      { review: "not-started", download: "none", shown: [] },
+    expect(project.documents.map(({ review, shown }) => ({ review, shown }))).toEqual([
+      { review: "in-review", shown: [] },
+      { review: "not-started", shown: [] },
     ]);
     expect(project.documents[0]?.marks[0]?.isNew).toBe(false);
   });
@@ -51,22 +66,19 @@ describe("parseProject", () => {
         { key: "Image 0f0f0f0f0f0f0f0f 0 0 0.9 1", text: "Box", type: "person", hiddenBy: [first.id], image },
       ],
     };
-    expect(parseProject(projectJson(approved))).toEqual(approved);
+    expect(again(approved)).toEqual(asStored(approved));
   });
 
-  test("keeps each hidden value's documents, a removed one's id too, and writes `from` for earlier builds as the first still in the project", () => {
+  test("keeps each hidden value's documents in format 4, a removed one's id too, with no `from`", () => {
     const project = parseProject(versionOne);
     if (typeof project === "string") throw new Error(project);
     const [first, second] = project.documents;
     if (first === undefined || second === undefined) throw new Error("No documents");
     const gone = newDocumentId();
     const hidden: Project = { ...project, hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [gone, second.id, first.id] }] };
-    const written = projectJson(hidden);
-    expect(JSON.parse(written).hidden).toEqual([{ key: "jane roe", text: "Jane Roe", type: "person", documents: [gone, second.id, first.id], from: second.id }]);
-    expect(parseProject(written)).toEqual(hidden);
-    // A list with only removed documents' ids writes no `from`, as an earlier build did once its document was removed.
-    const onlyGone = projectJson({ ...project, hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [gone] }] });
-    expect(JSON.parse(onlyGone).hidden[0]).not.toHaveProperty("from");
+    const written = project4Json(hidden, tag);
+    expect(JSON.parse(written).hidden).toEqual([{ key: "jane roe", text: "Jane Roe", type: "person", documents: [gone, second.id, first.id] }]);
+    expect(again(hidden)).toEqual(asStored(hidden));
   });
 
   test("works out the documents of a value an earlier build wrote without them: its `from`, and every document that marks it", () => {
@@ -112,8 +124,8 @@ describe("parseProject", () => {
     const [first, ...rest] = project.documents;
     if (first === undefined) throw new Error("No document");
     const chosen: Project = { ...project, profile: { countries: ["us", "in"], industries: [] }, documents: [{ ...first, rejected: ["123456789", "jane@example.com"] }, ...rest] };
-    expect(parseProject(projectJson(chosen))).toEqual(chosen);
-    expect(parseProject(projectJson(chosen).replace('"in"]', '"nz"]'))).toBe("damaged");
+    expect(again(chosen)).toEqual(asStored(chosen));
+    expect(parseProject4(project4Json(chosen, tag).replace('"in"]', '"nz"]'))).toBe("damaged");
   });
 
   test("reads back a document still being read, reads one without the field as joined, and calls another value damaged", () => {
@@ -122,14 +134,94 @@ describe("parseProject", () => {
     const [first, ...rest] = project.documents;
     if (first === undefined) throw new Error("No document");
     const reading: Project = { ...project, documents: [{ ...first, ocr: "pending" }, ...rest] };
-    expect(parseProject(projectJson(reading))).toEqual(reading);
+    expect(again(reading)).toEqual(asStored(reading));
     expect(project.documents[1]).not.toHaveProperty("ocr");
-    expect(parseProject(projectJson(reading).replace('"ocr":"pending"', '"ocr":"done"'))).toBe("damaged");
+    expect(parseProject4(project4Json(reading, tag).replace('"ocr":"pending"', '"ocr":"done"'))).toBe("damaged");
   });
 
   test("leaves a newer version alone, and calls a broken one damaged", () => {
     expect(parseProject(versionOne.replace('"version":1', '"version":4'))).toBe("newer");
     expect(parseProject(versionOne.replace('"review"', '"x"').replace('"version":1', '"version":2'))).toBe("damaged");
+  });
+});
+
+describe("format 4", () => {
+  const jane = { kind: "text", text: "Jane Roe", pieces: [{ page: firstPage, start: 0, end: 8, boxes: [box], text: "Jane Roe" }] } as const;
+  const id = newDocumentId();
+  const gone = newDocumentId();
+  // Every field of section 10's shapes filled, those later slices fill included.
+  const full: Project = {
+    id: "p1",
+    name: "Letters",
+    created: "2026-11-21T00:00:00.000Z",
+    archived: false,
+    documents: [
+      {
+        id,
+        file: "a.png",
+        sha256: "00",
+        pages: 2,
+        marks: [
+          { id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "manual", reach: "here", merged: true },
+          { id: 2, type: "person", linkId: "a", isNew: true, target: { kind: "box", page: firstPage, box } },
+        ],
+        visible: [{ id: 3, type: "phone", linkId: "", isNew: false, target: jane, source: "pattern" }],
+        review: "in-review",
+        shown: ["jane roe"],
+        removedSeen: ["metadata"],
+        rejected: ["123"],
+        format: "png",
+        draft: {
+          from: 2,
+          start: { marks: [{ id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "project" }], visible: [], shown: ["x"] },
+          runs: [{ stage: "model", ended: "stopped", notSearched: [firstPage] }],
+        },
+        versions: [
+          { number: 1, folder: "v1", approved: "2026-12-20T09:12:00.000Z", files: [{ kind: "redacted", name: "redacted.png", size: 10, sha256: "aa" }] },
+          {
+            number: 2,
+            folder: "v2",
+            approved: "2026-12-21T09:12:00.000Z",
+            files: [
+              { kind: "redacted", name: "redacted.png", size: 11, sha256: "bb" },
+              { kind: "pseudonymised", name: "pseudonymised.png", size: 12, sha256: "cc" },
+            ],
+          },
+        ],
+      },
+    ],
+    hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [id, gone] }],
+    profile: { countries: ["us"], industries: [] },
+    held: [{ sha256: "11", id: gone, lastVersion: 3 }],
+    takenFrom: { path: ".localguard/pdf-5/project.json", sha256: "ff" },
+  };
+
+  test("reads back a record with every field filled, and drops a field it does not know", () => {
+    expect(again(full)).toEqual(full);
+    const extra = JSON.parse(project4Json(full, tag));
+    extra.documents[0].later = true;
+    extra.later = { anything: 1 };
+    const read = parseProject4(JSON.stringify(extra));
+    expect(typeof read === "string" ? read : read.project).toEqual(full);
+  });
+
+  test("calls a record damaged when a field it knows can't be read, and leaves a later version alone", () => {
+    const written = project4Json(full, tag);
+    for (const [from, into] of [
+      ['"source":"manual"', '"source":"robot"'],
+      ['"reach":"here"', '"reach":"everywhere"'],
+      ['"merged":true', '"merged":false'],
+      ['"stage":"model"', '"stage":"ocr"'],
+      ['"kind":"pseudonymised"', '"kind":"report"'],
+      ['"lastVersion":3', '"lastVersion":0'],
+      ['"from":2', '"from":"2"'],
+      [`"reader":"${tag}"`, '"reader":"pdf"'],
+    ] as const) {
+      expect(written).toContain(from);
+      expect(parseProject4(written.replace(from, into))).toBe("damaged");
+    }
+    expect(parseProject4(written.replace('"version":4', '"version":5'))).toBe("newer");
+    expect(parseProject4(written.replace('"version":4', '"version":3'))).toBe("damaged");
   });
 });
 
@@ -207,7 +299,7 @@ describe("text pieces", () => {
     const project = parseProject(withPieces({ page: 0, start: 5, end: 9, boxes: [box], text: "Jane" }));
     if (typeof project === "string") throw new Error(project);
     expect(pieceOf(project)).toMatchObject({ pieces: [{ text: "Jane" }] });
-    expect(parseProject(projectJson(project))).toEqual(project);
+    expect(again(project)).toEqual(asStored(project));
   });
 });
 

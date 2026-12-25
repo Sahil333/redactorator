@@ -303,7 +303,7 @@ test("a cleared name and Enter keep the name as it was and write nothing; a type
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await saved(page);
-  const writes = await countWrites(page, "project.json");
+  const writes = await countWrites(page, "project-4.json");
   const name = breadcrumb(page).getByRole("button", { name: `Rename ${firstProject}` });
   const field = breadcrumb(page).getByRole("textbox", { name: "Project name" });
 

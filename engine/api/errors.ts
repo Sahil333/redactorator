@@ -62,6 +62,11 @@ export type ErrorCode =
   | "search-running"
   // A notice as a project opens: a newer release keeps a record of it that this one does not read.
   | "newer-release"
+  // A notice as a project opens: an earlier release changed it on its own since this one took it
+  // over; and one taken over now with approved documents, each to be approved once more
+  // (docs/designs/phased-workbench.md, section 10).
+  | "earlier-release"
+  | "approve-again"
   // The other places of a new mark's value in its document could not be found, so only the mark itself stands.
   | "spread-failed"
   // A fault while found values were made into marks: nothing was marked.

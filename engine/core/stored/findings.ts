@@ -9,22 +9,35 @@ import { parseHits, parseRun, parseState, type FindingsState, type StoredHits } 
 
 const decoder = new TextDecoder();
 
+/**
+ * The folder of format 4's findings files in a reader folder, under names of their own so no
+ * earlier release touches them; and that of format 3's, which earlier releases write and this
+ * build only reads, to take them over (docs/designs/phased-workbench.md, section 10).
+ */
+export const FINDINGS_FOLDER = "findings-4";
+const OLD_FINDINGS_FOLDER = "findings";
+
+/** Which findings files: format 4's, which this build writes, or format 3's. */
+type FindingsFormat = "4" | "3";
+
+const folderOf = (format: FindingsFormat) => (format === "4" ? FINDINGS_FOLDER : OLD_FINDINGS_FOLDER);
+
 /** The paths of `document`'s findings files in `readerFolder`, a project's `.localguard/<reader tag>`. */
-export function findingsFiles(readerFolder: string, document: DocumentId) {
-  const at = `${readerFolder}/findings/${document}`;
+export function findingsFiles(readerFolder: string, document: DocumentId, format: FindingsFormat = "4") {
+  const at = `${readerFolder}/${folderOf(format)}/${document}`;
   return { hits: `${at}.hits.json`, state: `${at}.state.json`, run: `${at}.run.json` } as const;
 }
 
 /** The paths of `document`'s model stage files in `readerFolder`: its hits, its review's state and its run record. */
-export function modelFindingsFiles(readerFolder: string, document: DocumentId) {
-  const at = `${readerFolder}/findings/${document}.model`;
+export function modelFindingsFiles(readerFolder: string, document: DocumentId, format: FindingsFormat = "4") {
+  const at = `${readerFolder}/${folderOf(format)}/${document}.model`;
   return { hits: `${at}.hits.json`, state: `${at}.state.json`, run: `${at}.run.json` } as const;
 }
 
-/** Every findings file of `document` in `readerFolder`, of both stages. */
-export const everyFindingsFile = (readerFolder: string, document: DocumentId): string[] => [
-  ...Object.values(findingsFiles(readerFolder, document)),
-  ...Object.values(modelFindingsFiles(readerFolder, document)),
+/** Every findings file of `document` in `readerFolder`, of both stages, in `format`. */
+export const everyFindingsFile = (readerFolder: string, document: DocumentId, format: FindingsFormat = "4"): string[] => [
+  ...Object.values(findingsFiles(readerFolder, document, format)),
+  ...Object.values(modelFindingsFiles(readerFolder, document, format)),
 ];
 
 /** A document's findings files as this build reads them; each is undefined when it is missing, or this build can't read it. */
@@ -45,8 +58,8 @@ export async function readParsed<T>(store: Store, path: string, parse: (text: st
 }
 
 /** The hits file of `document` in `readerFolder`, when this build can read it. */
-export const readHits = (store: Store, readerFolder: string, document: DocumentId): Promise<StoredHits | undefined> =>
-  readParsed(store, findingsFiles(readerFolder, document).hits, parseHits);
+export const readHits = (store: Store, readerFolder: string, document: DocumentId, format: FindingsFormat = "4"): Promise<StoredHits | undefined> =>
+  readParsed(store, findingsFiles(readerFolder, document, format).hits, parseHits);
 
 export async function readFindings(store: Store, readerFolder: string, document: DocumentId): Promise<StoredFindings> {
   const files = findingsFiles(readerFolder, document);

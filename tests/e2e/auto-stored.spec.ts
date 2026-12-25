@@ -41,7 +41,7 @@ type FindingsFile = "hits" | "state" | "run";
 
 /** A document's findings file in its project's reader folder: the project named `project`. */
 const findingsFile = async (page: Page, project: string, document: string, file: FindingsFile) =>
-  `${await projectFolder(page, project)}/.localguard/${READER}/findings/${document}.${file}.json`;
+  `${await projectFolder(page, project)}/.localguard/${READER}/findings-4/${document}.${file}.json`;
 
 const droppedNotice = (page: Page): Locator => notifications(page).getByRole("listitem").filter({ hasText: "of this document were dropped" });
 
@@ -167,7 +167,7 @@ test("a project whose saved document holds rejected values, as earlier builds wr
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await saved(page);
-  const file = `${await projectFolder(page, firstProject)}/.localguard/${READER}/project.json`;
+  const file = `${await projectFolder(page, firstProject)}/.localguard/project-4.json`;
   const project = await storedJson(page, file);
   const documents = field(project, "documents");
   if (!Array.isArray(documents)) throw new Error("No documents in the stored project");

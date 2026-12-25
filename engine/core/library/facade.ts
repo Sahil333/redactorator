@@ -5,7 +5,7 @@ import { projectName, type Settings } from "../../model/project";
 import { READER_TAG } from "../../pdf-protocol/messages";
 import type { Store } from "../../storage/store";
 import { chosenDocuments } from "../intake";
-import { duplicateProject, inTag, readProject, saveProject, type ReadProject } from "../stored/projects";
+import { duplicateProject, inRecord, readProject, saveProject, type ReadProject } from "../stored/projects";
 import { createFrom, newName } from "./effects/create";
 import { importInto } from "./effects/import";
 import { whileLocked } from "./effects/manage";
@@ -78,11 +78,11 @@ export function createLibrary(host: LibraryHost, first: FirstStore) {
       rename(projectId, typed) {
         const name = projectName(typed);
         if (name === undefined) return Promise.resolve({ ok: false, error: { code: "empty-name" } });
-        return manage(projectId, async (store, current) => saveProject(store, { ...current, project: { ...(await inTag(store, current, READER_TAG)), name } }, READER_TAG));
+        return manage(projectId, async (store, current) => saveProject(store, { ...current, project: { ...(await inRecord(store, current, READER_TAG)).project, name } }, READER_TAG));
       },
       duplicate: (projectId) => manage(projectId, (store, current) => duplicateProject(store, current, READER_TAG)),
       archive: (projectId, archived) =>
-        manage(projectId, async (store, current) => saveProject(store, { ...current, project: { ...(await inTag(store, current, READER_TAG)), archived } }, READER_TAG)),
+        manage(projectId, async (store, current) => saveProject(store, { ...current, project: { ...(await inRecord(store, current, READER_TAG)).project, archived } }, READER_TAG)),
       remove: (projectId) => manage(projectId, (store, current) => store.remove(current.folder)),
     },
     folders: {

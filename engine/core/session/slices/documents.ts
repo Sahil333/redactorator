@@ -11,7 +11,7 @@ export const firstDocuments: DocumentsPart = new Map();
 export function documents(part: DocumentsPart, change: SessionChange): DocumentsPart {
   switch (change.type) {
     case "documentPrepared":
-      return new Map(part).set(change.document, { removed: change.removed, lost: change.lost });
+      return new Map(part).set(change.document, { removed: change.removed, lost: change.lost, ...(change.startLost !== undefined && change.startLost.length > 0 && { startLost: change.startLost }) });
     case "preparationFailed":
       return new Map(part).set(change.document, { removed: part.get(change.document)?.removed ?? [], lost: part.get(change.document)?.lost ?? [], failed: change.code });
     case "documentRemoved":

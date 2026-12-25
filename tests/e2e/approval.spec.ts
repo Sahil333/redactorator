@@ -87,7 +87,7 @@ test("cancelling lists the kinds again next time; once approved, a later approva
   // preparation had then found the earlier revision.
   await markText(page, 1, dear, "Person");
   await saved(page);
-  await changeStoredJson(page, `${await projectFolder(page, firstProject)}/.localguard/${READER}/project.json`, (project) => withRemovedSeen(project, ["metadata"]));
+  await changeStoredJson(page, `${await projectFolder(page, firstProject)}/.localguard/project-4.json`, (project) => withRemovedSeen(project, ["metadata"]));
   await page.reload();
   await approveButton(page).click();
   await expect(removedList(page)).toHaveText(["Earlier versions of the file: removed"]);

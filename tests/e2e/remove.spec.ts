@@ -299,7 +299,7 @@ test("what a removal's deletes left behind is deleted when the project next open
   // As if each delete had failed, with a stored page of words and a findings file besides.
   for (const [path, bytes] of left) await leaveBehind(page, path, bytes);
   await leaveBehind(page, `.localguard/ocr/${id}/0.json`, new TextEncoder().encode("{}"));
-  await leaveBehind(page, `.localguard/pdf-5/findings/${id}.hits.json`, new TextEncoder().encode("{}"));
+  await leaveBehind(page, `.localguard/pdf-5/findings-4/${id}.hits.json`, new TextEncoder().encode("{}"));
   await leaveBehind(page, "notes.pdf", await readFile(twoPagePdf));
   expect((await filesOf(page, id, "one-word.pdf")).length).toBeGreaterThan(left.size);
 

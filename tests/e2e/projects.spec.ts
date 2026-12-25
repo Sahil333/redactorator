@@ -433,7 +433,7 @@ test("files dropped while the projects are still being read are not made into a 
   await saved(page);
   await goHome(page);
   // The project list's first read as the page starts is held, so the projects are still being read.
-  const release = await holdReadFromStart(page, "project.json", 1);
+  const release = await holdReadFromStart(page, "project-4.json", 1);
   await page.reload();
   await dropFiles(page, page.getByRole("main"), [twoPagePdf]);
   await release();
@@ -622,10 +622,10 @@ test("of two lists of the projects read at once, the one started last stays, tho
 
   const folder = await projectFolder(page, firstProject);
   // A rename reads the project again, saves it, then lists the projects: that list's read is held.
-  const release = await holdRead(page, "project.json", 2);
+  const release = await holdRead(page, "project-4.json", 2);
   await rename(firstProject, "First");
   // Saved, and so let go, before the second rename asks for the project's lock.
-  await expect.poll(() => storedText(page, `${folder}/.localguard/${READER}/project.json`)).toContain('"name":"First"');
+  await expect.poll(() => storedText(page, `${folder}/.localguard/project-4.json`)).toContain('"name":"First"');
   await rename(firstProject, "Second");
   await expect(projectRow(page, "Second")).toBeVisible();
   await release();

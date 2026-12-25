@@ -68,7 +68,7 @@ const PDF_SHA256 = "315d429b7714cedb6ad04ac31240145257692630457f3c88253c5beceac7
 
 /** A project of one one-page document, "a.pdf", with `marks`; and that document. */
 function projectWith(marks: ProjectDocument["marks"]): { readonly project: Project; readonly document: ProjectDocument } {
-  const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, review: "in-review", download: "none", shown: [], removedSeen: [], rejected: [] };
+  const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, review: "in-review", shown: [], removedSeen: [], rejected: [], visible: [], versions: [] };
   return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], documents: [document] }, document };
 }
 
@@ -652,7 +652,7 @@ describe("a pseudonymised file", () => {
   test("is refused with save-failed when the table cannot be saved, and also when no record is new but another save failed (CUJ 18)", async () => {
     const stored = memoryStore();
     let failing = true;
-    const flaky: ReturnType<typeof memoryStore> = { ...stored, write: (path, data) => (failing && (path === tableFile || path.endsWith("/project.json")) ? Promise.reject(new Error("disk full")) : stored.write(path, data)) };
+    const flaky: ReturnType<typeof memoryStore> = { ...stored, write: (path, data) => (failing && (path === tableFile || path.endsWith("/project-4.json")) ? Promise.reject(new Error("disk full")) : stored.write(path, data)) };
     const { session, sent, first } = await pseudonymising({ a: [typed(1, "Jane Roe", 24)], b: [], stored: flaky });
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "save-failed" } });
     expect(sent).toEqual([]);

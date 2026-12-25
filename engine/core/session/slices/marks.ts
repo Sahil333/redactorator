@@ -124,11 +124,12 @@ function markCommand(part: MarksPart, change: Extract<SessionChange, { readonly 
  * A document's marks placed again, which is not an edit: its edit count stays.
  * An approved document whose marks or working copy changed goes back to review.
  */
-function reanchored(project: Project, { document: id, marks, workingChanged }: Extract<SessionChange, { readonly type: "reanchored" }>): Project {
+function reanchored(project: Project, { document: id, marks, visible, start, workingChanged }: Extract<SessionChange, { readonly type: "reanchored" }>): Project {
   const documents = everyDocument(project).map((document): ProjectDocument => {
     if (document.id !== id) return document;
     const changed = workingChanged || marks !== document.marks;
-    return { ...document, marks, review: changed && document.review === "approved" ? "in-review" : document.review };
+    const draft = start && document.draft && { ...document.draft, start };
+    return { ...document, marks, visible, ...(draft && { draft }), review: changed && document.review === "approved" ? "in-review" : document.review };
   });
   return { ...project, documents };
 }

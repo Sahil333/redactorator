@@ -15,8 +15,8 @@ export interface StoredModelFindings {
 }
 
 /** The model stage's hits file of `document` in `readerFolder`, when this build can read it. */
-export const readModelHits = (store: Store, readerFolder: string, document: DocumentId): Promise<ModelHits | undefined> =>
-  readParsed(store, modelFindingsFiles(readerFolder, document).hits, parseModelHits);
+export const readModelHits = (store: Store, readerFolder: string, document: DocumentId, format: "4" | "3" = "4"): Promise<ModelHits | undefined> =>
+  readParsed(store, modelFindingsFiles(readerFolder, document, format).hits, parseModelHits);
 
 export async function readModelFindings(store: Store, readerFolder: string, document: DocumentId): Promise<StoredModelFindings> {
   const files = modelFindingsFiles(readerFolder, document);

@@ -115,7 +115,7 @@ test("while the projects move into a folder, no project opens until the move end
   await expect(marks(page)).toHaveText([/Jane Roe/]);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(await storedNames(page)).toEqual([]);
-  expect(await storedNamesIn(page, inPicked(`${await projectFolder(page, firstProject, inPicked())}/.localguard/${READER}`))).toContain("project.json");
+  expect(await storedNamesIn(page, inPicked(`${await projectFolder(page, firstProject, inPicked())}/.localguard`))).toContain("project-4.json");
 });
 
 test("a project renamed before it moves keeps its folder's name", async ({ page }) => {

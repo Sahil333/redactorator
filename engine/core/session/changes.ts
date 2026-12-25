@@ -8,7 +8,7 @@ import type { PageIndex } from "../../model/geometry";
 import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { MarkType } from "../../model/markTypes";
-import type { DocumentId, HeldFile, Project, ProjectDocument } from "../../model/project";
+import type { DocumentId, DraftStart, HeldFile, Project, ProjectDocument } from "../../model/project";
 import type { ProposalAnswer, Standing } from "../../model/proposals";
 import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
@@ -135,14 +135,30 @@ export type SessionChange =
    * its marks that could not be placed. `unread`: its pages with pictures, when its layer could not
    * be written again from its stored words (docs/designs/ocr-and-images.md, T19).
    */
-  | { readonly type: "documentPrepared"; readonly document: DocumentId; readonly removed: readonly RemovalKind[]; readonly lost: readonly number[]; readonly unread?: readonly PageIndex[] }
+  | {
+      readonly type: "documentPrepared";
+      readonly document: DocumentId;
+      readonly removed: readonly RemovalKind[];
+      readonly lost: readonly number[];
+      /** The ids of the marks its draft began with that could not be placed, which Discard lists as lost. */
+      readonly startLost?: readonly number[];
+      readonly unread?: readonly PageIndex[];
+    }
   /** A document could not be prepared again; its marks are kept, and it is neither opened nor exported. */
   | { readonly type: "preparationFailed"; readonly document: DocumentId; readonly code: ReaderErrorCode }
   /**
-   * A document's marks placed again on its text as this build reads it. Not an edit: it is not
-   * undone, nor counted. `workingChanged`: its working copy or removed kinds differ from those stored.
+   * A document's marks, visible places and what its draft began with placed again on its text as
+   * this build reads it. Not an edit: it is not undone, nor counted. `workingChanged`: its working
+   * copy or removed kinds differ from those stored.
    */
-  | { readonly type: "reanchored"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly workingChanged: boolean }
+  | {
+      readonly type: "reanchored";
+      readonly document: DocumentId;
+      readonly marks: readonly Mark[];
+      readonly visible: readonly Mark[];
+      readonly start?: DraftStart;
+      readonly workingChanged: boolean;
+    }
   /** A run of Auto mode began on `document` with `stage`: `run`, its id; `pages`, how many it searches; `stages`, the stages it has. */
   | { readonly type: "runStarted"; readonly document: DocumentId; readonly stage: Stage; readonly run: string; readonly pages: number; readonly stages: readonly Stage[] }
   /** The model stage's worker loaded the model: it reads the first page now. */

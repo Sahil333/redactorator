@@ -97,7 +97,7 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await showCleaned(page);
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const stored = async () => [await storedText(page, `${folder}/.localguard/${READER}/project.json`), await storedText(page, `${folder}/.localguard/stand-ins.json`)];
+  const stored = async () => [await storedText(page, `${folder}/.localguard/project-4.json`), await storedText(page, `${folder}/.localguard/stand-ins.json`)];
   const before = await stored();
 
   await openStandIns(page);

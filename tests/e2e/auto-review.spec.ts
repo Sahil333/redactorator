@@ -66,7 +66,7 @@ const surname: PointBox = [160.7, 79.1, 186.7, 95.6];
 // On page 3 it ends "Later Shams called Priya Natarajan and Hasan Rizvi", from x 325.4 to 351.4.
 const lastSurname: PointBox = [325.4, 79.1, 351.4, 95.6];
 
-const projectFile = (folder: string) => `${folder}/.localguard/${READER}/project.json`;
+const projectFile = (folder: string) => `${folder}/.localguard/project-4.json`;
 
 /** The check digit that makes `body` pass the Luhn check, as the fixture generator makes it. */
 function luhnDigit(body: string): number {

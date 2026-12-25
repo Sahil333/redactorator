@@ -75,6 +75,8 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "search-running": () => "Checking for hidden values",
   "search-failed": () => "Couldn't check against your other documents.",
   "newer-release": () => "This project was changed in a newer version. Those changes aren't shown here.",
+  "earlier-release": () => "This project was changed in an earlier version. Those changes aren't shown here.",
+  "approve-again": () => "Approve each document once more to keep its file.",
   "spread-failed": () => "The other places of this value couldn't be marked. Approving the document marks them.",
   "confirm-failed": () => "The findings could not be marked because of an error. Nothing was marked; try again.",
   "busy-adding": () => "Documents are being added. Try again once they are in the project.",

@@ -1,5 +1,6 @@
 import type { Brand } from "./brand";
-import type { Profile } from "./detection";
+import type { Profile, RunRecord, Stage } from "./detection";
+import type { PageIndex } from "./geometry";
 import type { Appearance, ImageFormat, RemovalKind } from "./document";
 import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
@@ -24,12 +25,56 @@ export const reviewStates = ["not-started", "in-review", "approved"] as const;
 /** How far the user has got in checking a document's marks. A mark puts it in review. */
 export type ReviewState = (typeof reviewStates)[number];
 
-export const downloadStates = ["none", "downloaded", "changed"] as const;
+/** What one run of Auto did in a draft, for the report: its stage, how it ended, and the pages it did not search. */
+export interface Run {
+  readonly stage: Stage;
+  readonly ended: RunRecord["ended"];
+  readonly notSearched: readonly PageIndex[];
+}
+
+/** What a draft began with: the marks, visible places and kept-visible keys Discard goes back to. */
+export interface DraftStart {
+  readonly marks: readonly Mark[];
+  readonly visible: readonly Mark[];
+  readonly shown: readonly string[];
+}
+
 /**
- * Whether a cleaned file was downloaded, and whether the marks changed since, as earlier builds
- * recorded it. Nothing sets it any more: a project keeps the value it was read with.
+ * What is being reviewed and not yet approved (docs/designs/phased-workbench.md, section 1): the
+ * number of the version it began from, absent for a first draft; what it began with; and the runs
+ * of Auto in it.
  */
-export type DownloadState = (typeof downloadStates)[number];
+export interface Draft {
+  readonly from?: number;
+  readonly start: DraftStart;
+  readonly runs: readonly Run[];
+}
+
+export const versionFileKinds = ["redacted", "pseudonymised"] as const;
+
+/** One file a version keeps, in its folder: its kind, its name there, its size in bytes and its SHA-256. */
+export interface VersionFile {
+  readonly kind: (typeof versionFileKinds)[number];
+  readonly name: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+/** What one approval fixed: its number, the folder its files are in, when, and its files. */
+export interface Version {
+  readonly number: number;
+  /** The folder's name under `.localguard/versions/<document id>/`. */
+  readonly folder: string;
+  /** An ISO time. */
+  readonly approved: string;
+  readonly files: readonly VersionFile[];
+}
+
+/** The `project.json` a format-4 record was taken over from: its path in the project's folder and its SHA-256. */
+export interface TakenFrom {
+  readonly path: string;
+  readonly sha256: string;
+}
 
 export interface ProjectDocument {
   readonly id: DocumentId;
@@ -38,8 +83,13 @@ export interface ProjectDocument {
   readonly sha256: string;
   readonly pages: number;
   readonly marks: readonly Mark[];
+  /** The places the user left readable, each kept as a mark is. They are never written. */
+  readonly visible: readonly Mark[];
   readonly review: ReviewState;
-  readonly download: DownloadState;
+  /** Present while the document is in review. */
+  readonly draft?: Draft;
+  /** Its approvals, oldest first. */
+  readonly versions: readonly Version[];
   /**
    * Keys of hidden values the user keeps visible in this document: answered Keep visible at the
    * gate, or whose marks were removed here (docs/designs/phased-workbench.md, section 9).
@@ -91,6 +141,8 @@ export function projectName(typed: string): string | undefined {
 export interface HeldFile {
   readonly sha256: string;
   readonly id: DocumentId;
+  /** The number of its document's last version, handed back when the file is added again, so a number is not used twice. */
+  readonly lastVersion?: number;
 }
 
 export interface Project {
@@ -105,6 +157,8 @@ export interface Project {
   readonly profile?: Profile;
   /** The files removed from the project, each of which takes its old id when it is added again; absent when there are none (T43). */
   readonly held?: readonly HeldFile[];
+  /** The `project.json` this record was taken over from, while there is one to compare (docs/designs/phased-workbench.md, section 10). */
+  readonly takenFrom?: TakenFrom;
 }
 
 // The documents list, as each kind of code needs it (docs/designs/ocr-and-images.md, T3). A project

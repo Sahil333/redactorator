@@ -32,7 +32,7 @@ test("a project stored before reader tags keeps its older files, and its marks o
   expect(await storedNamesIn(page, inAccount("cross-page/.localguard"))).toContain(READER);
 
   // Every text piece reads, in the text this build stored, as the letters it was made on.
-  const project = parseProject(decoder.decode(stored.get(`cross-page/.localguard/${READER}/project.json`)));
+  const project = parseProject(decoder.decode(stored.get(`cross-page/.localguard/project-4.json`)));
   if (typeof project === "string") throw new Error(`The migrated project is ${project}`);
   const pieces = project.documents.flatMap((document) =>
     document.marks.flatMap((mark) => (mark.target.kind === "text" ? mark.target.pieces.map((piece) => ({ document, piece })) : [])),

@@ -5,7 +5,7 @@ import type { StandInTable } from "../../../model/standIns";
 import type { Store } from "../../../storage/store";
 import { clearRemoved } from "../../session/effects/remove";
 import { openSession } from "../../session/facade";
-import { hasNewerRecord, migrateToTag, readProject } from "../../stored/projects";
+import { hasNewerRecord, inRecord, readProject, type Kept } from "../../stored/projects";
 import { readStandIns, standInsFile } from "../../stored/standIns";
 import type { LibraryHost } from "../host";
 import { readFailed, refresh } from "./refresh";
@@ -17,11 +17,14 @@ export function raised(host: LibraryHost, error: EngineError): Result<never> {
 
 /**
  * Opening clears every problem, so its notices are raised after it: that the table of stand-ins
- * can't be read, and that a newer release has worked on the project.
+ * can't be read, that a newer release has worked on the project, that an earlier one changed it on
+ * its own, and that its approved documents are to be approved once more.
  */
-function notices(host: LibraryHost, folder: string, standIns: StandInTable | "unreadable", newer: boolean) {
+function notices(host: LibraryHost, folder: string, standIns: StandInTable | "unreadable", newer: boolean, kept: Kept) {
   if (standIns === "unreadable") host.dispatch({ type: "problemRaised", error: { code: "stand-ins-unreadable", data: { file: standInsFile(folder) } } });
   if (newer) host.dispatch({ type: "problemRaised", error: { code: "newer-release" } });
+  if (kept.earlier) host.dispatch({ type: "problemRaised", error: { code: "earlier-release" } });
+  if (kept.again) host.dispatch({ type: "problemRaised", error: { code: "approve-again" } });
 }
 
 /**
@@ -38,9 +41,9 @@ async function readForOpening(store: Store, folder: string) {
 
 /**
  * Locks a listed project and reads it again, since another tab may have changed or deleted it
- * since, with its table of stand-ins; the Session holds the lock until it closes. A project last
- * saved by an older build is first copied into this build's tag folder, with its marks' letters,
- * and its Session then prepares every document again. A table that can't be read leaves the
+ * since, with its table of stand-ins; the Session holds the lock until it closes. A project of an
+ * earlier format is first taken over, `project-4.json` written, and one last written by a build of
+ * another reader has its Session prepare every document again. A table that can't be read leaves the
  * project open, with a notice that names its file once the project has opened. What removing a
  * document left behind is cleared first, unless a newer release keeps a record of the project:
  * then no file of a removed document is deleted, and a notice says that its work is not shown
@@ -65,20 +68,20 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
     return { ok: false, error: { code: library.place.store === store ? "session-open" : "busy-moving" } };
   }
   if (current !== undefined && "project" in current && current.project.id === listed.id) {
-    let migrated: Awaited<ReturnType<typeof migrateToTag>> | undefined;
+    let kept: Kept;
     try {
-      migrated = current.source === READER_TAG ? undefined : await migrateToTag(store, current, READER_TAG);
+      kept = await inRecord(store, current, READER_TAG, true);
     } catch {
       hold.release();
       return raised(host, { code: "change-failed" });
     }
-    const project = migrated?.project ?? current.project;
-    const opened = openSession(host.session, { store, folder: listed.folder, project, migrated: migrated !== undefined, standIns, newer }, hold, () => {
+    const { project, migrated } = kept;
+    const opened = openSession(host.session, { store, folder: listed.folder, project, migrated, standIns, newer }, hold, () => {
       host.dispatch({ type: "closed" });
       void refresh(host);
     });
     host.dispatch({ type: "opened", session: opened });
-    notices(host, listed.folder, standIns, newer);
+    notices(host, listed.folder, standIns, newer, kept);
     opened.begin();
     return { ok: true, value: opened.session };
   }

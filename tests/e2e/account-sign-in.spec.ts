@@ -108,7 +108,7 @@ test("signing out shows the sign-in page and clears the session, so a reload sta
 
 test("signing out in an open project, from the account button at the foot of the panel strip, first saves its unsaved changes", async ({ page }) => {
   const { accountId, ...person } = await signedInWithProject(page);
-  const release = await holdWrites(page, "project.json");
+  const release = await holdWrites(page, "project-4.json");
   await markText(page, 1, janeRoe, "Person");
 
   // In an open project the account's round button is at the foot of the panel strip.
@@ -211,7 +211,7 @@ test("a session past its 30 days shows the sign-in page, and the record is kept"
 
 test("a session that ends while the app runs saves the open project, then shows the sign-in page", async ({ page, context }) => {
   const { accountId } = await signedInWithProject(page);
-  const release = await holdWrites(page, "project.json");
+  const release = await holdWrites(page, "project-4.json");
   await markText(page, 1, janeRoe, "Person");
 
   await context.clearCookies({ name: "rd_session" });
@@ -225,7 +225,7 @@ test("a session that ends while the app runs saves the open project, then shows 
 
 test("when another tab signs in as someone else, this tab saves and closes its open project before it runs as the new account", async ({ page, context }) => {
   const { accountId } = await signedInWithProject(page);
-  const release = await holdWrites(page, "project.json");
+  const release = await holdWrites(page, "project-4.json");
   await markText(page, 1, janeRoe, "Person");
   const other = newIdentity("email");
   const second = await context.newPage();

@@ -4,7 +4,7 @@
 import { packOrder, runEndings, type RunRecord } from "../../model/detection";
 import { detectionErrorCodes } from "../../model/errors";
 import { isMarkType } from "../../model/markTypes";
-import { droppedReasons, edges, type DroppedReason, type EdgeMove, type FindingChange, type Hit, type Join } from "../../model/findings";
+import { droppedReasons, edges, type DroppedReason, type EdgeMove, type FindingChange, type FindingPlace, type Hit, type Join } from "../../model/findings";
 import { isPageIndex, type PageIndex } from "../../model/geometry";
 import { isName, isOffset, isRecord, isText, parseAll } from "../../model/guards";
 import { parseHit } from "../../detect-protocol/parse";
@@ -77,14 +77,26 @@ function parseChoices(ticked: unknown, type: unknown): Pick<FindingChange, "tick
   return { ...(ticked !== undefined && { ticked }), ...(type !== undefined && { type }) };
 }
 
+function parsePlace(value: unknown): FindingPlace | undefined {
+  return isRecord(value) && isPageIndex(value.page) && isOffset(value.start) && isOffset(value.end) && value.start < value.end ? { page: value.page, start: value.start, end: value.end } : undefined;
+}
+
+/** A change's reach, places unticked and "more places", which slice 4 fills and this build keeps; undefined when one is not what it should be. */
+function parsePlaces({ reach, unticked, more }: Record<string, unknown>): Pick<FindingChange, "reach" | "unticked" | "more"> | undefined {
+  const places = parseList(unticked, parsePlace);
+  if (places === undefined || (reach !== undefined && reach !== "here") || (more !== undefined && more !== false)) return undefined;
+  return { ...(reach === "here" && { reach }), ...(places.list && { unticked: places.list }), ...(more === false && { more }) };
+}
+
 // A change as an older build wrote it, with `candidate` or `edge`, makes the whole file one this build cannot read.
 function parseChange(value: unknown): FindingChange | undefined {
   if (!isRecord(value) || value.candidate !== undefined || value.edge !== undefined) return undefined;
   const choices = parseChoices(value.ticked, value.type);
   const moves = parseList(value.moves, parseMove);
   const joins = parseList(value.joins, parseJoin);
-  if (choices === undefined || moves === undefined || joins === undefined) return undefined;
-  return { ...choices, ...(moves.list && { moves: moves.list }), ...(joins.list && { joins: joins.list }) };
+  const places = parsePlaces(value);
+  if (choices === undefined || moves === undefined || joins === undefined || places === undefined) return undefined;
+  return { ...choices, ...(moves.list && { moves: moves.list }), ...(joins.list && { joins: joins.list }), ...places };
 }
 
 function parseChanges(value: unknown): ReadonlyMap<string, FindingChange> | undefined {

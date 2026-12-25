@@ -39,6 +39,8 @@ export const logoB = new URL("../../fixtures/logo-b.pdf", import.meta.url).pathn
  */
 export const READER = "pdf-5";
 export const OLDER_READER = `pdf-${Number(READER.slice("pdf-".length)) - 1}`;
+/** The project's record, beside the reader tags' folders (docs/designs/phased-workbench.md, section 10). */
+export const RECORD = "project-4.json";
 
 /** A rectangle in the app's box convention: PDF points, origin top-left. See tests/oracle/README.md. */
 export type PointBox = readonly [x0: number, y0: number, x1: number, y1: number];
@@ -205,7 +207,7 @@ export const downloadWarning = (page: Page) => page.getByRole("dialog", { name: 
  */
 export async function flagNew(page: Page, file: string): Promise<void> {
   await saved(page);
-  const path = `${await projectFolder(page, firstProject)}/.localguard/${READER}/project.json`;
+  const path = `${await projectFolder(page, firstProject)}/.localguard/${RECORD}`;
   const project = await storedJson(page, path);
   const documents: unknown = Reflect.get(Object(project), "documents");
   if (!Array.isArray(documents)) throw new Error("No documents");
@@ -707,8 +709,10 @@ async function jsonAt(page: Page, path: string): Promise<unknown> {
 /** The JSON file at `path` in the shared account's subfolder of the browser's private storage, unchecked. */
 export const storedJson = (page: Page, path: string): Promise<unknown> => jsonAt(page, inAccount(path));
 
-/** The project file in a project's records folder, at a full path, wherever the build that wrote it kept it. */
+/** The project file in a project's records folder, at a full path, wherever the build that wrote it kept it: format 4's record, else an earlier build's. */
 async function storedProjectText(page: Page, records: string): Promise<string | undefined> {
+  const record = await textAt(page, `${records}/${RECORD}`);
+  if (record !== undefined) return record;
   for (const place of [`${READER}/`, `${OLDER_READER}/`, ""]) {
     const text = await textAt(page, `${records}/${place}project.json`);
     if (text !== undefined) return text;
@@ -743,9 +747,9 @@ export async function projectFolder(page: Page, name: string, within = inAccount
   return only;
 }
 
-/** The project file this build stored for the project named `project`, in the account's subfolder `within` (the shared account's by default). */
+/** The record this build stored for the project named `project`, `project-4.json`, in the account's subfolder `within` (the shared account's by default). */
 export async function projectFile(page: Page, project: string, within = inAccount("")): Promise<unknown> {
-  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.localguard/${READER}/project.json`);
+  return jsonAt(page, `${within}/${await projectFolder(page, project, within)}/.localguard/${RECORD}`);
 }
 
 /** The id of document `file` in the project named `project`. */
@@ -828,10 +832,11 @@ export async function writeStored(page: Page, path: string, text: string): Promi
 
 /**
  * Makes the project named `project` look as if an older build, with the reader tag `OLDER_READER`,
- * had stored it: every file under its `READER` folder moves to the older one. Read document ids first.
+ * had stored it: every file under its `READER` folder moves to the older one, and its record names
+ * that reader. Read document ids first.
  */
 export async function storeUnderOlderReader(page: Page, project: string): Promise<void> {
-  await page.evaluate(async ({ path, tags }) => {
+  await page.evaluate(async ({ path, tags, record }) => {
     let records = await navigator.storage.getDirectory();
     for (const name of path.split("/")) records = await records.getDirectoryHandle(name);
     async function copy(from: FileSystemDirectoryHandle, into: FileSystemDirectoryHandle) {
@@ -846,7 +851,12 @@ export async function storeUnderOlderReader(page: Page, project: string): Promis
     }
     await copy(await records.getDirectoryHandle(tags.reader), await records.getDirectoryHandle(tags.older, { create: true }));
     await records.removeEntry(tags.reader, { recursive: true });
-  }, { path: inAccount(`${await projectFolder(page, project)}/.localguard`), tags: { reader: READER, older: OLDER_READER } });
+    const file = await records.getFileHandle(record);
+    const stored = JSON.parse(await (await file.getFile()).text());
+    const writable = await file.createWritable();
+    await writable.write(JSON.stringify({ ...stored, reader: tags.older }));
+    await writable.close();
+  }, { path: inAccount(`${await projectFolder(page, project)}/.localguard`), tags: { reader: READER, older: OLDER_READER }, record: RECORD });
 }
 
 /** Every file in the shared account's subfolder of the browser's private storage, by path inside it. */

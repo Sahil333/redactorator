@@ -238,11 +238,11 @@ test("CUJ 17: setting the switch changes nothing; the first pseudonymised file g
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
   const folder = await projectFolder(page, firstProject);
-  const before = await storedText(page, `${folder}/.localguard/${READER}/project.json`);
+  const before = await storedText(page, `${folder}/.localguard/project-4.json`);
 
   await setMode(page, "Pseudonymise");
   await saved(page);
-  expect(await storedText(page, `${folder}/.localguard/${READER}/project.json`)).toBe(before);
+  expect(await storedText(page, `${folder}/.localguard/project-4.json`)).toBe(before);
   expect(await storedText(page, `${folder}/.localguard/stand-ins.json`)).toBeUndefined();
 
   await eyeButton(page).click();

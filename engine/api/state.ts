@@ -271,6 +271,8 @@ export interface DocumentStatus {
   readonly removed: readonly RemovalKind[];
   /** The ids of its text marks whose letters could not be found again; each is marked again. */
   readonly lost: readonly number[];
+  /** The same of the marks its draft began with, which are listed as lost once the draft is discarded. */
+  readonly startLost?: readonly number[];
   readonly failed?: ReaderErrorCode;
 }
 
