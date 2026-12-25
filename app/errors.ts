@@ -141,7 +141,7 @@ export type RestoreRefusal = EngineError | { readonly code: "not-plain-text" };
 export const restoreRefusalText = (refusal: RestoreRefusal): string | undefined => (refusal.code === "not-plain-text" ? notPlainText : errorText(refusal));
 
 /** "a", "a and b", or "a, b and c". */
-export function listed(items: readonly string[]): string {
+function listed(items: readonly string[]): string {
   const last = items.at(-1) ?? "";
   return items.length < 2 ? last : `${items.slice(0, -1).join(", ")} and ${last}`;
 }

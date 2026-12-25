@@ -174,7 +174,7 @@ export async function approvalLands(page: Page, headsUp: RegExp | undefined): Pr
     // A dialog that opens only to list what was removed says nothing about other places.
     if (headsUp === undefined) {
       await expect(dialog.getByRole("region", { name: "Removed from this file" })).toBeVisible();
-      await expect(dialog).not.toContainText(/hides|will ask/);
+      await expect(dialog).not.toContainText(/hides|will need checking/);
     }
     await dialog.getByRole("button", { name: "Approve" }).click();
   }

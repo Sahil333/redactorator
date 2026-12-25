@@ -564,9 +564,9 @@ dropped them, and writes `project-4.json` last. While that file is absent, a cop
 
 **Going back to an earlier release.**
 
-*   The release of slice 1 already looks for `project-4.json`. If it is there, it says "A newer release has
-    worked on this project. That work is not shown here", and deletes no file of a removed document, neither
-    as the project opens nor when one is removed there. A duplicate, or an import that gets a new id, leaves
+*   The release of slice 1 already looks for `project-4.json`. If it is there, it says "This project was
+    changed in a newer version. Those changes aren't shown here", and deletes no file of a removed document,
+    neither as the project opens nor when one is removed there. A duplicate, or an import that gets a new id, leaves
     out `project-4.json`, `findings-4/` and `versions/`, so no two projects share an id.
 *   Back in the newer release: `project-4.json` holds the path and hash of the `project.json` it came from. If
     the one that would be read now has another path or hash, the app says once "An earlier release changed

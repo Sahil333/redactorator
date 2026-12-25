@@ -7,7 +7,7 @@ import type { ImageAnchor } from "./images";
 import { kept } from "./match";
 import { byPlace, firstPage, markKey, nextId, type Mark, type MarkTarget } from "./marks";
 import type { MarkType } from "./markTypes";
-import { everyDocument, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
+import { type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { coveredBox, imagePlaces, markedText, textTargetAt, type TextPlace } from "./spread";
 
 /** One place of a value in a document: its target, and for text the letters and digits in it, each with its page offset and box. */
@@ -30,10 +30,6 @@ export interface Proposal {
   readonly image?: ImageAnchor;
   /** Its readable places here, in page order. */
   readonly places: readonly MarkTarget[];
-  /** The project's other documents that hide it. */
-  readonly hiddenIn: readonly DocumentId[];
-  /** Whether a removed document hides it, or its list is empty, as an earlier build can leave it. */
-  readonly removed: boolean;
   /**
    * The document already marks the value at some place, so only Hide is offered, and approving it
    * does not wait for an answer: it hides the other places itself. Until a row holds every place
@@ -91,15 +87,11 @@ function readable(marks: readonly Mark[], { target, letters }: StandingPlace): b
 }
 
 /**
- * The documents a value's list names, beside `document`: those in the project, and whether any is
- * not; undefined when `document` alone hides it, so it is not proposed there.
+ * Whether a document other than `document` hides the value, or its list is empty, as an earlier
+ * build can leave it; false when `document` alone hides it, so it is not proposed there.
  */
-export function hiders(project: Project, value: HiddenValue, document: DocumentId): Pick<Proposal, "hiddenIn" | "removed"> | undefined {
-  const others = value.hiddenBy.filter((id) => id !== document);
-  if (value.hiddenBy.length > 0 && others.length === 0) return undefined;
-  const present = new Set(everyDocument(project).map(({ id }) => id));
-  const hiddenIn = others.filter((id) => present.has(id));
-  return { hiddenIn, removed: others.length === 0 || hiddenIn.length < others.length };
+export function hiddenElsewhere(value: HiddenValue, document: DocumentId): boolean {
+  return value.hiddenBy.length === 0 || value.hiddenBy.some((id) => id !== document);
 }
 
 const proposalOrder = (a: Proposal, b: Proposal) => {
@@ -117,13 +109,13 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
   const marked = typesHere(document.marks);
   const proposals: Proposal[] = [];
   for (const value of project.hidden) {
-    const from = shown.has(value.key) ? undefined : hiders(project, value, document.id);
-    const places = from && (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place));
-    if (from === undefined || places === undefined || places.length === 0) continue;
+    if (shown.has(value.key) || !hiddenElsewhere(value, document.id)) continue;
+    const places = (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place));
+    if (places.length === 0) continue;
     const { key, text, type, image } = value;
     const targets = places.map(({ target }) => target).toSorted((a, b) => byPlace({ target: a }, { target: b }));
     const here = marked.get(key);
-    proposals.push({ key, text, type, ...(image && { image }), places: targets, ...from, hideOnly: here !== undefined, ...(here !== undefined && here !== type && { typeHere: here }) });
+    proposals.push({ key, text, type, ...(image && { image }), places: targets, hideOnly: here !== undefined, ...(here !== undefined && here !== type && { typeHere: here }) });
   }
   return proposals.toSorted(proposalOrder);
 }

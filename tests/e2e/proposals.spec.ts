@@ -176,6 +176,7 @@ test("Approve is refused while a proposal waits, and its button says why", async
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Keep Jane Roe visible" }).click();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
   await approve(page, undefined);
+  await expect(notifications(page)).toContainText("letter-b.pdf is approved.");
 });
 
 test("while a document is still checked, Approve and its Download are off, and say why", async ({ page }) => {
@@ -205,8 +206,16 @@ test("the gate's arrows step through every proposed place in page order, selecti
   const next = steps.getByRole("button", { name: "Next proposed place" });
   const previous = steps.getByRole("button", { name: "Previous proposed place" });
   await expect(steps).toContainText("4 places");
+  // A step brings its place into view: from the foot of the page, back up to the letter's name.
+  const pane = page.getByRole("main");
+  const bottom = await pane.evaluate((main) => {
+    main.scrollTo({ top: main.scrollHeight });
+    return main.scrollTop;
+  });
+  expect(bottom).toBeGreaterThan(0);
   await next.click();
   await expect(steps).toContainText("1 of 4");
+  await expect.poll(() => pane.evaluate((main) => main.scrollTop)).toBeLessThan(bottom);
   await expect(gateRow(page, "Jane Roe")).toHaveAttribute("aria-current", "true");
   await next.click();
   await next.click();

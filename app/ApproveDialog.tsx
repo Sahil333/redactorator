@@ -3,7 +3,6 @@ import type { Session } from "../engine/api/facade";
 import type { ApprovalPlan } from "../engine/api/state";
 import { removalKinds, type RemovalKind } from "../engine/model/document";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
-import { listed } from "./errors";
 
 /** One line per kind of content preparing a document removes, as the design's Appendix A.3 words it. */
 const removalLines: Record<RemovalKind, string> = {

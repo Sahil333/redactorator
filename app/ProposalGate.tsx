@@ -57,7 +57,7 @@ function ImagePart({ image, box, pageWidth }: { readonly image: ImageData | unde
 
 /** Every proposed place, in page order, with the value it is of. */
 function placesOf(values: readonly Proposal[]): { readonly key: string; readonly target: MarkTarget }[] {
-  return values.flatMap(({ key, places }) => places.map((target) => ({ key, target }))).toSorted((a, b) => byPlace(a, b));
+  return values.flatMap(({ key, places }) => places.map((target) => ({ key, target }))).toSorted(byPlace);
 }
 
 /** The gate's arrows through every proposed place, and "3 of 5", or "5 places" before the first step; said to a screen reader as each step lands. */

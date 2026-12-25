@@ -48,8 +48,8 @@ describe("proposalsOf", () => {
     return proposalsOf(project, document, standingOf(here, reading, hidden, places));
   };
 
-  test("proposes a value another document hides at each of its readable places here, with the documents that hide it", () => {
-    expect(proposed(documentOf(here, []))).toMatchObject([{ key: "dana", text: "Dana", type: "person", hiddenIn: [other], removed: false, hideOnly: false }]);
+  test("proposes a value another document hides at each of its readable places here", () => {
+    expect(proposed(documentOf(here, []))).toMatchObject([{ key: "dana", text: "Dana", type: "person", hideOnly: false }]);
     expect(proposed(documentOf(here, []))[0]?.places).toHaveLength(3);
   });
 
@@ -58,9 +58,9 @@ describe("proposalsOf", () => {
     expect(proposed(documentOf(here, [], ["dana"]))).toEqual([]);
   });
 
-  test("says a removed document hides it, for an id no longer in the project and for an empty list", () => {
-    expect(proposed(documentOf(here, []), [dana([newDocumentId()])])).toMatchObject([{ hiddenIn: [], removed: true }]);
-    expect(proposed(documentOf(here, []), [dana([])])).toMatchObject([{ hiddenIn: [], removed: true }]);
+  test("proposes a value a removed document hides, for an id no longer in the project and for an empty list", () => {
+    expect(proposed(documentOf(here, []), [dana([newDocumentId()])])).toMatchObject([{ key: "dana" }]);
+    expect(proposed(documentOf(here, []), [dana([])])).toMatchObject([{ key: "dana" }]);
   });
 
   test("goes by place: a mark on two places of three answers for those two, and offers Hide alone", () => {

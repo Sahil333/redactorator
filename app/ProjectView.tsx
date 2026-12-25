@@ -35,7 +35,7 @@ import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { earlierStepsText, errorText, listed, marksOnOriginal } from "./errors";
+import { earlierStepsText, errorText, marksOnOriginal } from "./errors";
 import { useDownloadRules } from "./DownloadWarning";
 import { focusGate } from "./ProposalGate";
 import { useFindBar } from "./useFindBar";
@@ -296,7 +296,7 @@ function useProposals(
     },
   });
   // Download waits, as while a save runs, for the approved document's check.
-  const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload, ...(rules.off !== undefined && { off: rules.off }) };
+  const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload, off: rules.off };
   const refused = approveRefused === "proposals-open" || approveRefused === "search-running" ? errorText({ code: approveRefused }) : undefined;
   const approving: Pick<Editing, "approveWhy" | "onApprove"> = {
     ...(refused !== undefined && { approveWhy: refused }),

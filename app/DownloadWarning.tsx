@@ -7,7 +7,6 @@ import { plural } from "./marks";
 /** The words of the click before an approved file's download, in one place so they are easy to change. */
 const words = {
   readable: (count: number) => `${plural(count, "value")} hidden in other documents ${count === 1 ? "is" : "are"} readable here.`,
-  failed: "Couldn't check against your other documents.",
   anyway: "Download anyway",
   check: "Check",
   retry: "Try again",
@@ -15,9 +14,9 @@ const words = {
 
 /** Why a file not yet approved can't be downloaded: its document is still checked, could not be, or shows a value hidden elsewhere that waits for an answer. */
 function offReason(proposals: DocumentProposals | undefined): string | undefined {
-  if (proposals?.search === "searching") return errorText({ code: "search-running" });
-  if (proposals?.search === "failed") return errorText({ code: "search-failed" });
-  return proposals !== undefined && proposals.values.length > 0 ? errorText({ code: "proposals-open" }) : undefined;
+  if (proposals === undefined || proposals.search === "searching") return errorText({ code: "search-running" });
+  if (proposals.search === "failed") return errorText({ code: "search-failed" });
+  return proposals.values.length > 0 ? errorText({ code: "proposals-open" }) : undefined;
 }
 
 /** What stands before an approved file's download: values hidden elsewhere that are readable in it, or a check that failed. */
@@ -46,7 +45,7 @@ function AskFirst({ asking, onAnyway, onOther, onClose }: { readonly asking: Ask
       className="m-auto w-[25rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <p id={lineId} className="wrap-anywhere">
-        {asking.kind === "failed" ? words.failed : words.readable(asking.count)}
+        {asking.kind === "failed" ? errorText({ code: "search-failed" }) : words.readable(asking.count)}
       </p>
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onAnyway} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
@@ -78,7 +77,8 @@ interface DownloadRules {
  * checked, could not be, or shows such a value unanswered; `off` says why. An approved file always
  * downloads, after one line when such values are readable in it or the check failed: Download
  * anyway, or Check, or Try again. While the approved document is still checked, the press waits
- * for the check, then downloads or asks, unless another document comes in front first.
+ * for the check, then downloads or asks, unless another document comes in front or the document
+ * stops being approved first.
  */
 export function useDownloadRules({ document, approved, proposals, download, onCheck, onRetry }: DownloadRules) {
   const [asked, setAsked] = useState<Asking | undefined>(undefined);
@@ -87,6 +87,7 @@ export function useDownloadRules({ document, approved, proposals, download, onCh
   const waiting = waitingFor !== undefined && waitingFor === document;
   const searching = proposals === undefined || proposals.search === "searching";
   const goOn = useEffectEvent(() => {
+    if (!approved) return;
     const asking = askingOf(proposals);
     if (asking === undefined) download();
     else setAsked(asking);

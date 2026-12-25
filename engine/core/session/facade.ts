@@ -7,7 +7,7 @@ import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { Stage } from "../../model/detection";
 import { everyDocument, pending, type DocumentId, type HeldFile, type Project, type Settings } from "../../model/project";
-import { hiders } from "../../model/proposals";
+import { hiddenElsewhere } from "../../model/proposals";
 import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
@@ -93,7 +93,7 @@ const documentIn = (project: Project, id: DocumentId) => everyDocument(project).
 function keptVisible(project: Project | undefined, document: DocumentId, mark: Mark): string | undefined {
   const key = markKey(mark);
   const value = key === undefined ? undefined : project?.hidden.find((each) => each.key === key);
-  return project !== undefined && value !== undefined && hiders(project, value, document) !== undefined ? key : undefined;
+  return value !== undefined && hiddenElsewhere(value, document) ? key : undefined;
 }
 
 /** Whether a piece's offsets lie within its page's text; a page with no text yet is `textTarget`'s to refuse. */
