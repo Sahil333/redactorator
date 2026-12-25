@@ -68,11 +68,11 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
   function add(type: MarkTypeOption, reach: RowReach = "every") {
     if (pending === undefined || handle === undefined) return;
     setLastType(type.id);
-    // "Only here" on a place a mark hides already changes nothing.
-    const already = reach === "here" && hiddenAt(marks, pending.target) !== undefined;
     const added = session.marks.add({ handle, type: type.id, target: pending.target, reach });
     setPending(undefined);
     if (!added.ok) return;
+    // "Only here" on a place a mark hides already changes nothing, and gives that mark.
+    const already = [...marks, ...visible].some(({ id }) => id === added.value.markId);
     // Highlighted, a new mark shows its type until the pointer or the marks panel moves on.
     setHighlighted(added.value.markId);
     say(already ? "Already hidden." : `Marked ${pending.target.kind === "text" ? pending.target.text : "a box"}${reach === "here" ? " here" : ""}`);

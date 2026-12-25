@@ -129,7 +129,6 @@ interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMar
   /** Whether its list of places is shown. */
   readonly open: boolean;
   readonly onOpen: () => void;
-  readonly onHideAll: () => void;
   /** What the row's controls name it by: "Jane Roe on 3 places, pages 1 and 4". */
   readonly where: string;
   readonly onRetype: () => void;
@@ -139,10 +138,10 @@ interface TypeLineProps extends Pick<ItemRowProps, "item" | "selected" | "canMar
 
 /**
  * The item's type, which opens the type picker, and its places, "1 of 4 places" while some are left
- * visible, with the arrows that step through them in page order, the button that shows each with
- * its own box, and "Hide all 4" while some are hidden and some not.
+ * visible, with the arrows that step through them in page order, and the button that shows each
+ * with its own box.
  */
-function TypeLine({ item, places, hidden, open, selected, where, canMark, approved, onRetype, onStep, onOpen, onHideAll }: TypeLineProps) {
+function TypeLine({ item, places, hidden, open, selected, where, canMark, approved, onRetype, onStep, onOpen }: TypeLineProps) {
   const [mark] = item;
   const at = selected === undefined ? undefined : places.indexOf(selected);
   const words = (
@@ -151,10 +150,10 @@ function TypeLine({ item, places, hidden, open, selected, where, canMark, approv
     </>
   );
   return (
-    <div className="flex items-center text-xs text-ink-muted">
+    <div className="flex flex-wrap items-center text-xs text-ink-muted">
       {/* An approved document's type can't change, so it is plain text, as readable as any. */}
       {approved ? (
-        <span className="min-h-6 leading-6">{words}</span>
+        <span className="min-h-6 leading-6 whitespace-nowrap">{words}</span>
       ) : (
         <button
           type="button"
@@ -162,7 +161,7 @@ function TypeLine({ item, places, hidden, open, selected, where, canMark, approv
           aria-label={`Change type of ${where}`}
           disabled={!canMark}
           onClick={onRetype}
-          className="min-h-6 rounded text-left enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
+          className="min-h-6 rounded text-left whitespace-nowrap enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
         >
           {words}
         </button>
@@ -178,7 +177,6 @@ function TypeLine({ item, places, hidden, open, selected, where, canMark, approv
         }}
       />
       {!approved && <PlacesToggle name={markName(mark)} open={open} onToggle={onOpen} />}
-      {!approved && hidden > 0 && hidden < item.length && <HideAll where={markName(mark)} count={item.length} disabled={!canMark} onHideAll={onHideAll} />}
     </div>
   );
 }
@@ -289,9 +287,9 @@ function ItemRow(props: ItemRowProps) {
             showMark(to.id);
           }}
           onOpen={() => setOpen((was) => !was)}
-          onHideAll={() => props.onReach("every")}
         />
         <RowNotes here={reach === "here" && hidden > 0} partlyBy={props.partlyBy} />
+        {!approved && hidden > 0 && hidden < item.length && <HideAll where={markName(mark)} count={item.length} disabled={!canMark} onHideAll={() => props.onReach("every")} />}
         {open && !approved && (
           <PlaceList
             name={markName(mark)}

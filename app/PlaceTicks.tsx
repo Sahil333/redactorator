@@ -45,7 +45,7 @@ export function HideAll({ where, count, disabled, onHideAll }: { readonly where:
       aria-label={`Hide all ${count} places of ${where}`}
       disabled={disabled}
       onClick={onHideAll}
-      className="ml-auto min-h-6 shrink-0 rounded px-1 text-xs text-accent underline enabled:hover:text-ink disabled:opacity-40"
+      className="block min-h-6 rounded text-xs text-accent underline enabled:hover:text-ink disabled:opacity-40"
     >
       Hide all {count}
     </button>
