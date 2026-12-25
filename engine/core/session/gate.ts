@@ -166,11 +166,13 @@ function approvedAlready({ record }: SessionView["parts"], command: SessionComma
 }
 
 /** Why approving needs more, or Discard waits: the document open, since the PDF worker writes its file, and no lost mark; Discard waits for a run on it. */
-function versioning({ documents, viewer, detection }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+function versioning({ documents, viewer, detection, record }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
   if (document === undefined) return undefined;
   if (command === "discard") return detection.get(document)?.run.state === "running" ? "busy-detecting" : undefined;
   if (command !== "approve") return undefined;
-  if ((documents.get(document)?.lost.length ?? 0) > 0) return "mark-lost";
+  // A lost mark holds approving only while the document still has it: marked again, it is gone.
+  const marks = everyDocument(record.present.project).find(({ id }) => id === document)?.marks ?? [];
+  if (documents.get(document)?.lost.some((lost) => marks.some(({ id }) => id === lost))) return "mark-lost";
   return viewer.handle?.document === document ? undefined : "stale-handle";
 }
 
