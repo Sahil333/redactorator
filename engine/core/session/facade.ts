@@ -144,22 +144,28 @@ export function openSession(
   /** Dispatches a change to the project record, which saves it. */
   const change = (record: SessionChange) => dispatch(record, saving.changed);
 
-  /** A command on place `markId` of `document`, a mark or a visible place, once the gate allows it. */
-  function onMark(document: DocumentId, markId: number, act: () => void): Result<void> {
+  /** `document`'s record once the gate allows a change to its places; `unknown-mark` when the project has no such document. */
+  function placesToChange(document: DocumentId): Result<Places> {
     const at = allowed("mark", document);
     if (!at.ok) return at;
     const found = documentIn(at.value.parts.record.present.project, document);
-    if (found === undefined || ![...found.marks, ...found.visible].some(({ id }) => id === markId)) return unknownMark;
+    return found === undefined ? unknownMark : { ok: true, value: found };
+  }
+
+  /** A command on place `markId` of `document`, a mark or a visible place, once the gate allows it. */
+  function onMark(document: DocumentId, markId: number, act: () => void): Result<void> {
+    const found = placesToChange(document);
+    if (!found.ok) return found;
+    if (![...found.value.marks, ...found.value.visible].some(({ id }) => id === markId)) return unknownMark;
     act();
     return done;
   }
 
   /** A change to `document`'s places once the gate allows it; refused with `unknown-mark` when `places` say they change nothing. */
   function onPlaces(document: DocumentId, places: (found: Places) => Places | undefined, record: SessionChange): Result<void> {
-    const at = allowed("mark", document);
-    if (!at.ok) return at;
-    const found = documentIn(at.value.parts.record.present.project, document);
-    if (found === undefined || places(found) === undefined) return unknownMark;
+    const found = placesToChange(document);
+    if (!found.ok) return found;
+    if (places(found.value) === undefined) return unknownMark;
     change(record);
     return done;
   }

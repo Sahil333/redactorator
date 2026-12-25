@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { PageModel, PageText, PlacedImage } from "../engine/model/document";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
@@ -123,6 +123,9 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
 /** Whether a click on `target` is a page's to take, whose surface says what it selects, rather than beside the pages. */
 const onPage = (target: EventTarget) => target instanceof Element && target.closest(".page-sheet") !== null;
 
+/** The marks the cleaned pages show: none. */
+const noMarks: Pick<WorkspaceProps["marks"], "marks" | "places"> = { marks: [], places: [] };
+
 /** An open document: page list, pages, and marks, or its checked cleaned pages. */
 export function Workspace(props: WorkspaceProps) {
   const { session, handle, output, marks, widths, onWidths } = props;
@@ -130,7 +133,7 @@ export function Workspace(props: WorkspaceProps) {
   const viewer = usePageImages(session, handle, output, props.onFailure);
   const source = output === undefined ? "original" : "output";
   const editing = output === undefined && props.canMark;
-  const shownMarks = output === undefined ? marks.places : [];
+  const shown = output === undefined ? marks : noMarks;
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
   const search = useSearch(props.find, handle.pages, viewer, marks.marks);
@@ -150,7 +153,7 @@ export function Workspace(props: WorkspaceProps) {
             pages={pages}
             images={viewer.images[source]}
             currentPage={props.currentPage ?? pages[0].index}
-            markedPages={new Set((output === undefined ? marks.marks : []).flatMap((mark) => markPages(mark.target)))}
+            markedPages={new Set(shown.marks.flatMap((mark) => markPages(mark.target)))}
             onVisible={(page) => viewer.show(source, page)}
           />
           <Splitter
@@ -180,7 +183,7 @@ export function Workspace(props: WorkspaceProps) {
                 images={viewer.images[source]}
                 round={viewer.round}
                 texts={viewer.texts}
-                marks={shownMarks}
+                marks={shown.places}
                 review={output === undefined ? props.findings : undefined}
                 onFindingShown={() => props.tabs.show("findings")}
                 pending={marks.pending}
@@ -204,7 +207,7 @@ export function Workspace(props: WorkspaceProps) {
         <ZoomControls zoom={zoom} find={props.find} />
         {props.find.open && <SearchBar bar={props.find} locked={props.locked} search={search} marks={marks} canMark={editing} />}
       </div>
-      <SidePanel {...props} editable={editing} pageImages={viewer.images.original} step={step} texts={viewer.texts} onNeedText={viewer.readText} />
+      <SidePanel {...props} editable={editing} pageImages={viewer.images.original} step={step} reading={{ texts: viewer.texts, onNeedText: viewer.readText }} />
     </div>
   );
 }
@@ -290,25 +293,22 @@ function FindingsSide({ panel, tabs, marks, cleaned, onAccept }: {
 }
 
 /** The text of the pages read so far, and what asks for another's. */
-interface PageTexts {
-  readonly texts: ReadonlyMap<PageIndex, PageText>;
-  readonly onNeedText: (page: PageIndex) => void;
-}
+type PageTexts = Pick<ComponentProps<typeof MarksPanel>, "texts" | "onNeedText">;
 
 /** The marks panel, with the gate and the new marks strip under its heading. */
-function MarksSide({ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, front, pages, texts, onNeedText }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling" | "approved"> & {
+function MarksSide({ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, front, pages, reading }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling" | "approved"> & {
   readonly editable: boolean;
   readonly cleaned: boolean;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
   readonly step: ProposedStep;
   readonly front: WorkspaceProps["tabs"]["front"] | undefined;
   readonly pages: DocumentHandle["pages"];
-} & PageTexts) {
+  readonly reading: PageTexts;
+}) {
   return (
     <MarksPanel
       id={MARKS_PANEL_ID}
-      texts={texts}
-      onNeedText={onNeedText}
+      {...reading}
       front={front}
       marks={marks.places}
       canMark={editable}
@@ -349,9 +349,9 @@ function SidePanel({
   approved,
   pageImages,
   step,
-  texts,
-  onNeedText,
-}: WorkspaceProps & PageTexts & {
+  reading,
+}: WorkspaceProps & {
+  readonly reading: PageTexts;
   /** Whether the marks, and the answers at the gate, can be changed now: on the original pages only. */
   readonly editable: boolean;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
@@ -370,7 +370,7 @@ function SidePanel({
       <Splitter label={label} panel={SIDE_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
       <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.marks }}>
         {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} onAccept={() => setAccepts((count) => count + 1)} />}
-        <MarksSide key={accepts} {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, texts, onNeedText }} front={front} pages={handle.pages} />
+        <MarksSide key={accepts} {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, reading }} front={front} pages={handle.pages} />
       </div>
     </>
   );

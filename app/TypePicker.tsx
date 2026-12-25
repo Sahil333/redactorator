@@ -83,6 +83,35 @@ function listFor(options: readonly MarkTypeOption[], query: string): Listed {
 /** What a screen reader is told of the picker's keys while it offers "Only this". */
 const hereHelp = "Shift+Enter hides only this place.";
 
+/** What the picker says of where the mark hides: its key help and the count to a screen reader, and a place already hidden to all. */
+function HereNotes({ helpId, here }: { readonly helpId: string; readonly here: PickHere }) {
+  return (
+    <>
+      <p id={helpId} className="sr-only">
+        {here.isHidden && "Already hidden. "}
+        {hereHelp}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {here.count !== undefined && here.count > 1 && `Also at ${plural(here.count - 1, "more place")}.`}
+      </p>
+      {here.isHidden && <p aria-hidden="true" className="mt-1 border-t border-rule px-2 pt-1 text-xs text-ink-muted">Already hidden.</p>}
+    </>
+  );
+}
+
+/** Gives focus back, as the picker closes, to what had it before. `closed` is true once the picker is done, so the focus it hands back is not taken as leaving it. */
+function useReturnedFocus() {
+  // Read before autoFocus moves focus to the picker. It goes back without scrolling: a mark across
+  // pages starts on a page that may be out of view.
+  const [returnTo] = useState(() => document.activeElement);
+  const closed = useRef(false);
+  const close = () => {
+    closed.current = true;
+    if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
+  };
+  return { closed, close };
+}
+
 /**
  * A combobox: type to filter, arrows to move, Enter to pick. A name no type has, ignoring case,
  * gets a row that adds it; Enter alone still picks the highlighted type when any type matches.
@@ -107,15 +136,7 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
     if (headedBy !== undefined) document.getElementById(labelId(headedBy))?.scrollIntoView({ block: "nearest" });
     document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: "nearest" });
   }, [listId, activeIndex, headedBy]);
-  // Read before autoFocus moves focus here, so closing the picker can put it back, without
-  // scrolling: a mark across pages starts on a page that may be out of view.
-  const [returnTo] = useState(() => document.activeElement);
-  // Set once the picker is done, so the focus it hands back is not taken as leaving it.
-  const closed = useRef(false);
-  const close = () => {
-    closed.current = true;
-    if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus({ preventScroll: true });
-  };
+  const { closed, close } = useReturnedFocus();
   const pick = (choice: MarkTypeOption, alone = onlyThis) => {
     close();
     if (alone && here !== undefined) here.onPick(choice);
@@ -200,18 +221,7 @@ export function TypePicker({ label = "Type for this mark", options, initial, onP
           <TypeOption id={optionId(added.index)} label={`Add “${added.option.label}” as a new type`} active={added.index === activeIndex} onPick={() => pick(added.option)} />
         )}
       </div>
-      {here && (
-        <p id={helpId} className="sr-only">
-          {here.isHidden && "Already hidden. "}
-          {hereHelp}
-        </p>
-      )}
-      {here && (
-        <p aria-live="polite" className="sr-only">
-          {here.count !== undefined && here.count > 1 && `Also at ${plural(here.count - 1, "more place")}.`}
-        </p>
-      )}
-      {here?.isHidden && <p aria-hidden="true" className="mt-1 border-t border-rule px-2 pt-1 text-xs text-ink-muted">Already hidden.</p>}
+      {here && <HereNotes helpId={helpId} here={here} />}
     </div>
   );
 }
