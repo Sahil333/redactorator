@@ -62,7 +62,7 @@ interface GatePlace {
 
 const sameBox = (a: Box, b: Box) => a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
 
-/** Whether two targets are one place: a box on one page, or text starting at one offset; `byPlace` ranks boxes on a page alike. */
+/** `byPlace` ranks boxes on a page alike, so it cannot tell two places apart. */
 function samePlace(a: MarkTarget, b: MarkTarget): boolean {
   if (a.kind === "box" || b.kind === "box") return a.kind === "box" && b.kind === "box" && a.page === b.page && sameBox(a.box, b.box);
   return a.pieces[0].page === b.pieces[0].page && a.pieces[0].start === b.pieces[0].start;
