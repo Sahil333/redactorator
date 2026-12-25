@@ -113,6 +113,6 @@ test("a dialog for an approval that another document will ask about also lists w
   await show(page, "one-word.pdf");
   await markText(page, 1, janeRoe, "Person");
   await approveButton(page).click();
-  await expect(dialog(page)).toContainText(asks("letter-b.pdf"));
+  await expect(dialog(page)).toContainText(asks());
   await expect(removedList(page)).toHaveText(oneWordRemoved);
 });

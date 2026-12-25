@@ -132,7 +132,7 @@ test("round trip 3: a reply to document A restores to the same text after a type
   // Approving letter-a.pdf asks pseudonym-spellings.pdf about "Jane Roe", and Hide marks it there as a Person.
   await show(page, "letter-a.pdf");
   await markText(page, 1, janeRoe, "Person");
-  await approve(page, asks(spellings));
+  await approve(page, asks());
   await show(page, spellings);
   await hideAll(page);
   await markText(page, 1, jRoe, "Person");

@@ -167,7 +167,7 @@ test("the cross of a new mark, which an earlier build's approval of another docu
   await openApp(page);
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
   await show(page, "letter-b.pdf");
   await hideAll(page);
   await flagNew(page, "letter-b.pdf");

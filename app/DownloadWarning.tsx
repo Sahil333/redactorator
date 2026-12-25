@@ -1,64 +1,126 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { DocumentProposals } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { AskDialog } from "./AskDialog";
-import { listed } from "./errors";
+import { errorText } from "./errors";
 import { plural } from "./marks";
 
-/** What the warning says: that the file shows values hidden elsewhere, naming them, or that it was not checked. */
-function warningOf({ search, values }: DocumentProposals): { readonly title: string; readonly text: string } | undefined {
-  if (search === "failed") return { title: "Not checked against your other documents", text: "This file may show values you hid in other documents." };
-  if (values.length === 0) return undefined;
-  const names = values.map((value) => (value.image === undefined ? value.text : "part of an image"));
-  return { title: `This file shows ${plural(values.length, "value")} you hid in other documents`, text: `It shows ${listed(names)}.` };
+/** The words of the click before an approved file's download, in one place so they are easy to change. */
+const words = {
+  readable: (count: number) => `${plural(count, "value")} hidden in other documents ${count === 1 ? "is" : "are"} readable here.`,
+  failed: "Couldn't check against your other documents.",
+  anyway: "Download anyway",
+  check: "Check",
+  retry: "Try again",
+};
+
+/** Why a file not yet approved can't be downloaded: its document is still checked, could not be, or shows a value hidden elsewhere that waits for an answer. */
+function offReason(proposals: DocumentProposals | undefined): string | undefined {
+  if (proposals?.search === "searching") return errorText({ code: "search-running" });
+  if (proposals?.search === "failed") return errorText({ code: "search-failed" });
+  return proposals !== undefined && proposals.values.length > 0 ? errorText({ code: "proposals-open" }) : undefined;
+}
+
+/** What stands before an approved file's download: values hidden elsewhere that are readable in it, or a check that failed. */
+type Asking = { readonly kind: "readable"; readonly count: number } | { readonly kind: "failed" };
+
+function askingOf(proposals: DocumentProposals | undefined): Asking | undefined {
+  if (proposals?.search === "failed") return { kind: "failed" };
+  const count = proposals?.values.length ?? 0;
+  return count > 0 ? { kind: "readable", count } : undefined;
+}
+
+/** The small dialog of one line: Download anyway, or Check, which goes to the gate, or after a failed check Try again. Escape closes it. */
+function AskFirst({ asking, onAnyway, onOther, onClose }: { readonly asking: Asking; readonly onAnyway: () => void; readonly onOther: () => void; readonly onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const otherRef = useRef<HTMLButtonElement>(null);
+  const lineId = useId();
+  useEffect(() => {
+    dialogRef.current?.showModal();
+    otherRef.current?.focus();
+  }, []);
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={lineId}
+      onCancel={onClose}
+      className="m-auto w-[25rem] rounded-lg border border-rule bg-paper-raised p-5 text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
+    >
+      <p id={lineId} className="wrap-anywhere">
+        {asking.kind === "failed" ? words.failed : words.readable(asking.count)}
+      </p>
+      <div className="mt-4 flex justify-end gap-2">
+        <button type="button" onClick={onAnyway} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
+          {words.anyway}
+        </button>
+        <button ref={otherRef} type="button" onClick={onOther} className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85">
+          {asking.kind === "failed" ? words.retry : words.check}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+interface DownloadRules {
+  /** The document in front, and whether it is approved. */
+  readonly document: DocumentId | undefined;
+  readonly approved: boolean;
+  readonly proposals: DocumentProposals | undefined;
+  readonly download: () => void;
+  /** Brings the gate forward. */
+  readonly onCheck: () => void;
+  /** Checks the document again, after a check that failed. */
+  readonly onRetry: () => void;
 }
 
 /**
- * The click before a download, the preview's too, of a file that shows a value hidden in another
- * document (docs/designs/phased-workbench.md, section 8, its first row): Download anyway, or
- * Review, which opens the gate. While the document is still searched, the download waits for the
- * search, then warns or goes on, unless another document comes in front first; one whose search
- * failed says it was not checked. The values are named here, in the app, only.
+ * Download and the values hidden in other documents (docs/designs/phased-workbench.md, section 8):
+ * a file not yet approved can't be downloaded, the preview too, while its document is still
+ * checked, could not be, or shows such a value unanswered; `off` says why. An approved file always
+ * downloads, after one line when such values are readable in it or the check failed: Download
+ * anyway, or Check, or Try again. While the approved document is still checked, the press waits
+ * for the check, then downloads or asks, unless another document comes in front first.
  */
-export function useDownloadWarning(document: DocumentId | undefined, proposals: DocumentProposals | undefined, download: () => void, onReview: () => void) {
-  const [asking, setAsking] = useState(false);
-  // The document whose Download waits: a wait ends when another document comes in front, so no
-  // other document's file is saved.
+export function useDownloadRules({ document, approved, proposals, download, onCheck, onRetry }: DownloadRules) {
+  const [asked, setAsked] = useState<Asking | undefined>(undefined);
   const [waitingFor, setWaitingFor] = useState<DocumentId | undefined>(undefined);
   if (waitingFor !== undefined && waitingFor !== document) setWaitingFor(undefined);
   const waiting = waitingFor !== undefined && waitingFor === document;
   const searching = proposals === undefined || proposals.search === "searching";
-  const warning = proposals === undefined ? undefined : warningOf(proposals);
   const goOn = useEffectEvent(() => {
-    if (warning === undefined) download();
-    else setAsking(true);
+    const asking = askingOf(proposals);
+    if (asking === undefined) download();
+    else setAsked(asking);
   });
   useEffect(() => {
     if (!waiting || searching) return;
     setWaitingFor(undefined);
     goOn();
   }, [waiting, searching]);
-  const dialog = asking && warning !== undefined && (
-    <AskDialog
-      title={warning.title}
-      action="Download anyway"
-      decline="Review"
-      onAgree={() => {
-        setAsking(false);
+  const dialog = asked !== undefined && (
+    <AskFirst
+      asking={asked}
+      onAnyway={() => {
+        setAsked(undefined);
         download();
       }}
-      onCancel={() => {
-        setAsking(false);
-        onReview();
+      onOther={() => {
+        setAsked(undefined);
+        if (asked.kind === "failed") onRetry();
+        else onCheck();
       }}
-    >
-      <p className="wrap-anywhere">{warning.text}</p>
-    </AskDialog>
+      onClose={() => setAsked(undefined)}
+    />
   );
   return {
-    /** Whether a download waits for the document's search. */
+    /** Why Download is off, for a file not yet approved. */
+    off: approved ? undefined : offReason(proposals),
+    /** Whether a download of the approved file waits for its document's check. */
     waiting,
-    onDownload: () => (searching ? setWaitingFor(document) : goOn()),
+    onDownload: () => {
+      if (!approved) download();
+      else if (searching) setWaitingFor(document);
+      else goOn();
+    },
     dialog,
   };
 }

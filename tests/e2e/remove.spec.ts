@@ -128,7 +128,7 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   await expect(notifications(page)).toContainText(`Page 3 of ${scan} was not read. Draw boxes on it by hand.`);
   await show(page, scan);
   await markJaneRoeOnScan(page);
-  await approve(page, asks("one-word.pdf"));
+  await approve(page, asks());
   // A stand-in is given for the name, so the table has a record.
   await show(page, "one-word.pdf");
   await hideAll(page);

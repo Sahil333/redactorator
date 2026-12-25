@@ -96,12 +96,15 @@ added to the top bar.
 Proposals (docs/designs/phased-workbench.md, section 9): approving a document
 marks nothing in the project's other documents. A value it hides that another
 document shows readable is listed there, in the gate at the top of the Marks
-panel, with Hide and Keep visible, and Hide all in the gate's heading. While
-the open document has one it must answer, Approve is disabled with the
-sentence for `proposals-open` as its description; an approval whose own
-search finds one brings the Marks panel forward and puts focus on the gate's
-heading. The document list says how each document stands against them, and a
-download of a file that shows one asks first (`DownloadWarning`).
+panel, with Hide and Keep visible, Hide all, and arrows through every proposed
+place. While the open document has one it must answer, or is still being
+checked, Approve is disabled with the sentence for `proposals-open` ("Check
+the hidden values first") or `search-running` ("Checking for hidden values")
+as its description; an approval whose own search finds one brings the Marks
+panel forward and puts focus on the gate's heading. The document list says how
+each document stands against them. A document not approved can't be
+downloaded meanwhile, and an approved one's download asks first in one line
+(`DownloadWarning`).
 
 Marking by hand works all the while (docs/designs/mark-during-review.md): a
 found value whose places marks cover leaves Findings, and is back once they do
@@ -194,7 +197,12 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   duplicate, archive and delete, after a dashed "New project" tile that
   chooses PDFs and images, and the tile of a project being made, with its
   count; the first screen's drop and pick area ("Choose files" and "Choose a
-  folder"), import, and the delete confirmation dialog.
+  folder"), import, and the delete confirmation dialog. The steps of the work
+  (`Steps`: "Add documents", "Review what to hide", "Approve and download",
+  each with a picture and one line, the words in one array) stand above the
+  first screen's drop area, where the tour's first step lights them
+  (`data-tour="projects"`), and fold away under "How it works" below the
+  projects, which the tour lights then.
 - `ProjectView` (ProjectView.tsx): the open project. It holds `TopBar`,
   `ApproveDialog`, the download warning, `Explorer`, `DocumentTabs` and
   `Workspace`, and wires adding files, applying, approving, answering
@@ -440,9 +448,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   not ("23 findings are not accepted yet.", with each cleaned file made, each
   time its pages come to the front and each Download, also of a kept file or
   one with warnings; `useNotAccepted`, docs/designs/mark-during-review.md, section 5), a download that saved nothing, a failed save, a problem outside the
-  project, the open document's marks still flagged new, after an approval the
-  documents that now ask about its values ("Lease.pdf now asks whether to
-  hide values that this document hides."), the warnings of the check on its
+  project, the open document's marks still flagged new, after an approval that
+  it landed ("Lease.pdf is approved."), the warnings of the check on its
   last file (`useWarnings`), and the reading's: each joined
   document's pages not read, as it joined and again as each run of Auto on
   it ends, beside Auto's result ("Pages 4, 5 and 9 of scan.pdf were
@@ -566,31 +573,37 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `Menu`, `MenuItem` (Menu.tsx): a ⋯ button and its menu of items, for
   projects on Home.
 - `ApproveDialog` (ApproveDialog.tsx): the heads-up shown while an
-  `ApprovalPlan` waits: how many more places it hides in this document, the
-  other documents that will ask about its values, which change nothing until
-  answered, and under "Removed from this file" the plan's `removed` kinds,
+  `ApprovalPlan` waits: how many more places it hides in this document, how
+  many other documents will need checking ("2 other documents will need
+  checking."), and under "Removed from this file" the plan's `removed` kinds,
   one line each in the design's Appendix A.3 words and order. It confirms or
   cancels the plan; once a confirm lands it gives `onApproved` the plan's
-  `asks`, for the message.
+  document, for the message.
 - `ProposalGate`, `focusGate` (ProposalGate.tsx): the gate at the top of the
   Marks panel, above the new marks strip, while the open document has
-  proposals. Its heading says where the values are hidden ("Hidden in
-  Lease.pdf", "Hidden in 3 other documents", "a removed document" for one no
-  longer in the project) and holds Hide all. Each row shows the value, or for
-  a part of an image its picture cut from the drawn page, its type, its places
-  and, when the rows' sources differ, its own; a click on it brings its first
-  page into view. Hide, and Keep visible but for a value the document already
-  marks, call `session.proposals.answer`; they are disabled while marks can't
-  be changed and while the cleaned pages show. `focusGate` puts focus on the
-  heading.
-- `useDownloadWarning` (DownloadWarning.tsx): the click before a download,
-  "Download preview" too, of a file whose document has proposals: "This file
-  shows 2 values you hid in other documents", naming them, with Download
-  anyway and Review, which brings the gate forward. While the document is
-  still searched the download waits, and Download is `aria-disabled`; once
-  the search lands it warns or goes on, unless another document came in
-  front meanwhile, which ends the wait. A document whose search failed says
-  "Not checked against your other documents".
+  proposals. Its heading says "These values are hidden in other documents",
+  and nothing says which document hides a value. Under it, arrows with "3 of
+  5" ("5 places" before the first step) step through every proposed place in
+  page order: each step selects its row (`aria-current`) and brings the place
+  into view, and a screen reader hears "3 of 5, page 1". Hide all stands
+  beside them. Each row shows the value, or for a part of an image its picture
+  cut from the drawn page, its type (the one the document marks it with, when
+  it marks it already) and its places, with "partly hidden here" for a value
+  already marked; a click on it goes to its first place. Hide, and Keep visible
+  but for a value the document already marks, call
+  `session.proposals.answer`; they are disabled while marks can't be changed
+  and while the cleaned pages show. `focusGate` puts focus on the heading. The
+  gate's words sit in one constant, to change easily.
+- `useDownloadRules` (DownloadWarning.tsx): Download and the values hidden in
+  other documents. For a document not approved, Download, "Download preview"
+  too, is off while a proposal waits, while the document is checked and after
+  a check that failed, its reason on the button for hover and screen readers.
+  An approved document always downloads: the press opens one line, "2 values
+  hidden in other documents are readable here.", with Download anyway and
+  Check, which brings the gate forward, or after a failed check "Couldn't
+  check against your other documents." with Download anyway and Try again.
+  While it is still checked, the press waits, Download `aria-disabled`, and
+  then downloads or asks, unless another document came in front meanwhile.
 - `NewMarksStrip`, `newMarksText`, `LabelExport`: the strip under the Marks
   panel's heading that steps through marks still flagged new, which an earlier
   build's approval of another document brought ("New · 1 of 3, page 1"), and
@@ -609,7 +622,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   rows, "Findings to review" with a dot; the words are in the document's
   button, so they are part of its name. Beside a document's state a label
   says how it stands against the values hidden in the other documents: "3 to
-  check", "Checking…" or "Couldn't check", the last with a Try again button
+  check", or "Couldn't check" with a Try again button
   named "Check <file> again" that calls `session.proposals.search`. Every row, joined or still being
   read, has a Remove button named "Remove <file>", shown while the row is
   hovered or holds focus, which asks before it removes the document. A tab is one of three kinds: a document,

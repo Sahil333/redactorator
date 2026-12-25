@@ -147,7 +147,7 @@ test("approving a document asks another about its values, however they are writt
   await expect(inExplorer(page, "letter-a.pdf")).toContainText("In review");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
 
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
   await expect(inExplorer(page, "letter-a.pdf")).toContainText("Approved");
   // The other document is not changed: it asks.
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
@@ -332,7 +332,7 @@ test("a whole word only: hiding Roe leaves Monroe", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aRoe, "Person");
   await expect(marks(page)).toHaveText([/Roe.*· 2 places/]);
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 
   await show(page, "letter-b.pdf");
   await expect(proposalGate(page).getByRole("listitem")).toHaveText([/Roe.*2 places/]);
@@ -349,14 +349,14 @@ test("a whole word only: hiding Roe leaves Monroe", async ({ page }) => {
 test("a document added later joins with no marks, asked about the approved values, and Hide there hides them", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 
   await addDocuments(page, oneWordPdf);
   await expect(page.getByRole("tab", { selected: true })).toHaveText(/one-word\.pdf/);
   await expect(inExplorer(page, "one-word.pdf")).toContainText("Not started");
   await expect(inExplorer(page, "one-word.pdf")).toContainText("1 to check");
   await expect(marks(page)).toHaveCount(0);
-  await expect(proposalGate(page).getByRole("heading")).toHaveText("Hidden in letter-a.pdf");
+  await expect(proposalGate(page)).toBeVisible();
   await hideAll(page);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
 
@@ -388,7 +388,7 @@ test("a document whose search for the approved values fails is added all the sam
 test("Keep visible keeps a value in one document only", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 
   await show(page, "letter-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" }).click();
@@ -409,7 +409,7 @@ test("a box over most of a logo is proposed for the same part of every copy of i
   await openApp(page);
   await openPdf(page, logoA, logoB);
   await drawBox(page, 1, mostOfLogo, "Redacted");
-  await approve(page, asks("logo-b.pdf"));
+  await approve(page, asks());
 
   // Reload: the part of the image is still proposed.
   await saved(page);
@@ -446,7 +446,7 @@ test("Keep visible keeps the copies of a logo in one document", async ({ page })
   await openApp(page);
   await openPdf(page, logoA, logoB);
   await drawBox(page, 1, mostOfLogo, "Redacted");
-  await approve(page, asks("logo-b.pdf"));
+  await approve(page, asks());
 
   await show(page, "logo-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Part of an image visible" }).click();
@@ -498,7 +498,7 @@ test("a signature drawn as a stencil, and a logo shaped by its mask, spread to t
 test("a value its only document stops hiding, once approved so, is no longer hidden or asked about", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
 
   await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
@@ -515,13 +515,13 @@ test("a value its only document stops hiding, once approved so, is no longer hid
 test("a value's type is the one it was last approved with, as the other documents are asked", async ({ page }) => {
   await openLetters(page);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 
   await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
   const picker = page.getByRole("combobox", { name: "Type for this mark" });
   await picker.fill("Redacted");
   await picker.press("Enter");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 
   await show(page, "letter-b.pdf");
   await expect(proposalGate(page).getByRole("listitem")).toHaveText([/Redacted · 2 places/]);
@@ -539,7 +539,7 @@ test("approval names the file and ends undo; marks an earlier build flagged new 
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
   await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 
   await show(page, "letter-b.pdf");
@@ -587,7 +587,7 @@ test("a PDF that draws a line break as a glyph is added, and its text is marked,
   // The glyph reads as a space, so the value is "Jane Roe", which one-word.pdf holds too.
   await markText(page, 1, janeRoeAndLineFeed, "Person");
   await expect(marks(page)).toHaveText([/Jane Roe/]);
-  await approve(page, asks("one-word.pdf"));
+  await approve(page, asks());
 
   const output = await applyAndDownload(page);
   await judge(lineFeedGlyph, output, [
@@ -608,7 +608,7 @@ test("a form field's value, made part of the page, is marked, spread and removed
 
   await markText(page, 1, formValue, "Person");
   await expect(marks(page)).toHaveText([/Jane Roe/]);
-  await approve(page, asks("one-word.pdf"));
+  await approve(page, asks());
   await judge(formPdf, await applyAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, { check: "structure" }]);
 
   await showOriginal(page);
@@ -785,7 +785,7 @@ test("a document can't be approved or switched while files are being added, and 
   await release();
   await expect(inExplorer(page, "letter-b.pdf")).toBeVisible();
   await show(page, "one-word.pdf");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 });
 
 test("no document can be added while the approval heads-up is open, and one can once it is answered", async ({ page }) => {
@@ -793,7 +793,7 @@ test("no document can be added while the approval heads-up is open, and one can 
   await markText(page, 1, aJaneRoe, "Person");
   await approveButton(page).click();
   const dialog = page.getByRole("dialog", { name: /^Approve/ });
-  await expect(dialog).toContainText(asks("letter-b.pdf"));
+  await expect(dialog).toContainText(asks());
 
   await expect(page.getByLabel("Add documents")).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -805,7 +805,7 @@ test("cancelling the approval heads-up approves nothing and asks no other docume
   await markText(page, 1, aJaneRoe, "Person");
   await approveButton(page).click();
   const dialog = page.getByRole("dialog", { name: /^Approve/ });
-  await expect(dialog).toContainText(asks("letter-b.pdf"));
+  await expect(dialog).toContainText(asks());
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await expect(dialog).toHaveCount(0);
@@ -828,7 +828,7 @@ test("an approval reaches OCR text in a joined scan, which is asked about it", a
 
   await show(page, "one-word.pdf");
   await markText(page, 1, janeRoe, "Person");
-  await approve(page, asks("ocr-scan.pdf"));
+  await approve(page, asks());
 
   await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("1 to check");
   await show(page, "ocr-scan.pdf");

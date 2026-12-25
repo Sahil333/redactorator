@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { accountButton, countedFor, newIdentity, signedOut, signInAs } from "./account";
-import { marks } from "./app";
+import { marks, oneWordPdf, openPdf } from "./app";
 
 // The tour of the workbench (docs/designs/walkthrough.md). Every test signs in an account of its
 // own, as a person who has not answered the tour's offer, so none sees another's answer.
@@ -127,6 +127,30 @@ test("Escape on the offer is No thanks", async ({ page }) => {
   await expect(offer(page)).toHaveCount(0);
 });
 
+
+test("the first step lights the home page's steps for a new account, and its projects for one that has some", async ({ page }) => {
+  await newAccount(page);
+  await started(page);
+  const lit = page.locator('[data-tour="projects"]');
+  await expect(lit).toHaveCount(1);
+  await expect(lit).toBeVisible();
+  await expect(lit).toContainText("Add documents");
+  await expect(lit).toContainText("Review what to hide");
+  await expect(lit).toContainText("Approve and download");
+  await callout(page).getByRole("button", { name: "Leave" }).click();
+
+  // With a project, the steps fold away under "How it works", and the projects are lit.
+  await openPdf(page, oneWordPdf);
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
+  await expect(page.getByText("How it works")).toBeVisible();
+  await expect(page.getByText("Review what to hide")).toBeHidden();
+  await accountButton(page).click();
+  await page.getByRole("menuitem", { name: "Take the tour" }).click();
+  await atStep(page, 1);
+  await expect(lit).toHaveCount(1);
+  await expect(lit).toBeVisible();
+  await expect(lit).toContainText("Unnamed (1)");
+});
 
 test("Start plays every step on a demo project with real drags, waits for Next at each, uses patterns alone and no claim, and sends nothing but the answer; Finish deletes the demo", async ({ page }) => {
   const person = await newAccount(page);

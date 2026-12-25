@@ -99,7 +99,7 @@ test("the undo of Mark all names how many places it marked, and an answer at the
   await expect(marks(page)).toHaveCount(0);
   await redoes(page, "mark 2 places");
 
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
   await show(page, "letter-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Hide Roe" }).click();
   await undoes(page, "hide Roe");
@@ -191,7 +191,7 @@ test("undoing Keep visible brings the proposal back, and marking the value again
   await openApp(page);
   await openPdf(page, oneWordPdf, tjStringsPdf);
   await markText(page, 1, janeRoe, "Person");
-  await approve(page, asks("tj-strings.pdf"));
+  await approve(page, asks());
   await show(page, "tj-strings.pdf");
   // In review, so the answer is a step of undo.
   await markText(page, 1, dear, "Redacted");
@@ -221,7 +221,7 @@ test("approval ends undo only in its own document, and changes no other", async 
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
 
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 
   await expect(undoButton(page)).toBeDisabled();
   await show(page, "letter-b.pdf");

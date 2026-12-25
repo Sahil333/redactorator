@@ -47,6 +47,8 @@ interface CleanedView {
   readonly making: boolean;
   /** A download is being saved: Download waits for it, and keeps focus. */
   readonly saving: boolean;
+  /** Why Download is off: a file not yet approved shows values hidden in other documents, or is still checked for them. */
+  readonly off?: string | undefined;
   readonly onToggle: () => void;
   readonly onDownload: () => void;
 }
@@ -225,12 +227,14 @@ const viewIcons = {
   restore: restoreIcon,
 } as const;
 
-function IconButton({ label, icon, ...button }: { readonly label: string; readonly icon: keyof typeof viewIcons } & Omit<ComponentProps<"button">, "type" | "aria-label" | "title" | "className">) {
+/** An icon's button, named `label`; `why` it is off, when it is, is its description and its hover text. */
+function IconButton({ label, icon, why, ...button }: { readonly label: string; readonly icon: keyof typeof viewIcons; readonly why?: string | undefined } & Omit<ComponentProps<"button">, "type" | "aria-label" | "title" | "className" | "aria-description">) {
   return (
     <button
       type="button"
       aria-label={label}
-      title={label}
+      title={why ?? label}
+      aria-description={why}
       {...button}
       className="grid size-8 place-items-center rounded-md border border-rule text-ink enabled:hover:bg-paper-sunk disabled:opacity-40 aria-disabled:cursor-progress aria-pressed:border-accent aria-pressed:bg-accent-wash aria-pressed:text-accent"
     >
@@ -293,8 +297,9 @@ function DownloadButton({ editing, mode, result }: { readonly editing: Editing |
     <IconButton
       label={checkedFile(mode, editing.review === "approved").download}
       icon="download"
+      why={cleaned.off}
       aria-disabled={cleaned.making || cleaned.saving || undefined}
-      disabled={editing.away || waits(editing)}
+      disabled={editing.away || waits(editing) || cleaned.off !== undefined}
       onClick={cleaned.onDownload}
       data-tour="download"
     />

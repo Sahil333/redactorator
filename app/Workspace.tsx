@@ -10,7 +10,7 @@ import { MarksPanel, marksPanelWidth } from "./MarksPanel";
 import { pageFrameId, PageScale, showMark } from "./pageGeometry";
 import type { CheckedPlace } from "./PageView";
 import { PageList, type StandInsShown } from "./PageList";
-import type { DocumentId, HiddenValue } from "../engine/model/project";
+import type { HiddenValue } from "../engine/model/project";
 import type { ProposalAnswer } from "../engine/model/proposals";
 import type { Reach } from "../engine/model/spread";
 import { Splitter } from "./Splitter";
@@ -55,9 +55,8 @@ export interface Review {
   readonly reach: ReadonlyMap<string, Reach>;
   /** Its marks that no longer match the page, which the user marks again. */
   readonly lost: ReadonlySet<Mark["id"]>;
-  /** The values hidden in other documents that it shows, for the gate, and each document's file name. */
+  /** The values hidden in other documents that it shows, for the gate. */
   readonly proposals: DocumentProposals | undefined;
-  readonly files: ReadonlyMap<DocumentId, string>;
   readonly onAnswer: (keys: readonly string[], answer: ProposalAnswer) => void;
 }
 
@@ -241,7 +240,7 @@ function MarksPanelHead({ cleaned, editable, review, marks, pageImages, pages }:
   return (
     <>
       {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">{marksOnOriginal}</p>}
-      <ProposalGate proposals={review.proposals} files={review.files} canAnswer={editable} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} />
+      <ProposalGate proposals={review.proposals} canAnswer={editable} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} />
       <NewMarksStrip
         marks={newInOrder(marks.marks)}
         onShow={(mark) => {

@@ -86,7 +86,7 @@ test("CUJ 3: the same value marked in two documents is written with the same sta
   await openPdf(page, first, second);
   await show(page, "pseudonym-overlap-h-1.pdf");
   await markText(page, 1, [136, 79.1, 268.1, 95.6], "Person");
-  await approve(page, asks("pseudonym-overlap-h-2.pdf"));
+  await approve(page, asks());
   await show(page, "pseudonym-overlap-h-2.pdf");
   await hideAll(page);
   await show(page, "pseudonym-overlap-h-1.pdf");
@@ -205,7 +205,7 @@ test("decision 56: a value with a bracket at its end is hidden across documents 
   await openPdf(page, brackets, other);
   await show(page, "pseudonym-brackets.pdf");
   await markText(page, 1, bracketsLine(0, 100, 185.4), "Phone");
-  await approve(page, asks("pseudonym-punctuation.pdf"));
+  await approve(page, asks());
   await show(page, "pseudonym-punctuation.pdf");
   await hideAll(page);
   // The mark Hide made covers the opening bracket, so Redact deletes it with the rest of the value.

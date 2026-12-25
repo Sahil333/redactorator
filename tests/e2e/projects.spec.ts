@@ -830,7 +830,7 @@ test("with a newer release's record there, the project says so, keeps every file
   const newer = [".localguard/project-4.json", ".localguard/versions/two/version.json", `.localguard/${READER}/findings-4/two.json`];
   for (const path of newer) await writeStored(page, `${folder}/${path}`, "{}");
   await page.reload();
-  await expect(notifications(page)).toContainText("A newer release has worked on this project. That work is not shown here: open the project in that release to see it.");
+  await expect(notifications(page)).toContainText("This project was changed in a newer version. Those changes aren't shown here.");
 
   const kept = async (project: string) => {
     const at = await projectFolder(page, project);

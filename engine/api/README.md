@@ -204,7 +204,9 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `RestoreErrorCode` from [engine/model](../model/README.md): `restore-failed`,
     an AI's PDF that could not be written or failed restore's check twice;
   - `proposals-open`: an approval refused while the document has a value
-    hidden in another document that it has not answered; `search-failed`:
+    hidden in another document that it has not answered; `search-running`:
+    one refused while the document is still being checked for them;
+    `search-failed`:
     where the hidden values stand in a document could not be found, so it is
     not checked; `unknown-proposal`: an answer to a key that is not one of
     the document's proposals;

@@ -39,11 +39,10 @@ function AutoMark({ detection }: { readonly detection: DocumentDetection | undef
 
 /**
  * How a document stands against the values hidden in the project's other documents, as a small
- * label beside its state (docs/designs/phased-workbench.md, section 9): how many it shows, being
- * checked, or not checked. Nothing once it is checked and shows none.
+ * label beside its state (docs/designs/phased-workbench.md, section 9): how many it shows, or that
+ * it could not be checked. Nothing while it is checked, or once it shows none.
  */
 function ProposalsLabel({ proposals }: { readonly proposals: DocumentProposals | undefined }) {
-  if (proposals?.search === "searching") return <span className="text-[11px] leading-4 text-ink-muted">Checking…</span>;
   if (proposals?.search === "failed") return <span className="text-[11px] leading-4 text-mark">Couldn't check</span>;
   const count = proposals?.values.length ?? 0;
   return count > 0 && <span className="rounded border border-accent/40 bg-accent-wash px-1 text-[11px] leading-4 text-accent">{count} to check</span>;

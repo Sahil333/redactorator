@@ -4,11 +4,11 @@
 *   **Status:** Built
 *   **Date:** 2026-12-16
 
-> **Changed by [phased-workbench.md](./phased-workbench.md), slice 1 (section 8, first row).** "No
-> click stands before a download" holds but in one case: when the file shows a value hidden in
-> another document of the project, or the document could not be checked against them, a dialog
-> asks first, with Download anyway and Review, and names the values in the app only. The check on
-> a written file still warns and never refuses.
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 1 (section 8).** "No click stands
+> before a download" holds but in one case: an approved file that shows a value hidden in another document
+> of the project, or that could not be checked against them, asks first in one line, with Download anyway.
+> A file not yet approved can't be downloaded while it shows such a value unanswered; that is no refusal of
+> the check. The check on a written file still warns and never refuses.
 
 ## The decision
 

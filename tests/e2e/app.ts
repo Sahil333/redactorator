@@ -185,7 +185,7 @@ export async function approvalLands(page: Page, headsUp: RegExp | undefined): Pr
  * The gate at the top of the Marks panel: the values hidden in other documents that the open one
  * shows (docs/designs/phased-workbench.md, section 9).
  */
-export const proposalGate = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("region", { name: /^Hidden in / });
+export const proposalGate = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("region", { name: "These values are hidden in other documents" });
 
 /** Answers every proposal of the open document with Hide all, and waits for the gate to go. */
 export async function hideAll(page: Page): Promise<void> {
@@ -193,11 +193,11 @@ export async function hideAll(page: Page): Promise<void> {
   await expect(proposalGate(page)).toHaveCount(0);
 }
 
-/** What the approval dialog says when `file` will ask about the approved document's values. */
-export const asks = (file: string) => new RegExp(`${literally(file)} shows some of its values`);
+/** What the approval dialog says when `count` other documents will be asked about the approved document's values. */
+export const asks = (count = 1) => new RegExp(`${count === 1 ? "1 other document" : `${count} other documents`} will need checking\\.`);
 
-/** The click before a download of a file that shows values hidden in other documents. */
-export const downloadWarning = (page: Page) => page.getByRole("dialog", { name: /you hid in other documents$|^Not checked against your other documents$/ });
+/** The click before an approved file's download, when values hidden in other documents are readable in it or it could not be checked. */
+export const downloadWarning = (page: Page) => page.getByRole("dialog", { name: /hidden in other documents (is|are) readable here\.$|^Couldn't check against your other documents\.$/ });
 
 /**
  * Flags every mark of document `file` in the first project as new, as an earlier build's approval

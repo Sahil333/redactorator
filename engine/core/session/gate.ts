@@ -204,13 +204,17 @@ function removing({ operation, documents, detection, findings }: SessionView["pa
   return busy ? "remove-while-busy" : undefined;
 }
 
-/** Why approving `document` is refused for its proposals: one waits for an answer (docs/designs/phased-workbench.md, section 2). */
+/**
+ * Why approving `document` is refused for its proposals: it is still being checked for the
+ * project's hidden values, or one waits for an answer (docs/designs/phased-workbench.md, section 2).
+ */
 function answering({ record, proposals }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
   if (command !== "approve" || document === undefined) return undefined;
   const { project } = record.present;
   const found = everyDocument(project).find(({ id }) => id === document);
-  const values = found && proposalsIn(project, found, proposals)?.values;
-  return values !== undefined && holdsApproval(values) ? "proposals-open" : undefined;
+  const checked = found && proposalsIn(project, found, proposals);
+  if (checked?.search === "searching") return "search-running";
+  return checked !== undefined && holdsApproval(checked.values) ? "proposals-open" : undefined;
 }
 
 /** Why `command` on `document` is refused for the document itself: it is not in the project, or is still being read. */

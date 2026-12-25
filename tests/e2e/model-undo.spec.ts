@@ -124,7 +124,7 @@ test("Hide of a value another document's approval proposes, while this one's rev
 
   await show(page, "auto-pages.pdf");
   await markText(page, 1, statementOnPages, "Redacted");
-  await approve(page, asks("auto-card.pdf"));
+  await approve(page, asks());
   await show(page, "auto-card.pdf");
   const tabs = page.getByRole("tablist", { name: "Findings and marks" });
   await tabs.getByRole("tab", { name: /^Marks/ }).click();

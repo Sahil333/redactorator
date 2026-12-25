@@ -84,8 +84,9 @@ parts into the published `SessionState`.
   `run`, the findings commands and `proposals.search` (docs/designs/ocr-and-images.md, T3 and T4), an update or prepared files not read yet
   (`busy-updating`), a run on a document that could not be prepared (its
   reader error code), approval, another running operation, Auto mode (a run or
-  a findings review), for `approve` a proposal the document must answer
-  (`proposals-open`, `gate.ts:unanswered`), an unreadable table of stand-ins for an apply in
+  a findings review), for `approve` a search of the document still running
+  (`search-running`) or a proposal it must answer (`proposals-open`,
+  `gate.ts:answering`), an unreadable table of stand-ins for an apply in
   Pseudonymise, for `restore.text` and `restore.pdf`, and for `standIns.link`
   and `standIns.split` (`stand-ins-unreadable`), the model's state for a run
   the settings ask the model for,

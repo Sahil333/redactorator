@@ -164,7 +164,7 @@ test("an approval of another document keeps this one's file, and Hide there make
 
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
 
   // Nothing changed in letter-b.pdf: its file shows again as it was.
   await backToKept(page, "letter-b.pdf");

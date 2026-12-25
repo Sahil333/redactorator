@@ -381,7 +381,7 @@ test("a mark made after another document was approved during the run can be undo
   await markText(page, 1, follows, "Redacted");
   await show(page, "names-copy.pdf");
   await markText(page, 1, parkRoad, "Address");
-  await approve(page, asks("merge-names.pdf"));
+  await approve(page, asks());
 
   await show(page, "merge-names.pdf");
   // The approval changed nothing here; Hide marks the address during the run.

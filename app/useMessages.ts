@@ -53,8 +53,8 @@ interface Sources {
   readonly refusal: { readonly text: string } | undefined;
   /** The open document's marks still flagged new, which an earlier build's approval of another document brought. */
   readonly newMarks: { readonly document: DocumentId; readonly count: number } | undefined;
-  /** After an approval, the documents that now ask about its values; a new object for each approval. */
-  readonly asked: { readonly text: string } | undefined;
+  /** After an approval, that it landed; a new object for each approval. */
+  readonly approved: { readonly text: string } | undefined;
   /** The last restore's count, and why the last save or copy of a restore result did nothing. */
   readonly restore: { readonly notice: RestoredNotice | undefined; readonly problem: SaveProblem | undefined };
   /** A new object each time the model's download ends with the model stored. */
@@ -149,16 +149,16 @@ function problemMessage(problem: string | undefined, occurrence: string): Messag
   return { id: `problem-${occurrence}`, tone: "failure", text: problem, staysOnOpening: false };
 }
 
-/** The open document's marks still flagged new, its sentence shown again on each `openings`; and after an approval, who now asks. */
-function reviewMessages(newMarks: Sources["newMarks"], openings: number, asked: Sources["asked"]): (Message | undefined)[] {
+/** The open document's marks still flagged new, its sentence shown again on each `openings`; and that an approval landed. */
+function reviewMessages(newMarks: Sources["newMarks"], openings: number, approved: Sources["approved"]): (Message | undefined)[] {
   return [
     newMarks && { id: `new-marks-${openings}`, tone: "info", text: newMarksText(newMarks.count), staysOnOpening: true },
-    asked && { id: occurrenceOf(asked), tone: "info", text: asked.text, staysOnOpening: false },
+    approved && { id: occurrenceOf(approved), tone: "success", text: approved.text, staysOnOpening: false },
   ];
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, notAccepted, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, asked, restore, modelReady, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, notAccepted, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, approved, restore, modelReady, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -182,7 +182,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     // Each refusal the problem explains shows it again.
     problemMessage(problem, `${problems}-${problemAgain}`),
     refusal && { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: false },
-    ...reviewMessages(newMarks, openings, asked),
+    ...reviewMessages(newMarks, openings, approved),
     ...restoreMessages(restore),
     modelReady && { id: occurrenceOf(modelReady), tone: "success", text: downloadProgress.ready, staysOnOpening: false },
     ...readingMessages(reading, stops),

@@ -362,7 +362,7 @@ test("undo and redo of Hide at the gate bring Marks forward only as the marks co
   await openPdf(page, edgesPdf, copy);
   await show(page, "edges-copy.pdf");
   await markText(page, 1, ref, "Person");
-  await approve(page, asks("auto-edges.pdf"));
+  await approve(page, asks());
   await show(page, "auto-edges.pdf");
   await chooseProfile(page, []);
   await runButton(page).click();
@@ -420,7 +420,7 @@ test("an undo after Hide marked a value whose finding was unticked takes back Hi
   await chooseProfile(page, []);
   await show(page, "edges-copy.pdf");
   await markText(page, 1, [120.7, 79.1, 177.4, 95.6], "Person");
-  await approve(page, asks("auto-edges.pdf"));
+  await approve(page, asks());
   await show(page, "auto-edges.pdf");
   await runButton(page).click();
   await rowOf(page, account).getByRole("checkbox").uncheck();

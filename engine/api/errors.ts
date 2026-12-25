@@ -58,6 +58,8 @@ export type ErrorCode =
   | "proposals-open"
   // Where the project's hidden values stand in a document could not be found: it is not checked.
   | "search-failed"
+  // The document is still being checked for the project's hidden values, so it is not approved yet.
+  | "search-running"
   // A notice as a project opens: a newer release keeps a record of it that this one does not read.
   | "newer-release"
   // The other places of a new mark's value in its document could not be found, so only the mark itself stands.

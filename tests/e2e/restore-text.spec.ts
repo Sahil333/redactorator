@@ -133,7 +133,7 @@ test("CUJ 9: a stand-in given before the value's type changed still restores to 
   await openApp(page);
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
   await setMode(page, "Pseudonymise");
   await show(page, "letter-b.pdf");
   await hideAll(page);

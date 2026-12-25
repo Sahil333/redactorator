@@ -52,9 +52,9 @@ export async function goldenSession(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Redo" }).click();
 
   await show(page, "logo-a.pdf");
-  await approve(page, asks("logo-b.pdf"));
+  await approve(page, asks());
   await show(page, "one-word.pdf");
-  await approve(page, asks("one-word (2).pdf"));
+  await approve(page, asks());
 
   // The other documents are asked, and Hide marks the values there; Keep visible keeps one, in logo-b.pdf.
   await show(page, "one-word (2).pdf");

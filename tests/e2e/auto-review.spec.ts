@@ -274,7 +274,7 @@ test("a value kept visible is offered ticked, and confirming marks it and takes 
   await chooseProfile(page, []);
   await show(page, "card-copy.pdf");
   await markText(page, 1, wholeCard, "Payment card");
-  await approve(page, asks("auto-card.pdf"));
+  await approve(page, asks());
   await show(page, "auto-card.pdf");
   await proposalGate(page).getByRole("button", { name: `Keep ${card} visible` }).click();
   await expect(marks(page)).toHaveCount(0);
@@ -399,7 +399,7 @@ test("Hide of a value approved in another document that marks the only found val
   await show(page, "card-copy.pdf");
   await approveButton(page).click();
   const approval = page.getByRole("dialog", { name: /^Approve/ });
-  await expect(approval).toContainText(asks("auto-card.pdf"));
+  await expect(approval).toContainText(asks());
   await approval.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByRole("banner").getByText("Approved", { exact: true })).toBeVisible();
 
@@ -452,7 +452,7 @@ test("a finding widened to a full name stays when Hide of a value approved in an
   await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
 
   await show(page, "names-copy.pdf");
-  await approve(page, asks("merge-names.pdf"));
+  await approve(page, asks());
   await show(page, "merge-names.pdf");
   await tab(page, "Marks").click();
   await hideAll(page);
@@ -460,7 +460,7 @@ test("a finding widened to a full name stays when Hide of a value approved in an
   expect(await findingOf(findingRows(page).first())).toEqual({ text: "Rizvi", identifier: "person", places: 3 });
   await confirmFindings(page, "Accept 1 finding?");
   await expect(marks(page)).toHaveText([/^Rizvi.* · 3 places/, /^Hasan Rizvi.* · 3 places/]);
-  await approve(page, asks("names-copy.pdf"));
+  await approve(page, asks());
   await judge(namesPdf, await applyAndDownload(page), [
     { check: "absent", values: ["Rizvi", "Hasan"] },
     { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called Priya Natarajan and"] },

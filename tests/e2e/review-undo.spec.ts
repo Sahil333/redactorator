@@ -307,7 +307,7 @@ test("approving another document during a review leaves the review's steps in re
 
   await show(page, "edges-copy.pdf");
   await markText(page, 1, ref, "Redacted");
-  await approve(page, asks("auto-edges.pdf"));
+  await approve(page, asks());
   await show(page, "auto-edges.pdf");
   await tickOf(page, account).uncheck();
   await saysStep(undoButton(page), "Undo", `untick ${account}`);
@@ -318,7 +318,7 @@ test("approving another document during a review leaves the review's steps in re
 
   await show(page, "edges-copy.pdf");
   await markText(page, 1, memberWord, "Redacted");
-  await approve(page, asks("auto-edges.pdf"));
+  await approve(page, asks());
   await show(page, "auto-edges.pdf");
   await tickOf(page, member).uncheck();
   await undoButton(page).click();

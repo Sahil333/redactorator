@@ -284,7 +284,7 @@ test("a mark made by Hide while the model reads that leaves its section with no 
 
   await show(page, "auto-card.pdf");
   await markText(page, 1, statementOnCard, "Redacted");
-  await approve(page, asks("auto-pages.pdf"));
+  await approve(page, asks());
   await show(page, "auto-pages.pdf");
   const tabs = page.getByRole("tablist", { name: "Findings and marks" });
   await tabs.getByRole("tab", { name: /^Marks/ }).click();

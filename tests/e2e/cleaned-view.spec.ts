@@ -199,7 +199,7 @@ test("while the cleaned pages show, the answers at the gate and a link id are of
   await openApp(page, "/?label");
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aJaneRoe, "Person");
-  await approve(page, asks("letter-b.pdf"));
+  await approve(page, asks());
   await show(page, "letter-b.pdf");
   await markText(page, 1, bStatement, "Redacted");
   await showCleaned(page);
