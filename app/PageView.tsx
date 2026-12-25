@@ -248,13 +248,11 @@ interface MarkingSurfaceProps extends MarkCrossesProps {
 /** The page's surface that takes marks with the pointer and the keyboard, what it says to a screen reader, and the crosses of its marks after it. */
 function MarkingSurface({ tool, pointer, keys, ...crosses }: MarkingSurfaceProps) {
   const hintId = useId();
-  const surfaceRef = useRef<HTMLDivElement>(null);
   if (tool === undefined) return null;
   const pageNumber = crosses.page.index + 1;
   return (
     <>
       <div
-        ref={surfaceRef}
         role="application"
         aria-label={`Page ${pageNumber}, ${tools[tool].label}`}
         aria-describedby={hintId}

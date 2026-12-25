@@ -7,8 +7,8 @@ import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
-import { coveredBox, itemKey, markedText, markKey, markName, nextId, type Mark, type MarkSource, type MarkTarget, type TextTarget } from "./marks";
-import { reachesHere, type Places } from "./places";
+import { coveredBox, itemKey, markedText, markKey, markName, type Mark, type MarkSource, type MarkTarget, type TextTarget } from "./marks";
+import { nextPlaceId, reachesHere, type Places } from "./places";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 
 /** How far a stand-in reaches in the project: the places it is written, and the documents they are in. */
@@ -64,7 +64,7 @@ const leftVisible = (visible: readonly Mark[], place: Place) => heldAt(visible.f
  */
 function placeMark(marks: readonly Mark[], visible: readonly Mark[], value: HiddenValue, texts: readonly PageText[], place: Place, source: MarkSource | undefined): Mark | undefined {
   const target = heldAt(marks, place) || leftVisible(visible, place) ? undefined : targetAt(texts, place, value.image);
-  return target && { id: nextId([...marks, ...visible]), type: value.type, linkId: "", isNew: false, target, ...(source && { source }) };
+  return target && { id: nextPlaceId({ marks, visible }), type: value.type, linkId: "", isNew: false, target, ...(source && { source }) };
 }
 
 /** The source of each of `marks`' values, by key: a place a value spreads to is marked as the mark it spreads was. */

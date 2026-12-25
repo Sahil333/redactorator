@@ -24,7 +24,7 @@ export const reachesHere = ({ marks, visible }: Places, key: string): boolean =>
 export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
 
 /** `mark` reaching only here, or every place. */
-export function reaching(mark: Mark, reach: RowReach): Mark {
+function reaching(mark: Mark, reach: RowReach): Mark {
   if (reach === "here") return mark.reach === "here" ? mark : { ...mark, reach: "here" };
   const { reach: _here, ...every } = mark;
   return mark.reach === undefined ? mark : every;

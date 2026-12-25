@@ -92,7 +92,7 @@ function readable(marks: readonly Mark[], { target, letters }: StandingPlace): b
  * Whether a document other than `document` hides the value, or its list is empty, as an earlier
  * build can leave it; false when `document` alone hides it, so it is not proposed there.
  */
-export function hiddenElsewhere(value: HiddenValue, document: DocumentId): boolean {
+function hiddenElsewhere(value: HiddenValue, document: DocumentId): boolean {
   return value.hiddenBy.length === 0 || value.hiddenBy.some((id) => id !== document);
 }
 

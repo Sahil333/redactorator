@@ -41,11 +41,10 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
   const waiting: Made[] = [];
 
   const recordOf = (id: DocumentId) => {
-    const record = view()?.parts.record.present;
-    const history = view()?.parts.record;
-    const document = record && everyDocument(record.project).find((each) => each.id === id);
-    if (history === undefined || document === undefined) return undefined;
-    const { past, future } = stepsOf(history, id);
+    const record = view()?.parts.record;
+    const document = record && everyDocument(record.present.project).find((each) => each.id === id);
+    if (record === undefined || document === undefined) return undefined;
+    const { past, future } = stepsOf(record, id);
     return { document, steps: [document, ...[...past, ...future].map(({ snapshot }) => snapshot)] };
   };
   // By target, not id: an undone mark's id is given again, and a mark placed again has a new target.
