@@ -55,12 +55,20 @@ function ImagePart({ image, box, pageWidth }: { readonly image: ImageData | unde
   return <canvas ref={canvasRef} role="img" aria-label={words.image} className="max-h-12 max-w-full rounded border border-rule" />;
 }
 
-/** Every proposed place, in page order, with the value it is of. */
 interface GatePlace {
   readonly key: string;
   readonly target: MarkTarget;
 }
 
+const sameBox = (a: Box, b: Box) => a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
+
+/** Whether two targets are one place: a box on one page, or text starting at one offset; `byPlace` ranks boxes on a page alike. */
+function samePlace(a: MarkTarget, b: MarkTarget): boolean {
+  if (a.kind === "box" || b.kind === "box") return a.kind === "box" && b.kind === "box" && a.page === b.page && sameBox(a.box, b.box);
+  return a.pieces[0].page === b.pieces[0].page && a.pieces[0].start === b.pieces[0].start;
+}
+
+/** Every proposed place, in page order, with the value it is of. */
 function placesOf(values: readonly Proposal[]): GatePlace[] {
   return values.flatMap(({ key, places }) => places.map((target) => ({ key, target }))).toSorted(byPlace);
 }
@@ -158,7 +166,7 @@ export function ProposalGate({ proposals, pages, ...row }: ProposalGateProps) {
   const [shown, setShown] = useState<GatePlace | undefined>(undefined);
   const values = proposals?.values ?? [];
   const places = placesOf(values);
-  const found = shown === undefined ? -1 : places.findIndex((place) => place.key === shown.key && byPlace(place, shown) === 0);
+  const found = shown === undefined ? -1 : places.findIndex((place) => place.key === shown.key && samePlace(place.target, shown.target));
   const at = found === -1 ? undefined : found;
   if (values.length === 0) return undefined;
   const step = (to: number) => {

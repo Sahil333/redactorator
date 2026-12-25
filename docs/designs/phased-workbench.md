@@ -474,7 +474,7 @@ twice.
 | Not approved, the preview's download | Off while a value hidden elsewhere waits for an answer here ("Check the hidden values first"), while the search runs ("Checking for hidden values"), and after it failed ("Couldn't check against your other documents.", with Try again in the document list). The reason is on the button, as Approve's is |
 | Approved, with a value hidden elsewhere readable in it | On. The press opens one line, "2 values hidden in other documents are readable here.", with Download anyway, and Check, which goes to the gate |
 | Approved, whose search failed | On. One line, "Couldn't check against your other documents.", with Download anyway and Try again |
-| Approved, still being searched | On. The press waits for the search, then downloads or asks, unless another document comes in front first |
+| Approved, still being searched | On. The press waits for the search, then downloads or asks, unless another document comes in front or the document stops being approved first |
 
 From slice 2 a version's Download is always available, in every phase, and asks nothing more than the line
 above. An older version is labelled "Replaced by version 2" in the list of versions, and the latest one,

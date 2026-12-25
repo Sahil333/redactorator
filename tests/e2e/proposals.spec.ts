@@ -249,6 +249,12 @@ test("a part of an image is proposed with its picture, and Hide covers every cop
   await show(page, "logo-b.pdf");
   const row = gateRow(page, "Redacted · 3 places");
   await expect(row.getByRole("img", { name: "Part of an image" })).toBeVisible();
+  // The arrows step through its three places, though all are on one page.
+  const steps = proposalGate(page).getByRole("group", { name: "Proposed places" });
+  for (const at of ["1 of 3", "2 of 3", "3 of 3"]) {
+    await steps.getByRole("button", { name: "Next proposed place" }).click();
+    await expect(steps).toContainText(at);
+  }
   await row.getByRole("button", { name: "Hide Part of an image" }).click();
   await expect(marks(page)).toHaveText([/Box.*· 3 places/]);
   await showCleaned(page);
