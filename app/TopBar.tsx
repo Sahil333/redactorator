@@ -6,6 +6,7 @@ import { PickFiles } from "./PickFiles";
 import { Logo } from "./Logo";
 import { SettingsPanel, type AutoSettings, type ReadingSetting } from "./SettingsPanel";
 import type { Tool } from "./marks";
+import type { DownloadChoice } from "./useCleanedView";
 import { projectName, type Phase, type ProjectDocument } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
 import { checkedFile } from "./useCleanedView";
@@ -64,7 +65,7 @@ export interface Versions {
   readonly document: Pick<ProjectDocument, "versions" | "file">;
   /** Present on an approved document. */
   readonly onNewVersion?: (() => void) | undefined;
-  readonly onDownload: (version: number) => void;
+  readonly onDownload: (version: number, choice: DownloadChoice) => void;
 }
 
 export interface History {

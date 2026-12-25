@@ -3,9 +3,10 @@ import type { EngineError, Result } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { CheckReport, FileWarnings } from "../engine/model/check";
-import type { Mode } from "../engine/model/document";
+import type { Mode, WrittenStandIn } from "../engine/model/document";
 import { fileKindOf, phaseOf, type DocumentId, type ProjectDocument } from "../engine/model/project";
-import { saveCleaned } from "./download";
+import { keptFileName, saveCleaned, saveZip } from "./download";
+import { zipStored } from "./zip";
 import { outputFile } from "./errors";
 import type { useEngineError } from "./useEngineError";
 
@@ -151,7 +152,12 @@ async function previewBytes(session: Session, make: () => Promise<Result<void>>)
 }
 
 /** A file to save: its bytes or why there are none, and the ending of its name. */
-type ToSave = () => Promise<{ readonly bytes: Result<Uint8Array<ArrayBuffer>>; readonly ending: string }>;
+type ToSave = () => Promise<{ readonly bytes: Result<Uint8Array<ArrayBuffer>>; readonly ending: string; readonly zip?: true }>;
+
+/** What a version's Download saves: its redacted file, its pseudonymised one, or both in one .zip (owner, 25 December 2026). */
+export type DownloadChoice = "redacted" | "pseudonymised" | "both";
+
+const modeOf: Record<Exclude<DownloadChoice, "both">, Mode> = { redacted: "redact", pseudonymised: "pseudonymise" };
 
 /** Saves a checked file where the user picks, one save at a time, and says why when nothing was saved; a refusal shows through `failure`. */
 function useSaving(document: ProjectDocument | undefined, mode: Mode, failure: ReturnType<typeof useEngineError>) {
@@ -167,8 +173,8 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, failure: R
     setSaving(true);
     setSaveProblem(undefined);
     try {
-      const { bytes, ending } = await file();
-      if (bytes.ok) await saveCleaned(bytes.value, document.file, ending, document.format);
+      const { bytes, ending, zip } = await file();
+      if (bytes.ok) await (zip ? saveZip(bytes.value, document.file, ending) : saveCleaned(bytes.value, document.file, ending, document.format));
       else failure.failed(bytes.error);
     } catch (error) {
       setSaveProblem(error instanceof DOMException && error.name === "SecurityError" ? dialogNotAllowed(mode) : { ...notSaved });
@@ -184,12 +190,13 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, failure: R
 /** A version's file name's ending: `v2-redacted`, `v2-pseudonymised` (docs/designs/phased-workbench.md, section 8). */
 const versionEnding = (number: number, mode: Mode) => `v${number}-${fileKindOf(mode)}`;
 
-/** The kept file on show for an approved document: what it was shown for, and its pages. */
+/** The kept file on show for an approved document: what it was shown for, its pages, and the stand-ins a pseudonymised one writes. */
 interface ShownVersion {
   readonly open: DocumentHandle;
   readonly number: number;
   readonly mode: Mode;
   readonly pages: DocumentHandle;
+  readonly standIns: readonly WrittenStandIn[];
 }
 
 /** Says what the check found in a version's file just made or read, with its document, or that it found nothing. */
@@ -213,33 +220,51 @@ function useVersionShown(
   id: DocumentId | undefined,
   number: number | undefined,
   warn: Warn,
-): { readonly pages: DocumentHandle | undefined; readonly maker: Maker } {
+): { readonly pages: DocumentHandle | undefined; readonly standIns: readonly WrittenStandIn[]; readonly maker: Maker } {
   const [shown, setShown] = useState<ShownVersion | undefined>(undefined);
   const current = shown !== undefined && shown.pages === held && shown.open === open && shown.number === number && shown.mode === mode;
   const pages = number !== undefined && current ? shown.pages : undefined;
-  if (number === undefined || id === undefined || open === undefined) return { pages, maker: { ready: () => session.output.bytes().ok, make: () => session.output.apply() } };
+  const standIns = pages === undefined ? [] : shown?.standIns ?? [];
+  if (number === undefined || id === undefined || open === undefined) return { pages, standIns, maker: { ready: () => session.output.bytes().ok, make: () => session.output.apply() } };
   const maker: Maker = {
     ready: () => pages !== undefined,
     make: async () => {
       // A pseudonymised file not made yet is made now, and warns as its check found.
       const result = await session.versions.show(id, number, mode);
       if (!result.ok) return result;
-      setShown({ open, number, mode, pages: result.value.pages });
+      setShown({ open, number, mode, pages: result.value.pages, standIns: result.value.standIns ?? [] });
       if (result.value.warnings !== undefined) warn(id, mode, result.value.warnings);
       return { ok: true, value: undefined };
     },
   };
-  return { pages, maker };
+  return { pages, standIns, maker };
 }
 
-/** Saves a version's file in the mode shown, made now when it is the pseudonymised one not made yet; it warns as its check did. */
-function versionDownloader(session: Session, save: ReturnType<typeof useSaving>["save"], id: DocumentId | undefined, mode: Mode, warn: Warn) {
-  return (number: number) =>
+/**
+ * Saves a version's file, the one chosen whatever the switch shows, or both in one .zip; a
+ * pseudonymised file not made yet is made now, and warns as its check did.
+ */
+function versionDownloader(session: Session, save: ReturnType<typeof useSaving>["save"], document: ProjectDocument | undefined, warn: Warn) {
+  /** The version's file made in `mode`, with what its check found said. */
+  async function fileIn(id: DocumentId, number: number, mode: Mode): Promise<Result<Uint8Array<ArrayBuffer>>> {
+    const file = await session.versions.file(id, number, mode);
+    warn(id, mode, file.ok ? file.value.warnings : undefined);
+    return file.ok ? { ok: true, value: file.value.bytes } : file;
+  }
+  return (number: number, choice: DownloadChoice) =>
     save(async () => {
-      if (id === undefined) return { bytes: { ok: false, error: { code: "unknown-document" } }, ending: "" };
-      const file = await session.versions.file(id, number, mode);
-      warn(id, mode, file.ok ? file.value.warnings : undefined);
-      return { bytes: file.ok ? { ok: true, value: file.value.bytes } : file, ending: versionEnding(number, mode) };
+      if (document === undefined) return { bytes: { ok: false, error: { code: "unknown-document" } }, ending: "" };
+      if (choice !== "both") return { bytes: await fileIn(document.id, number, modeOf[choice]), ending: versionEnding(number, modeOf[choice]) };
+      const redacted = await fileIn(document.id, number, "redact");
+      if (!redacted.ok) return { bytes: redacted, ending: "" };
+      const pseudonymised = await fileIn(document.id, number, "pseudonymise");
+      if (!pseudonymised.ok) return { bytes: pseudonymised, ending: "" };
+      const name = (mode: Mode) => keptFileName(document, versionEnding(number, mode));
+      const zip = zipStored([
+        { name: name("redact"), bytes: redacted.value },
+        { name: name("pseudonymise"), bytes: pseudonymised.value },
+      ]);
+      return { bytes: { ok: true, value: zip }, ending: `v${number}`, zip: true };
     });
 }
 
@@ -269,7 +294,7 @@ export function useCleanedView(
   // An approved document shows its last version's kept file, whatever the settings are now.
   const latest = document !== undefined && phaseOf(document) === "approved" ? document.versions.at(-1) : undefined;
   const { warn, versionWarnings } = useVersionWarnings(id);
-  const { pages: versionPages, maker } = useVersionShown(session, { open, held, mode }, id, latest?.number, warn);
+  const { pages: versionPages, standIns: versionStandIns, maker } = useVersionShown(session, { open, held, mode }, id, latest?.number, warn);
   const eye = useEyeView(id, mode, latest === undefined ? output : versionPages, tabs);
   // The notice that the stand-ins file can't be read says why such a refusal turned the eye off.
   const [unreadable, setUnreadable] = useState(0);
@@ -279,7 +304,7 @@ export function useCleanedView(
     if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
   });
   const { saving, saveProblem, save } = useSaving(document, mode, failure);
-  const downloadVersion = versionDownloader(session, save, id, mode, warn);
+  const downloadVersion = versionDownloader(session, save, document, warn);
 
   // Only the document the engine has open can be asked for its file: until then the one left is.
   const inEngine = id !== undefined && open?.document === id;
@@ -324,9 +349,12 @@ export function useCleanedView(
       if (id !== undefined) eye.turnOff(id);
     },
     /** The approved document's last version, or the preview of one not approved. */
-    download: () => (latest === undefined ? save(async () => ({ bytes: await previewBytes(session, make), ending: checkedFile(mode).ending })) : downloadVersion(latest.number)),
+    /** The approved document's last version, the file chosen; or the preview of one not approved, in the mode shown. */
+    download: (choice: DownloadChoice) => (latest === undefined ? save(async () => ({ bytes: await previewBytes(session, make), ending: checkedFile(mode).ending })) : downloadVersion(latest.number, choice)),
     downloadVersion,
     /** The warnings of the open document's version file last downloaded. */
     versionWarnings,
+    /** The stand-ins the version's kept pseudonymised file on show writes, to explain on its pages. */
+    versionStandIns,
   };
 }

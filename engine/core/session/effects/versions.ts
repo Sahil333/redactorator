@@ -5,7 +5,6 @@
 // kept, read back and recorded before it is handed over.
 import type { Result } from "../../../api/errors";
 import type { Session, VersionShown } from "../../../api/facade";
-import type { CheckReport } from "../../../model/check";
 import type { DocumentHandle } from "../../../api/state";
 import type { Mode, PageModel } from "../../../model/document";
 import { isPageIndex } from "../../../model/geometry";
@@ -100,7 +99,7 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     }
     if (!(await host.giving.flush())) return { ok: false, error: { code: "save-failed" } } as const;
     // For an image document the file is the image, and its pages are drawn from the PDF it was made from.
-    return { ok: true, value: { bytes: image ?? bytes, drawn: bytes, warnings } } as const;
+    return { ok: true, value: { bytes: image ?? bytes, drawn: bytes, warnings, standIns } } as const;
   }
 
   /** `work` done while the PDF worker is held for a version's file: no apply or approval writes in it meanwhile. */
@@ -191,14 +190,19 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
       const found = versionOf(at.value, document, number);
       if (!found.ok) return found;
       const { record, version } = found.value;
-      const shown = (result: Result<DocumentHandle>, warnings?: CheckReport): Result<VersionShown> => (result.ok ? { ok: true, value: { pages: result.value, ...(warnings && { warnings }) } } : result);
-      if (mode === "redact" || version.files.some(({ kind }) => kind === "pseudonymised")) return shown(await holdingWorker(() => showing(record, version, mode)));
+      const shown = (result: Result<DocumentHandle>, more: Omit<VersionShown, "pages">): Result<VersionShown> => (result.ok ? { ok: true, value: { pages: result.value, ...more } } : result);
+      if (mode === "redact") return shown(await holdingWorker(() => showing(record, version, mode)), {});
+      if (version.files.some(({ kind }) => kind === "pseudonymised")) {
+        // The stand-ins the kept file writes, from its `pseudonymised.json`, explain it on its pages.
+        const facts = await readPseudonymisedFacts(store, folder, record.id, version);
+        return shown(await holdingWorker(() => showing(record, version, mode)), facts === undefined ? {} : { standIns: facts.standIns });
+      }
       // The pseudonymised file not made yet is made now, kept and recorded, then shown: a later download gives back the same file.
       const making = allowed("versionMade", document);
       if (!making.ok) return making;
       return holdingWorker(async () => {
         const file = await made(making.value, record, version);
-        return file.ok ? shown(await showing(record, version, mode, file.value.drawn), file.value.warnings) : file;
+        return file.ok ? shown(await showing(record, version, mode, file.value.drawn), { warnings: file.value.warnings, standIns: file.value.standIns }) : file;
       });
     },
   };

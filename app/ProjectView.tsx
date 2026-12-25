@@ -18,12 +18,12 @@ import { everyDocument, joined, phaseOf, type DocumentId, type OcrSetting, type 
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
-import type { Appearance } from "../engine/model/document";
+import type { Appearance, Mode } from "../engine/model/document";
 import type { ModelControls } from "./AutoControls";
 import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring, type Versions } from "./TopBar";
 import { AskDialog } from "./AskDialog";
-import { PhaseBand, type BandFacts } from "./PhaseBand";
+import { PhaseBand, TabLine, type BandFacts } from "./PhaseBand";
 import { BandActions, type Band } from "./BandActions";
 import { RemoveDocumentDialog } from "./RemoveDocumentDialog";
 import { Splitter } from "./Splitter";
@@ -34,7 +34,10 @@ import { useRestore, type RestoreResult } from "./useRestore";
 import { engineStatus } from "./engineStatus";
 import { useDocumentInEngine } from "./useDocumentInEngine";
 import type { useEngineError } from "./useEngineError";
-import { useCleanedView, type Checked, type SaveProblem } from "./useCleanedView";
+import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } from "./useCleanedView";
+
+/** The file a preview's download saves: the one of the mode shown. */
+const choiceOf: Record<Mode, DownloadChoice> = { redact: "redacted", pseudonymise: "pseudonymised" };
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
@@ -283,7 +286,7 @@ function useProposals(
   active: DocumentId | undefined,
   { panelTabs, cleaned, refuse }: {
     readonly panelTabs: PanelTabs;
-    readonly cleaned: { readonly saving: boolean; readonly download: () => void; readonly downloadVersion: (number: number) => void };
+    readonly cleaned: { readonly saving: boolean; readonly download: (choice: DownloadChoice) => void; readonly downloadVersion: (number: number, choice: DownloadChoice) => void };
     readonly refuse: (error: EngineError) => void;
   },
 ) {
@@ -296,14 +299,14 @@ function useProposals(
   const onRetry = () => {
     if (active !== undefined) void session.proposals.search(active);
   };
-  const rules = useDownloadRules({ document: active, approved: document !== undefined && phaseOf(document) === "approved", proposals: found, download: cleaned.download, onCheck: showGate, onRetry });
+  const rules = useDownloadRules<DownloadChoice>({ document: active, approved: document !== undefined && phaseOf(document) === "approved", proposals: found, download: cleaned.download, onCheck: showGate, onRetry });
   const last = document?.versions.at(-1)?.number;
-  const version = useDownloadRules({
+  const version = useDownloadRules<DownloadChoice>({
     document: active,
     approved: true,
     proposals: found && { search: found.search, values: found.inVersion ?? [] },
-    download: () => {
-      if (last !== undefined) cleaned.downloadVersion(last);
+    download: (choice) => {
+      if (last !== undefined) cleaned.downloadVersion(last, choice);
     },
     onCheck: showGate,
     onRetry,
@@ -354,7 +357,9 @@ function useEditing(
   const find = useFindBar(active, { away, shown: shown !== undefined });
   const proposing = useProposals(session, opened, active, { panelTabs, cleaned, refuse });
   const { downloading } = proposing;
-  const editing = editingOf(activeDocument, { tool, onTool: setTool, away, busy, onExportLabels: labels.open }, { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, ...downloading });
+  // The top bar's Download is the preview's, in the mode shown.
+  const preview = { saving: downloading.saving, off: downloading.off, onDownload: () => downloading.onDownload(choiceOf[mode]) };
+  const editing = editingOf(activeDocument, { tool, onTool: setTool, away, busy, onExportLabels: labels.open }, { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, ...preview });
   const band = activeDocument && bandOf(activeDocument, { lock: findings.lock, proposing, making: cleaned.making, off: busy || away || !can.approve, away });
   // The top bar shows the document's controls once its pages show.
   return {
@@ -601,9 +606,11 @@ function checkedFrom({ mode, writtenStandIns = [] }: SessionState, document: Pro
 }
 
 /** The stand-ins of the pseudonymised file shown, to underline on its pages, with their rows. */
-function standInsShown({ writtenStandIns, standIns }: SessionState, cleanedShown: boolean): StandInsShown | undefined {
-  if (!cleanedShown || writtenStandIns === undefined || writtenStandIns.length === 0) return undefined;
-  return { written: writtenStandIns, rows: new Map(standIns === "unreadable" ? [] : standIns.map((row) => [row.standIn, row])) };
+/** The stand-ins the cleaned pages on show write, the preview's or an approved document's kept file's, with their table rows, to explain on the pages. */
+function standInsShown({ writtenStandIns, standIns }: SessionState, { shown, versionStandIns }: Pick<ReturnType<typeof useCleanedView>, "shown" | "versionStandIns">): StandInsShown | undefined {
+  const written = versionStandIns.length > 0 ? versionStandIns : writtenStandIns;
+  if (!shown || written === undefined || written.length === 0) return undefined;
+  return { written, rows: new Map(standIns === "unreadable" ? [] : standIns.map((row) => [row.standIn, row])) };
 }
 
 /** The open document's marks still flagged new, for the notification area. */
@@ -709,19 +716,20 @@ function DocumentBand({
   opened,
   band,
   shown,
-  away,
+  front,
   onDiscard,
 }: {
   readonly document: ProjectDocument | undefined;
-  readonly opened: Pick<SessionState, "detection" | "proposals" | "documentStatus">;
+  readonly opened: Pick<SessionState, "detection" | "proposals" | "documentStatus" | "standIns">;
   readonly band: Band | undefined;
   /** Its pages show, so its buttons do. */
   readonly shown: boolean;
-  /** Another kind of tab is in front: no band. */
-  readonly away: boolean;
+  /** The tab in front: another kind than a document's has its own line in the band's place. */
+  readonly front: Tab | undefined;
   readonly onDiscard: () => void;
 }) {
-  if (document === undefined || band === undefined || away) return null;
+  if (front !== undefined && front.kind !== "document") return <TabLine tab={front} standIns={opened.standIns} />;
+  if (document === undefined || band === undefined) return null;
   return (
     <PhaseBand document={document} facts={bandFacts(opened, document.id)}>
       {shown && <BandActions band={band} onDiscard={onDiscard} />}
@@ -740,13 +748,13 @@ const bandFacts = ({ detection, proposals, documentStatus }: Pick<SessionState, 
 function versionsOf(
   session: Session,
   document: ProjectDocument | undefined,
-  { band, cleaned }: { readonly band: Band | undefined; readonly cleaned: { readonly showOriginal: () => void; readonly downloadVersion: (number: number) => void } },
+  { band, cleaned }: { readonly band: Band | undefined; readonly cleaned: { readonly showOriginal: () => void; readonly downloadVersion: (number: number, choice: DownloadChoice) => void } },
 ): Versions | undefined {
   if (document === undefined || document.versions.length === 0) return undefined;
-  const onDownload = (number: number) => {
-    if (band === undefined || number !== band.last) cleaned.downloadVersion(number);
-    else if (band.phase === "approved") band.download.onDownload();
-    else band.versionDownload.onDownload();
+  const onDownload = (number: number, choice: DownloadChoice) => {
+    if (band === undefined || number !== band.last) cleaned.downloadVersion(number, choice);
+    else if (band.phase === "approved") band.download.onDownload(choice);
+    else band.versionDownload.onDownload(choice);
   };
   if (phaseOf(document) !== "approved") return { document, onDownload };
   const onNewVersion = () => {
@@ -815,7 +823,7 @@ export function ProjectView(props: ProjectViewProps) {
         restoring={restoreView.bar}
       />
       <div>
-        <DocumentBand document={activeDocument} opened={props.opened} band={band} shown={shownInFront !== undefined} away={away} onDiscard={discarding.ask} />
+        <DocumentBand document={activeDocument} opened={props.opened} band={band} shown={shownInFront !== undefined} front={front} onDiscard={discarding.ask} />
       </div>
       <AddingStatus count={adding.length} />
       {/* Mounted before any run, so its first announcement is read out. */}
@@ -875,7 +883,7 @@ export function ProjectView(props: ProjectViewProps) {
             onCopy={restoring.copy}
             active={active}
             standInRows={props.opened.standIns}
-            standIns={standInsShown(props.opened, cleaned.shown)}
+            standIns={standInsShown(props.opened, cleaned)}
             shown={shown}
             pageInView={pageInView}
             onPageInView={setPageInView}
@@ -900,6 +908,7 @@ export function ProjectView(props: ProjectViewProps) {
             onWidths={setWidths}
             find={find}
             locked={locked}
+            approved={band?.phase === "approved"}
           >
             <Notifications
               messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}

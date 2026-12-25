@@ -161,7 +161,7 @@ The last column of the build plan says in which slice each journey is tested as 
 *   **When** the user presses New version, unticks "Project Heron", runs Auto again, which finds a phone
     number, and approves.
 *   **Then** the dialog lists the number as newly hidden and "Project Heron" as no longer hidden. Version 1
-    can still be downloaded; the list of versions labels it "Replaced by version 2".
+    can still be downloaded from the list of versions.
 
 ### CUJ 5: A value from another document
 
@@ -273,6 +273,11 @@ prototype of slice 2): the file's name, then one line of three steps, Auto, In r
 words on the current step only, and the phase's main button at the band's end. Until slice 6 the main
 button is Approve in the Auto phase and in Review, and Download in Approved. The steps are not buttons;
 each step's state is said in words as well as drawn, and each change of the current step is announced.
+The line into a step is thick, and takes the done colour once the step is reached, so the colour moves
+along as the steps do. While a tab that is not a document's is in front, Stand-ins or a restored reply, the
+band keeps its height and shows that tab's own line instead, its name and what it holds ("Stand-ins · 4
+values", with an icon of two arrows chasing each other round; "Restore · reply.txt"), with no steps or
+buttons, so nothing below moves (owner, 25 December 2026, after trying slice 2).
 
 | Step | Its words while current |
 |---|---|
@@ -283,18 +288,23 @@ each step's state is said in words as well as drawn, and each change of the curr
 A control of the top bar that can't be used in the document's phase is not shown: an approved document
 shows no marking tools, undo, redo or Auto. One only off for the moment stays, greyed, with its reason on
 it: Approve and the preview's Download while values wait or a check runs, Undo with nothing to undo in a
-draft. While a draft of a later version is open, the band keeps that version's "Download version 1" beside
-Approve, always usable, and a "⋯" menu holds the draft's preview download and Discard draft.
+draft. While a draft of a later version is open, the band shows Discard draft beside Approve, off with its
+reason while Auto runs; the earlier versions download from the Versions menu, and a later draft has no
+preview download (owner, 25 December 2026, after trying slice 2, replacing "Download version 1" and the
+"⋯" menu). In Approved the marks panel shows no remove crosses, since none could be used.
 
 | Phase | When | Main button | Also in the bar |
 |---|---|---|---|
 | Auto | No draft and no version | Run Auto | Skip, patterns, model on or off, marking tools |
 | Review, a run going | A draft, and Auto runs on it | Stop | Marking tools, undo and redo, preview |
-| Review | A draft | Approve | The same; Run Auto again with its patterns and model; and once there is a version: Discard draft, the version's Download |
+| Review | A draft | Approve | The same; Run Auto again with its patterns and model; and once there is a version: Discard draft, and no preview download |
 | Approved | A version and no draft | Download | Report, New version, older versions |
 
 Add documents, Restore and Settings stay in every phase. The Redact and Pseudonymise switch stands beside the
-preview, and in Approved it says which file the preview button and Download give.
+preview and says which pages the eye shows. A version's Download never follows it: Download opens a short
+menu, Redacted, Pseudonymised, or Both (.zip), and each version in the Versions menu offers the same three
+(owner, 25 December 2026, after trying slice 2). The preview's Download, before a first approval, gives the
+mode shown.
 
 | Event | From | To |
 |---|---|---|
@@ -481,7 +491,8 @@ when its original is gone, still offers its versions, and counts as not checked 
 
 **Showing a version.** In Approved, the preview button shows the kept file, whatever the settings are now.
 With no pseudonymised file yet it makes it, keeps it and shows it, so a download afterwards gives back that
-file.
+file. A pseudonymised file on show explains its stand-ins on hover, as the preview does: the stand-ins it
+writes come from its `pseudonymised.json` (owner, 25 December 2026).
 
 **A kept file that is missing or whose hash differs** is never made again under its number. The app says "This
 file was changed or removed outside the app", and offers New version.
@@ -502,8 +513,9 @@ twice.
 From slice 2 a version's Download is always available, in every phase, and asks nothing more than the line
 above: the latest version's asks while a value hidden elsewhere is readable in its file, inside a draft
 too, where that file is what the draft began with (CUJ 6). The versions are a menu in the top bar (owner,
-25 December 2026), newest first, each with its date and size; an older version is labelled "Replaced by
-version 2". There is no label for a draft that hides more than its version, so no comparison of letters is
+25 December 2026), newest first, each under its number, date and size, with its three downloads: Redacted,
+Pseudonymised, and Both, the two in one .zip made in the browser. No version carries a label such as
+"Replaced by version 2" (owner, after trying slice 2). There is no label for a draft that hides more than its version, so no comparison of letters is
 made. The kept files of a document that can't be opened stay available.
 
 ### 9. Proposals and the gate, and the report
@@ -938,7 +950,7 @@ value is still on the project's list, must pass as it is.
 | `engine/core/session/gate.ts`, `changes.ts`, `selectors.ts`, `slices/output.ts`, `engine/api/*.ts` | The hold; `approved`; a run started by the user makes a draft, and is refused in Approved, as Accept is; an unticked place of `visible` is never spread to; the commands and state |
 | `engine/core/createEngine.ts`, `engine/host-browser/createBrowserEngine.ts`, `app/App.tsx`, `deploy/release` | The build's name. `deploy/release` hands its commit id to the build as `VITE_BUILD`; without it, "development" |
 | `app/tourSteps.ts` | The last step, as section 11 says |
-| `app/ApproveDialog.tsx`, `app/VersionsMenu.tsx`, `app/TopBar.tsx`, `app/DownloadWarning.tsx`, `app/RemoveDocumentDialog.tsx`, `app/download.ts`, `app/useCleanedView.ts`, `app/errors.ts` | The dialog, with its counts, "Making the file…" and the warnings. The menu of versions in the top bar, with their dates and sizes, is new, and shows for a document that can't be opened. New version, Discard draft, the label "Replaced by version 2", a version's Download always on, how many versions a removal deletes, and the kept file on show. The controls an approved document can't use are not shown |
+| `app/ApproveDialog.tsx`, `app/VersionsMenu.tsx`, `app/TopBar.tsx`, `app/DownloadWarning.tsx`, `app/RemoveDocumentDialog.tsx`, `app/download.ts`, `app/useCleanedView.ts`, `app/errors.ts` | The dialog, with its counts, "Making the file…" and the warnings. The menu of versions in the top bar, with their dates and sizes, is new, and shows for a document that can't be opened. New version, Discard draft, a version's Download always on, as a menu of its redacted file, its pseudonymised one, or both in a .zip, how many versions a removal deletes, and the kept file on show. The controls an approved document can't use are not shown |
 | `app/PhaseBand.tsx`, `app/BandActions.tsx`, `app/ProjectView.tsx` | New. The band of section 2, with its main button, a later draft's "Download version 1" and its "⋯" menu |
 
 **Tests.** New: `versions.spec.ts`: CUJs 6, 7 and 9, a second version with a mark removed; a store that fails

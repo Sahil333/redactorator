@@ -586,17 +586,22 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   hand"), a few words on the current step only, and the phase's buttons at
   its end. The steps are not buttons. Each change of the current step is
   announced, not each change of its words, so a run's pages are not read out.
-- `BandActions`, `Band` (BandActions.tsx): the band's buttons: in Approved,
-  Download, always on, with slice 1's line while values wait; otherwise
-  Approve, off with its reason while values wait, a check runs, a place is
-  lost or Auto holds it; and in a later draft its last version's "Download
-  version 1" beside it, always on, and a ⋯ menu with "Download preview" and
-  "Discard draft", which asks first, and waits, saying why, while Auto runs on
-  the draft.
-- `VersionsMenu`, `versionLabel` (VersionsMenu.tsx): the top bar's menu of a
-  document's versions, newest first, each a download with its date and size,
-  an older one labelled "Replaced by version 2". It shows also for a document
+  The line into a step is thick and takes the done colour once it is reached.
+  `TabLine`: the band's line, at its height, while the Stand-ins tab or a
+  restored reply's is in front: the tab's name and what it holds.
+- `BandActions`, `Band`, `DownloadChoices` (BandActions.tsx): the band's buttons: in Approved,
+  Download, always on, a menu of the last version's files, Redacted,
+  Pseudonymised or Both (.zip), whatever the switch shows, with slice 1's line
+  while values wait; otherwise Approve, off with its reason while values wait,
+  a check runs, a place is lost or Auto holds it; and in a later draft
+  "Discard draft" beside it, which asks first, and waits, saying why, while
+  Auto runs on the draft.
+- `VersionsMenu` (VersionsMenu.tsx): the top bar's menu of a
+  document's versions, newest first, each under its number, date and size,
+  with the same three downloads. It shows also for a document
   that can't be opened.
+- `zipStored` (zip.ts): a ZIP archive of files stored whole, with no
+  compression, made in the browser: Download's "Both".
 - `ApproveDialog`, `changesText` (ApproveDialog.tsx): the approval's dialog
   while a plan is open (docs/designs/phased-workbench.md, section 7): its title
   names the version, one line counts what changes ("3 newly hidden, 1 no
@@ -740,7 +745,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   blurring hides them.
 - `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, with
   retype, remove and link controls, its rows under a heading per
-  type. A row's line says its type and "3 places", or "Place 2
+  type; an approved document's rows have no remove cross. A row's line says its type and "3 places", or "Place 2
   of 3" while one is shown; the arrows step through them. Pointing at or
   focusing a row draws one place strong on its page, the one selected or else
   its first, and a step or a press on its title moves it there. The row of the
@@ -770,8 +775,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   down arrows through its places, shown on hover and focus, and its "3
   places" or "Place 2 of 3", in the room its longest form takes, so the
   arrows after it stay under the pointer; the new marks strip uses the same arrows.
-- `baseName`, `download`, `savePdf`, `saveCleaned`, `restoredFile`, `saveRestored`
-  (download.ts): strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
+- `baseName`, `download`, `savePdf`, `saveCleaned`, `keptFileName`, `saveZip`, `restoredFile`, `saveRestored`
+  (download.ts): `keptFileName` names a cleaned file as `saveCleaned` saves it,
+  for a .zip's entries, and `saveZip` saves the .zip; strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
   download a Blob through a local object URL, save a PDF through
   `showSaveFilePicker` and `writeWhole`, save a cleaned file as
   `<base>-<ending>` in its format, a PDF or for a document made from an image

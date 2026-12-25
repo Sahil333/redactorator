@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import type { DocumentDetection, DocumentProposals } from "../engine/api/state";
+import type { DocumentDetection, DocumentProposals, SessionState } from "../engine/api/state";
+import type { Tab } from "./useTabs";
 import { itemKey } from "../engine/model/marks";
 import { phaseOf, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
@@ -79,6 +80,39 @@ function approvedStep(document: ProjectDocument, { proposals }: BandFacts): Step
   return { label: "Approved", state: "current", detail: asking > 0 ? `${asking} to check` : `Version ${last.number}` };
 }
 
+/** The line into a step: thick, and in the done colour once the step is reached, so the colour moves along as the steps do. */
+function StepLine({ reached }: { readonly reached: boolean }) {
+  return <span aria-hidden="true" data-reached={reached || undefined} className={`h-[3px] w-10 shrink-0 rounded-full transition-colors duration-300 motion-reduce:transition-none ${reached ? "bg-pass" : "bg-rule"}`} />;
+}
+
+/** Two arrows chasing each other round, as values swap for their stand-ins (owner, 25 December 2026). */
+const swapIcon = "M4.5 8.5a5.5 5.5 0 0 1 9.6-3.2 M14.5 2.8v2.9h-2.9 M15.5 11.5a5.5 5.5 0 0 1-9.6 3.2 M5.5 17.2v-2.9h2.9";
+/** A reply arrow, for a restored reply. */
+const replyIcon = "M8 5 3.5 9.5 8 14 M3.5 9.5H12a4.5 4.5 0 0 1 4.5 4.5v1";
+
+/**
+ * The band's line while a tab that is not a document's is in front (owner, 25 December 2026): the
+ * tab's own name and what it holds, at the band's height, so nothing below moves.
+ */
+export function TabLine({ tab, standIns }: { readonly tab: Exclude<Tab, { readonly kind: "document" }>; readonly standIns: SessionState["standIns"] }) {
+  const [icon, name, detail] =
+    tab.kind === "stand-ins"
+      ? [swapIcon, "Stand-ins", standIns === "unreadable" ? "Can't be read" : plural(standIns.length, "value")]
+      : [replyIcon, "Restore", tab.name];
+  return (
+    <div role="region" aria-label={name} className="flex h-12 items-center gap-2.5 border-b border-rule bg-paper-raised px-4 text-sm">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0 fill-none stroke-ink-muted stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
+        <path d={icon} />
+      </svg>
+      <span className="font-semibold text-ink">{name}</span>
+      <span className="min-w-0 truncate text-ink-muted">
+        <span aria-hidden="true">· </span>
+        {detail}
+      </span>
+    </div>
+  );
+}
+
 const tick = "M6 10.5l2.6 2.6L14 7.5";
 
 /** A step's mark: a tick when done, and on Approved when current; a dash when skipped; else its number. */
@@ -138,7 +172,7 @@ export function PhaseBand({ document, facts, children }: { readonly document: Pr
       <ol aria-label={`Phase of ${document.file}`} className="flex min-w-0 flex-1 items-center justify-center gap-2.5 text-sm">
         {steps.map((step, index) => (
           <li key={step.label} aria-current={step.state === "current" ? "step" : undefined} className="flex min-w-0 items-center gap-2.5">
-            {index > 0 && <span aria-hidden="true" className="h-px w-8 shrink-0 bg-rule" />}
+            {index > 0 && <StepLine reached={step.state === "done" || step.state === "current"} />}
             <StepMark step={step} number={index + 1} />
             <span className={step.state === "current" ? "font-semibold text-ink" : "text-ink-muted"}>{step.label}</span>
             <span className="sr-only">, {stateWords[step.state]}</span>

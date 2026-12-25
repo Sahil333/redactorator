@@ -158,8 +158,8 @@ test("an approval keeps its file as version 1; the approved document is read-onl
   await approve(page, /^Approve “letter-a\.pdf” as version 2\?1 newly hidden/);
   await expect(currentStep(page)).toContainText("Version 2");
   await versionsMenu(page).click();
-  await expect(page.getByRole("menuitem", { name: /^Download version 1\b/ })).toContainText("Replaced by version 2");
-  await expect(page.getByRole("menuitem", { name: /^Download version 2\b/ })).not.toContainText("Replaced");
+  await expect(page.getByRole("menuitem", { name: /^Download version \d/ })).toHaveCount(2);
+  await expect(page.getByRole("menuitem", { name: /^Download version 1\b/ })).not.toContainText("Replaced");
   await shot(page, "5-versions-menu");
   await page.keyboard.press("Escape");
 

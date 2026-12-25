@@ -1,7 +1,8 @@
 import { useId } from "react";
 import type { ProjectDocument, Version } from "../engine/model/project";
-import { downloadIcon } from "./BandActions";
-import { MenuItem, MenuPopover } from "./Menu";
+import { DownloadChoices } from "./BandActions";
+import { MenuPopover } from "./Menu";
+import type { DownloadChoice } from "./useCleanedView";
 
 /** "20 Dec 2026, 09:12". */
 const when = (approved: string) => new Date(approved).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -15,18 +16,12 @@ function sizeOf(bytes: number): string {
 /** The redacted file's size, the one every version has. */
 const redactedSize = (version: Version) => version.files.find(({ kind }) => kind === "redacted")?.size ?? 0;
 
-/** What a version's line says beside its date: replaced by the latest, when it is not the latest (owner, 25 December 2026). */
-const versionLabel = (document: Pick<ProjectDocument, "versions">, version: Version): string | undefined => {
-  const latest = document.versions.at(-1);
-  return latest !== undefined && latest.number !== version.number ? `Replaced by version ${latest.number}` : undefined;
-};
-
 /**
- * The top bar's menu of a document's versions, newest first: each downloads, with its date and
- * size, an older one labelled "Replaced by version 2". It shows also for a document that can't be
+ * The top bar's menu of a document's versions, newest first, each under its number, date and size,
+ * with its files to download: redacted, pseudonymised, or both. It shows also for a document that can't be
  * opened, whose kept files can still be had (docs/designs/phased-workbench.md, section 8).
  */
-export function VersionsMenu({ document, onDownload }: { readonly document: Pick<ProjectDocument, "versions" | "file">; readonly onDownload: (version: number) => void }) {
+export function VersionsMenu({ document, onDownload }: { readonly document: Pick<ProjectDocument, "versions" | "file">; readonly onDownload: (version: number, choice: DownloadChoice) => void }) {
   const menuId = useId();
   if (document.versions.length === 0) return null;
   return (
@@ -44,15 +39,14 @@ export function VersionsMenu({ document, onDownload }: { readonly document: Pick
       </button>
       <MenuPopover id={menuId} label={`Versions of ${document.file}`}>
         {[...document.versions].reverse().map((version) => {
-          const label = versionLabel(document, version);
+          const heading = `Version ${version.number} · ${when(version.approved)} · ${sizeOf(redactedSize(version))}`;
           return (
-            <MenuItem
-              key={version.number}
-              label={`Download version ${version.number}`}
-              icon={downloadIcon}
-              detail={[`${when(version.approved)} · ${sizeOf(redactedSize(version))}`, ...(label === undefined ? [] : [label])]}
-              onSelect={() => onDownload(version.number)}
-            />
+            <div key={version.number} role="group" aria-label={heading} className="border-b border-rule pb-1 last:border-b-0">
+              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-xs text-ink-muted">
+                {heading}
+              </p>
+              <DownloadChoices of={`Version ${version.number}`} onPick={(choice) => onDownload(version.number, choice)} />
+            </div>
           );
         })}
       </MenuPopover>

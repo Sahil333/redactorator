@@ -1,4 +1,4 @@
-import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source } from "../model/document";
+import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source, WrittenStandIn } from "../model/document";
 import type { Profile, Stage } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
@@ -313,10 +313,11 @@ export interface VersionDownload {
   readonly warnings?: CheckReport;
 }
 
-/** A version's kept file open to draw: its pages, and for one made now what its check found. */
+/** A version's kept file open to draw: its pages, for one made now what its check found, and for a pseudonymised file the stand-ins it writes, to explain on its pages. */
 export interface VersionShown {
   readonly pages: DocumentHandle;
   readonly warnings?: CheckReport;
+  readonly standIns?: readonly WrittenStandIn[];
 }
 
 /** A restored PDF, open in the restore worker under `id` until it is closed. Held in memory only. */
