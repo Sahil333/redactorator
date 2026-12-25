@@ -15,8 +15,8 @@ const placesText = (count: number, at: number | undefined) => (at === undefined 
 export function PlacesCount({ count, at }: { readonly count: number; readonly at: number | undefined }) {
   return (
     <span
-      data-widest={`Place ${count} of ${count}`}
-      className="inline-grid after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-widest)]"
+      data-widest={placesText(count, count - 1)}
+      className="inline-grid tabular-nums after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-widest)]"
     >
       <span className="col-start-1 row-start-1">{placesText(count, at)}</span>
     </span>

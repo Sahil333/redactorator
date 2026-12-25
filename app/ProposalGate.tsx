@@ -137,8 +137,8 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
 export function ProposalGate({ proposals, shown, onShow, pages, ...row }: ProposalGateProps) {
   const headingId = useId();
   const values = proposals?.values ?? [];
-  const shownValue = values.find((proposal) => proposal.key === shown?.key);
-  const folded = useFolded(shownValue && typeOf(shownValue));
+  // A folded group's rows can't be stepped to, so no step reopens one.
+  const folded = useFolded(undefined);
   if (values.length === 0) return undefined;
   const step = (proposal: Proposal, to: number) => {
     const target = proposal.places[to];

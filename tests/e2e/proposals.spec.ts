@@ -233,6 +233,7 @@ test("each row's arrows step through its value's places in page order, and the p
   expect(bottom).toBeGreaterThan(0);
   const next = jane.getByRole("button", { name: "Next place of Jane Roe" });
   const before = await next.boundingBox();
+  expect(before).not.toBeNull();
   await next.click();
   await expect(jane).toContainText("Place 1 of 2");
   // "2 places" becoming "Place 1 of 2" leaves the arrow under the pointer.
@@ -255,6 +256,11 @@ test("each row's arrows step through its value's places in page order, and the p
   await expect(account).toHaveAttribute("aria-current", "true");
   await expect(jane).not.toHaveAttribute("aria-current");
   await expect(jane).toContainText("Person · 2 places");
+  // A type's group folds; Hide all still counts its value.
+  await groups.getByRole("button", { name: "Person · 1" }).click();
+  await expect(jane).toHaveCount(0);
+  await expect(proposalGate(page).getByRole("button", { name: "Hide all, 2 values" })).toBeVisible();
+  await groups.getByRole("button", { name: "Person · 1" }).click();
   // An answer to another row leaves the place shown where it is.
   await jane.getByRole("button", { name: "Keep Jane Roe visible" }).click();
   await expect(account).toContainText("Place 1 of 2");
