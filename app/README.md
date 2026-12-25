@@ -575,7 +575,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   a stored model that was incomplete or damaged, and a stage cut off before it
   read a page.
 - `Menu`, `MenuItem`, `MenuSwitch` (Menu.tsx): a ⋯ button and its menu of items, for
-  projects on Home, a marks row and a later draft in the band. `MenuSwitch` is a switch with an "i"
+  projects on Home, a marks row (`boxed`, with a faint outline) and a later draft in the band. `MenuSwitch` is a switch with an "i"
   (`InfoHint`), and leaves the menu open. `SwitchTrack` (SwitchTrack.tsx) draws it, and the settings' switches. An item may have lines
   under its label (`detail`), and a reason it is off (`why`), shown and described.
 - `PhaseBand`, `stepsOf` (PhaseBand.tsx): the band under the top bar

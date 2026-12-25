@@ -4,8 +4,8 @@ import { SwitchTrack } from "./SwitchTrack";
 
 const menuSteps: Partial<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 };
 
-/** A ⋯ button and its menu, both named `label`. */
-export function Menu({ label, disabled, children }: { readonly label: string; readonly disabled: boolean; readonly children: ReactNode }) {
+/** A ⋯ button and its menu, both named `label`. `boxed` outlines the button, where it would be missed among a row's other parts. */
+export function Menu({ label, disabled, boxed = false, children }: { readonly label: string; readonly disabled: boolean; readonly boxed?: boolean; readonly children: ReactNode }) {
   const menuId = useId();
   return (
     <>
@@ -15,9 +15,11 @@ export function Menu({ label, disabled, children }: { readonly label: string; re
         aria-label={label}
         aria-haspopup="menu"
         disabled={disabled}
-        className="grid size-8 place-items-center rounded-md text-ink-muted enabled:hover:bg-paper-sunk enabled:hover:text-ink disabled:opacity-50"
+        className={`grid place-items-center rounded-md text-ink-muted enabled:hover:bg-paper-sunk enabled:hover:text-ink disabled:opacity-50 ${boxed ? "size-6 border border-ink-muted/20" : "size-8"}`}
       >
-        ⋯
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3 fill-current">
+          <path d="M3 6.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Z" />
+        </svg>
       </button>
       <MenuPopover id={menuId} label={label}>
         {children}

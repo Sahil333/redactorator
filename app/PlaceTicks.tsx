@@ -189,7 +189,7 @@ interface RowMenuProps {
 /** The row's ⋯ menu: Spread, a switch; Change type; and Remove. */
 export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, onRemove }: RowMenuProps) {
   return (
-    <Menu label={`More for ${name}`} disabled={disabled}>
+    <Menu label={`More for ${name}`} disabled={disabled} boxed>
       {!stays && (
         <MenuSwitch label="Spread" icon={<SpreadIcon />} on={reach === "every"} onSwitch={(on) => onReach(on ? "every" : "here")} hint={`On: ${spreadWords.on} Off: ${spreadWords.off}`}>
           <b>On:</b> {spreadWords.on}
