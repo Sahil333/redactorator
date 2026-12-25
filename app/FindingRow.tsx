@@ -3,7 +3,7 @@ import type { Evidence, Finding } from "../engine/model/findings";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
 import { findingRowId, findingTickId, showFindingPlace } from "./pageGeometry";
-import { placesText, PlaceSteps } from "./PlaceSteps";
+import { PlacesCount, PlaceSteps } from "./PlaceSteps";
 import { TypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
 
@@ -254,7 +254,9 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
           ) : (
             <span id={nameId}>{name}</span>
           )}
-          <span>· {placesText(finding.places.length, selectedPlace)}</span>
+          <span>
+            · <PlacesCount count={finding.places.length} at={selectedPlace} />
+          </span>
           {/* The arrows and the pencil are last on the line, so the room they keep while hidden leaves no gap between the type and its places. */}
           <FindingSteps finding={finding} selectedPlace={selectedPlace} onShow={onShow} />
           {!several && <PencilButton finding={finding} onPress={() => setPicking(true)} />}

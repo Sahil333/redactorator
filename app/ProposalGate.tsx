@@ -7,7 +7,7 @@ import { markTypeLabel } from "../engine/model/markTypes";
 import type { Proposal, ProposalAnswer } from "../engine/model/proposals";
 import { plural } from "./marks";
 import { pageFrameId } from "./pageGeometry";
-import { placesText, PlaceSteps } from "./PlaceSteps";
+import { PlacesCount, PlaceSteps } from "./PlaceSteps";
 import { samePlace, type ProposedStep } from "./ProposedPlaces";
 
 const GATE_ID = "proposal-gate";
@@ -83,14 +83,17 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
   const page = first === undefined ? undefined : firstPage(first);
   const name = proposal.image === undefined ? proposal.text : words.image;
   const shownPlace = at === undefined ? undefined : proposal.places[at];
-  const kind = [markTypeLabel(proposal.typeHere ?? proposal.type), placesText(proposal.places.length, at), ...(proposal.hideOnly ? [words.partly] : [])].join(" · ");
+  const type = markTypeLabel(proposal.typeHere ?? proposal.type);
   return (
     <li aria-current={at === undefined ? undefined : "true"} className="group px-4 py-2 aria-[current=true]:bg-mark-wash">
       <button type="button" onClick={() => onStep(0)} className="block min-h-6 max-w-full truncate text-left leading-6 hover:underline">
         {first?.kind === "box" && page !== undefined ? <ImagePart image={pageImages.get(page)} box={first.box} pageWidth={pages[page]?.width ?? 1} /> : name}
       </button>
       <div className="flex items-center text-xs text-ink-muted">
-        <span className="min-h-6 leading-6">{kind}</span>
+        <span className="min-h-6 leading-6">
+          {type} · <PlacesCount count={proposal.places.length} at={at} />
+          {proposal.hideOnly && ` · ${words.partly}`}
+        </span>
         <PlaceSteps name={name} count={proposal.places.length} at={at} page={shownPlace && firstPage(shownPlace)} onStep={onStep} />
       </div>
       <div className="mt-1 flex items-center gap-1.5">

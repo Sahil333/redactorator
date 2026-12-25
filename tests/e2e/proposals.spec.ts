@@ -229,8 +229,11 @@ test("each row's arrows step through its value's places in page order, and the p
   });
   expect(bottom).toBeGreaterThan(0);
   const next = jane.getByRole("button", { name: "Next place of Jane Roe" });
+  const before = await next.boundingBox();
   await next.click();
   await expect(jane).toContainText("Place 1 of 2");
+  // "2 places" becoming "Place 1 of 2" leaves the arrow under the pointer.
+  expect((await next.boundingBox())?.x).toBe(before?.x);
   await expect(jane).toHaveAttribute("aria-current", "true");
   await expect(current).toHaveCount(1);
   await expect.poll(() => pane.evaluate((main) => main.scrollTop)).toBeLessThan(bottom);

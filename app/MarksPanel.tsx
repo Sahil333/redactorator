@@ -6,7 +6,7 @@ import { pagesLabel, pagesList, plural } from "./marks";
 import { markTypeLabel, type MarkTypeOption } from "../engine/model/markTypes";
 import { PageLink } from "./PageLink";
 import { headingFocus } from "./PanelTabs";
-import { placesText, PlaceSteps } from "./PlaceSteps";
+import { PlacesCount, PlaceSteps } from "./PlaceSteps";
 import { groupByType, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useKeptInView } from "./useKeptInView";
 import type { MarkFocus } from "./useMarks";
@@ -127,7 +127,7 @@ function TypeLine({ item, places, selected, where, canMark, onRetype, onStep }: 
         onClick={onRetype}
         className="min-h-6 rounded text-left enabled:hover:text-ink enabled:hover:underline disabled:opacity-40"
       >
-        {markTypeLabel(mark.type)} · {placesText(item.length, at)}
+        {markTypeLabel(mark.type)} · <PlacesCount count={item.length} at={at} />
       </button>
       <PlaceSteps
         name={markName(mark)}
