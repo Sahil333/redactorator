@@ -157,8 +157,8 @@ export interface OcrState {
 
 /**
  * A stand-in in use: some document's marks make a value written with it. Its spellings, its own
- * first, its record's type, and its places and documents, counted as `reach` counts a value's
- * marks. A value of marks that partly overlap counts as found the last time a file was made, and
+ * first, its record's type, and its places and documents: the places marked, and the documents
+ * they are in. A value of marks that partly overlap counts as found the last time a file was made, and
  * not at all before that since the project opened.
  */
 export interface StandInRow {

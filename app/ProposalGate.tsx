@@ -8,7 +8,7 @@ import type { Proposal, ProposalAnswer } from "../engine/model/proposals";
 import { plural } from "./marks";
 import { pageFrameId } from "./pageGeometry";
 import { placesText, PlaceSteps } from "./PlaceSteps";
-import { samePlace, type ProposedPlace } from "./ProposedPlaces";
+import { samePlace, type ProposedStep } from "./ProposedPlaces";
 
 const GATE_ID = "proposal-gate";
 
@@ -56,7 +56,8 @@ function ImagePart({ image, box, pageWidth }: { readonly image: ImageData | unde
   return <canvas ref={canvasRef} role="img" aria-label={words.image} className="max-h-12 max-w-full rounded border border-rule" />;
 }
 
-interface ProposalGateProps {
+/** With the place stepped to, which the page draws stronger, while one is. */
+interface ProposalGateProps extends ProposedStep {
   readonly proposals: DocumentProposals | undefined;
   /** Whether answers are taken now. */
   readonly canAnswer: boolean;
@@ -65,9 +66,6 @@ interface ProposalGateProps {
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
   /** By page index. */
   readonly pages: readonly PageModel[];
-  /** The place stepped to, which the page draws stronger, while one is. */
-  readonly shown: ProposedPlace | undefined;
-  readonly onShow: (place: ProposedPlace) => void;
 }
 
 interface ProposalRowProps extends Pick<ProposalGateProps, "canAnswer" | "onAnswer" | "pageImages" | "pages"> {
