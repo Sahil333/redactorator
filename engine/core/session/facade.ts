@@ -333,11 +333,13 @@ export function openSession(
     const found = documentIn(record.present.project, handle.document);
     const places: Places = { marks: found?.marks ?? [], visible: found?.visible ?? [] };
     const { marks } = places;
-    const already = reach === "here" ? built.map((target) => hiddenAt(marks, target)) : [];
+    const lost = new Set(at.value.parts.documents.get(handle.document)?.lost ?? []);
+    // A lost mark's offsets point at other letters, so it hides no place now.
+    const live = marks.filter(({ id }) => !lost.has(id));
+    const already = reach === "here" ? built.map((target) => hiddenAt(live, target)) : [];
     if (already.length > 0 && already.every((mark) => mark !== undefined)) return { ok: true, value: already[0]?.id ?? 0 };
     const first = nextPlaceId(places);
     const added = built.map((target, index): Mark => ({ id: first + index, type, linkId: "", target, isNew: false, source: "manual" }));
-    const lost = new Set(at.value.parts.documents.get(handle.document)?.lost ?? []);
     const replaces = [...new Set(built.flatMap((target) => markedAgain(marks.filter((each) => lost.has(each.id)), target)))];
     if (added.length === 0) return { ok: true, value: first };
     // A value with an open finding counts as listed: its found places are the finding's, so "Only

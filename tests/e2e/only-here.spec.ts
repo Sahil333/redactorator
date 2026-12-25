@@ -396,5 +396,9 @@ test("a value with an open finding counts as listed: Only here on another place 
   await expect(findingRows(page)).toHaveCount(1);
   await accept(page, 1);
   await expect(row(page, "1234-5678")).toContainText("2 places");
-  await judge(letterB, await approveAndDownload(page), [{ check: "absent", values: ["1234-5678", "1234.5678"] }, { check: "present", text: "Monroe Street" }]);
+  // Accept's marks reach every place, so the row does again, and the value is hidden across the project.
+  await expect(row(page, "1234-5678")).not.toContainText("Hidden only here.");
+  const output = await approveAndDownload(page);
+  expect(await hiddenValues(page)).toEqual([expect.objectContaining({ documents: [await documentId(page, firstProject, "letter-b.pdf")] })]);
+  await judge(letterB, output, [{ check: "absent", values: ["1234-5678", "1234.5678"] }, { check: "present", text: "Monroe Street" }]);
 });

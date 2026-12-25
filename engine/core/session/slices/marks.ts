@@ -1,7 +1,7 @@
 import { itemKey, markKey, type Mark } from "../../../model/marks";
 import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
 import { withVersion } from "../../../model/versions";
-import { holds, reachingAsListed, withHidden, withMarked, withReach, type Places } from "../../../model/places";
+import { holds, withHidden, withMarked, withReach, type Places } from "../../../model/places";
 import { spreadHere } from "../../../model/spread";
 import type { ProposalAnswer } from "../../../model/proposals";
 import type { Edits, SessionChange } from "../changes";
@@ -128,8 +128,8 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
       return asEdit(onItem(document, change.markId, (each) => ({ ...each, linkId: change.linkId })), shown, "note");
     case "findingsApplied": {
       const kept = marks.filter((each) => !change.replaces.includes(each.id));
-      const made = reachingAsListed(document, change.marks);
-      return { edits: { marks: [...kept, ...made], visible, shown }, kind: change.marks.length > 0 ? "edit" : "note", accepted: change.accepted, rejected: change.rejected };
+      // Accept's marks reach every place, so a row that reached only here reaches every place again.
+      return { edits: { marks: [...kept, ...change.marks], visible, shown }, kind: change.marks.length > 0 ? "edit" : "note", accepted: change.accepted, rejected: change.rejected };
     }
     default:
       return undefined;

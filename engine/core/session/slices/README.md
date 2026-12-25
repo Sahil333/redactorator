@@ -219,8 +219,8 @@ and the facade do that.
   version's file is made or shown, and is an operation (`"applying"`) until
   `versionWritten`, which ends only that one. `approved` and
   `draftDiscarded` drop the document's kept preview file.
-- `findingsApplied` adds its marks, each taking the reach its row already has
-  (`model/places.ts:reachingAsListed`), and its `rejected` keys not yet in the
+- `findingsApplied` adds its marks, which reach every place, so a row that reached only here
+  reaches every place again (`model/places.ts:reachesHere`), and its `rejected` keys not yet in the
   document's `rejected` list. An undo restores marks, visible places and `shown` only, so
   rejected values stay rejected (`marks.ts:withEdits`).
 - An undoable change records a snapshot of the document's `marks`, `visible` and `shown`

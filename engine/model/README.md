@@ -465,14 +465,13 @@ two lists; `RowReach` is `"every"` or `"here"`.
 
 - `nextPlaceId(places)`: marks and visible places share one run of ids, so a place keeps its id as it is
   ticked and unticked.
-- `reachesHere(places, key)`, `listed(places, key)`, `reaching(mark, reach)`.
+- `reachesHere(places, key)`, true while every place of the row reaches only here, and `listed(places, key)`.
 - `holds(list, target)`, `hiddenAt(marks, target)`: whether a place of a list holds the whole of a
   target, and the mark that hides it.
 - `withHidden(places, ids, hidden)`: rule 6, places ticked or unticked.
 - `withReach(places, key, reach)`: rules 3 and 5; "every" ticks every place, "here" changes no tick.
 - `withMarked(places, made, reach)`: a new mark by a type's name (every place ticked, the visible ones
   too) or by "Only here" (its one place ticked, nothing unticked).
-- `reachingAsListed(places, made)`: Accept's marks take the reach their row has.
 - `partlyHiddenBy(marks, place)`: rule 8, the mark of another value that hides part of a visible place.
 
 ### Spreading hidden values (`spread.ts`)

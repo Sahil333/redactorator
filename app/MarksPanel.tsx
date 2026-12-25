@@ -241,7 +241,7 @@ function ItemRow(props: ItemRowProps) {
   const [open, setOpen] = useState(false);
   const [mark] = item;
   const hidden = item.filter(({ id }) => !visible.has(id)).length;
-  const reach: RowReach = item.some((each) => each.reach === "here") ? "here" : "every";
+  const reach: RowReach = item.every((each) => each.reach === "here") ? "here" : "every";
   const where = `${markName(mark)} on ${placesLabel(item)}`;
   const isNew = item.some((each) => each.isNew);
   const isSelected = selected !== undefined;

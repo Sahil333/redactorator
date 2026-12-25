@@ -17,8 +17,14 @@ export type RowReach = "every" | "here";
 /** The next free id: marks and visible places share one run of ids, so a place keeps its id as it is ticked and unticked. */
 export const nextPlaceId = ({ marks, visible }: Places): Mark["id"] => nextId([...marks, ...visible]);
 
-/** Whether the row of `key`, an item key, reaches only here: one of its places says so. */
-export const reachesHere = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => mark.reach === "here" && itemKey(mark) === key);
+/**
+ * Whether the row of `key`, an item key, reaches only here: every place of it says so. A row whose
+ * places differ, as when a run's Accept joins a row that reached only here, reaches every place.
+ */
+export function reachesHere({ marks, visible }: Places, key: string): boolean {
+  const row = [...marks, ...visible].filter((mark) => itemKey(mark) === key);
+  return row.length > 0 && row.every((mark) => mark.reach === "here");
+}
 
 /** Whether `key`, an item key, has a row: a place hidden or left visible. */
 export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
@@ -84,9 +90,6 @@ export function withMarked(places: Places, made: readonly Mark[], reach: RowReac
   const here = (mark: Mark) => !listed(places, itemKey(mark)) || reachesHere(places, itemKey(mark));
   return { marks: [...places.marks, ...made.map((mark) => reaching(mark, here(mark) ? "here" : "every"))], visible };
 }
-
-/** Marks a run's Accept made, each reaching as the row of its value already does here, so a row has one reach. */
-export const reachingAsListed = (places: Places, made: readonly Mark[]): Mark[] => made.map((mark) => (reachesHere(places, itemKey(mark)) ? reaching(mark, "here") : mark));
 
 /**
  * Rule 8: the value of a ticked mark of another value that covers part of the visible place
