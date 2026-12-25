@@ -110,8 +110,10 @@ const packGroups: readonly (readonly [string, number, string])[] = [
   ["Medical", 4, "Provider tax ID (US)"],
 ];
 
-/** The options outside any group: the general types, the user's own and the "Add" row. */
-const ungrouped = (list: Locator) => list.locator(":scope > [role=option]");
+/** The names of the options outside any group: the general types, the user's own and the "Add" row. */
+const ungrouped = (list: Locator) => list.locator(":scope > [role=option] [data-type-name]");
+/** The names of every option, without the "Only here" a new mark's picker has beside each. */
+const typeNames = (list: Locator) => list.locator("[role=option] [data-type-name]");
 
 async function expectGroups(list: Locator, names: readonly string[]): Promise<void> {
   const groups = list.getByRole("group");
@@ -128,7 +130,7 @@ async function expectGroupedTypes(list: Locator): Promise<void> {
   for (const [name, count, first] of packGroups) {
     const options = list.getByRole("group", { name, exact: true }).getByRole("option");
     await expect(options).toHaveCount(count);
-    await expect(options.first()).toHaveText(first);
+    await expect(options.first().locator("[data-type-name]")).toHaveText(first);
   }
   // The six general types that are also identifiers are listed once, among the general types.
   for (const shared of ["Email", "Phone", "Date of birth", "Payment card", "IP address", "URL"]) await expect(list.getByRole("option", { name: shared, exact: true })).toHaveCount(1);
@@ -166,7 +168,7 @@ test("typing in the type picker filters across the groups", async ({ page }) => 
   await picker(page).fill("passport");
   await expectGroups(list, ["United States", "United Kingdom", "India", "Canada", "Australia"]);
   // The general type Passport first; no "Add" row, since the typed name is a built-in type's.
-  await expect(list.getByRole("option")).toHaveText(["Passport", "Passport number (US)", "Passport number (UK)", "Passport number (India)", "Passport number (Canada)", "Passport number (Australia)"]);
+  await expect(typeNames(list)).toHaveText(["Passport", "Passport number (US)", "Passport number (UK)", "Passport number (India)", "Passport number (Canada)", "Passport number (Australia)"]);
   await expect(list.getByRole("option", { name: "Passport", exact: true, selected: true })).toBeVisible();
 
   await picker(page).press("ArrowDown");
@@ -182,9 +184,9 @@ test("a typed name equal to a built-in type's name, in any case, is not added as
   const list = page.getByRole("listbox", { name: "Types" });
 
   await picker(page).fill("EMAIL");
-  await expect(list.getByRole("option")).toHaveText(["Email"]);
+  await expect(typeNames(list)).toHaveText(["Email"]);
   await picker(page).fill("ssn");
-  await expect(list.getByRole("option")).toHaveText(["SSN"]);
+  await expect(typeNames(list)).toHaveText(["SSN"]);
   await expect(list.getByRole("option", { name: "SSN", selected: true })).toBeVisible();
   await picker(page).press("Enter");
   await expect(row(page, "Jane Roe")).toContainText("SSN · 1 place");
@@ -192,15 +194,15 @@ test("a typed name equal to a built-in type's name, in any case, is not added as
   // SSN is still the built-in type alone: nothing was added beside it.
   await selectText(page, 1, dear);
   await picker(page).fill("ssn");
-  await expect(list.getByRole("option")).toHaveText(["SSN"]);
+  await expect(typeNames(list)).toHaveText(["SSN"]);
 
   // Redacted is a built-in name; Other, its name before, is not.
   for (const name of ["redacted", "REDACTED", "rEdAcTeD"]) {
     await picker(page).fill(name);
-    await expect(list.getByRole("option")).toHaveText(["Redacted"]);
+    await expect(typeNames(list)).toHaveText(["Redacted"]);
   }
   await picker(page).fill("Other");
-  await expect(list.getByRole("option")).toHaveText(["Add “Other” as a new type"]);
+  await expect(typeNames(list)).toHaveText(["Add “Other” as a new type"]);
   await picker(page).press("Enter");
   await expect(row(page, "Dear")).toContainText("Other · 1 place");
 });
@@ -232,7 +234,7 @@ test("a typed name that is part of a built-in type's name is added through its o
 
   await selectText(page, 1, janeRoe);
   await picker(page).fill("Case number");
-  await expect(list.getByRole("option")).toHaveText(["Court case number (US)", "Add “Case number” as a new type"]);
+  await expect(typeNames(list)).toHaveText(["Court case number (US)", "Add “Case number” as a new type"]);
   await expect(list.getByRole("option", { name: "Court case number (US)", selected: true })).toBeVisible();
   await picker(page).press("Enter");
   await expect(row(page, "Jane Roe")).toContainText("Court case number (US) · 1 place");
@@ -250,7 +252,7 @@ test("a typed name that is part of a built-in type's name is added through its o
   await addType(page, "Card");
   await marksPanel(page).getByRole("button", { name: "Change type of Dear on page 1" }).click();
   await picker(page).fill("card");
-  await expect(list.getByRole("option")).toHaveText(["Payment card", "Card"]);
+  await expect(typeNames(list)).toHaveText(["Payment card", "Card"]);
   await expect(list.getByRole("option", { name: "Card", exact: true, selected: true })).toBeVisible();
   await picker(page).press("Enter");
   await expect(row(page, "Dear")).toContainText("Card · 1 place");
@@ -307,7 +309,7 @@ test("on a value too short for its type's tag and its cross, the tag moves left 
   await markText(page, 1, dear, "Driving Licence");
   const tag = page.locator("#page-1").getByText("Driving Licence", { exact: true });
   await expect(tag).toBeVisible();
-  const [at, cross] = await Promise.all([tag.boundingBox(), page.getByRole("button", { name: "Remove Dear", exact: true }).boundingBox()]);
+  const [at, cross] = await Promise.all([tag.boundingBox(), page.getByRole("button", { name: "Untick Dear", exact: true }).boundingBox()]);
   if (at === null || cross === null) throw new Error("The tag or the cross is not on screen");
   expect(Math.abs(at.x + at.width - cross.x)).toBeLessThanOrEqual(1);
   const [left] = await toScreen(page, 1, dear[0], dear[1]);

@@ -20,6 +20,12 @@ function editText(step: EditStep): string {
       return `remove ${what}`;
     case "type":
       return `type of ${what}`;
+    case "ticked":
+      return `tick ${what}`;
+    case "unticked":
+      return `untick ${what}`;
+    case "reach":
+      return step.reach === "every" ? `hide every place of ${what}` : `only the ticked places of ${what}`;
   }
 }
 
@@ -94,7 +100,8 @@ function showReviewStep(step: ReviewStep, direction: "undo" | "redo", { review, 
  * still on its page until then, and one brought back is only after.
  */
 function showEditStep({ change, mark }: EditStep, direction: "undo" | "redo", { select, showSelected }: Shows) {
-  const gone = change !== "type" && (change === "marked") === (direction === "undo");
+  // A place ticked or unticked, or a row's reach, leaves the row listed.
+  const gone = (change === "marked" && direction === "undo") || (change === "removed" && direction === "redo");
   if (gone) select(undefined);
   else {
     flushSync(() => {

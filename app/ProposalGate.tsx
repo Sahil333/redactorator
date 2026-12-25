@@ -110,17 +110,15 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
         >
           {words.hide}
         </button>
-        {!proposal.hideOnly && (
-          <button
-            type="button"
-            aria-label={`Keep ${name} visible`}
-            disabled={!canAnswer}
-            onClick={() => onAnswer([proposal.key], "keep")}
-            className={`${buttonStyle} enabled:hover:bg-paper-sunk`}
-          >
-            {words.keep}
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label={`Keep ${name} visible`}
+          disabled={!canAnswer}
+          onClick={() => onAnswer([proposal.key], "keep")}
+          className={`${buttonStyle} enabled:hover:bg-paper-sunk`}
+        >
+          {words.keep}
+        </button>
       </div>
     </li>
   );

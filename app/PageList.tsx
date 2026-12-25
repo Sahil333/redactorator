@@ -23,6 +23,7 @@ interface PageListProps {
   /** A page waiting for its image asks again when this changes (usePageImages). */
   readonly round: number;
   readonly texts: ReadonlyMap<PageIndex, PageText>;
+  /** Every place of the document's rows: its marks, and the places left visible, which `focus.visibleIds` names. */
   readonly marks: readonly Mark[];
   /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
   readonly review: OpenReview | undefined;
@@ -36,7 +37,12 @@ interface PageListProps {
   readonly lastType: MarkType;
   readonly onVisible: (page: PageIndex, detail: RenderDetail) => void;
   readonly onMark: (pending: Pending) => void;
+  /** A type's name in the picker: the new mark hides every place of its value. */
   readonly onPick: (type: MarkTypeOption) => void;
+  /** "Only here" beside it: the new mark hides its own place alone. */
+  readonly onPickHere: (type: MarkTypeOption) => void;
+  /** The picker's foot: what is known of the new mark's other places. */
+  readonly foot: string | undefined;
   readonly onCancel: () => void;
   /** Where a refused cleaned file, and each warning of the check not dismissed, point. */
   readonly checked: readonly CheckedPlace[];
@@ -132,6 +138,8 @@ export function PageList(props: PageListProps) {
               options={typeOptions}
               initial={lastType}
               onPick={props.onPick}
+              onPickHere={props.onPickHere}
+              foot={props.foot}
               onCancel={props.onCancel}
               {...(pending?.selection && { onAdjust: (event: KeyboardEvent) => selecting.adjust(pending, event) })}
             />

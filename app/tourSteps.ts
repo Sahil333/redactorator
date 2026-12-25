@@ -131,7 +131,8 @@ function choice(label: string): HTMLInputElement | undefined {
 
 const saveButton = () => [...(patternsPopover()?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.trim() === "Save");
 
-const typeOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.trim() === label);
+// By the type's name alone: an option also holds "Only here" (docs/designs/phased-workbench.md, section 11).
+const typeOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.querySelector("[data-type-name]")?.textContent?.trim() === label);
 
 const page = () => element('#page-1 [role="application"]');
 

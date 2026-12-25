@@ -1,0 +1,105 @@
+// A document's places of each value: the hidden ones, `marks`, and those the user left readable,
+// `visible`, which together make a row of the list (docs/designs/phased-workbench.md, section 3).
+// A row reaches every place of its value, or only here: a place found later joins it ticked or
+// unticked by that, and only a row that reaches every place is hidden across the project. Pure
+// functions; no place is ever in both lists.
+import { coveredBox, itemKey, markedText, markKey, nextId, type Mark, type MarkTarget } from "./marks";
+
+/** A document's hidden places and the places it left visible. */
+export interface Places {
+  readonly marks: readonly Mark[];
+  readonly visible: readonly Mark[];
+}
+
+/** How far a row reaches: every place of its value, or only the places it has here. */
+export type RowReach = "every" | "here";
+
+/** The next free id: marks and visible places share one run of ids, so a place keeps its id as it is ticked and unticked. */
+export const nextPlaceId = ({ marks, visible }: Places): Mark["id"] => nextId([...marks, ...visible]);
+
+/** Whether the row of `key`, an item key, reaches only here: one of its places says so. */
+export const reachesHere = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => mark.reach === "here" && itemKey(mark) === key);
+
+/** Whether `key`, an item key, has a row: a place hidden or left visible. */
+export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
+
+/** `mark` reaching only here, or every place. */
+export function reaching(mark: Mark, reach: RowReach): Mark {
+  if (reach === "here") return mark.reach === "here" ? mark : { ...mark, reach: "here" };
+  const { reach: _here, ...every } = mark;
+  return mark.reach === undefined ? mark : every;
+}
+
+/** Whether a place of `list` holds the whole of `target`: for text, a place of the same value over each of its pieces; for a box, one that covers it. */
+export function holds(list: readonly Mark[], target: MarkTarget): boolean {
+  if (target.kind === "box") return coveredBox(list, target.page, target.box);
+  const key = markKey({ target });
+  return key !== undefined && target.pieces.every((piece) => markedText(list, { key, ...piece }));
+}
+
+/** The mark of `marks` that already hides the whole of `target`, if one does. */
+export const hiddenAt = (marks: readonly Mark[], target: MarkTarget): Mark | undefined => marks.find((mark) => holds([mark], target));
+
+/**
+ * Rule 6: the places `ids` hidden, or left visible, each keeping its id and reach. Undefined when
+ * one of them is no place of the document.
+ */
+export function withHidden({ marks, visible }: Places, ids: readonly Mark["id"][], hidden: boolean): Places | undefined {
+  const moving = new Set(ids);
+  if (ids.length === 0 || ids.some((id) => ![...marks, ...visible].some((mark) => mark.id === id))) return undefined;
+  const from = hidden ? visible : marks;
+  const moved = from.filter(({ id }) => moving.has(id));
+  const stays = from.filter(({ id }) => !moving.has(id));
+  return hidden ? { marks: [...marks, ...moved], visible: stays } : { marks: stays, visible: [...visible, ...moved] };
+}
+
+/**
+ * Rules 3 and 5: the row of `key` reaching every place, every place of it ticked, those left
+ * visible before too; or reaching only here, with no tick changed. Undefined when there is no such row.
+ */
+export function withReach({ marks, visible }: Places, key: string, reach: RowReach): Places | undefined {
+  const isOne = (mark: Mark) => itemKey(mark) === key;
+  if (!listed({ marks, visible }, key)) return undefined;
+  const reached = (list: readonly Mark[]) => list.map((mark) => (isOne(mark) ? reaching(mark, reach) : mark));
+  if (reach === "here") return { marks: reached(marks), visible: reached(visible) };
+  return { marks: [...reached(marks), ...visible.filter(isOne).map((mark) => reaching(mark, "every"))], visible: visible.filter((mark) => !isOne(mark)) };
+}
+
+/**
+ * New marks by hand. By a type's name (`every`), rules 1 and 3: every place of their values is
+ * ticked and the rows reach every place; a visible place a new mark holds goes, as the mark takes
+ * its place. By "Only here", rule 4: each ticks its one place and unticks nothing, and reaches only
+ * here unless its value is listed reaching every place, which stays so. The other places of a value
+ * not listed before join as its spread finds them.
+ */
+export function withMarked(places: Places, made: readonly Mark[], reach: RowReach): Places {
+  const keys = new Set(made.map(itemKey));
+  const takenOver = (mark: Mark) => keys.has(itemKey(mark)) && made.some((each) => holds([each], mark.target));
+  const visible = places.visible.filter((mark) => !takenOver(mark));
+  if (reach === "every") {
+    let every: Places = { marks: places.marks, visible };
+    for (const key of keys) every = withReach(every, key, "every") ?? every;
+    return { marks: [...every.marks, ...made], visible: every.visible };
+  }
+  const here = (mark: Mark) => !listed(places, itemKey(mark)) || reachesHere(places, itemKey(mark));
+  return { marks: [...places.marks, ...made.map((mark) => reaching(mark, here(mark) ? "here" : "every"))], visible };
+}
+
+/** Marks a run's Accept made, each reaching as the row of its value already does here, so a row has one reach. */
+export const reachingAsListed = (places: Places, made: readonly Mark[]): Mark[] => made.map((mark) => (reachesHere(places, itemKey(mark)) ? reaching(mark, "here") : mark));
+
+/**
+ * Rule 8: the value of a ticked mark of another value that covers part of the visible place
+ * `place`, where hiding wins; undefined when none does.
+ */
+export function partlyHiddenBy(marks: readonly Mark[], place: Mark): Mark | undefined {
+  const { target } = place;
+  if (target.kind !== "text") return undefined;
+  const key = itemKey(place);
+  return marks.find(
+    (mark) =>
+      mark.target.kind === "text" &&
+      itemKey(mark) !== key &&
+      mark.target.pieces.some((piece) => target.pieces.some((own) => own.page === piece.page && piece.start < own.end && own.start < piece.end)),
+  );
+}

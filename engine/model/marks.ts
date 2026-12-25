@@ -63,6 +63,35 @@ export function markKey(mark: Pick<Mark, "target">): string | undefined {
 }
 
 /**
+ * Whether a text mark of the same value already holds the whole of `place`. A mark of another
+ * value, however wide, does not: the value needs a mark of its own, or approving the document
+ * would find it unmarked and take the document off the value's list. Nor does a mark of the same
+ * value over only part of the place, which would leave the rest of it visible.
+ */
+export const markedText = (marks: readonly Mark[], { key, page, start, end }: { readonly key: string; readonly page: PageIndex; readonly start: number; readonly end: number }) =>
+  marks.some(
+    (mark) =>
+      mark.target.kind === "text" &&
+      mark.target.pieces.some((piece) => piece.page === page && piece.start <= start && piece.end >= end) &&
+      markKey(mark) === key,
+  );
+
+// Boxes are kept to a ten-thousandth of their image, so a copy laid over its own image can land a little off.
+const BOX_TOLERANCE = 0.5;
+
+/** Whether a box mark already covers `box` on `page`. */
+export const coveredBox = (marks: readonly Mark[], page: PageIndex, box: Box) =>
+  marks.some(
+    ({ target }) =>
+      target.kind === "box" &&
+      target.page === page &&
+      target.box.x0 <= box.x0 + BOX_TOLERANCE &&
+      target.box.y0 <= box.y0 + BOX_TOLERANCE &&
+      target.box.x1 >= box.x1 - BOX_TOLERANCE &&
+      target.box.y1 >= box.y1 - BOX_TOLERANCE,
+  );
+
+/**
  * What the marks panel lists as one item: every mark of one value, or of one part of an image,
  * which hide and spread together; or one box on no image.
  */

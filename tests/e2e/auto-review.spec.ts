@@ -97,7 +97,7 @@ async function confirmFindings(page: Page, title: string): Promise<void> {
 }
 
 /** A stored document's field, from the project file the Session last saved. */
-async function storedField(page: Page, name: string, field: "rejected" | "shown"): Promise<unknown> {
+async function storedField(page: Page, name: string, field: "rejected" | "shown" | "visible"): Promise<unknown> {
   await saved(page);
   const project = await storedJson(page, projectFile(await projectFolder(page, name)));
   const documents = typeof project === "object" && project !== null ? Reflect.get(project, "documents") : undefined;
@@ -269,7 +269,7 @@ test("hits no regular expression made, with edges inside words, are listed under
   ]);
 });
 
-test("a value kept visible is offered ticked, and confirming marks it and takes it off the list of values kept visible", async ({ page }) => {
+test("a value kept visible is listed with its place unticked, and a run does not offer it again (docs/designs/phased-workbench.md, section 3)", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
   await copyFile(cardPdf, copy);
   await openApp(page);
@@ -280,15 +280,12 @@ test("a value kept visible is offered ticked, and confirming marks it and takes 
   await approve(page, asks());
   await show(page, "auto-card.pdf");
   await proposalGate(page).getByRole("button", { name: `Keep ${card} visible` }).click();
-  await expect(marks(page)).toHaveCount(0);
-  expect(await storedField(page, firstProject, "shown")).toEqual(["4111111111111111"]);
-
-  await runAuto(page, 1);
-  await expect(findingRows(page).first().getByRole("checkbox")).toBeChecked();
-  await confirmFindings(page, "Accept 1 finding?");
-
-  await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card`)]);
+  await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card · 1 place, left visible`)]);
   expect(await storedField(page, firstProject, "shown")).toEqual([]);
+
+  await runAuto(page, 0);
+  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  expect(await storedField(page, firstProject, "visible")).toHaveLength(1);
 });
 
 test("one undo, after a dialog, removes every mark the confirm made; the rejected value stays rejected; redo and undo again ask again", async ({ page }) => {

@@ -24,6 +24,11 @@ export interface ResolverInput {
   readonly hits: readonly Hit[];
   /** The document's marks, without its lost marks: their stored positions point at other characters. */
   readonly marks: readonly Mark[];
+  /**
+   * The places the user left visible, without the lost ones: a place of a value that one of them
+   * has is not offered again (docs/designs/phased-workbench.md, section 3). None when absent.
+   */
+  readonly visible?: readonly Mark[];
   /** The keys of the document's rejected values: offered again, their rows unticked until the user ticks them. */
   readonly rejected: readonly string[];
   /** What the user changed in the open findings review, by finding key. */
@@ -306,12 +311,19 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
 /**
  * Step 4: a row with the user's changes: its type, its tick, and at each place the span its moves
  * reach there. A row starts ticked unless its value was rejected. A place where its value, or its
- * span's own value, is already marked is left out, and so is one lying wholly inside a text mark of
+ * span's own value, is already marked is left out, and so is one the user left visible for its
+ * value, and one lying wholly inside a text mark of
  * the type it was found as; but only where that mark hides the whole span, or what the user
  * widened the value over would stay visible with nothing said. The row is undefined when no place
  * is left.
  */
-function findingOf(found: Found, { changes, pages }: ResolverInput, rejected: ReadonlySet<string>, marks: { readonly marked: Marked; readonly typed: Typed }, pageOf: ReturnType<typeof edgePages>): Finding | undefined {
+function findingOf(
+  found: Found,
+  { changes, pages }: ResolverInput,
+  rejected: ReadonlySet<string>,
+  marks: { readonly marked: Marked; readonly typed: Typed; readonly visible: Marked },
+  pageOf: ReturnType<typeof edgePages>,
+): Finding | undefined {
   const change = changes.get(found.key);
   const moves = change?.moves ?? [];
   // Judged by the type it was found as, so that retyping a row never hides it.
@@ -322,6 +334,7 @@ function findingOf(found: Found, { changes, pages }: ResolverInput, rejected: Re
   for (const place of found.places) {
     const { span, value } = spanAt(found.key, place, moves, pageOf);
     const hidden = (mark: FindingPlace) => hides(mark, span, pages.get(place.page));
+    if (isMarked(marks.visible, found.key, place, () => true) || isMarked(marks.visible, value, span, () => true)) continue;
     if (isMarked(marks.marked, found.key, place, hidden) || isMarked(marks.marked, value, span, hidden) || isInsideType(marks.typed, foundAs, place, hidden)) continue;
     places.push(place);
     spans.push(span);
@@ -334,7 +347,7 @@ function findingOf(found: Found, { changes, pages }: ResolverInput, rejected: Re
 /** The findings of `input`, in an order no change of the user's alters. */
 export function resolve(input: ResolverInput): Finding[] {
   const rejected = new Set(input.rejected);
-  const marks = { marked: marksBy(input.marks, markKey), typed: marksBy(input.marks, ({ type }) => type) };
+  const marks = { marked: marksBy(input.marks, markKey), typed: marksBy(input.marks, ({ type }) => type), visible: marksBy(input.visible ?? [], markKey) };
   const pageOf = edgePages(input.pages);
   return foundOf(mergedSpans(spansOf(input), input)).flatMap((found) => findingOf(found, input, rejected, marks, pageOf) ?? []);
 }

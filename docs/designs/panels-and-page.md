@@ -5,6 +5,11 @@
     from mockups, after testing the app by hand.
 *   **Date:** 2026-12-19
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 3 (section 3, rule 6).** The cross on
+> a mark unticks that place alone ("Untick Jane Roe"): the place stays listed, drawn with a thin
+> outline, and its own cross, a tick ("Tick Jane Roe"), ticks it again. The cross of a found value is
+> as before.
+
 Four pieces of the owner's feedback of 2026-12-19 about the marks panel, the
 findings panel, the Stand-ins tab and the page view. In the owner's words:
 

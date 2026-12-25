@@ -121,7 +121,7 @@ async function redo(page: Page, step: string): Promise<void> {
 /** Presses the cross of the mark `name` on page `pageNumber`, over which `box` lies. */
 async function pressCross(page: Page, name: string, pageNumber: number, [x0, y0, x1, y1]: PointBox): Promise<void> {
   await page.mouse.move(...(await toScreen(page, pageNumber, (x0 + x1) / 2, (y0 + y1) / 2)));
-  const cross = page.locator(`#page-${pageNumber}`).getByRole("button", { name: `Remove ${name}`, exact: true });
+  const cross = page.locator(`#page-${pageNumber}`).getByRole("button", { name: `Untick ${name}`, exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   const area = await cross.boundingBox();
   if (area === null) throw new Error("The cross is not on screen");
@@ -189,7 +189,7 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
   ]);
 });
 
-test("Mark all on a found value takes its row off Findings; undo, the mark's cross and its row's Remove each bring it back with its tick, type and edges", async ({ page }) => {
+test("Mark all on a found value takes its row off Findings; undo and its row's Remove each bring it back with its tick, type and edges, and the mark's cross leaves its place visible", async ({ page }) => {
   await namesRun(page, { 0: [rizvi, shams], 1: [rizvi], 2: [rizvi] });
   await rowOf(page, "Rizvi").getByRole("button", { name: "Change the type of Rizvi" }).focus();
   await page.keyboard.press("Enter");
@@ -224,8 +224,13 @@ test("Mark all on a found value takes its row off Findings; undo, the mark's cro
   await expect(undoButton(page)).toBeFocused();
   await isBack();
 
+  // The mark's cross unticks its place alone: it stays in the marks, left visible, and is not offered again.
   await markIt();
   await pressCross(page, "Hasan Rizvi", 1, [122.7, 79.1, 186.7, 95.6]);
+  await expect(markRow(page, "Hasan Rizvi")).toContainText("2 of 3 places");
+  await expect(tab(page, "Findings")).toHaveText("Findings 2");
+  await undo(page, "untick Hasan Rizvi");
+  await undo(page, "mark 3 places");
   await isBack();
 
   await markIt();
@@ -480,7 +485,7 @@ test("a value marked by hand while Accept works keeps its marks and type, and Ac
   await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("4 marks");
 });
 
-test("marking by hand never moves the pages: not as it takes a place off the finding selected, nor as the finding comes back", async ({ page }) => {
+test("marking by hand never moves the pages: not as it takes a place off the finding selected, nor as a place is unticked", async ({ page }) => {
   // auto-pages.pdf (tests/oracle/README.md): "Statement page N" on each of its twelve pages.
   await fakeDetection(page, preparedHits, [["Statement", "company", checked]]);
   await openApp(page);
@@ -505,7 +510,7 @@ test("marking by hand never moves the pages: not as it takes a place off the fin
   await expect(page.getByRole("slider")).toHaveCount(0);
   expect(await scrolled()).toBe(before);
 
-  // Selected on page 2, then marked everywhere; on page 3 its cross brings the row back.
+  // Selected on page 2, then marked everywhere; on page 3 its cross leaves that place visible, and the pages stay.
   await page.mouse.click(...(await toScreen(page, 2, 100, 87)));
   await expect(page.getByRole("slider").first()).toBeVisible();
   await markAll(page, "Statement", "Person");
@@ -513,7 +518,7 @@ test("marking by hand never moves the pages: not as it takes a place off the fin
   await page.mouse.move(...(await toScreen(page, 3, 100, 87)));
   const onThree = await scrolled();
   await pressCross(page, "Statement", 3, statement);
-  await expect(rowOf(page, "Statement")).toHaveAttribute("data-places", "11");
+  await expect(page.locator("#page-3 [data-visible]")).toHaveCount(1);
   expect(await scrolled()).toBe(onThree);
   await expect(page.getByRole("slider")).toHaveCount(0);
 });

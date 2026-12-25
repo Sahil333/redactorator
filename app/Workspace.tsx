@@ -130,7 +130,7 @@ export function Workspace(props: WorkspaceProps) {
   const viewer = usePageImages(session, handle, output, props.onFailure);
   const source = output === undefined ? "original" : "output";
   const editing = output === undefined && props.canMark;
-  const shownMarks = output === undefined ? marks.marks : [];
+  const shownMarks = output === undefined ? marks.places : [];
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
   const search = useSearch(props.find, handle.pages, viewer, marks.marks);
@@ -150,7 +150,7 @@ export function Workspace(props: WorkspaceProps) {
             pages={pages}
             images={viewer.images[source]}
             currentPage={props.currentPage ?? pages[0].index}
-            markedPages={new Set(shownMarks.flatMap((mark) => markPages(mark.target)))}
+            markedPages={new Set((output === undefined ? marks.marks : []).flatMap((mark) => markPages(mark.target)))}
             onVisible={(page) => viewer.show(source, page)}
           />
           <Splitter
@@ -190,7 +190,9 @@ export function Workspace(props: WorkspaceProps) {
                 lastType={marks.lastType}
                 onVisible={(page, detail) => viewer.show(source, page, detail)}
                 onMark={marks.propose}
-                onPick={marks.add}
+                onPick={(type) => marks.add(type)}
+                onPickHere={marks.addHere}
+                foot={marks.foot}
                 onCancel={marks.cancel}
                 checked={checked}
                 standIns={props.standIns}
@@ -301,13 +303,15 @@ function MarksSide({ marks, review, images, labelling, approved, editable, clean
     <MarksPanel
       id={MARKS_PANEL_ID}
       front={front}
-      marks={marks.marks}
+      marks={marks.places}
       canMark={editable}
       approved={approved}
       images={images}
       typeOptions={marks.typeOptions}
       focus={marks}
       onRetype={marks.retype}
+      onTickRow={marks.tickRow}
+      onReach={marks.setReach}
       lost={review.lost}
       {...(labelling && { onLink: marks.link })}
     >

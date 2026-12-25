@@ -1,9 +1,9 @@
 # A workbench in phases, with document versions
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Draft. Reviewed as a whole and rewritten, then slices 1 and 2 reviewed and corrected. Slice 1
-    is built (pull request 232); slice 2 is built in one pull request, with the owner's decisions after its
-    prototype written in here.
+*   **Status:** Draft. Reviewed as a whole and rewritten, then slices 1 and 2 reviewed and corrected. Slices 1
+    and 2 are built (pull requests 232 and 233), with the owner's decisions after their prototypes written in
+    here. Slice 3 is built in one pull request; its rules and files below were checked against the code then.
 *   **Date:** 2026-12-25
 
 --------------------------------------------------------------------------------
@@ -348,8 +348,10 @@ One panel takes the place of the findings panel and the marks panel. A row is on
     join unticked and the reach is only here. If the value already reaches every place, it stays so, and the
     picker says that the place is already hidden when it is.
 5.  **"Only the ticked places",** in the row's menu, sets the reach to only here and changes no tick.
-6.  **Unticking** a place moves it to `visible`; ticking moves it back. The cross on the page does so for its
-    place, or for all with the row selected. The row's box does so for all of them.
+6.  **Unticking** a place moves it to `visible`; ticking moves it back, each keeping its id: marks and visible
+    places share one run of ids. The cross on the page does so for its place ("Untick Jane Roe"; on a place
+    left visible a tick, "Tick Jane Roe"); from slice 6, for all with the row selected. The row's box does
+    so for all of them, and each place has a box of its own in the row's list of places.
 7.  **Remove,** in the menu of a row with no finding, takes the row away with all its places.
 8.  **Overlaps.** An unticked place holds back only its own value. Where a ticked value overlaps it, hiding
     wins, and the unticked row says "Partly hidden by Dana Whitlock".
@@ -374,8 +376,13 @@ itself. A value is searched once, as its first page is read.
 The type picker has two targets for each type: its name, for every place, and "Only here". Enter takes the
 first and Shift+Enter the second. The key help is for screen readers only.
 
-*   "Only here" always shows for text, and for a box that lies mostly on an image. The picker's foot says
-    "Also at 3 more places, and in 2 other documents" once the search has answered. It never waits.
+*   "Only here" shows beside every type for a new mark, text or box; for a box on no image it hides the same
+    one place as the type's name. Retyping and Mark all use the picker without it. The picker's foot says
+    "Also at 3 more places." once the search has answered, "Nowhere else here." when there are none, and
+    "Already hidden." at once when a mark of a value that reaches every place hides the place. It never
+    waits. Other documents are not counted: the prototype showed that "and in 2 other documents" reads as
+    "will be hidden there too" (owner, 25 December 2026).
+*   "Only here" on a place a mark already hides changes nothing.
 *   One Undo takes back the mark and every place that came with it. Mark all in the search bar hides every
     match and reaches every place.
 
@@ -529,15 +536,18 @@ made. The kept files of a document that can't be opened stay available.
     mark, or for a part of an image, one that no box covers;
 *   that place is not in `visible`, and the value's key is not in `shown`.
 
-It goes by place, so a mark on two places of five answers for those two. From slice 3 a row holds every place
-of its value, and any row is then an answer. Before that, three things hold:
+It goes by place, so a mark on two places of five answers for those two. From slice 3 a row made by hand or
+at the gate holds every place of its value, so it leaves nothing to propose. A row made by Accept holds only
+the places a run found until slice 4, so the rule stays by place, and two things hold until then:
 
-*   If the document already has a mark of the value, the gate offers Hide alone, and an approval is not held
-    back: it hides those places itself, as today. The document can't be downloaded before it is approved, and
-    an approved one asks first, all the same.
-*   Removing a mark whose value would then be proposed adds its key to `shown`, so it counts as an answer.
-    Marking the value again takes the key off, as today.
+*   If the document already has a mark of the value, the gate says "partly hidden here", and an approval is
+    not held back: the row reaches every place, so the approval hides the other places itself, as today. The
+    document can't be downloaded before it is approved, and an approved one asks first, all the same. From
+    slice 3 the gate offers Keep visible beside Hide for it too, which lists the other places unticked.
 *   An open finding is no answer until slice 5, since Close can end it.
+
+From slice 3, removing a row takes all its places off the list, so a value hidden in another document is
+asked about again; nothing is added to `shown`. Unticking keeps the row, and answers.
 
 **The search** runs in memory, as the project opens, and again for what changed: a value that joins
 `project.hidden`, a document that is added or joins after OCR, and an update. Each document is searching, done
@@ -865,10 +875,10 @@ Each returns a `Result`. "Busy" stands for the refusals the gate gives today whi
 | `versions.discard(document)` | 2 | Nothing | Busy; `busy-detecting`; `no-version`; `no-draft` |
 | `versions.file(document, number, mode)` | 2 | The bytes, and the check's warnings for a file made now | `version-file-changed`. For a file made now also busy, `mark-lost`, `stand-ins-unreadable`, `save-failed`, and `stale-handle` when the document is not the open one |
 | `versions.show(document, number, mode)` | 2 | The pages to show | Busy; `stale-handle`; `version-file-changed`; for a pseudonymised file made now, as `versions.file` |
-| `marks.add`, `marks.addAll` | 3 | As today, with `reach` | As today, and `approved` from slice 2 |
+| `marks.add`, `marks.addAll` | 3 | As today; `add` takes a `reach`, and "here" on a place already hidden gives the mark that hides it | As today, and `approved` from slice 2 |
 | `marks.setHidden(document, places, hidden)` | 3 | Nothing. `places` are mark ids, of `marks` or `visible` | Busy; `approved`; `unknown-mark` |
 | `marks.setReach(document, key, reach)` | 3 | Nothing. "Every place" ticks all; "only here" changes no tick | Busy; `approved`; `unknown-mark` |
-| `marks.places(handle, target)` | 3 | How many other places here, and in how many other documents | `stale-handle`; `search-failed` |
+| `marks.places(handle, target)` | 3 | How many other places of the value the open document has (`others`) | `stale-handle`; `search-failed` |
 | `findings.setPlaces(document, stage, key, places, ticked)` | 4 | Nothing. `places` are the found ones by index, or "more" | As `findings.setTicked` |
 | `findings.confirm`, `findings.close` | 5 | Removed | |
 | `review.skip(document)` | 6 | Nothing | Busy; `has-draft` |
@@ -979,18 +989,25 @@ and `remove`; `golden.spec.ts` must hide each file's hash; the tests in `engine/
 
 | File | What changes, and why |
 |---|---|
-| `engine/model/marks.ts`, `engine/model/spread.ts` | Rules 1, 3, 4, 5 and 8 of section 3. A row that reaches only here does not join `project.hidden`, and leaves it if it was there; its marks stay |
-| `engine/model/resolver.ts` | Leaves out a place that `visible` has for its value |
+| `engine/model/places.ts` | New. Rules 1, 3, 4, 5, 6 and 8 of section 3, as pure functions over `marks` and `visible`: ticking and unticking places, a row's reach, a new mark by a type's name or by "Only here", and "Partly hidden by". Marks and visible places share one run of ids |
+| `engine/model/marks.ts`, `engine/model/spread.ts` | `markedText` and `coveredBox` move to `marks.ts`. A spread within the document adds its places hidden, or for "Only here" left visible, and passes over a place left visible. Approving completes and spreads only the values whose rows reach every place, passing over places left visible; a row that reaches only here does not join `project.hidden`, and leaves it if it was there; its marks stay. `otherPlaces` answers the picker |
+| `engine/model/proposals.ts` | Hide's ids follow on from the visible places; `keepPlaces` makes Keep visible's places |
+| `engine/model/resolver.ts`, `engine/core/session/effects/findings.ts` | Leaves out a place that `visible` has for its value. Accept's ids follow on from the visible places, and its marks take the reach their row already has |
 | `engine/core/session/effects/spreadHere.ts` | The other places join ticked or unticked, by the reach. Also answers the picker's question |
-| `engine/core/session/slices/marks.ts`, `slices/index.ts`, `changes.ts`, `facade.ts`, `selectors.ts`, `gate.ts`, `engine/api/*.ts` | The commands. Each undo step holds `visible` beside the marks |
-| `engine/model/proposals.ts`, `engine/core/session/effects/proposals.ts` | "Keep visible" makes unticked places, and adds no key to `shown`. Any row is an answer |
-| `app/TypePicker.tsx`, `app/PageList.tsx`, `app/useMarks.ts`, `app/keyboardMarking.ts` | The second target, Shift+Enter, and the foot. Retyping and Mark all use the picker without either |
-| `app/MarksPanel.tsx`, `app/PageView.tsx`, `app/PlaceCross.tsx`, `app/usePointerMarking.ts`, `app/undoSteps.ts` | Ticks for rows and places, "1 of 4 places", "Hide all 4", "Only the ticked places". Hidden places solid, visible ones with a thin outline. A cross on a mark acts on its place, on a finding as today |
+| `engine/core/session/slices/marks.ts`, `slices/index.ts`, `changes.ts`, `facade.ts`, `selectors.ts`, `engine/api/*.ts` | The commands, through the gate's `mark` and `add`, so an approved document takes none. Each undo step holds `visible` beside the marks. Removing a row no longer adds its key to `shown` |
+| `engine/core/session/effects/proposals.ts` | "Keep visible" makes unticked places, and adds no key to `shown` |
+| `engine/core/session/effects/reprepare.ts`, `selectors.ts` | A lost visible place is listed as lost, and blocks nothing |
+| `app/TypePicker.tsx`, `app/PageList.tsx`, `app/useMarks.ts`, `app/Workspace.tsx` | The second target, Shift+Enter, and the foot. Retyping and Mark all use the picker without either |
+| `app/MarksPanel.tsx`, `app/PlaceTicks.tsx` (new), `app/PlaceSteps.tsx`, `app/PageView.tsx`, `app/PlaceCross.tsx`, `app/undoSteps.ts` | Ticks for rows and places, "1 of 4 places", "Hide all 4", the row's menu with "Only the ticked places" and "Hide every place", "Hidden only here.", "Partly hidden by". Hidden places solid, visible ones with a thin outline. A cross on a mark acts on its place, on a finding as today. An approved document shows no ticks, menu or crosses |
+| `app/ProposalGate.tsx` | Keep visible beside Hide for a value partly hidden here |
+| `app/tourSteps.ts` | The tour finds a type by its name alone (section 11) |
 
 **Tests.** New: `only-here.spec.ts`: CUJ 2, by mouse and keyboard, for text and for a box on an image; a value
-hidden in version 1 and made "Only here" in version 2; "Only here" on a value already listed; two values that
-overlap; an update. Each file is judged by the outside checker. **Existing:** `marking`, `keyboard`,
-`page-clicks`, `place-steps`, `type-groups`, `history`, `spreading`.
+hidden in version 1 and made "Only here" in version 2; "Only here" on a value already listed and on a place
+already hidden; two values that overlap; undo and the page's crosses; Keep visible at the gate; a lost place
+and an update. Each file is judged by the outside checker. **Existing:** `marking`, `page-clicks`,
+`panel-tabs`, `mark-in-review`, `auto-review`, `history`, `proposals`, `spreading`, `versions`, `golden`, where
+the page's cross removed a value, Keep visible added a key to `shown`, or a removed row kept its value visible.
 
 ### Slice 4. More places
 

@@ -5,10 +5,11 @@ import type { PageText, Reading } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import type { ImageAnchor } from "./images";
 import { kept } from "./match";
-import { byPlace, firstPage, markKey, nextId, type Mark, type MarkTarget } from "./marks";
+import { byPlace, coveredBox, firstPage, markedText, markKey, type Mark, type MarkTarget } from "./marks";
 import type { MarkType } from "./markTypes";
 import { type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
-import { coveredBox, imagePlaces, markedText, textTargetAt, type TextPlace } from "./spread";
+import { nextPlaceId, reachesHere, type Places } from "./places";
+import { imagePlaces, textTargetAt, type TextPlace } from "./spread";
 
 /** One place of a value in a document: its target, and for text the letters and digits in it, each with its page offset and box. */
 interface StandingPlace {
@@ -31,9 +32,10 @@ export interface Proposal {
   /** Its readable places here, in page order. */
   readonly places: readonly MarkTarget[];
   /**
-   * The document already marks the value at some place, so only Hide is offered, and approving it
-   * does not wait for an answer: it hides the other places itself. Until a row holds every place
-   * of its value (docs/designs/phased-workbench.md, section 9, before slice 3).
+   * The document already marks the value at some place, as Accept marks only the places a run
+   * found, so approving it does not wait for an answer: it hides the other places itself, as the
+   * row reaches every place. Until a run's row holds every place of its value
+   * (docs/designs/phased-workbench.md, section 9, before slice 4).
    */
   readonly hideOnly: boolean;
   /**
@@ -136,21 +138,35 @@ export const holdsApproval = (proposals: readonly Proposal[]): boolean => propos
 
 /**
  * The marks Hide makes for `keys`: one at every place of each value in `standing` that no mark of
- * that value holds whole, its ids following on from `marks`. A value the document marks already
- * keeps its type here; any other takes the type it is hidden with.
+ * that value holds whole, those left visible included, its ids following on from the document's
+ * places. A value the document marks already keeps its type here; any other takes the type it is
+ * hidden with.
  */
-export function hideMarks(project: Project, marks: readonly Mark[], standing: Standing, keys: readonly string[]): Mark[] {
+export function hideMarks(project: Project, places: Places, standing: Standing, keys: readonly string[]): Mark[] {
   const made: Mark[] = [];
-  const here = typesHere(marks);
-  let id = nextId(marks);
+  const here = typesHere(places.marks);
+  let id = nextPlaceId(places);
   for (const key of keys) {
     const type = here.get(key) ?? project.hidden.find((each) => each.key === key)?.type;
     if (type === undefined) continue;
     for (const { target } of standing.get(key) ?? []) {
-      if (!heldBy(marks, key, target)) made.push({ id: id++, type, linkId: "", isNew: false, target });
+      if (!heldBy(places.marks, key, target)) made.push({ id: id++, type, linkId: "", isNew: false, target });
     }
   }
   return made;
+}
+
+/**
+ * The visible places Keep visible makes for `proposals`: one at each of their places, so each
+ * value has a row with those places unticked (docs/designs/phased-workbench.md, section 9). Each
+ * takes the value's type here, and reaches only here when its row here already does. Ids follow
+ * on from the document's places.
+ */
+export function keepPlaces(places: Places, proposals: readonly Proposal[]): Mark[] {
+  let id = nextPlaceId(places);
+  return proposals.flatMap(({ key, type, typeHere, places: targets }) =>
+    targets.map((target): Mark => ({ id: id++, type: typeHere ?? type, linkId: "", isNew: false, target, ...(reachesHere(places, key) && { reach: "here" as const }) })),
+  );
 }
 
 /** Whether a mark of the value `key` already covers the whole of `target`. */

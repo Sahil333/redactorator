@@ -39,6 +39,8 @@ interface PlaceCrossProps {
   /** The first box of the mark or found value at this place, which the cross sits diagonally above the end of (crossArea). */
   readonly box: Box;
   readonly label: string;
+  /** A cross that unticks, the default, or a tick that ticks a place left visible. */
+  readonly icon?: "cross" | "tick";
   /** Where it is, said after its name, as several crosses can share one: "place 2 of 3, page 1". */
   readonly where: string;
   /** The background class of its outline's colour: a mark's red, or blue for a new mark or a found value picked to merge. */
@@ -73,7 +75,7 @@ export function useLinger<T>(pointed: T | undefined): T | undefined {
  * still selects text or draws a box, and a click on it presses it (usePointerMarking). It stays in
  * the tab order and shows with keyboard focus.
  */
-export function PlaceCross({ page, box, label, where, colour, shown, onPress, onFocus }: PlaceCrossProps) {
+export function PlaceCross({ page, box, label, icon = "cross", where, colour, shown, onPress, onFocus }: PlaceCrossProps) {
   const { left, top, circle } = crossArea(page, box, use(PageScale));
   return (
     <button
@@ -91,7 +93,7 @@ export function PlaceCross({ page, box, label, where, colour, shown, onPress, on
     >
       <span aria-hidden="true" data-badge="" className={`absolute grid place-items-center rounded-full text-white ${colour}`} style={{ ...circle, width: BADGE, height: BADGE }}>
         <svg viewBox="0 0 16 16" className="size-2.5 fill-none stroke-current stroke-[2.5] [stroke-linecap:round]">
-          <path d="M4 4l8 8M12 4l-8 8" />
+          <path d={icon === "tick" ? "M3.5 8.5l3 3 6-7" : "M4 4l8 8M12 4l-8 8"} />
         </svg>
       </span>
     </button>

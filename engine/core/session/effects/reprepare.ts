@@ -96,7 +96,10 @@ export function anchorDocument(
   const start = document.draft?.start;
   const began = start && { marks: placed(start.marks, texts), visible: placed(start.visible, texts) };
   const startMoved = start !== undefined && began !== undefined && (began.marks.marks !== start.marks || began.visible.marks !== start.visible);
-  host.dispatch({ type: "documentPrepared", document: document.id, removed, lost: marks.lost, ...(began && { startLost: began.marks.lost }), ...(unread !== undefined && { unread }) });
+  // A lost visible place is listed as lost too; it blocks nothing (docs/designs/phased-workbench.md, section 3, rule 9).
+  const lost = [...marks.lost, ...visible.lost];
+  const startLost = began && [...began.marks.lost, ...began.visible.lost];
+  host.dispatch({ type: "documentPrepared", document: document.id, removed, lost, ...(startLost && { startLost }), ...(unread !== undefined && { unread }) });
   if (workingChanged || marks.marks !== document.marks || visible.marks !== document.visible || startMoved) {
     const placedStart = start && began && { ...start, marks: began.marks.marks, visible: began.visible.marks };
     host.change({ type: "reanchored", document: document.id, marks: marks.marks, visible: visible.marks, ...(placedStart && { start: placedStart }), workingChanged });

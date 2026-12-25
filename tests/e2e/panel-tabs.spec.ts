@@ -304,15 +304,18 @@ test("a click on a mark on the page brings Marks forward with its row at the top
   }
 
   await drawn.nth(150).hover(throughSurface);
+  // The cross unticks that place, which stays in the marks, left visible, and is not offered again
+  // (docs/designs/phased-workbench.md, section 3).
   await page.locator("#page-2 [data-place-cross]:not(.opacity-0)").first().click(throughSurface);
-  await expect(findingsTab(page)).toHaveText("Findings 1");
+  await expect(page.locator("#page-2 [data-visible]")).toHaveCount(1);
+  await expect(findingsTab(page)).toHaveText("Findings 0");
   await expectInFront(page, "Findings");
 });
 
 test("by keyboard a mark's cross that takes focus brings Marks forward", async ({ page }) => {
   await reviewed(page);
   await page.getByRole("application", { name: /^Page 1, / }).focus();
-  const cross = page.getByRole("button", { name: "Remove Ref", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Ref", exact: true });
   await tabTo(page, cross);
   await expectInFront(page, "Marks");
   await expect(chosenRow(page)).toHaveText(/^Ref/);

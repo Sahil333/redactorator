@@ -107,12 +107,13 @@ const searchedOf = (texts: readonly PageText[]): SearchedPage[] => texts.flatMap
 
 const documentIn = (view: SessionView, document: DocumentId) => joined(view.parts.record.present.project).find(({ id }) => id === document);
 
-/** The findings of `review`'s hits in `document` as `view` holds it: against its marks that are not lost, and its rejected values. */
+/** The findings of `review`'s hits in `document` as `view` holds it: against its marks and visible places that are not lost, and its rejected values. */
 function findingsIn(view: SessionView, document: DocumentId, review: Pick<ResolverInput, "hits" | "changes" | "pages" | "owned">): readonly Finding[] {
   const record = documentIn(view, document);
   const lost = new Set(view.parts.documents.get(document)?.lost);
   const marks = record?.marks.filter(({ id }) => !lost.has(id)) ?? [];
-  return resolve({ ...review, marks, rejected: record?.rejected ?? [] });
+  const visible = record?.visible.filter(({ id }) => !lost.has(id)) ?? [];
+  return resolve({ ...review, marks, visible, rejected: record?.rejected ?? [] });
 }
 
 /**
@@ -252,7 +253,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       if (!texts.ok && texts.error.code === "busy-updating") source.unavailable();
       return texts.ok ? noFindings : texts;
     }
-    const { made, marked, unreadable } = marksOf(pagesOf(texts.value), open, latest.marks);
+    // Their ids follow on from the visible places too, which share one run of ids with the marks.
+    const { made, marked, unreadable } = marksOf(pagesOf(texts.value), open, [...latest.marks, ...latest.visible]);
     const ended = open.map(({ stage }) => stage);
     const [first] = marked;
     if (first === undefined) return noneReads(document, ended);

@@ -3,6 +3,7 @@ import type { Profile, Stage } from "../model/detection";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
 import type { MarkType } from "../model/markTypes";
+import type { RowReach } from "../model/places";
 import type { ProposalAnswer } from "../model/proposals";
 import type { Restored } from "../model/restore";
 import type { DocumentId, Settings } from "../model/project";
@@ -81,17 +82,37 @@ export interface Session {
   readonly projectId: string;
   /** Each changes the project before it returns. */
   readonly marks: {
-    /** Refused with `stale-handle` once `handle` is no longer the open document's. */
-    add(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly target: TargetInput }): Result<{ readonly markId: number }>;
-    /** A mark of `type` at each of `targets`, as `add` makes one, all of them one step of undo; none when any is refused. */
+    /**
+     * A mark of `type` at `target`, which spreads to every other place of its value in the
+     * document, every place of it ticked, those left visible before too; with `reach` "here", the
+     * place alone is ticked, and a value not listed before has its other places listed unticked,
+     * reaching only here (docs/designs/phased-workbench.md, section 3, rules 3 and 4). "Here" on a
+     * place already hidden changes nothing, and gives the mark that hides it. Refused with
+     * `stale-handle` once `handle` is no longer the open document's.
+     */
+    add(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly target: TargetInput; readonly reach?: RowReach }): Result<{ readonly markId: number }>;
+    /** A mark of `type` at each of `targets`, as `add` makes one reaching every place, all of them one step of undo; none when any is refused. */
     addAll(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly targets: readonly TargetInput[] }): Result<{ readonly marks: number }>;
-    /** Retypes every mark of the value, since a value has one type. */
+    /** Retypes every place of the value, since a value has one type. `markId` is of a mark or a visible place. */
     retype(document: DocumentId, markId: number, type: MarkType): Result<void>;
     /**
-     * Stops hiding the mark's value here, every place of it. When the value is hidden in another
-     * document, it is kept visible here, so it is not proposed again.
+     * Takes the value's row away, every place of it, hidden or left visible; a value hidden in
+     * another document is then proposed here again. `markId` is of a mark or a visible place.
      */
     remove(document: DocumentId, markId: number): Result<void>;
+    /** Ticks the places `places`, mark ids of marks or visible places, or unticks them; one step of undo. Refused with `unknown-mark`. */
+    setHidden(document: DocumentId, places: readonly number[], hidden: boolean): Result<void>;
+    /**
+     * Sets how far the row of `key` reaches (`itemKey`): "every" ticks every place of it, "here"
+     * changes no tick, and keeps its value out of the project's hidden values. Refused with `unknown-mark`.
+     */
+    setReach(document: DocumentId, key: string, reach: RowReach): Result<void>;
+    /**
+     * How many other places of the value at `target` the open document has, found as a mark's
+     * spread finds them; for the type picker, which never waits for it. Refused with `stale-handle`
+     * and `search-failed`.
+     */
+    places(handle: DocumentHandle, target: TargetInput): Promise<Result<{ readonly others: number }>>;
   };
   /**
    * The values hidden in other documents that stand readable in a document
@@ -100,9 +121,9 @@ export interface Session {
   readonly proposals: {
     /**
      * Answers the proposals of `keys` in `document`, all of them one step: "hide" marks every place
-     * of each value; "keep" keeps each visible here, which leaves an approved document approved and
-     * makes no step of undo but in a document in review. Refused with `unknown-proposal` when a key
-     * is not one of the document's proposals, or one it can only hide.
+     * of each value; "keep" lists each with its places unticked, which leaves an approved document
+     * approved and makes no step of undo but in a document in review. Refused with
+     * `unknown-proposal` when a key is not one of the document's proposals.
      */
     answer(document: DocumentId, keys: readonly string[], answer: ProposalAnswer): Result<void>;
     /** Searches `document` again for where the project's hidden values stand in it: Try again. Refused with `search-failed` when it fails. */

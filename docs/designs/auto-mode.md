@@ -5,6 +5,10 @@
 > replaces") are replaced by that design. Where this document and that table
 > disagree, that design holds.
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 3 (section 3).** D15: a value kept
+> visible at the gate is listed with its places unticked, and a run does not offer again a place the
+> user left visible. D18 holds for values unticked at an Accept until slice 4.
+
 *   **Author:** Sahil Chaddha
 *   **Status:** Built. Revised twice on 2026-11-28, after each of two
     design reviews, and once more that day when the author allowed marks to

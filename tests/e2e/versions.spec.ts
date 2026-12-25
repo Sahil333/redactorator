@@ -611,13 +611,13 @@ test("CUJ 6: Hide starts a draft; version 1's download from the Versions menu st
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
 });
 
-test("Hide, the mark removed, and the draft discarded: the gate is back", async ({ page }) => {
+test("Hide, the places unticked, and the draft discarded: the gate is back", async ({ page }) => {
   await invoiceToCheck(page);
   await hideAll(page);
   await expect(marks(page).first()).toBeVisible();
-  // Removing the marks keeps the value visible here, which answers the gate.
-  await marks(page).first().getByRole("button", { name: /^Remove mark/ }).click();
-  await expect(marks(page)).toHaveCount(0);
+  // Unticking keeps the value listed and readable here, which answers the gate (docs/designs/phased-workbench.md, section 9).
+  await marks(page).first().getByRole("checkbox", { name: /^Hide / }).uncheck();
+  await expect(marks(page).first()).toContainText("left visible");
   await expect(proposalGate(page)).toHaveCount(0);
   await discardButton(page).click();
   await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();

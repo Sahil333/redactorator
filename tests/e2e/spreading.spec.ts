@@ -404,7 +404,8 @@ test("Keep visible keeps a value in one document only", async ({ page }) => {
   await show(page, "letter-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
-  await expect(marks(page)).toHaveCount(0);
+  // Listed with its places unticked (docs/designs/phased-workbench.md, section 9).
+  await expect(marks(page)).toHaveText([/^JANE ROE.*2 places, left visible/]);
   await expect(newMarksStrip(page)).toHaveCount(0);
   // The value is still hidden across the project: a document added now is asked.
   await addDocuments(page, oneWordPdf);
@@ -463,7 +464,7 @@ test("Keep visible keeps the copies of a logo in one document", async ({ page })
   await show(page, "logo-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Part of an image visible" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
-  await expect(marks(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveText([/Redacted · 3 places, left visible/]);
 });
 
 test("a box not mostly on an image, or on an image too big, small or plain to tell apart, stays in its document", async ({ page }) => {

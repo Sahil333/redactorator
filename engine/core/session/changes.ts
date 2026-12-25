@@ -7,6 +7,7 @@ import type { Finding, FindingChange, Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
 import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
+import type { RowReach } from "../../model/places";
 import type { MarkType } from "../../model/markTypes";
 import type { DocumentId, DraftStart, HeldFile, HiddenValue, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
 import type { ProposalAnswer, Standing } from "../../model/proposals";
@@ -15,8 +16,8 @@ import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 import type { PagesNotRead } from "../stored/ocr";
 
-/** What the user changes in a document, and undo and redo take back. */
-export type Edits = Pick<ProjectDocument, "marks" | "shown">;
+/** What the user changes in a document, and undo and redo take back: its marks, its visible places and its kept-visible keys. */
+export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown">;
 
 /**
  * What the user changed in a document's open findings reviews, by stage, which undo and redo in
@@ -39,22 +40,28 @@ export interface OutputTag {
 
 /** Every change to the open Session's part of the state. */
 export type SessionChange =
-  /** New marks, one step of undo. `replaces`: the document's lost marks they stand for, which they take the place of (CUJ 7). */
-  | { readonly type: "markAdded"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly replaces: readonly Mark["id"][] }
+  /**
+   * New marks, one step of undo, by a type's name (`reach` "every") or by "Only here"
+   * (docs/designs/phased-workbench.md, section 3, rules 3 and 4). `replaces`: the document's lost
+   * marks they stand for, which they take the place of (CUJ 7).
+   */
+  | { readonly type: "markAdded"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly replaces: readonly Mark["id"][]; readonly reach: RowReach }
+  /** The places `places`, mark ids of `marks` or `visible`, hidden or left visible: one step of undo (rule 6). */
+  | { readonly type: "placesHidden"; readonly document: DocumentId; readonly places: readonly Mark["id"][]; readonly hidden: boolean }
+  /** The row of `key`, an item key, reaching every place, every place ticked, or only here, no tick changed: one step of undo (rules 3 and 5). */
+  | { readonly type: "reachSet"; readonly document: DocumentId; readonly key: string; readonly reach: RowReach }
   /** New marks spread to the other places of their values in their document, in every step of its undo and redo that holds them (docs/designs/spread-in-document.md). */
   | ({ readonly type: "markSpread" } & SpreadHere)
   /** New marks stand, but the other places of their values in their document could not be found, so none is marked. */
   | { readonly type: "spreadFailed" }
   /** Retypes every mark of the item `markId` belongs to, since a value has one type. */
   | { readonly type: "markRetyped"; readonly document: DocumentId; readonly markId: number; readonly markType: MarkType }
-  /**
-   * Removes every mark of the item `markId` belongs to. `keep`: the item's key, when its value is
-   * hidden in another document and so is kept visible here, not proposed again.
-   */
-  | { readonly type: "markRemoved"; readonly document: DocumentId; readonly markId: number; readonly keep?: string }
+  /** Removes every place of the item `markId` belongs to, hidden and left visible: its row goes (rule 7). `markId` is of `marks` or `visible`. */
+  | { readonly type: "markRemoved"; readonly document: DocumentId; readonly markId: number }
   /**
    * The user answered proposals of `keys` (docs/designs/phased-workbench.md, section 9): "hide"
-   * adds `marks`, one at every place of each value; "keep" keeps each visible here (`shown`).
+   * adds `marks`, one at every place of each value, those left visible before included; "keep"
+   * adds `marks` as visible places, so each value has a row with its places unticked.
    */
   | { readonly type: "proposalsAnswered"; readonly document: DocumentId; readonly keys: readonly string[]; readonly answer: ProposalAnswer; readonly marks: readonly Mark[] }
   /** Where the project's hidden values stand in `documents` is being found. */

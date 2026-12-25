@@ -69,21 +69,31 @@ const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(pro
 /** What a step on `mark`'s value says of it: the value, unless it is a box, and the mark. */
 const named = ({ id, target }: Mark): Pick<EditStep, "kind" | "text" | "mark"> => ({ kind: "edit", mark: id, ...(target.kind === "text" && { text: target.text }) });
 
-/** The first mark, in page order, of the item in `document` that `isOne` tells one of. */
+/** The first place, in page order, hidden or left visible, of the item in `document` that `isOne` tells one of. */
 function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => boolean): Mark | undefined {
-  const marked = documentIn(part, document)?.marks ?? [];
-  const one = marked.find(isOne);
-  return one && marked.filter((mark) => itemKey(mark) === itemKey(one)).toSorted(byPlace)[0];
+  const found = documentIn(part, document);
+  const places = [...(found?.marks ?? []), ...(found?.visible ?? [])];
+  const one = places.find(isOne);
+  return one && places.filter((mark) => itemKey(mark) === itemKey(one)).toSorted(byPlace)[0];
 }
 
-type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" }>;
+type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" | "placesHidden" | "reachSet" }>;
 
-/** The words of the step a change of `document`'s marks makes: a new mark's come from the change, the others' from the marks before it. */
+/** The words of the step a change of `document`'s marks makes: a new mark's come from the change, the others' from the places before it. */
 function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
   switch (change.type) {
     case "markAdded": {
       const [first] = change.marks;
       return first && { ...named(first), change: "marked", marks: change.marks.length };
+    }
+    case "placesHidden": {
+      const [id] = change.places;
+      const first = firstOf(before, change.document, (mark) => mark.id === id);
+      return first && { ...named(first), mark: id ?? first.id, change: change.hidden ? "ticked" : "unticked", places: change.places.length };
+    }
+    case "reachSet": {
+      const first = firstOf(before, change.document, (mark) => itemKey(mark) === change.key);
+      return first && { ...named(first), change: "reach", reach: change.reach };
     }
     case "markRemoved":
     case "markRetyped": {
@@ -107,7 +117,7 @@ function answerStep(change: Extract<SessionChange, { readonly type: "proposalsAn
 }
 
 /**
- * How a document's marks keep their undo and redo: a step keeps its `marks` and `shown`. A label
+ * How a document's marks keep their undo and redo: a step keeps its `marks`, `visible` and `shown`. A label
  * change, and a confirm that only rejects, are not undone. An approval can't be undone, so it ends
  * the history of every document it changed; placing a document's marks again, or removing it, ends
  * its history too: snapshots from before would bring back marks at offsets this build no longer
@@ -120,7 +130,9 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
     switch (change.type) {
       case "markAdded":
       case "markRetyped":
-      case "markRemoved": {
+      case "markRemoved":
+      case "placesHidden":
+      case "reachSet": {
         const tag = editStep(change, before);
         return tag && { document: change.document, tag };
       }
@@ -138,11 +150,11 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
   },
   snapshot(part, id) {
     const document = documentIn(part, id);
-    return { marks: document?.marks ?? [], shown: document?.shown ?? [] };
+    return { marks: document?.marks ?? [], visible: document?.visible ?? [], shown: document?.shown ?? [] };
   },
   restored: (document, edits) => ({ type: "restored", document, ...edits }),
   // A new mark's other places are found after it lands: they belong to its step, whatever was done since.
-  amended: (change) => (change.type === "markSpread" ? { document: change.document, amend: (edits) => ({ ...edits, marks: spreadHere(edits.marks, change) ?? edits.marks }) } : undefined),
+  amended: (change) => (change.type === "markSpread" ? { document: change.document, amend: (edits) => ({ ...edits, ...spreadHere(edits, change) }) } : undefined),
   ends: (change) =>
     change.type === "approved" || change.type === "draftDiscarded" || change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : [],
 };

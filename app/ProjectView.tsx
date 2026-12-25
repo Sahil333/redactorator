@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
+import type { Places } from "../engine/model/places";
 import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
@@ -248,6 +249,8 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
   return { dialog, open: () => setExporting(true) };
 }
 
+const noPlaces: Places = { marks: [], visible: [] };
+
 /**
  * The findings review and the marks of the open document, of which one mark or one finding is
  * selected at a time, which one's tab of the side panel is in front, and what a screen reader is
@@ -262,7 +265,7 @@ function useValues(
   const selecting = useSelected();
   const { said, say } = useSaid();
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
-  const marking = useMarks(session, shown, document?.marks ?? [], settings.customTypes, selecting, say);
+  const marking = useMarks(session, shown, document ?? noPlaces, settings.customTypes, selecting, say);
   const selectedTab = marking.selected !== undefined ? "marks" : findings.review?.selected && "findings";
   const panelTabs = usePanelTab(findings.panel === undefined || away ? undefined : document?.id, selectedTab);
   return { findings, marking, panelTabs, said, say };
