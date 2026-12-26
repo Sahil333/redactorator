@@ -365,7 +365,7 @@ function claim(claimed: Covers["claimed"], key: string, place: FindingPlace) {
   places.push(place);
 }
 
-/** Whether the user removed `place` of a row with `change`, with a row under Marks. */
+/** Whether the user removed `place` of a row with `change`, with the row that listed it. */
 const isRemoved = (change: FindingChange | undefined, place: FindingPlace): boolean => change?.removed?.some((each) => overlaps(each, place)) ?? false;
 
 /**
@@ -424,7 +424,7 @@ function moreOf(values: ReadonlySet<string>, foundAs: MarkType, change: FindingC
  * and so is one the user left visible for its value, and one lying wholly inside a text mark of
  * the type it was found as; but only where that mark hides the whole span, or what the user
  * widened the value over would stay visible with nothing said. Then its more places. A place
- * the user removed under Marks is left out until the next run, and a value the user keeps visible
+ * the user removed is left out until the next run, and a value the user keeps visible
  * here altogether. Every place that is left starts ticked unless the value was rejected or the
  * user unticked the row; one that overlaps
  * a place the user unticked is unticked. The row is undefined when no place is left
@@ -461,6 +461,7 @@ function findingOf(found: Found, placed: readonly Placed[], input: ResolverInput
     candidates: found.candidates,
     type,
     reasons,
+    ...(change?.reach === "here" && { reach: "here" as const }),
     ticked: [...ticks, ...moreTicks].some(Boolean),
     ticks,
     more,

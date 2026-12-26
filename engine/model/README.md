@@ -437,7 +437,9 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   `Settings.auto` (one of `autoRuns`) is what a press of Auto runs,
   `"patterns-and-model"` by default; `Settings.kinds` holds the model's kinds
   the user switched on or off, none by default.
-  A project's optional `profile` is what Auto mode looks for; a document's
+  `Settings.profile` is the user's patterns for all projects, absent until they choose. A project's optional
+  `profile` and `model` (`ModelChoice`) are its own choices, and `choicesOf(project, settings)` says which are in force
+  (`AutoChoices`): the project's, else the user's, else what we ship. A document's
   `rejected` holds the keys of values Auto mode does not offer again there.
   `Settings.ocr` (one of `ocrSettings`) is whether scanned pages and pictures
   are read, `"on"` by default. A document's optional `ocr: "pending"` says it

@@ -124,10 +124,10 @@ export function createEngine(
     dispatch: (change) => dispatcher.dispatch({ type: "model", change }),
     inUse: () => modelStageRunning(dispatcher.getState().session?.parts.detection.values() ?? []),
   });
-  // Once the stored settings have been read, and whenever they or the model's state change.
+  // Once the stored settings have been read, and whenever they, the open project's own choice or the model's state change.
   dispatcher.subscribe(() => {
-    const { model: part, library } = dispatcher.getState();
-    if (startsByItself(part, library.settings.settings)) models.download(false);
+    const { model: part, library, session: open } = dispatcher.getState();
+    if (startsByItself(part, [library.settings.settings, open?.parts.record.present.project.model])) models.download(false);
   });
   const { allowance } = start;
   /** Intake over the PDF worker within the allowance's budget; `held`, an open project's removed files, take their old ids. */

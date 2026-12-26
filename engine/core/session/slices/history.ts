@@ -32,14 +32,19 @@ export interface HistoryPart<P, S, T> {
 /** What a change did to a history: the part after it, and the document of a step it made (`isNew`), undid or redid. */
 interface Outcome<P, S, T> {
   readonly part: HistoryPart<P, S, T>;
-  readonly step?: { readonly document: DocumentId; readonly isNew: boolean };
+  readonly step?: { readonly document: DocumentId; readonly isNew: boolean; /** It is the other half of the step made last, whose number it shares. */ readonly isHalf?: true };
 }
 
-/** What an undoable change does to the history: the document it changes, its step's tag, and a token that joins it to the newest step made with the same token. */
+/**
+ * What an undoable change does to the history: the document it changes, its step's tag, a token
+ * that joins it to the newest step made with the same token, and whether it is the half of a change
+ * of a row whose other half just made a step in the other history: both have one number, and are undone together.
+ */
 interface Undoable<T> {
   readonly document: DocumentId;
   readonly tag: T;
   readonly join?: string;
+  readonly isHalf?: boolean;
 }
 
 /** How a history keeps a slice's steps. */
@@ -87,15 +92,15 @@ export function history<P, S, T>(inner: (part: P, change: SessionChange) => P, k
     return { part: { present: inner(part.present, keeping.restored(document, to.snapshot)), steps: new Map(part.steps).set(document, steps) }, step: { document, isNew: false } };
   }
 
-  function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join }: Undoable<T>, counter: number): Outcome<P, S, T> {
+  function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join, isHalf = false }: Undoable<T>, counter: number): Outcome<P, S, T> {
     const { past } = stepsOf(part, document);
     const newest = past.at(-1);
     const withPast = (steps: readonly Step<S, T>[]) => ({ present, steps: new Map(part.steps).set(document, { past: steps, future: [] }) });
     if (newest !== undefined && join !== undefined && join === newest.join && newest.number === counter) {
       return { part: withPast([...past.slice(0, -1), { ...newest, tag }]) };
     }
-    const made = { number: counter + 1, snapshot: keeping.snapshot(part.present, document), tag, ...(join !== undefined && { join }) };
-    return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), step: { document, isNew: true } };
+    const made = { number: isHalf ? counter : counter + 1, snapshot: keeping.snapshot(part.present, document), tag, ...(join !== undefined && { join }) };
+    return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), step: { document, isNew: true, ...(isHalf && { isHalf: true as const }) } };
   }
 
   return (part, change, counter) => {

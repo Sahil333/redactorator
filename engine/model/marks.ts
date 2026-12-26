@@ -103,7 +103,7 @@ export const coveredBox = (marks: readonly Mark[], page: PageIndex, box: Box) =>
   );
 
 /**
- * What the marks panel lists as one item: every mark of one value, or of one part of an image,
+ * What the list has as one row: every mark of one value, or of one part of an image,
  * which hide and spread together; or one box on no image.
  */
 export const itemKey = (mark: Mark): string => markKey(mark) ?? `mark:${mark.id}`;

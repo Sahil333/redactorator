@@ -264,6 +264,18 @@ describe("settle", () => {
     expect(approvedText([...will, line("Then will too.")], [only], visible)[2]).toBe("Then will too.");
   });
 
+  test("a row whose Spread is off settles its ticks as they are, reaching only here, also where its value waits at the gate", () => {
+    const { marks, visible, rejected } = settled(will, [stage(willHits, { will: { reach: "here", unticked: everyWill } })], { asked: new Set(["will"]) });
+    expect(said(marks)).toEqual(saidOf(will, "Will", 0, 1));
+    expect(said(visible)).toEqual(saidOf(will, "will", 0, 1, 2));
+    expect([...marks, ...visible].every(({ reach }) => reach === "here")).toBe(true);
+    expect(rejected).toEqual([]);
+    expect(approvedText(will, marks, visible)).toEqual(["████ will pay. He will sign.", "Ask ████. It will do."]);
+    // A row of the value that reaches every place makes it reach every place again.
+    const spread = settled(will, [stage(willHits, { will: { reach: "here" } })], { marks: [markOf(will, 1, "Will")] });
+    expect(spread.marks.some(({ reach }) => reach === "here")).toBe(false);
+  });
+
   test("a stage whose hits no longer read settles nothing, and the other does", () => {
     const wrong = { ...hitOf(will, "Will", 0), text: "Bill" };
     const patterns: StageFindings = { ...stage([hitOf(will, "sign")]), stage: "patterns" };

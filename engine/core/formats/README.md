@@ -154,6 +154,10 @@ write project folders.
   absent. A file of any version reads them so (`project.ts:optionalProfile`,
   `project.ts:parseDocument`). An older build that saves the project drops
   both.
+- From slice 6 of the phased workbench `project-4.json` may carry the project's own choice for the model (`model`,
+  beside `profile`), a draft may say that Auto was skipped (`skipped`), and `settings.json` may carry the user's patterns
+  for all projects (`profile`). Each is absent until it is set, and a build that does not know it drops it as it next
+  saves (`project.ts:optionalModelChoice`, `optionalDraft`, `parseSettings`).
 - From 19 Dec 2026 `rejected` keeps its key and its form but not its
   meaning: a later run offers its values again, their rows unticked, where
   builds before left them out (`docs/designs/auto-mode.md`, D18). Lists

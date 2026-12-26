@@ -81,6 +81,14 @@ function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => b
 
 type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" | "placesHidden" | "reachSet" }>;
 
+/** The words of a tick's step: of one place, or of every row of the document. */
+function tickStep({ document, places: [id], hidden, isAll }: Extract<MarkEdit, { readonly type: "placesHidden" }>, before: MarksPart): EditStep | undefined {
+  const first = firstOf(before, document, (mark) => mark.id === id);
+  if (first === undefined) return undefined;
+  if (isAll === true) return { kind: "edit", mark: first.id, change: hidden ? "allTicked" : "allUnticked" };
+  return { ...named(first), mark: id ?? first.id, change: hidden ? "ticked" : "unticked" };
+}
+
 /** The words of the step a change of `document`'s marks makes: a new mark's come from the change, the others' from the places before it. */
 function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
   switch (change.type) {
@@ -88,11 +96,8 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
       const [first] = change.marks;
       return first && { ...named(first), change: "marked", marks: change.marks.length };
     }
-    case "placesHidden": {
-      const [id] = change.places;
-      const first = firstOf(before, change.document, (mark) => mark.id === id);
-      return first && { ...named(first), mark: id ?? first.id, change: change.hidden ? "ticked" : "unticked" };
-    }
+    case "placesHidden":
+      return tickStep(change, before);
     case "reachSet": {
       const first = firstOf(before, change.document, (mark) => itemKey(mark) === change.key);
       return first && { ...named(first), change: "reach", reach: change.reach };
@@ -167,7 +172,7 @@ function histories({ record, findings, undoOrder: order }: SessionParts, change:
   return {
     record: reviewing.step?.isNew ? withoutRedo(marked.part, reviewing.step.document) : marked.part,
     findings: marked.step?.isNew ? withoutRedo(reviewing.part, marked.step.document) : reviewing.part,
-    undoOrder: undoOrder(order, change, marked.step !== undefined || reviewing.step !== undefined),
+    undoOrder: undoOrder(order, change, marked.step !== undefined || (reviewing.step !== undefined && reviewing.step.isHalf !== true)),
   };
 }
 

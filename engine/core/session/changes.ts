@@ -1,6 +1,6 @@
 import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice } from "../../api/state";
 import type { CheckReport } from "../../model/check";
-import type { ModelRunRecord, Profile, RunRecord, Stage } from "../../model/detection";
+import type { ModelRunRecord, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
 import type { OcrPageErrorCode, OcrStopCode, ReaderErrorCode } from "../../model/errors";
 import type { Finding, FindingChange, Hit } from "../../model/findings";
@@ -10,7 +10,7 @@ import type { Mark } from "../../model/marks";
 import type { RowReach } from "../../model/places";
 import type { MarkType } from "../../model/markTypes";
 import type { Settled } from "../../model/settle";
-import type { DocumentId, DraftStart, HeldFile, HiddenValue, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
+import type { AutoChoices, DocumentId, DraftStart, HeldFile, HiddenValue, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
 import type { ProposalAnswer, Standing } from "../../model/proposals";
 import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
@@ -26,6 +26,9 @@ export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown">;
  * a review take back (docs/designs/review-undo.md).
  */
 export type ReviewEdits = Readonly<Partial<Record<Stage, ReadonlyMap<string, FindingChange>>>>;
+
+/** One change of a finding by the user: `reach` "every" takes back that its row reaches only here. */
+export type FindingEdit = Omit<FindingChange, "reach"> & { readonly reach?: RowReach };
 
 /**
  * What a cleaned file was written from: its document, that document's edit count and its findings'
@@ -49,8 +52,8 @@ export type SessionChange =
    * marks they stand for, which they take the place of (CUJ 7).
    */
   | { readonly type: "markAdded"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly replaces: readonly Mark["id"][]; readonly reach: RowReach }
-  /** The places `places`, mark ids of `marks` or `visible`, hidden or left visible: one step of undo (rule 6). */
-  | { readonly type: "placesHidden"; readonly document: DocumentId; readonly places: readonly Mark["id"][]; readonly hidden: boolean }
+  /** The places `places`, mark ids of `marks` or `visible`, hidden or left visible: one step of undo (rule 6). `isAll`: with every row of the list. */
+  | { readonly type: "placesHidden"; readonly document: DocumentId; readonly places: readonly Mark["id"][]; readonly hidden: boolean; readonly isAll?: true }
   /** The row of `key`, an item key, reaching every place, every place ticked, or only here, no tick changed: one step of undo (rules 3 and 5). */
   | { readonly type: "reachSet"; readonly document: DocumentId; readonly key: string; readonly reach: RowReach }
   /** New marks spread to the other places of their values in their document, in every step of its undo and redo that holds them (docs/designs/spread-in-document.md). */
@@ -112,6 +115,8 @@ export type SessionChange =
   | { readonly type: "versionShown"; readonly shown: DocumentHandle }
   /** A new version's draft starts from the last one (docs/designs/phased-workbench.md, section 2). */
   | { readonly type: "draftStarted"; readonly document: DocumentId }
+  /** The user went on without Auto, by Skip: the document's first draft starts, past its Auto phase. */
+  | { readonly type: "autoSkipped"; readonly document: DocumentId }
   /** The draft is discarded: the document is back at its last version, its findings ended and its undo too. */
   | { readonly type: "draftDiscarded"; readonly document: DocumentId }
   /** A version's file made later, its pseudonymised file, was kept and checked: it joins the version's entry, and what its check found shows as a file's does. */
@@ -239,18 +244,19 @@ export type SessionChange =
    * every finding of every stage for a tick of them all. It is one step of the review's undo,
    * `step`; one with a `join` equal to the newest step's joins that step instead (an edge moved
    * a letter at a time from the keyboard), while no step of any document has been made, undone or
-   * redone since.
+   * redone since. `isHalf`: the row changed has marks too, whose change just made the step this one is the other half of.
    */
   | {
       readonly type: "findingChanged";
       readonly document: DocumentId;
-      readonly changed: readonly { readonly stage: Stage; readonly keys: readonly string[]; readonly change: FindingChange }[];
+      readonly changed: readonly { readonly stage: Stage; readonly keys: readonly string[]; readonly change: FindingEdit }[];
       readonly step: ReviewStep;
       readonly join?: string;
+      readonly isHalf?: boolean;
     }
   | { readonly type: "reviewUndo"; readonly document: DocumentId }
   | { readonly type: "reviewRedo"; readonly document: DocumentId }
-  /** The user's changes in a document's findings reviews as an undo or redo brings them back, which history passes to the findings slice, or as a row removed under Marks, or that undone, leaves them. */
+  /** The user's changes in a document's findings reviews as an undo or redo brings them back, which history passes to the findings slice, or as a row removed with its marks, or that undone, leaves them. */
   | { readonly type: "reviewRestored"; readonly document: DocumentId; readonly edits: ReviewEdits }
   /** The resolver's findings for a stage's open findings review. */
   | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[] }
@@ -265,9 +271,9 @@ export type SessionChange =
   | { readonly type: "findingsClosed"; readonly document: DocumentId; readonly stages: readonly Stage[] }
   | { readonly type: "noticeSet"; readonly document: DocumentId; readonly stage: Stage; readonly notice: RunNotice }
   | { readonly type: "noticeDismissed"; readonly document: DocumentId; readonly stage: Stage }
-  /** The project's profile. Not an edit: not undone, and no document goes back to review. */
-  | { readonly type: "profileSet"; readonly profile: Profile }
-  /** The project's name. Not an edit, as `profileSet`. */
+  /** What Auto looks for in the project, its own choice from now on. Not an edit: not undone, and no document goes back to review. */
+  | { readonly type: "choicesSaved"; readonly choices: AutoChoices }
+  /** The project's name. Not an edit, as `choicesSaved`. */
   | { readonly type: "projectRenamed"; readonly name: string }
   // The reading of documents still being read (docs/designs/ocr-and-images.md, T12 to T16).
   /** Documents still being read join the queue, in the order given, after those already in it: at open and at add. */

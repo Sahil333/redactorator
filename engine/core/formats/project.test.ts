@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { readerTag, type PageText, type PlacedImage } from "../../model/document";
 import { isPageIndex, pointBox } from "../../model/geometry";
 import type { ImageAnchor } from "../../model/images";
-import { defaultSettings, newDocumentId, type Project, type Settings } from "../../model/project";
+import { choicesOf, defaultSettings, newDocumentId, type Project, type Settings } from "../../model/project";
 import { imagesJson, parseImages, parseProject, parseProject4, parseSettings, parseTexts, project4Json, settingsJson, textsJson } from "./project";
 
 const box = pointBox(72, 99.123, 98.456, 115.6);
@@ -166,6 +166,7 @@ describe("format 4", () => {
           from: 2,
           start: { marks: [{ id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "project" }], visible: [], shown: ["x"] },
           runs: [{ stage: "model", ended: "stopped", notSearched: [firstPage] }],
+          skipped: true,
         },
         versions: [
           { number: 1, folder: "v1", approved: "2026-12-20T09:12:00.000Z", files: [{ kind: "redacted", name: "redacted.png", size: 10, sha256: "aa" }] },
@@ -183,6 +184,7 @@ describe("format 4", () => {
     ],
     hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [id, gone] }],
     profile: { countries: ["us"], industries: [] },
+    model: { auto: "patterns", kinds: { person: false, email: true } },
     held: [{ sha256: "11", id: gone, lastVersion: 3 }],
     takenFrom: { path: ".localguard/pdf-5/project.json", sha256: "ff" },
   };
@@ -202,6 +204,7 @@ describe("format 4", () => {
       ['"source":"manual"', '"source":"robot"'],
       ['"reach":"here"', '"reach":"everywhere"'],
       ['"merged":true', '"merged":false'],
+      ['"skipped":true', '"skipped":false'],
       ['"stage":"model"', '"stage":"ocr"'],
       ['"kind":"pseudonymised"', '"kind":"report"'],
       ['"lastVersion":3', '"lastVersion":0'],
@@ -213,6 +216,30 @@ describe("format 4", () => {
     }
     expect(parseProject4(written.replace('"version":4', '"version":5'))).toBe("newer");
     expect(parseProject4(written.replace('"version":4', '"version":3'))).toBe("damaged");
+  });
+});
+
+describe("what Auto looks for", () => {
+  const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, documents: [], hidden: [] };
+  const choice = { profile: { countries: ["uk"], industries: [] }, model: { auto: "patterns-and-model", kinds: { person: true, email: false } } } satisfies Pick<Project, "profile" | "model">;
+  const user = { auto: "patterns", kinds: { company: false } } as const;
+
+  test("is the project's own choice, else the user's, else what we ship, for the patterns and the model apart", () => {
+    const shipped = { countries: ["in"], industries: ["finance", "legal"] };
+    expect(choicesOf(undefined, defaultSettings)).toEqual({ profile: shipped, auto: "patterns-and-model", kinds: {} });
+    expect(choicesOf(project, { ...user, profile: { countries: [], industries: ["medical"] } })).toEqual({ profile: { countries: [], industries: ["medical"] }, ...user });
+    // A project from before this choice has patterns alone.
+    expect(choicesOf({ profile: choice.profile }, user)).toEqual({ profile: choice.profile, ...user });
+    expect(choicesOf(choice, user)).toEqual({ profile: choice.profile, ...choice.model });
+  });
+
+  test("is read back from the project's record and from the settings, and damaged when it can't be read", () => {
+    const written = project4Json({ ...project, ...choice }, tag);
+    expect(parseProject4(written)).toMatchObject({ project: choice });
+    expect(parseProject4(written.replace('"auto":"patterns-and-model"', '"auto":"both"'))).toBe("damaged");
+    const settings: Settings = { ...defaultSettings, ...user, profile: choice.profile };
+    expect(parseSettings(settingsJson(settings))).toEqual(settings);
+    expect(parseSettings(settingsJson(settings).replace('"uk"', '"atlantis"'))).toBe("damaged");
   });
 });
 

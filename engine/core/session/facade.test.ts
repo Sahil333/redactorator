@@ -181,7 +181,7 @@ describe("approval", () => {
     const plan = { planId: 1, document: document.id, version: 1, changes: { first: true, hidden: 1, shown: 0 }, asks: [], removed: [], file: { state: "writing" }, committing: false } as const;
     land({ type: "planned", plan, from: project, project });
     const busy = { ok: false, error: { code: "busy-approving" } };
-    expect(session.marks.remove(document.id, jane.id)).toEqual(busy);
+    expect(session.review.remove(document.id, "jane")).toEqual(busy);
     expect(session.labelling.link(document.id, jane.id, "L1")).toEqual(busy);
     expect(session.history.undo(document.id)).toEqual(busy);
     expect(session.versions.start(document.id)).toEqual(busy);
@@ -191,16 +191,16 @@ describe("approval", () => {
   });
 });
 
-describe("profile.set", () => {
-  test("stores the profile in the project record, makes no undo step, and leaves an approved document approved", () => {
+describe("choices.save", () => {
+  test("stores what Auto looks for in the project record, makes no undo step, and leaves an approved document approved", () => {
     const jane: Mark = { id: 1, type: "person", linkId: "", isNew: false, target: { kind: "box", page: page.index, box } };
     const { project, document } = projectWith([jane]);
     const versions = [{ number: 1, folder: "v1", approved: "2026-12-25T00:00:00.000Z", files: [] }];
     const approved: Project = { ...project, documents: [{ ...document, versions }] };
     const { session, parts } = sessionOver(approved);
     const profile: Profile = { countries: ["us", "in"], industries: ["finance"] };
-    expect(session.profile.set(profile)).toEqual({ ok: true, value: undefined });
-    expect(parts().record.present.project.profile).toEqual(profile);
+    expect(session.choices.save({ profile, auto: "patterns", kinds: { person: false } })).toEqual({ ok: true, value: undefined });
+    expect(parts().record.present.project).toMatchObject({ profile, model: { auto: "patterns", kinds: { person: false } } });
     expect(parts().record.present.project.documents[0]).toMatchObject({ versions });
     expect(parts().record.present.project.documents[0]).not.toHaveProperty("draft");
     expect(parts().record.steps.size).toBe(0);
@@ -371,7 +371,7 @@ describe("Auto mode", () => {
     await ended();
     expect(parts().findings.present.get(id)?.patterns?.findings.map(({ key, ticked }) => [key, ticked])).toEqual([["123456789", false]]);
 
-    expect(session.findings.setTicked(id, "patterns", "123456789", true)).toEqual({ ok: true, value: undefined });
+    expect(session.review.setTicked(id, ["123456789"], true)).toEqual({ ok: true, value: undefined });
     await session.detection.run(id);
     await ended();
     expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [{ target: { text: "123-45-6789" } }], rejected: ["987654321"] });
@@ -393,20 +393,103 @@ describe("Auto mode", () => {
     expect(await session.detection.run(id)).toEqual(busy);
     expect(await session.approval.plan(id)).toEqual(busy);
     const done = { ok: true, value: undefined };
-    expect(session.marks.remove(id, 1)).toEqual(done);
+    expect(session.review.remove(id, "123456789")).toEqual(done);
     expect(parts().record.present.project.documents[0]?.marks).toEqual([]);
     expect(session.history.undo(id)).toEqual(done);
     expect(parts().record.present.project.documents[0]?.marks).toHaveLength(1);
   });
 
-  test("a run is refused when neither the project nor the call names a profile; a profile for this run only is used and not kept", async () => {
+  test("a run looks for the patterns we ship until the project has its own; choices for this run only are used and not kept", async () => {
     const { session, id, parts, asked, ended } = await autoSession({ withProfile: false });
-    expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "no-profile" } });
-    expect(asked).toEqual([]);
-    expect(await session.detection.run(id, { countries: ["in"], industries: ["finance"] })).toEqual({ ok: true, value: undefined });
+    expect(await session.detection.run(id)).toEqual({ ok: true, value: undefined });
     await ended();
-    expect(asked).toEqual([["universal", "in", "finance"]]);
-    expect(parts().record.present.project.profile).toBeUndefined();
+    expect(await session.detection.run(id, { profile: { countries: ["us"], industries: [] }, auto: "patterns", kinds: {} })).toEqual({ ok: true, value: undefined });
+    await ended();
+    expect(parts().record.present.project).not.toHaveProperty("profile");
+    session.choices.save({ profile: { countries: ["uk"], industries: [] }, auto: "patterns", kinds: {} });
+    expect(await session.detection.run(id)).toEqual({ ok: true, value: undefined });
+    await ended();
+    expect(asked).toEqual([
+      ["universal", "in", "finance", "legal"],
+      ["universal", "us"],
+      ["universal", "uk"],
+    ]);
+  });
+
+  test("a run once with the model waits for the model though the project's own choice leaves it out, and one without it does not", async () => {
+    const { session, id, ended } = await autoSession();
+    const once = { profile: { countries: [], industries: [] }, kinds: {} };
+    expect(await session.detection.run(id, { ...once, auto: "patterns-and-model" })).toEqual({ ok: false, error: { code: "model-absent" } });
+    session.choices.save({ ...once, auto: "patterns-and-model" });
+    expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "model-absent" } });
+    expect(await session.detection.run(id, { ...once, auto: "patterns" })).toEqual({ ok: true, value: undefined });
+    await ended();
+  });
+
+  test("Skip starts the first draft once, and a first mark by hand does too, which stays past Auto once it is undone", async () => {
+    const { session, id, land, parts } = await autoSession({ lines: ["Jane"] });
+    const document = () => parts().record.present.project.documents[0];
+    const handle: DocumentHandle = { document: id, pages: [page] };
+    land({ type: "opened", handle });
+    land({ type: "pageTextLoaded", handle, page: page.index, text: textOf("Jane") });
+    expect(session.marks.add({ handle, type: "person", target: { kind: "text", pieces: [{ page: page.index, start: 0, end: 4 }] } }).ok).toBe(true);
+    session.history.undo(id);
+    expect(document()).toMatchObject({ marks: [], draft: { skipped: true } });
+    expect(session.review.skip(id)).toEqual({ ok: false, error: { code: "has-draft" } });
+    const other = await autoSession();
+    expect(other.session.review.skip(other.id)).toEqual({ ok: true, value: undefined });
+    expect(other.parts().record.present.project.documents[0]).toMatchObject({ draft: { skipped: true, runs: [] } });
+    expect(other.session.review.skip(other.id)).toEqual({ ok: false, error: { code: "has-draft" } });
+  });
+
+  test("a row with a mark and findings is ticked, retyped and set not to spread as one step of undo", async () => {
+    const line = "123-45-6789 and 123-45-6789 for Jane";
+    const { session, id, land, parts, ended } = await autoSession({ lines: [line], answer: () => [hit("123-45-6789", 0), hit("123-45-6789", 16)] });
+    await session.detection.run(id);
+    await ended();
+    const handle: DocumentHandle = { document: id, pages: [page] };
+    land({ type: "opened", handle });
+    land({ type: "pageTextLoaded", handle, page: page.index, text: textOf(line) });
+    const mark = (start: number, end: number, reach: "every" | "here") => session.marks.add({ handle, type: "us-ssn", target: { kind: "text", pieces: [{ page: page.index, start, end }] }, reach });
+    expect(mark(0, 11, "here").ok).toBe(true);
+    const row = () => {
+      const finding = parts().findings.present.get(id)?.patterns?.findings[0];
+      const { marks = [], visible = [] } = parts().record.present.project.documents[0] ?? {};
+      return { marked: marks.length, visible: visible.length, sources: marks.map(({ source }) => source), types: marks.map(({ type }) => type), found: finding?.ticks, type: finding?.type, reach: finding?.reach };
+    };
+    const before = { marked: 1, visible: 0, sources: ["pattern"], types: ["us-ssn"], found: [true], type: "us-ssn", reach: undefined };
+    expect(row()).toEqual(before);
+    const once = (act: () => unknown, after: Partial<ReturnType<typeof row>>) => {
+      expect(act()).toEqual({ ok: true, value: undefined });
+      expect(row()).toMatchObject(after);
+      session.history.undo(id);
+      expect(row()).toEqual(before);
+      session.history.redo(id);
+      expect(row()).toMatchObject(after);
+      session.history.undo(id);
+      expect(row()).toEqual(before);
+    };
+    once(() => session.review.setTicked(id, ["123456789"], false), { marked: 0, visible: 1, found: [false] });
+    once(() => session.review.setTicked(id, "all", false), { marked: 0, visible: 1, found: [false] });
+    once(() => session.review.retype(id, "123456789", "other"), { types: ["other"], type: "other" });
+    once(() => session.review.setReach(id, "123456789", "here"), { reach: "here" });
+    expect(session.review.setTicked(id, ["nothing"], true)).toEqual({ ok: false, error: { code: "unknown-row" } });
+  });
+
+  test("a found row removed goes with all its places, comes back with undo, and is found again by the next run", async () => {
+    const { session, id, parts, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
+    const rows = () => parts().findings.present.get(id)?.patterns?.findings.map(({ key }) => key) ?? [];
+    await session.detection.run(id);
+    await ended();
+    expect(session.review.remove(id, "123456789")).toEqual({ ok: true, value: undefined });
+    expect(rows()).toEqual([]);
+    session.history.undo(id);
+    expect(rows()).toEqual(["123456789"]);
+    session.history.redo(id);
+    expect(rows()).toEqual([]);
+    await session.detection.run(id);
+    await ended();
+    expect(rows()).toEqual(["123456789"]);
   });
 
   test("a stopped run keeps the hits of the pages searched, and lists the pages it did not search", async () => {
@@ -486,9 +569,10 @@ describe("Auto mode", () => {
     expect(written.at(-1)).toMatchObject([{ kind: "text", start: 4, end: 15, text: "123-45-6789", label: "SSN" }]);
     expect(listsOf(parts).marks).toEqual([[1, "123-45-6789"]]);
     // Unticked, it no longer stands for the lost mark.
-    session.findings.setTicked(id, "patterns", "123456789", false);
+    const place = { page: page.index, start: 4, end: 15 };
+    session.findings.setPlaces(id, "patterns", "123456789", [place], false);
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "mark-lost" } });
-    session.findings.setTicked(id, "patterns", "123456789", true);
+    session.review.setTicked(id, ["123456789"], true);
 
     await session.detection.run(id);
     await ended();
@@ -515,8 +599,8 @@ describe("Auto mode", () => {
     const { session, id, parts, ended } = await autoSession({ lines: ["SSN 123-45-6789 or 987-65-4321"], answer: () => [hit("123-45-6789", 4), hit("987-65-4321", 19)] });
     await session.detection.run(id);
     await ended();
-    expect(session.findings.setTicked(id, "patterns", "123456789", false)).toEqual({ ok: true, value: undefined });
-    expect(session.findings.setTicked(id, "patterns", "000000000", false)).toEqual({ ok: false, error: { code: "unknown-finding" } });
+    expect(session.review.setTicked(id, ["123456789"], false)).toEqual({ ok: true, value: undefined });
+    expect(session.review.setTicked(id, ["000000000"], false)).toEqual({ ok: false, error: { code: "unknown-row" } });
     await session.detection.run(id);
     await ended();
     expect(listsOf(parts)).toEqual({ marks: [[1, "987-65-4321"]], visible: [[2, "123-45-6789"]] });
@@ -529,7 +613,7 @@ describe("Auto mode", () => {
 
   test("a second run with no findings open leaves undo as it was", async () => {
     const { session, id, parts, ended } = await autoSession({ marks: [textMark(1, "SSN", 0)] });
-    expect(session.marks.remove(id, 1)).toEqual({ ok: true, value: undefined });
+    expect(session.review.remove(id, "ssn")).toEqual({ ok: true, value: undefined });
     await session.detection.run(id);
     await ended();
     await session.detection.run(id);
@@ -613,7 +697,7 @@ describe("Auto mode", () => {
     land({ type: "pageTextLoaded", handle, page: page.index, text: textOf("SSN 123-45-6789 and 123-45-6789") });
     expect(session.marks.add({ handle, type: "us-ssn", target: { kind: "text", pieces: [{ page: page.index, start: 4, end: 15 }] } })).toEqual({ ok: true, value: { markId: 1 } });
     expect(rows()).toEqual([[0, 1]]);
-    expect(session.marks.remove(id, 1)).toEqual({ ok: true, value: undefined });
+    expect(session.review.remove(id, "123456789")).toEqual({ ok: true, value: undefined });
     expect(rows()).toEqual([]);
     session.history.undo(id);
     session.history.undo(id);
@@ -756,7 +840,7 @@ describe("a pseudonymised file", () => {
     expect(sent).toHaveLength(1);
     // Nothing new to give, but the project record cannot be saved: no file either.
     failing = true;
-    expect(session.marks.remove(first.id, 1)).toEqual({ ok: true, value: undefined });
+    expect(session.review.remove(first.id, keyOf("Jane Roe"))).toEqual({ ok: true, value: undefined });
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "save-failed" } });
     expect(sent).toHaveLength(1);
   });

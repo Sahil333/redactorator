@@ -83,7 +83,7 @@ export type ErrorCode =
   | "spread-failed"
   // A run of Auto mode ended as failed.
   | DetectionErrorCode
-  // Another operation runs. The app shows these where no state disables the control, as when setting the profile.
+  // Another operation runs. The app shows these where no state disables the control, as when saving what Auto looks for.
   | "busy-adding"
   | "busy-approving"
   | "busy-applying"
@@ -104,6 +104,7 @@ export type ErrorCode =
   | "unknown-project"
   | "unknown-document"
   | "unknown-mark"
+  | "unknown-row"
   | "unknown-proposal"
   | "page-text-missing"
   | "empty-target"
@@ -115,7 +116,6 @@ export type ErrorCode =
   | "busy-detecting"
   | "no-findings"
   | "unknown-finding"
-  | "no-profile"
   | "findings-dropped"
   // A run that needs the model, refused for the model's state; and the model's removal, refused while it is in use.
   | "model-checking"

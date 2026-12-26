@@ -291,7 +291,7 @@ and the facade do that.
   waiting to be written, sets `"saving"` too.
 - `operation` moves only on the changes listed in `operation.ts:operationAfter`
   (for example `planned` to `"confirming"`, `applyStarted` to `"applying"`).
-- `profileSet` sets the project's profile, and `projectRenamed` its name.
+- `choicesSaved` sets what Auto looks for in the project, and `projectRenamed` its name.
   Neither is an edit: neither is undone, raises an edit counter or changes a
   review state. They and `findingsSettled` change the project record, so they
   are saved

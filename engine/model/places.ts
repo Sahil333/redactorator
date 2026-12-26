@@ -3,7 +3,7 @@
 // A row reaches every place of its value, or only here: a place found later joins it ticked or
 // unticked by that, and only a row that reaches every place is hidden across the project. Pure
 // functions; no place is ever in both lists.
-import { coveredBox, itemKey, markedText, markKey, nextId, type Mark, type MarkTarget } from "./marks";
+import { coveredBox, itemKey, markedText, markKey, nextId, type Mark, type MarkSource, type MarkTarget } from "./marks";
 
 /** A document's hidden places and the places it left visible. */
 export interface Places {
@@ -45,6 +45,13 @@ export function joinUnticked({ marks, visible }: Places, lost: ReadonlySet<Mark[
 
 /** Whether `key`, an item key, has a row: a place hidden or left visible. */
 export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
+
+/**
+ * What found or made the row of `key`, an item key: the source of its place made first, so a row
+ * keeps its section of the list whatever joins it later. Undefined with no such row, or none recorded.
+ */
+export const rowSource = ({ marks, visible }: Places, key: string): MarkSource | undefined =>
+  [...marks, ...visible].filter((mark) => itemKey(mark) === key).reduce<Mark | undefined>((first, mark) => (first === undefined || mark.id < first.id ? mark : first), undefined)?.source;
 
 /** `mark` reaching only here, or every place. */
 function reaching(mark: Mark, reach: RowReach): Mark {

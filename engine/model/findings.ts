@@ -105,6 +105,8 @@ export interface Finding {
   readonly type: MarkType;
   /** The evidence for `type`; empty when it is no candidate. */
   readonly reasons: readonly Evidence[];
+  /** Set while its row reaches only here: once it settles its value is not spread. */
+  readonly reach?: "here";
   /** Whether any place of it, found or more, is ticked. */
   readonly ticked: boolean;
   /** Each found place's tick, in the order of `places`. */
@@ -150,10 +152,7 @@ export interface FindingChange {
   readonly moves?: readonly EdgeMove[];
   /** The merges that make this value, in the order they were made. */
   readonly joins?: readonly Join[];
-  /**
-   * Read and kept from slice 2 of docs/designs/phased-workbench.md; nothing fills it yet: the row
-   * reaches only here.
-   */
+  /** Filled from slice 6 of docs/designs/phased-workbench.md: the row reaches only here, its Spread switched off. */
   readonly reach?: "here";
   /**
    * Filled from slice 4: the places unticked, found or more, each as found or as it stands, and
@@ -161,8 +160,8 @@ export interface FindingChange {
    */
   readonly unticked?: readonly FindingPlace[];
   /**
-   * The places taken out of the review with a row the user removed under Marks, found or more, each
-   * with the key of the value removed there: they are not offered again before the next run
+   * The places taken out of the review with a row the user removed, found or more, each with the key
+   * of the value removed there: they are not offered again before the next run
    * (docs/designs/phased-workbench.md, section 3, rule 7).
    */
   readonly removed?: readonly KeyedPlace[];

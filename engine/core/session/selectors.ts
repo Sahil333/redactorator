@@ -23,9 +23,10 @@ function limitOn({ parts }: SessionView, document: DocumentId): number {
 /**
  * The step undo, or redo, on `document` acts on next, the marks' or the findings review's, with the
  * gate's command for it: undo takes the higher number of the two histories' next ones, redo the
- * lower. Undefined when there is none, or none above the limit.
+ * lower. A step of a row with marks and findings has a half in each, of one number: the marks' names
+ * it, and `isBoth` says that the review's goes with it. Undefined when there is none, or none above the limit.
  */
-export function nextStep(view: SessionView, document: DocumentId, direction: "undo" | "redo"): { readonly command: "history" | "reviewHistory"; readonly tag: UndoStep } | undefined {
+export function nextStep(view: SessionView, document: DocumentId, direction: "undo" | "redo"): { readonly command: "history" | "reviewHistory"; readonly tag: UndoStep; readonly isBoth?: true } | undefined {
   const limit = limitOn(view, document);
   const nextIn = <T>(part: HistoryPart<unknown, unknown, T>) => {
     const { past, future } = stepsOf(part, document);
@@ -34,6 +35,7 @@ export function nextStep(view: SessionView, document: DocumentId, direction: "un
   };
   const marked = nextIn(view.parts.record);
   const reviewed = nextIn(view.parts.findings);
+  if (reviewed !== undefined && marked !== undefined && reviewed.number === marked.number) return { command: "history", tag: marked.tag, isBoth: true };
   const isReviews = reviewed !== undefined && (marked === undefined || (reviewed.number > marked.number) === (direction === "undo"));
   if (isReviews) return { command: "reviewHistory", tag: reviewed.tag };
   return marked && { command: "history", tag: marked.tag };

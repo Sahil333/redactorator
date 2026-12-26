@@ -1,5 +1,5 @@
 import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source, WrittenStandIn } from "../model/document";
-import type { Profile, Stage } from "../model/detection";
+import type { Stage } from "../model/detection";
 import type { FindingPlace } from "../model/findings";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
@@ -7,7 +7,7 @@ import type { MarkType } from "../model/markTypes";
 import type { RowReach } from "../model/places";
 import type { ProposalAnswer } from "../model/proposals";
 import type { Restored } from "../model/restore";
-import type { DocumentId, Settings } from "../model/project";
+import type { AutoChoices, DocumentId, Settings } from "../model/project";
 import type { TextPieceRange } from "../model/selection";
 import type { StandIn } from "../model/standIns";
 import type { Store } from "../storage/store";
@@ -94,20 +94,8 @@ export interface Session {
     add(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly target: TargetInput; readonly reach?: RowReach }): Result<{ readonly markId: number }>;
     /** A mark of `type` at each of `targets`, as `add` makes one reaching every place, all of them one step of undo; none when any is refused. */
     addAll(input: { readonly handle: DocumentHandle; readonly type: MarkType; readonly targets: readonly TargetInput[] }): Result<{ readonly marks: number }>;
-    /** Retypes every place of the value, since a value has one type. `markId` is of a mark or a visible place. */
-    retype(document: DocumentId, markId: number, type: MarkType): Result<void>;
-    /**
-     * Takes the value's row away, every place of it, hidden or left visible, and what Auto found of
-     * it with it, until the next run; a value hidden in another document is then proposed here again. `markId` is of a mark or a visible place.
-     */
-    remove(document: DocumentId, markId: number): Result<void>;
     /** Ticks the places `places`, mark ids of marks or visible places, or unticks them; one step of undo. Refused with `unknown-mark`. */
     setHidden(document: DocumentId, places: readonly number[], hidden: boolean): Result<void>;
-    /**
-     * Sets how far the row of `key` reaches (`itemKey`): "every" ticks every place of it, "here"
-     * changes no tick, and keeps its value out of the project's hidden values. Refused with `unknown-mark`.
-     */
-    setReach(document: DocumentId, key: string, reach: RowReach): Result<void>;
     /**
      * How many other places of the value at `target` the open document has, found as a mark's
      * spread finds them; for the type picker, which never waits for it. Refused with `stale-handle`
@@ -237,10 +225,10 @@ export interface Session {
      * Starts a run, once the document's stored page texts are read and what an earlier run found has
      * settled and is saved: its ticked places are marks from then on, its unticked ones visible
      * places. Refused with `save-failed` when that can't be saved, and with `findings-dropped` as
-     * `approval.plan` is. `profile` replaces the project's for this run only. With `patternsOnly` the run has the pattern stage alone, whatever the
-     * settings say, and is not refused for the model's state (docs/designs/walkthrough.md, section 8).
+     * `approval.plan` is. `once` replaces what Auto looks for in the project (`choicesOf`) for this run only. With `patternsOnly` the run has the pattern stage alone, whatever the
+     * choices say, and is not refused for the model's state (docs/designs/walkthrough.md, section 8).
      */
-    run(document: DocumentId, profile?: Profile, options?: { readonly patternsOnly?: boolean }): Promise<Result<void>>;
+    run(document: DocumentId, once?: AutoChoices, options?: { readonly patternsOnly?: boolean }): Promise<Result<void>>;
     /** Ends the run; the pages already searched keep their hits. */
     stop(document: DocumentId): Result<void>;
   };
@@ -249,18 +237,12 @@ export interface Session {
    * stage's review. They stay open until the next run or an approval settles them.
    */
   readonly findings: {
-    /** Ticks, or unticks, every place of the finding, its more places too, and clears what was unticked alone. */
-    setTicked(document: DocumentId, stage: Stage, key: string, ticked: boolean): Result<void>;
     /**
      * Ticks, or unticks, the finding's `places` and no other, as one undo step: each named as it
      * stands, a found one as found, never by index; or "more", its more places
      * (docs/designs/phased-workbench.md, section 3).
      */
     setPlaces(document: DocumentId, stage: Stage, key: string, places: readonly FindingPlace[] | "more", ticked: boolean): Result<void>;
-    /** Ticks, or unticks, every place of every finding of every stage's review, as one undo step. */
-    setAllTicked(document: DocumentId, ticked: boolean): Result<void>;
-    /** Types the finding's marks as `type`: one of its candidates, or any type. */
-    choose(document: DocumentId, stage: Stage, key: string, type: MarkType): Result<void>;
     /**
      * Moves the edges of the finding's `place`th place, by its index, to [start, end) of that place's
      * page. Each moved edge applies at every place where the text it moved over is next to that edge.
@@ -279,8 +261,32 @@ export interface Session {
     /** Removes the stage's stored notice on the document. */
     dismissNotice(document: DocumentId, stage: Stage): Result<void>;
   };
-  /** What Auto mode looks for in the project. Not undone; no document goes back to review. */
-  readonly profile: { set(profile: Profile): Result<void> };
+  /** Saves what Auto looks for in the project, its own from then on, in place of the settings'. Not undone; no document goes back to review. */
+  readonly choices: { save(choices: AutoChoices): Result<void> };
+  /**
+   * The list of a document's values (docs/designs/phased-workbench.md, section 3). A row is one
+   * value, its places marked, left visible and found by an open findings review together, and is
+   * named by its key: a finding's, or its marks' (`itemKey`). Each command acts on all of them as
+   * one step of undo, and is refused with `unknown-row` when the document has no such row.
+   */
+  readonly review: {
+    /** Ticks, or unticks, every place of each row, or of `"all"` of them. */
+    setTicked(document: DocumentId, rows: readonly string[] | "all", ticked: boolean): Result<void>;
+    /** Types the row as `type`: a value has one type. */
+    retype(document: DocumentId, row: string, type: MarkType): Result<void>;
+    /**
+     * Sets how far the row reaches: "every" ticks every place of it, "here" changes no tick, and
+     * keeps its value out of the project's hidden values.
+     */
+    setReach(document: DocumentId, row: string, reach: RowReach): Result<void>;
+    /**
+     * Takes the row away, every place of it, hidden or left visible, and what Auto found of it, until
+     * the next run; a value hidden in another document is then proposed here again.
+     */
+    remove(document: DocumentId, row: string): Result<void>;
+    /** Takes the document past its Auto phase with no run: its first draft starts. Refused with `has-draft`, and with `busy-detecting` while Auto runs on it. */
+    skip(document: DocumentId): Result<void>;
+  };
   /**
    * Renames the open project, saved with its next save. The Library's `rename` refuses an open
    * project, whose Session would write over it. Not undone; no document goes back to review.
@@ -362,7 +368,7 @@ export type TargetInput =
   | { readonly kind: "box"; readonly page: PageIndex; readonly box: Box };
 
 /** The settings the user edits directly. */
-export type SettingsChange = Partial<Pick<Settings, "appearance" | "auto" | "kinds" | "ocr">>;
+export type SettingsChange = Partial<Pick<Settings, "appearance" | "profile" | "auto" | "kinds" | "ocr">>;
 
 /**
  * The account's allowance of documents, which the app implements and gives the engine
