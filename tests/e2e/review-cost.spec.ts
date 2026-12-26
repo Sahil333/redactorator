@@ -53,7 +53,7 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
       const planted = plantedKeys(pack);
       const rows = await Promise.all((await findingRows(page).all()).map(async (row) => ({ row, ...(await findingOf(row)) })));
       const extra = rows.filter(({ text }) => !planted.has(keyOf(text ?? "")));
-      for (const { row } of extra) await press(row.getByRole("checkbox"));
+      for (const { row } of extra) await press(row.getByRole("checkbox").first());
 
       await press(findingsPanel(page).getByRole("button", { name: /^Accept$/ }));
       await press(page.getByRole("dialog").getByRole("button", { name: "Accept" }));

@@ -9,6 +9,8 @@
 > before. The type picker offers "Only this" too, which hides the one place: a value not
 > listed before has its other places listed unticked, and it never spreads, in the document, at
 > approval or to other documents. Every place of a listed value is in the list, ticked or not.
+> **And slice 4:** a finding lists its value's other places in review, and Accept hides those ticked, where
+> an approval used to.
 
 The owner's words: "A spread shall happen within the document as soon as a
 mark is made but spread to other documents will happen on approval."

@@ -109,11 +109,16 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     (`Kept`). From format 3 it is taken over first (`takeOver`): each text
     piece's letters filled by `migratePieces` from the older stored text, the
     open findings copied to `findings-4/` from this build's tag folder, or from
-    another reader the notice of kind `dropped`, reason `reader-changed`, a
+    another reader settled on its stored text (`withFindingsSettled`), a
     document with findings open made a first draft, and `project-4.json`
     written last, holding the path and hash it came from. From a format-4 record
-    another reader's build wrote last, that build's findings are dropped with
-    the notice and the record names this build's tag. With `noticing`, as the
+    another reader's build wrote last, that build's findings are settled the
+    same way, and the record names this build's tag. An approved document's
+    are left-overs, and are not settled. Where the older text can't be read
+    the notice of kind `dropped`, reason `reader-changed`, takes their place;
+    a model stage the update cut off leaves its hits file with no hits, which
+    opens as the notice of the pages it did not read. The other reader's
+    files stay, so an update cut short settles again. With `noticing`, as the
     project opens, a `project.json` an earlier release changed since is noted
     (`Kept.earlier`), and the record's `takenFrom` follows it, so the notice is
     said once. `Kept.migrated` asks the Session to prepare every document

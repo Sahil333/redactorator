@@ -4,6 +4,7 @@
 *   **Status:** Draft. Reviewed as a whole and rewritten, then slices 1 and 2 reviewed and corrected. Slices 1
     and 2 are built (pull requests 232 and 233), with the owner's decisions after their prototypes written in
     here. Slice 3 is built in one pull request; its rules and files below were checked against the code then.
+    Slice 4 is built after a review of its own, whose points are settled in here (Order of decisions).
 *   **Date:** 2026-12-25
 
 --------------------------------------------------------------------------------
@@ -63,7 +64,7 @@ screens least.
 | [mark-during-review.md](./mark-during-review.md) | Two tabs; findings end only by Accept or Close; undo stops at the start of a run until they do | One panel; findings are settled; undo stops there only while the run goes |
 | [merge-findings.md](./merge-findings.md) | M2: one section. M5: undo only. M6: only findings of the mark's type are left out inside it. M7: no hand marks | Any rows on one page; Split; every type inside a merge |
 | [spread-in-document.md](./spread-in-document.md) | Findings keep to their places until approval; no choice, and no notice | They show their other places in review; "Only here" |
-| [auto-mode.md](./auto-mode.md) | D15 and D18: a value the user kept visible or unticked is offered again | It is in the list already |
+| [auto-mode.md](./auto-mode.md) | D15 and D18: a value the user kept visible or unticked is offered again. D13: undo of an Accept leaves the unticked values rejected | It is in the list already. The undo takes back what was left visible too |
 | [ocr-and-images.md](./ocr-and-images.md) | T40: a removed document's id leaves its values. T43: the same file added again takes its old id | The id stays in the values' lists; T43 stays |
 | [pseudonyms-and-restore.md](./pseudonyms-and-restore.md) | Making a file gives stand-ins to the values of every document | To those of its own document |
 | [pdf-leak-suite.md](./pdf-leak-suite.md) | Part 3: every record is in a reader tag's folder | Format 4's record is beside them |
@@ -188,8 +189,8 @@ The last column of the build plan says in which slice each journey is tested as 
 
 *   **Given** a draft with 40 ticked findings and 3 unticked ones.
 *   **When** a build with another reader tag opens the project.
-*   **Then** the 43 are listed with the same ticks. One that can't be placed on the new text is listed as
-    lost, and the document can't be approved until it is marked again, unticked or removed.
+*   **Then** the 43 are listed with the same ticks. A ticked one that can't be placed on the new text is
+    listed as lost, and the document can't be approved until it is marked again, unticked or removed.
 
 ### CUJ 9: A project from today's build
 
@@ -209,7 +210,8 @@ The last column of the build plan says in which slice each journey is tested as 
 
 Most of the change is in the Session (`engine/core/session/`, the open project's commands and state), the
 stored project, and the app's side panel and top bar. The workers' code does not change; the PDF worker's
-existing search is asked more often. There is no new outbound request.
+existing search is asked more often, but for a finding's other places, which the engine finds itself. There
+is no new outbound request.
 
 ```text
    Auto (patterns, model)       hand marks       proposals answered
@@ -239,11 +241,11 @@ reads it today needs to change to stay safe. What the user leaves readable is a 
 
 | Field of `ProjectDocument` | Meaning |
 |---|---|
-| `marks` | As today, the hidden places. A mark may also hold `source`: `pattern`, `model`, `manual`, or `project` for one made by an answer at the gate; absent means it was not recorded. `reach: "here"` when its row reaches only here. `merged: true` for a merge (section 5). `isNew` keeps today's meaning, brought by an approval in an older build. Which rows are new in a version is worked out from `draft.start` and not stored |
+| `marks` | As today, the hidden places. A mark may also hold `source`: `pattern`, `model`, `manual`, or `project` for one made by an answer at the gate; absent means it was not recorded. `reach: "here"` when its row reaches only here; on a visible place of a row that reaches every place, that its "more places" were unticked at Accept, so a place that joins later joins unticked. `merged: true` for a merge (section 5). `isNew` keeps today's meaning, brought by an approval in an older build. Which rows are new in a version is worked out from `draft.start` and not stored |
 | `visible` | New. The visible places, each kept as a mark is, with the same fields. They are never written |
 | `draft` | New. Present while the document is in Review: the number of the version it began from, if any; `start`, the `marks`, `visible` and `shown` it began with; and `runs`, what Auto did in it, for the report |
 | `versions` | New. For each: its number, its folder, the time of approval, and each file's kind, name, size and SHA-256 |
-| `shown`, `rejected` | Today's lists of value keys. `shown` counts as an answer at the gate; nothing is added to it from slice 3. A key in `rejected` starts unticked in a run; nothing is added to it from slice 4 |
+| `shown`, `rejected` | Today's lists of value keys. `shown` counts as an answer at the gate; nothing is added to it from slice 3. A key in `rejected` starts unticked in a run; from slice 4 only an unticked value that waits at the gate is added to it (section 6) |
 | `review` | Removed in slice 2, when the phase is worked out (section 2) |
 | `download` | Removed in slice 2. Nothing sets it today |
 
@@ -363,6 +365,10 @@ One panel takes the place of the findings panel and the marks panel. A row is on
     visible place blocks nothing. The places its value gains at the next approval join unticked, so a place
     the user left visible is never hidden by itself; the text where a lost mark was joins ticked as new,
     when its value reaches every place.
+10. **A place that joins later,** in a run, at an approval or after an update, joins ticked only if its value
+    has a ticked place, none it left visible is lost, and its "more places" were not unticked. Else it joins
+    unticked (`joinUnticked`, `engine/model/places.ts`). A row that reaches only here decides nothing for a
+    finding.
 
 **What a run may offer is judged by place.** A finding's place that is already in `marks` or `visible` for its
 value is not offered again. A place it finds that is in neither joins its row, ticked when the row reaches
@@ -372,10 +378,23 @@ by itself. In both cases it is new.
 **New** rows and rows with new places come first in their section, in a group of that name. It does not show
 in a first draft, where everything would be in it.
 
-**The places Auto did not find.** For each finding, the PDF worker is asked where else its text stands, by the
-matching rules of spreading. Approval hides those places today and shows only their number. Now the row has
-one more line, "9 more places", with a tick of its own, ticked at first. Each place can also be unticked by
-itself. A value is searched once, as its first page is read.
+**The places Auto did not find.** Until slice 4 an approval hid them, and nothing listed them. A finding's row
+has one more line for them, "9 more places", with a tick of its own, ticked at first. The row's places open as
+a list, the ones found and the others, each with a box and the words around it, so one can be unticked alone.
+An unticked place shows on the page with the thin outline.
+
+*   **They are every other place of the value as it reads now:** a value changed by a moved edge, or made by a
+    merge, is searched as it appears. A place one row has is never another row's.
+*   **The engine finds them,** with the matching rules of spreading, over the same characters as the
+    approval's search. Each page is read into its normalised form once, and each value searched once, so no
+    search can be unfinished or fail.
+*   **What is unticked is one list,** by place, compared by overlap (`unticked`). Unticking "9 more places"
+    lists each of them, as one step, so a place stays unticked when the model finds it itself later.
+*   **A row stays while any place of its value is left:** in neither `marks` nor `visible`, and not taken into
+    a merge. With no found place left, its line counts the others.
+*   **The row's box, and the box for all findings,** set every place and clear single unticks. A dash shows
+    while only some are ticked. The cross on the page unticks every place; the tick on an unticked place
+    takes them all back while none is ticked, else that place alone.
 
 ### 4. Marking by hand
 
@@ -410,9 +429,21 @@ the reach every place and `merged: true`. Every other place where the whole text
 
 ### 6. Settling
 
-**Settling** is one function in `engine/model/`. From the draft's findings, with their ticks, types, edges and
-places, it makes the marks and visible places they stand for, with their source. It is today's Accept
-(`engine/model/findingMarks.ts`), extended to what is unticked.
+**Settling** is one function, `engine/model/settle.ts`. It takes the page texts; each stage's hits, changes
+and owned values; the document's marks and visible places, with which of them are lost; `rejected`; and the
+values hidden in another document. It gives the new marks and visible places, with ids after the highest of
+both lists; the lost marks they replace; what joins and leaves `rejected`; and the stages whose hits no longer
+read, which settle nothing.
+
+*   **A ticked place** becomes a mark. Its value comes off `rejected`.
+*   **An unticked place** becomes a visible place as it was found, without its moved edges, and in an unticked
+    merge as its parts, so the next run does not offer it. Where the longer text is hidden elsewhere in the
+    document, the place is left visible for that text too, or an approval would hide it.
+*   **Unticking a found value does not answer the gate.** While its value is hidden in another document and
+    nothing hides it here, it adds no visible place, and its key goes on `rejected`, so a later run starts it
+    unticked. Once a place of it is hidden here, the approval completes the row, so the unticked places are
+    left visible.
+*   **An Accept that changes `marks` or `visible`** is one step of undo, which takes both back.
 
 Findings belong to the last run. **Whatever would end them settles them first:** Run Auto again, an approval,
 and an update to a new reader tag. Only Discard draft, removing the document, and an update that can't read
@@ -425,10 +456,12 @@ them end them without.
     Those findings are dropped, with a notice that names the values. Pressing the button again goes on without
     them.
 *   **An update** settles while the project is taken over, with the older build's stored text, before anything
-    is prepared again. The other places of each value are found in that text with `findAll`
-    (`engine/model/match.ts`), which needs no worker. Then `marks`, `visible` and `draft.start` are placed on
-    the new text as marks are today. If the older text can't be read, the findings are dropped with the
-    notice.
+    is prepared again. The other places of each value are found in that text, which needs no worker. Then
+    `marks`, `visible` and `draft.start` are placed on the new text as marks are today. A document that
+    settles anything gets a draft. An approved one, with no draft, has its leftover findings deleted, not
+    settled. If the older text can't be read, the findings are dropped with the notice. A model stage the
+    update cut off settles the pages it read, and still says which it did not. The older reader's files stay
+    until the record names the new tag, so an update cut short settles again.
 *   **Files left behind** by a tab that closed after an approval are deleted when a document with no draft
     opens.
 
@@ -544,8 +577,8 @@ made. The kept files of a document that can't be opened stay available.
 *   that place is not in `visible`, and the value's key is not in `shown`.
 
 It goes by place, so a mark on two places of five answers for those two. From slice 3 a row made by hand or
-at the gate holds every place of its value, so it leaves nothing to propose. A row made by Accept holds only
-the places a run found until slice 4, so the rule stays by place, and two things hold until then:
+at the gate holds every place of its value, so it leaves nothing to propose, and from slice 4 one made by
+Accept does too. A row from an earlier build can hold only some, so the rule stays by place:
 
 *   If the document already has a mark of the value, the gate says "partly hidden here", and an approval is
     not held back: the row reaches every place, so the approval hides the other places itself, as today. The
@@ -639,6 +672,8 @@ dropped them, and writes `project-4.json` last. While that file is absent, a cop
 *   **Going back from slice 1** to a release before it: that release reads an unanswered proposal as a value
     no longer hidden. Approving the document there stops hiding it in the whole project, and its dialog says
     so. Accepted; proposals should be answered first.
+*   **Accepted:** a release from before slice 4 keeps the places unticked in open findings but does not follow
+    them, so an Accept or an approval there hides them.
 *   **Accepted:** a release from before slice 1 can delete the project's copy of a document that was removed
     there and added again in the newer one. The document can't be opened then. Its versions stay.
 
@@ -662,8 +697,8 @@ project-4.json     today's fields, version 4, and
   VersionFile      { kind: "redacted" | "pseudonymised";  name;  size;  sha256 }
   hidden value     today's, and documents: DocumentId[]
   removed file     today's, and lastVersion?: number
-a finding's change today's, and reach?: "here";  unticked?: FindingPlace[]
-                   more?: false            "more places" unticked; absent means ticked
+a finding's change today's, and unticked?: FindingPlace[]    places found, and more places
+                   reach?: "here";  more?: false             read and kept; nothing fills them
 version.json       number;  approved;  reader;  build;  appearance;  pages: { width, height }[]
                    marks;  visible;  shown;  removed: RemovalKind[];  warnings: CheckReport
                    runs: (Run and version: number)[];  notRead: PageIndex[]
@@ -719,7 +754,7 @@ gate, which needs a second document, nor merging.
 |---|---|---|
 | A first project from today's build | Every approved document has to be approved once more, and that takes the time of a write for each | It is said once, as the project opens. There are about six accounts |
 | A proposal is not answered | A value hidden in one file is readable in another, from slice 1 on. Someone with both can match a stand-in to its name | The document list and the gate. A document not approved can't be downloaded until it is answered, and an approved one asks once before its download |
-| Spreading hides ordinary words | "will" is blacked out beside "Will" | The places show in the list, the picker says how many there are, and the dialog names what it added |
+| Spreading hides ordinary words | "will" is blacked out beside "Will" | The places show in the row before Accept, or an approval, and the picker says how many there are |
 | A first run's wrong values stay after a second run | The user unticks them again | The alternative drops values that were ticked |
 | The project grows | Each version adds a file about as large as its document, with no limit | The size is shown for each version. A full disk stops an approval and loses nothing. In the browser's own storage, clearing its data deletes versions with the rest, as it does projects today |
 | Approving a long scan is slow | The user waits in the dialog, and after Cancel the pages are slow until the worker is done | The line in the dialog. Showing how far it is needs a change to the PDF worker, and can follow if slice 2's measurements ask for it |
@@ -886,7 +921,7 @@ Each returns a `Result`. "Busy" stands for the refusals the gate gives today whi
 | `marks.setHidden(document, places, hidden)` | 3 | Nothing. `places` are mark ids, of `marks` or `visible` | Busy; `approved`; `unknown-mark` |
 | `marks.setReach(document, key, reach)` | 3 | Nothing. "Every place" ticks all; "only here" changes no tick | Busy; `approved`; `unknown-mark` |
 | `marks.places(handle, target)` | 3 | How many other places of the value the open document has (`others`) | `stale-handle`; `search-failed` |
-| `findings.setPlaces(document, stage, key, places, ticked)` | 4 | Nothing. `places` are the found ones by index, or "more" | As `findings.setTicked` |
+| `findings.setPlaces(document, stage, key, places, ticked)` | 4 | Nothing. `places` are named by where they stand, never by index, or "more" | As `findings.setTicked` |
 | `findings.confirm`, `findings.close` | 5 | Removed | |
 | `review.skip(document)` | 6 | Nothing | Busy; `has-draft` |
 | `marks.merge(document, picks)`, `marks.split(document, markId)` | 7 | The merged mark's id; nothing. A pick is a key and a place. `findings.merge` is removed | Busy; `approved`; `unknown-mark`; `unmergeable`, with why |
@@ -1019,15 +1054,26 @@ the page's cross removed a value, Keep visible added a key to `shown`, or a remo
 
 | File | What changes, and why |
 |---|---|
-| `engine/model/settle.ts` | New, from `findingMarks.ts`, which goes. Section 6. Used by Accept, whose unticked rows now go to `visible`, not to `rejected`, and by an update |
-| `engine/model/findings.ts`, `engine/core/session/slices/findings.ts`, `effects/findings.ts` | Each finding's other places, searched once for each new value; the ticks of places and of "more places" |
-| `engine/core/stored/projects.ts`, `engine/core/session/effects/reprepare.ts` | Taking a project over to another reader tag settles the findings on the older stored text, with no worker, so a rename or an archive from the home page does it too |
-| `app/FindingRow.tsx`, `app/FoundValues.tsx`, `app/useFindings.ts`, `app/PlaceSteps.tsx` | "9 more places" and its tick; one place unticked from the row's steps; those places on the page |
+| `engine/model/settle.ts` | New, in place of `findingMarks.ts`. Section 6. Used by Accept and by an update |
+| `engine/model/resolver.ts`, `findings.ts` | Each finding's more places and every place's tick; the parts of a merged place; a row that stays for its other places |
+| `engine/model/match.ts`, `pageText.ts`, `edges.ts` | `placesFinder`: a document searched one value at a time, each page read once. The two forms of a page's characters, the detection worker's and the approval's search's, moved here from the Session's effects |
+| `engine/model/places.ts`, `spread.ts` | `joinUnticked`, rule 10 of section 3, which the approval follows too |
+| `engine/core/session/effects/findings.ts`, `detect.ts` | `setPlaces`; the search, over the page texts a run or an opened review already has; Accept through `settle` |
+| `engine/core/session/slices/marks.ts`, `slices/index.ts`, `changes.ts`, `facade.ts`, `engine/api/facade.ts`, `state.ts` | An Accept that carries visible places, and its one step of undo; the command and its step |
+| `engine/core/stored/projects.ts` | Taking a project over to another reader tag settles the findings on the older stored text, with no worker, so a rename or an archive from the home page does it too. `effects/reprepare.ts` needs no change |
+| `app/FindingRow.tsx`, `FindingPlaces.tsx`, `foundPlaces.ts`, `TickBox.tsx`, `PlaceTicks.tsx`, `FindingsPanel.tsx`, `useFindings.ts` | "9 more places" and its tick, the list of places, a dash where some are ticked. The arrows "‹ 2 / 4 ›" of the marks' rows, here and in `ProposalGate.tsx` |
+| `app/FoundValues.tsx`, `pageTargets.ts`, `usePointerMarking.ts` | Every place on the page, the unticked ones thinly with a tick. A drag that starts on one Auto did not find still selects text, so a word can be marked by hand |
+| `app/ConfirmFindingsDialog.tsx`, `UndoFindingsDialog.tsx`, `errors.ts`, `undoSteps.ts` | The words: "3 unticked values stay readable.", "Everything Auto found is already in Marks." |
 
-**Tests.** New: `more-places.spec.ts`: CUJ 3; a value whose search fails. CUJ 8 in `anchoring.spec.ts`. Both
-judged by the outside checker. `engine/model/settle.test.ts`, with values that overlap. **Existing:**
-`auto-stored` and `model-stored`, which expect an update to drop the findings; the specs that read `rejected`
-from storage: `auto-review`, `auto-stored`, `model-review`, `model-undo`.
+**Tests.** New: `more-places.spec.ts`: CUJ 3; CUJ 8, with one value read otherwise in the older text; one
+place unticked alone; the row's box and the box for all; a place the model finds after it was unticked; a hand
+mark and a merge over the found place; a value shortened by its edge; the gate; the undo of an Accept with
+nothing ticked; a model stage cut off by an update; a format 3 project from another reader; an approved
+document with findings left behind. Each file is judged by the outside checker. `engine/model/settle.test.ts`.
+**Existing:** the specs that read `rejected`, or count marks after an Accept: `auto-review`, `auto-stored`,
+`model-review`, `model-stored`, `model-undo`, `mark-in-review`, `merge-findings`, `panel-tabs`; those that
+expect an unticked value to leave the page: `page-clicks`, `review-undo`; `place-steps`, `auto-edit`; and
+`proposals`, where Accept no longer hides 1 of 2 places.
 
 ### Slice 5. One confirmation
 
@@ -1124,6 +1170,8 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the owner tried slice 2 (25 December 2026) | A version's pseudonymised file is made the first time it is shown or downloaded. Download is a menu of Redacted, Pseudonymised and Both (.zip), never following the switch. A later draft's band has Discard draft beside Approve. No "Replaced by version 2". No remove crosses in Approved, and its marks panel's type and places are plain readable text. Thick step lines in the done colour. The Stand-ins and Restore tabs keep the band's height with their own line. The stand-in helper shows in Approved. No preview download anywhere. Gate answers alone leave a new document at Auto |
 | After the owner tried slice 3 (25 December 2026) | In the picker one pill, "All 4 places" or "Only this", under "Hide where?", with the types under "Mark type?", in place of "Only here" on every row. A cross on the page unticks every place of its value again. In the panel, no "hidden" or "visible" beside each place, no "Hidden only here." and no "Hide all 4"; the places open as a list with the words around each, and "‹ 2 / 4 ›" goes through them, always in one spot. "Spread", a switch in the ⋯ menu, in place of "Only the ticked places" and "Hide every place"; its "i" reads "On: Hides everywhere in this document, and spreads to other documents. Off: Hides only the ticked places in this document, doesn't spread to other documents." A crossed-out signal marks a row that isn't spread. Remove is in the ⋯ menu, with a cross. A row keeps its place as it is unticked |
 | After the prototype of slice 2 (25 December 2026) | The approval dialog counts and lists nothing: "3 newly hidden, 1 no longer hidden", "3 values hidden" for a first version, "Nothing has changed." A control the document's phase can't use is not shown; one only off for the moment stays greyed with its reason. No "Your draft hides more" label. The versions are a menu in the top bar. The phase band comes with slice 2, not slice 6. A later draft keeps its version's Download beside Approve, and a "⋯" menu with the preview's download and Discard draft. An approved document's Download is always on, with slice 1's line while values wait |
+
+| After the review of slice 4 (26 December 2026) | One list of unticked places in place of a flag for "more places". The engine searches, not the PDF worker. A row stays while any place of its value is left. A place that joins later joins unticked where its more places are. An unticked finding settles as found, a merge as its parts. Unticking does not answer the gate. An Accept is one step of undo, and its undo takes back what was left visible too. A finding's other places can be unticked one by one now, not only from slice 6 |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
 once Accept is gone, a user must be able to untick what an approval would add.

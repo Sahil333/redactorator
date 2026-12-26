@@ -6,6 +6,11 @@
     widened what may be merged the same day (M2).
 *   **Date:** 2026-12-19
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 4 (sections 3 and 6).** A part whose found
+> places a merge takes in stays a row while its value stands elsewhere in the document. A merged value is
+> searched for its other places too. Accepted unticked, a merge leaves its parts visible, so a later run
+> offers none of them.
+
 The owner's feedback of 2026-12-19, in their words: "Discover the merging
 experience of multiple findings into one when doing the review - cmd + select
 marks to merge. Mainly required in cases where NER model breaks one name into

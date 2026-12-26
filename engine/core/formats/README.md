@@ -97,7 +97,8 @@ write project folders.
     `redactorator-findings-state`, version 1, `FindingsState`: `{ kind:
     "open", run, changes }`, the user's changes by finding key (`ticked`,
     `type` and `moves`, each move `{ edge, adds }` or `{ edge, removes }`, and
-    `reach`, `unticked` and `more`, which slice 4 fills and this build keeps), or
+    `unticked`, the places unticked alone, by where they stand; `reach` and `more` are read and kept,
+    and nothing fills them), or
     `{ kind: "dropped", reason }`, `"reader-changed"` or `"text-changed"`
     (`DroppedReason`). A change holding `candidate` or `edge`, as an older
     build wrote it, makes the file one this build cannot read.
@@ -157,6 +158,12 @@ write project folders.
   written before are read the new way, with no migration. A build from
   Phase 4 up to this change reads a list this build saved as it always did and
   does not offer those values; it keeps the list when it saves.
+- From slice 4 of the phased workbench an unticked value is stored among the
+  document's `visible` places, and `rejected` gains only one that waits at the
+  gate (`model/settle.ts`). A visible place with `reach: "here"` in a row that
+  reaches every place says that the value's more places were unticked. A build
+  from before keeps `unticked` in open findings but does not follow it, so an
+  Accept there hides those places.
 - It stays version 3 for the phased workbench's slice 1, with no migration. A
   hidden value gains an optional `documents`, its list. One stored without
   it, as every earlier build writes it, is read with the document of its

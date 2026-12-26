@@ -323,8 +323,10 @@ records that the [slices](../slices/README.md) reduce.
     the resolver again on an open findings review once its document's count of
     edits (`MarksPart.edits`) has changed, and after `documentPrepared` and
     `reanchored`, which do not change the count; a review left with no finding
-    stays open. `setTicked`, `setAllTicked`,
-    `choose` and `setEdges` dispatch one `findingChanged` for their findings,
+    stays open. `started` and `reopened` keep a finder of values in the
+    document's page texts (`model/match.ts:placesFinder`), which gives the rows
+    their more places until the review ends. `setTicked`, `setPlaces`,
+    `setAllTicked`, `choose` and `setEdges` dispatch one `findingChanged` for their findings,
     one step of the review's undo with its tag (`setAllTicked` over every open
     stage; `setEdges` with a `join` token when `nudged` moved one edge), then
     resolve again and store the state of each stage it changed. `step` undoes
@@ -335,7 +337,9 @@ records that the [slices](../slices/README.md) reduce.
     remembers a type the user named, as a hand mark does. `setEdges` adds the
     moves the range makes at that place (`edges.ts:movesAt`), read from the
     page characters the review keeps (`OpenFindings.pages`), to the finding's
-    moves. `modelRead` writes the model stage's hits file after each page and
+    moves; where the row's more places are unticked, so are those of the text
+    it then reads. `setPlaces` lists what it unticks by where it stands, and for
+    "more" the places a mark covers now too (`moreAnywhere`). `modelRead` writes the model stage's hits file after each page and
     resolves its hits so far without what the pattern stage owns
     (`OpenFindings.owned`), opening its review, with no ending, once it has a
     hit the pattern stage does not own (`foundOwn`), or giving it the page's
@@ -450,13 +454,13 @@ records that the [slices](../slices/README.md) reduce.
   lands after a later search of the same document started, or after the
   document was removed, is dropped (`proposals.ts:land`). Nothing of a search
   is stored.
-- A confirm builds one mark per place of each ticked finding with
-  `engine/model/findingMarks.ts`, whose targets come from `textTarget`, as a
-  hand mark's do. It marks nothing when any hit's text no longer reads at its
-  place in the stored page texts: the review is dropped with the notice
-  `text-changed` and the confirm refused with `findings-dropped`
-  (`findings.ts:marking`, `drop`). Unticked findings' keys are its rejected
-  values; a confirm with nothing ticked carries only those.
+- A confirm settles every open review with `engine/model/settle.ts`, on the
+  stored page texts: marks for the ticked places, visible places for the others.
+  A review any of whose hits no longer reads at its place there is dropped with
+  the notice `text-changed`; when none reads, the confirm is refused with
+  `findings-dropped` (`findings.ts:marking`, `drop`). A confirm with nothing
+  ticked carries the visible places, and the rejected keys of values that wait
+  at the gate.
 - A pattern stage's hits are held in memory until it ends; the pages that
   answered keep theirs however it ends, and the others are its `notSearched`
   (`detect.ts:patterns`). A run the Session's closing stopped opens no
@@ -474,7 +478,7 @@ records that the [slices](../slices/README.md) reduce.
   next round. `saved` is dispatched only once both are written, so the saving
   indicator, `Session.flush` and `Session.close` cover the findings files
   (`save.ts:saveFiles`, `files`).
-- A findings review is stored in the reader folder, under `findings/`: the
+- A findings review is stored in the reader folder, under `findings-4/`: the
   hits file once, when a run that found something ends; the state file
   then, and on each change; and the run record when every run ends, whatever
   its outcome, never deleted by a review ending (`findings.ts:ended`,

@@ -10,6 +10,7 @@ import {
   approveButton,
   asks,
   asTodaysBuild,
+  currentStep,
   documentId,
   firstProject,
   fixturePath,
@@ -334,6 +335,29 @@ test("an update that cut the model stage off keeps the pages it read, and says w
   await expect(page.getByRole("list", { name: "Notifications" })).toContainText("The model did not read page 3.");
   await expect(row(page, "Will")).toContainText("11 places");
   await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Will"), ...at(lease, "will")]);
+});
+
+test("an update leaves an approved document as it is, and settles no findings left behind by a tab that closed after its approval", async ({ page }) => {
+  await runOn(page, [lease], { hits: willHits });
+  await runButton(page).click();
+  await expect(moreBox(page, "Will", 9)).toBeChecked();
+  await saved(page);
+  const document = await documentId(page, firstProject, "will-lease.pdf");
+  const files = await Promise.all(["model.hits", "model.state"].map((file) => findingsFile(page, document, file)));
+  const before = await Promise.all(files.map((file) => storedText(page, file)));
+  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Close/ }).click();
+  await approve(page, undefined);
+  await saved(page);
+  for (const [index, file] of files.entries()) await writeStored(page, file, before[index] ?? "");
+  await storeUnderOlderReader(page, firstProject);
+  await page.reload();
+  await show(page, "will-lease.pdf");
+  await expect(currentStep(page)).toContainText("Approved");
+  await expect(marks(page)).toHaveCount(0);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  for (const file of files) expect(await storedText(page, file)).toBeUndefined();
+  await lostOnly(lease, await approveAndDownload(page), []);
 });
 
 test("a project of format 3 from another reader has its findings settled too, in a first draft", async ({ page }) => {

@@ -190,12 +190,12 @@ and the facade do that.
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
   CUJ 7). One `markAdded` carries every mark of a search's Mark all.
 - Only `markAdded`, `markRetyped`, `markRemoved`, `placesHidden` and `reachSet`, tagged `edit`,
-  `proposalsAnswered`, tagged `proposal`, and `findingsApplied` with marks,
+  `proposalsAnswered`, tagged `proposal`, and `findingsApplied` with marks or visible places,
   tagged `findings` with its run's id and its counts, are undoable on the
   marks (`index.ts:marksKeeping`). `proposalsAnswered` with `"keep"` is
   undoable only in a document in review (`index.ts:answerStep`, by
   `marks.ts:answerKind`, which `marks.ts:answered` keeps it by too). `linked` is labelling data,
-  `findingsApplied` with no marks only adds rejected values, and Keep visible
+  `findingsApplied` with neither only adds rejected values, and Keep visible
   in a document not in review changes nothing a file is written from: none of
   them is undone, counts as an edit or starts a draft
   (`marks.ts:edited`, `marks.ts:answered`, `marks.ts:withEdits` with
@@ -219,7 +219,7 @@ and the facade do that.
   version's file is made or shown, and is an operation (`"applying"`) until
   `versionWritten`, which ends only that one. `approved` and
   `draftDiscarded` drop the document's kept preview file.
-- `findingsApplied` adds its marks, which reach every place, so a row that reached only here
+- `findingsApplied` adds its marks and visible places. The marks reach every place, so a row that reached only here
   reaches every place again (`model/places.ts:reachesHere`), and its `rejected` keys not yet in the
   document's `rejected` list. An undo restores marks, visible places and `shown` only, so
   rejected values stay rejected (`marks.ts:withEdits`).

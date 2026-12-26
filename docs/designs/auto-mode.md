@@ -7,7 +7,12 @@
 
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 3 (section 3).** D15: a value kept
 > visible at the gate is listed with its places unticked, and a run does not offer again a place the
-> user left visible. D18 holds for values unticked at an Accept until slice 4.
+> user left visible. **And slice 4 (sections 3 and 6).** A finding's row also lists the places of its value
+> that Auto did not find, and each place has its own tick. D18: a value unticked at an Accept is listed as
+> left visible, not rejected, and a run does not offer it again; it is rejected, and offered again
+> unticked, only while it waits at the gate. D13: the undo of an Accept takes back what was left visible
+> too, so a later run may offer those values ticked. Section 5: an update settles open findings with their
+> ticks; it drops them, with the notice, only where the older text can't be read.
 
 *   **Author:** Sahil Chaddha
 *   **Status:** Built. Revised twice on 2026-11-28, after each of two

@@ -8,7 +8,9 @@
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 3 (section 3).** The cross on a mark
 > unticks every place of its value ("Untick Jane Roe") in place of removing it: the places stay listed,
 > drawn with a thin outline, each with a tick that takes them back. A marks row's arrows are "‹ 2 / 4 ›" at
-> the end of its line, and its type is changed and it is removed from its ⋯ menu. Findings are as before.
+> the end of its line, and its type is changed and it is removed from its ⋯ menu. **And slice 4:** the rows of
+> findings and of the gate have the same arrows. A finding's places left unticked stay on the page too,
+> outlined thinly, each with a tick.
 
 Four pieces of the owner's feedback of 2026-12-19 about the marks panel, the
 findings panel, the Stand-ins tab and the page view. In the owner's words:

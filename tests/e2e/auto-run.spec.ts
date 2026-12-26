@@ -103,7 +103,7 @@ test("a second run on a finished document opens an empty review, says that every
   await expect(findingsPanel(page)).toContainText(everythingMarked);
   await expect(findingRows(page)).toHaveCount(0);
   // The region still says how the first run ended until the second starts.
-  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is marked."]);
+  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is already in Marks."]);
   expect((await shown()).filter((text) => text !== "")).toEqual([]);
   await expect(approveButton(page)).toBeDisabled();
   await endEmptyReview(page, "Close");

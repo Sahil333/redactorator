@@ -125,7 +125,7 @@ test("a run that fails after its searched pages gave only a marked value opens a
   await expect(findingsPanel(page)).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
   await expect(notifications(page)).toHaveText("");
   // The panel's line is not read out there, so it is said as the run ends.
-  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched. Everything Auto found is marked.")).toHaveCount(1);
+  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched. Everything Auto found is already in Marks.")).toHaveCount(1);
   await endEmptyReview(page, "Close");
   await expect(marks(page)).toHaveCount(1);
   await expect(runButton(page)).toBeEnabled();
