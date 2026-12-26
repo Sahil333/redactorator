@@ -232,6 +232,9 @@ and the facade do that.
   the keyboard is one step. A
   `markSpread` amends every snapshot that holds its marks, so a mark and the
   places it spread to are one step (`index.ts:marksKeeping`).
+- A change of a row with marks and findings makes a step in each history, of one number (`isHalf`). Where
+  one of the two is gone, dropped as the oldest or ended with its document's marks, the other goes too, with every
+  step reached only through it (`history.ts:withWholeSteps`).
 - Undo and redo reach the wrapped slice only as a `restored` change, or in a
   review a `reviewRestored` one, which sets the changes of each stage still
   open (`history.ts:step`). Restoring keeps each mark's current `linkId`

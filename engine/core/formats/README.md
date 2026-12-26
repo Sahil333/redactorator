@@ -98,9 +98,8 @@ write project folders.
     "open", run, changes }`, the user's changes by finding key (`ticked`,
     `type` and `moves`, each move `{ edge, adds }` or `{ edge, removes }`, and
     `unticked`, the places unticked alone, by where they stand; `removed`, the places taken away with a
-    row removed under Marks, each with the key removed, which an earlier build drops, so the value is a
-    finding again there; `reach` and `more` are read and kept,
-    and nothing fills them), or
+    row removed, each with that row's key; `reach`, "here" for a row that does not spread; `more` is read and kept,
+    and nothing fills it), or
     `{ kind: "dropped", reason }`, `"reader-changed"` or `"text-changed"`
     (`DroppedReason`). A change holding `candidate` or `edge`, as an older
     build wrote it, makes the file one this build cannot read.
