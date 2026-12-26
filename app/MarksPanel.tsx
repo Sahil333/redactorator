@@ -4,7 +4,7 @@ import type { PageIndex } from "../engine/model/geometry";
 import { anchorOf } from "../engine/model/images";
 import { byPlace, firstPage, itemKey, markName, markPages, type Mark } from "../engine/model/marks";
 import { pagesLabel, pagesList, plural } from "./marks";
-import { markTypeLabel, type MarkTypeOption } from "../engine/model/markTypes";
+import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { partlyHiddenBy, type RowReach } from "../engine/model/places";
 import { PageLink } from "./PageLink";
 import { headingFocus } from "./PanelTabs";
@@ -15,7 +15,7 @@ import type { MarkFocus } from "./useMarks";
 import type { PanelTab } from "./usePanelTab";
 import { markRowId, showMark } from "./pageGeometry";
 import type { PanelWidth } from "./Splitter";
-import { TypePicker } from "./TypePicker";
+import { RowTypePicker } from "./TypePicker";
 
 export const marksPanelWidth: PanelWidth = { initial: 288, min: 240, max: 480 };
 
@@ -161,10 +161,63 @@ const listedMark = (place: Mark, ticked: boolean, lost: boolean): ListedPlace =>
   lost,
 });
 
+interface ItemPlacesProps extends Pick<ItemRowProps, "selected" | "partlyBy" | "lostPlaces" | "visible" | "texts" | "onNeedText" | "canMark" | "approved" | "onToggle"> {
+  readonly name: string;
+  readonly type: MarkType;
+  /** Its places in page order. */
+  readonly places: readonly Mark[];
+  /** Whether the row says that its value isn't spread. */
+  readonly notSpread: boolean;
+  /** Selects a place and shows it on its page. */
+  readonly onGo: (to: Mark) => void;
+}
+
+/** What acts on the place of that number in the row. */
+const onPlaceOf = (places: readonly Mark[], act: (place: Mark) => void) => (index: number) => {
+  const place = places[index];
+  if (place !== undefined) act(place);
+};
+
+/** The row's places: how many it has and hides, which opens their list, and the arrows through them. An approved document's rows open none. */
+function ItemPlaces(props: ItemPlacesProps) {
+  const { name, type, places, notSpread, onGo, selected, partlyBy, visible, approved } = props;
+  const [open, setOpen] = useState(false);
+  const hidden = places.filter(({ id }) => !visible.has(id)).length;
+  const list = approved || places.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) };
+  return (
+    <>
+      <div className="flex min-h-6 items-center gap-x-1 text-xs text-ink-muted">
+        <span className="sr-only">{markTypeLabel(type)} · </span>
+        <PlacesToggle name={name} words={hiddenText(places.length, hidden)} list={list} />
+        {notSpread && <NotSpread />}
+        <PlaceArrows name={name} count={places.length} at={selected && places.indexOf(selected)} page={selected && firstPage(selected.target)} onStep={onPlaceOf(places, onGo)} />
+      </div>
+      {partlyBy !== undefined && <p className="text-xs text-warn">Partly hidden by {markName(partlyBy)}</p>}
+      {list?.open === true && <ItemPlaceList {...props} />}
+    </>
+  );
+}
+
+/** Each place of the row with its own box. */
+function ItemPlaceList({ name, places, onGo, selected, lostPlaces, visible, texts, onNeedText, canMark, onToggle }: ItemPlacesProps) {
+  return (
+    <PlaceList
+      name={name}
+      places={places.map((place) => listedMark(place, !visible.has(place.id), lostPlaces.has(place.id)))}
+      at={selected && places.indexOf(selected)}
+      texts={texts}
+      onNeedText={onNeedText}
+      disabled={!canMark}
+      accent="accent-mark"
+      onToggle={onPlaceOf(places, onToggle)}
+      onShow={onPlaceOf(places, onGo)}
+    />
+  );
+}
+
 function ItemRow(props: ItemRowProps) {
   const { item, highlighted, selected, stays, lost, canMark, approved, typeOptions, onHighlight, onRetype, onLink, onRemove, onSelect, visible } = props;
   const [retyping, setRetyping] = useState(false);
-  const [open, setOpen] = useState(false);
   const [mark] = item;
   const hidden = item.filter(({ id }) => !visible.has(id)).length;
   const reach: RowReach = item.every((each) => each.reach === "here") ? "here" : "every";
@@ -182,10 +235,7 @@ function ItemRow(props: ItemRowProps) {
     onSelect(to.id);
     onHighlight(to.id);
   };
-  const at = selected && places.indexOf(selected);
-  const goTo = (index: number) => {
-    const to = places[index];
-    if (to === undefined) return;
+  const go = (to: Mark) => {
     choose(to);
     showMark(to.id);
   };
@@ -217,43 +267,19 @@ function ItemRow(props: ItemRowProps) {
             </div>
           )}
         </div>
-        <div className="flex min-h-6 items-center gap-x-1 text-xs text-ink-muted">
-          <span className="sr-only">{markTypeLabel(mark.type)} · </span>
-          <PlacesToggle name={name} words={hiddenText(item.length, hidden)} list={approved || item.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) }} />
-          {reach === "here" && !stays && <NotSpread />}
-          <PlaceArrows name={name} count={places.length} at={at} page={selected && firstPage(selected.target)} onStep={goTo} />
-        </div>
-        {props.partlyBy !== undefined && <p className="text-xs text-warn">Partly hidden by {markName(props.partlyBy)}</p>}
-        {open && !approved && item.length > 1 && (
-          <PlaceList
-            name={name}
-            places={places.map((place) => listedMark(place, !visible.has(place.id), props.lostPlaces.has(place.id)))}
-            at={at}
-            texts={props.texts}
-            onNeedText={props.onNeedText}
-            disabled={!canMark}
-            accent="accent-mark"
-            onToggle={(index) => {
-              const place = places[index];
-              if (place !== undefined) props.onToggle(place);
-            }}
-            onShow={goTo}
-          />
-        )}
+        <ItemPlaces {...props} name={name} type={mark.type} places={places} notSpread={reach === "here" && !stays} onGo={go} />
         <ItemOptions mark={mark} where={where} stays={stays} canMark={canMark} onLink={onLink} />
       </div>
       {retyping && (
-        <div className="absolute top-full right-4 z-10">
-          <TypePicker
-            options={typeOptions}
-            initial={mark.type}
-            onPick={(type) => {
-              setRetyping(false);
-              onRetype(type);
-            }}
-            onCancel={() => setRetyping(false)}
-          />
-        </div>
+        <RowTypePicker
+          options={typeOptions}
+          initial={mark.type}
+          onPick={(type) => {
+            setRetyping(false);
+            onRetype(type);
+          }}
+          onCancel={() => setRetyping(false)}
+        />
       )}
     </li>
   );

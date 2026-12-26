@@ -12,6 +12,7 @@ import {
   currentStep,
   documentId,
   firstProject,
+  inExplorer,
   letterA,
   letterB,
   markText,
@@ -19,12 +20,12 @@ import {
   openPdf,
   phaseBand,
   projectFolder,
+  RECORD,
   saved,
   show,
   storedJson,
-  writeStored,
-  RECORD,
   type PointBox,
+  writeStored,
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton, stopButton } from "./auto";
 import { failReadFromStart, fakeDetection } from "./fakes";
@@ -97,6 +98,8 @@ test("values to answer, a failed check, and a lost place hold In review, with Ap
   await saved(page);
   await failReadFromStart(page, `${await documentId(page, firstProject, "letter-b.pdf")}.json`, 3);
   await page.reload();
+  // The check has ended before letter-b.pdf is shown, which reads its files too and could take the read that fails.
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Couldn't check");
   await show(page, "letter-b.pdf");
   await expect(currentStep(page)).toContainText("Couldn't check");
 });

@@ -221,7 +221,7 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     findings files.
   - `readFindings(store, readerFolder, document)`: `StoredFindings`, each file
     parsed, or undefined when it is missing, can't be read or doesn't parse;
-    `readHits` reads the hits file alone. Writes and removals go through the
+    Writes and removals go through the
     Session's save queue (`../session/effects/save.ts`).
   - `modelFindingsFiles(readerFolder, document)`: the paths of the model
     stage's three files; `everyFindingsFile(readerFolder, document)`: all six,
