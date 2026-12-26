@@ -443,6 +443,11 @@ read, which settle nothing.
     nothing hides it here, it adds no visible place, and its key goes on `rejected`, so a later run starts it
     unticked. Once a place of it is hidden here, the approval completes the row, so the unticked places are
     left visible.
+*   **Every place of a value hidden here is in one of the lists** once its findings are settled, also one that
+    stands inside a mark of another value, so an approval of the same text adds nothing. What the user
+    unticked stays so under such a mark.
+*   **An untick never widens a row** that reaches only here.
+*   **Where two rows read as one value at one place** and one of them is unticked, the place is left visible.
 *   **An Accept that changes `marks` or `visible`** is one step of undo, which takes both back.
 
 Findings belong to the last run. **Whatever would end them settles them first:** Run Auto again, an approval,
@@ -459,7 +464,8 @@ them end them without.
     is prepared again. The other places of each value are found in that text, which needs no worker. Then
     `marks`, `visible` and `draft.start` are placed on the new text as marks are today. A document that
     settles anything gets a draft. An approved one, with no draft, has its leftover findings deleted, not
-    settled. If the older text can't be read, the findings are dropped with the notice. A model stage the
+    settled. If the older text, the findings or their ticks can't be read, the findings are dropped with the
+    notice; a read that fails stops the update, to be tried again. A model stage the
     update cut off settles the pages it read, and still says which it did not. The older reader's files stay
     until the record names the new tag, so an update cut short settles again.
 *   **Files left behind** by a tab that closed after an approval are deleted when a document with no draft

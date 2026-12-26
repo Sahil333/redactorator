@@ -4,7 +4,7 @@
 import type { Stage } from "./detection";
 import type { PageText } from "./document";
 import { edgePagesOf } from "./edges";
-import { moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
+import { everyPlace, moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex } from "./geometry";
 import { itemKey, markedAgain, markKey, type Mark, type MarkSource, type TextTarget } from "./marks";
 import { placesFinder, type KeyPlaces } from "./match";
@@ -78,35 +78,34 @@ interface StagePlaces {
   readonly shown: readonly Unticked[];
 }
 
-/** Every place of `findings` by its tick; undefined when one can't be built from `pages`. An unticked one is as found, and a merged one is its parts (docs/designs/phased-workbench.md, section 6). */
-function stagePlaces(pages: Texts, findings: readonly Finding[], source: MarkSource): StagePlaces | undefined {
+/**
+ * Every place of `findings` by its tick, and the places the user unticked in the review that a mark
+ * of another value covers now: the unticked ones of `whole`, the same findings with no mark in the
+ * document and no value that starts unticked. Undefined when one can't be built from `pages`. An unticked one is as found,
+ * and a merged one is its parts (docs/designs/phased-workbench.md, section 6).
+ */
+function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly Finding[], source: MarkSource): StagePlaces | undefined {
   const hidden: Settling[] = [];
   const shown: Unticked[] = [];
-  let whole = true;
-  for (const finding of findings) {
-    const at = (place: FindingPlace): Settling[] => {
-      const target = textTarget(pages, [place]);
-      if (typeof target !== "string") return [{ target, key: markKey({ target }), place, finding, source }];
-      whole = false;
-      return [];
-    };
-    for (const [index, place] of finding.places.entries()) {
-      const span = finding.spans[index] ?? place;
-      if (finding.ticks[index] === true) {
-        hidden.push(...at(span));
-        continue;
-      }
+  let isBuilt = true;
+  const at = (finding: Finding, place: FindingPlace): Settling[] => {
+    const target = textTarget(pages, [place]);
+    if (typeof target !== "string") return [{ target, key: markKey({ target }), place, finding, source }];
+    isBuilt = false;
+    return [];
+  };
+  for (const finding of findings) for (const { span, ticked } of everyPlace(finding)) if (ticked) hidden.push(...at(finding, span));
+  for (const finding of [...findings, ...whole]) {
+    for (const [index, { place, span, ticked }] of everyPlace(finding).entries()) {
+      if (ticked) continue;
       const parts = finding.parts[index] ?? [];
       const isAsFound = parts.length === 0 && span.start === place.start && span.end === place.end;
-      const [now] = isAsFound ? [] : at(span);
-      for (const each of (parts.length === 0 ? [place] : parts).flatMap(at)) shown.push({ ...each, moreOff: false, ...(now && { now }) });
-    }
-    for (const [index, place] of finding.more.entries()) {
-      if (finding.moreTicks[index] === true) hidden.push(...at(place));
-      else shown.push(...at(place).map((each) => ({ ...each, moreOff: moreOff(finding) })));
+      const [now] = isAsFound ? [] : at(finding, span);
+      const isMore = index >= finding.places.length;
+      for (const each of parts.length === 0 ? [place] : parts) shown.push(...at(finding, each).map((left) => ({ ...left, moreOff: isMore && moreOff(finding), ...(now && { now }) })));
     }
   }
-  return whole ? { hidden, shown } : undefined;
+  return isBuilt ? { hidden, shown } : undefined;
 }
 
 /**
@@ -130,7 +129,8 @@ export function settle(input: SettleInput): Settled {
   const settled: StagePlaces[] = [];
   const unreadable: Stage[] = [];
   for (const each of input.stages) {
-    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, findingsOf(each, texts, standing, others), sources[each.stage]) : undefined;
+    const against = (document: typeof standing) => findingsOf(each, texts, document, others);
+    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: [], rejected: [] }), sources[each.stage]) : undefined;
     if (places === undefined) unreadable.push(each.stage);
     else settled.push(places);
   }
@@ -149,10 +149,12 @@ export function settle(input: SettleInput): Settled {
   const every = reachingEvery({ marks, visible });
   const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...made.map(itemKey)]);
   const isWaiting = ({ key }: Settling) => key !== undefined && asked.has(key) && !spreading.has(key);
-  const leave = (each: Settling, reach?: Mark["reach"]) => {
+  // An untick doesn't widen a row that reaches only here.
+  const onlyHere = new Set([...marks, ...visible].map(itemKey).filter((key) => !every.has(key) && !spreading.has(key)));
+  const leave = (each: Settling, isJoining = false) => {
     // A hand mark of the value may hold the place as found, though not as its moved edges make it.
     const isHidden = holds(standing.marks, each.target) || holds(made, each.target);
-    if (!isHidden && !holds(standing.visible, each.target) && !holds(left, each.target)) left.push({ ...markOf(each), ...(reach && { reach }) });
+    if (!isHidden && !holds(standing.visible, each.target) && !holds(left, each.target)) left.push({ ...markOf(each), ...((isJoining || (each.key !== undefined && onlyHere.has(each.key))) && { reach: "here" }) });
   };
   // Of the values another row ticks, an unticked place is listed too, though nothing of them is hidden in the end.
   const wanted = new Set([...spreading, ...ticked.flatMap(({ key }) => key ?? [])]);
@@ -160,7 +162,7 @@ export function settle(input: SettleInput): Settled {
     if (each.now?.key !== undefined && wanted.has(each.now.key)) leave(each.now);
     if (isWaiting(each)) continue;
     // `joinUnticked` reads this: a place that joins the row later joins it unticked too.
-    leave(each, each.moreOff && each.key !== undefined && spreading.has(each.key) ? "here" : undefined);
+    leave(each, each.moreOff && each.key !== undefined && spreading.has(each.key));
   }
   for (const [key, one] of new Map(hidden.map((each) => [each.key, each]))) {
     if (key === undefined || !spreading.has(key)) continue;

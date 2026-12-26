@@ -226,6 +226,18 @@ test("a reader change whose older text can't be read drops each findings review 
   await expect(droppedNotice(page)).toHaveCount(0);
 });
 
+test("a reader change keeps no finding whose ticks can't be read: the review is dropped with its notice, and marks nothing", async ({ page }) => {
+  await reviewWithOneUntick(page);
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
+  await goHome(page);
+  await writeStored(page, await findingsFile(page, firstProject, document, "state"), "{ damaged");
+  await storeUnderOlderReader(page, firstProject);
+  await openProject(page, firstProject);
+  await show(page, "auto-pages.pdf");
+  await expect(droppedNotice(page)).toContainText(readerChanged);
+  await expect(marks(page)).toHaveCount(0);
+});
+
 test("a project renamed after a reader change whose older text can't be read still shows the notice when its document is opened, and no run has started", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);

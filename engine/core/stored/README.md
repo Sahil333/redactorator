@@ -114,8 +114,8 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     written last, holding the path and hash it came from. From a format-4 record
     another reader's build wrote last, that build's findings are settled the
     same way, and the record names this build's tag. An approved document's
-    are left-overs, and are not settled. Where the older text can't be read
-    the notice of kind `dropped`, reason `reader-changed`, takes their place;
+    are left-overs, and are not settled. Where the older text, the
+    findings or their ticks can't be read the notice of kind `dropped`, reason `reader-changed`, takes their place;
     a model stage the update cut off leaves its hits file with no hits, which
     opens as the notice of the pages it did not read. The other reader's
     files stay, so an update cut short settles again. With `noticing`, as the

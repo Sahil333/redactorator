@@ -207,6 +207,21 @@ describe("settle", () => {
     expect([after.marks, said(after.visible)]).toEqual([[], [...saidOf(texts, "Whitlock", 0), ...saidOf(texts, "Dana Whitlock", 0)]]);
   });
 
+  test("a place unticked in the review stays readable under a hand mark of another value, once that mark is unticked", () => {
+    const texts = [line("Will Harper came. Will signed.")];
+    const harper = markOf(texts, 1, "Will Harper");
+    const { marks, visible } = settled(texts, [stage([hitOf(texts, "Will", 1)], { will: { ticked: true, unticked: [placeOf(texts, "Will", 0)] } })], { marks: [harper] });
+    expect([said(marks), said(visible)]).toEqual([saidOf(texts, "Will", 1), saidOf(texts, "Will", 0)]);
+    expect(approvedText(texts, marks, [...visible, harper])).toEqual(["Will Harper came. ████ signed."]);
+  });
+
+  test("unticking a finding leaves a row that reaches only here so", () => {
+    const only = markOf(will, 1, "Will", 0, { reach: "here" });
+    const { marks, visible } = settled(will, [stage(willHits.slice(1), { will: { ticked: false } })], { marks: [only] });
+    expect([marks, visible.length, visible.every(({ reach }) => reach === "here")]).toEqual([[], 4, true]);
+    expect(approvedText([...will, line("Then will too.")], [only], visible)[2]).toBe("Then will too.");
+  });
+
   test("a stage whose hits no longer read settles nothing, and the other does", () => {
     const wrong = { ...hitOf(will, "Will", 0), text: "Bill" };
     const patterns: StageFindings = { ...stage([hitOf(will, "sign")]), stage: "patterns" };

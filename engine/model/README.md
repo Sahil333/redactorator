@@ -202,7 +202,8 @@ resolver.
   unticked one a visible place as it was found, a merged one its parts, and for the longer text too
   where that is hidden elsewhere in the document. Ids follow the highest of both lists, and `source`
   is the stage's. An unticked value in `asked`, and hidden nowhere here, adds no visible place and is
-  `rejected`. A stage whose hits no longer read is `unreadable` and settles nothing. A lost mark or
+  `rejected`. Every place of a value it hides ends in one of the two lists, also one inside a mark of
+  another value, and an untick holds there too. A stage whose hits no longer read is `unreadable` and settles nothing. A lost mark or
   place holds nothing. `askedHere(project, document)`: the values the document's gate asks about. `resolvedAgainst`: what a
   document's findings are resolved against, in the review as at Accept. `withSettled`: the document with
   what they settled to, for Accept and for an update.

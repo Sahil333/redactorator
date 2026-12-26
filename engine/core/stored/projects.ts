@@ -43,10 +43,9 @@ import type { Refusal } from "../../api/errors";
 import type { LockPort } from "../ports";
 import { sha256 } from "../hash";
 import type { Store } from "../../storage/store";
-import { parseState, stateJson, type FindingsState } from "../formats/findings";
-import { everyFindingsFile, findingsFiles, modelFindingsFiles, readHits, readParsed, type FindingsFormat } from "./findings";
-import { modelHitsJson } from "../formats/modelFindings";
-import { readModelHits } from "./modelFindings";
+import { parseHits, parseState, stateJson, type FindingsState } from "../formats/findings";
+import { everyFindingsFile, findingsFiles, modelFindingsFiles, readParsed, type FindingsFormat } from "./findings";
+import { modelHitsJson, parseModelHits } from "../formats/modelFindings";
 
 const SETTINGS_FILE = `${RECORDS_FOLDER}/settings.json`;
 /**
@@ -212,17 +211,23 @@ async function oldTexts(store: Store, folder: string, source: ProjectSource, doc
   return stored === undefined || typeof stored === "string" ? undefined : stored.pages;
 }
 
+/** The file at `path` parsed: undefined when there is none, "damaged" when it doesn't parse. A read that fails throws, so the update stops, to be tried again. */
+async function readWhole<T>(store: Store, path: string, parse: (text: string) => T | undefined): Promise<T | "damaged" | undefined> {
+  const file = await store.read(path);
+  return file === undefined ? undefined : (parse(decoder.decode(file)) ?? "damaged");
+}
+
 /** The user's changes in a stored review: none of another run's, so unticks never carry into a run the user didn't review. */
-const changesOf = (state: FindingsState | undefined, run: string): ReadonlyMap<string, FindingChange> => (state?.kind === "open" && state.run === run ? state.changes : new Map());
+const changesOf = (state: FindingsState | "damaged" | undefined, run: string): ReadonlyMap<string, FindingChange> => (typeof state === "object" && state.kind === "open" && state.run === run ? state.changes : new Map());
 
 /**
  * `document` with its open findings settled, as an update to this build's reader takes the project
  * over (docs/designs/phased-workbench.md, section 6): those the reader folder `other` holds in
- * `format`, on the text that reader stored, which `texts` reads only when there are some. A document that settles anything gets a
- * draft. A stage whose findings can't be settled leaves its notice in `own`, this build's folder,
+ * `format`, on the text that reader stored, which `texts` reads only when there are some. A document
+ * that settles anything gets a draft. A stage whose findings, ticks or text can't be read leaves its notice in `own`, this build's folder,
  * which keeps no other findings file of the document; a model stage the update cut off leaves its
  * record of the pages it read, so its own notice still says which it did not. `other`'s files stay,
- * so an update cut short settles again.
+ * so an update cut short, as by a read that fails, settles again.
  */
 async function withFindingsSettled(
   store: Store,
@@ -236,19 +241,22 @@ async function withFindingsSettled(
   if (phaseOf(document) === "approved") return document;
   const from = { patterns: findingsFiles(other, document.id, format), model: modelFindingsFiles(other, document.id, format) };
   const [hits, state, modelHits, modelState] = await Promise.all([
-    readHits(store, other, document.id, format),
-    readParsed(store, from.patterns.state, parseState),
-    readModelHits(store, other, document.id, format),
-    readParsed(store, from.model.state, parseState),
+    readWhole(store, from.patterns.hits, parseHits),
+    readWhole(store, from.patterns.state, parseState),
+    readWhole(store, from.model.hits, parseModelHits),
+    readWhole(store, from.model.state, parseState),
   ]);
-  const open: StageFindings[] = [
-    ...(hits === undefined ? [] : [{ stage: "patterns" as const, hits: hits.hits, changes: changesOf(state, hits.run) }]),
-    ...(modelHits === undefined ? [] : [{ stage: "model" as const, hits: modelHits.hits, changes: changesOf(modelState, modelHits.run), owned: modelHits.owned }]),
-  ];
-  if (open.length === 0) return document;
-  const texts = await read();
+  if (hits === undefined && modelHits === undefined) return document;
   const into = { patterns: findingsFiles(own, document.id), model: modelFindingsFiles(own, document.id) };
   const dropped = (stage: Stage, reason: DroppedReason) => store.write(into[stage].state, stateJson({ kind: "dropped", reason }));
+  // A review whose ticks can't be read is not settled: its unticked values would be hidden.
+  const open: StageFindings[] = [];
+  if (hits === "damaged" || (hits !== undefined && state === "damaged")) await dropped("patterns", "reader-changed");
+  else if (hits !== undefined) open.push({ stage: "patterns", hits: hits.hits, changes: changesOf(state, hits.run) });
+  if (modelHits === "damaged" || (modelHits !== undefined && modelState === "damaged")) await dropped("model", "reader-changed");
+  else if (modelHits !== undefined) open.push({ stage: "model", hits: modelHits.hits, changes: changesOf(modelState, modelHits.run), owned: modelHits.owned });
+  if (open.length === 0) return document;
+  const texts = await read();
   if (texts === undefined) {
     for (const { stage } of open) await dropped(stage, "reader-changed");
     return document;
@@ -258,7 +266,7 @@ async function withFindingsSettled(
   const lost = new Set([...document.marks, ...document.visible].filter(isLost).map(({ id }) => id));
   const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, rejected: document.rejected, lost, asked: askedHere(project, document) });
   for (const stage of settled.unreadable) await dropped(stage, "text-changed");
-  if (modelHits !== undefined && modelHits.ended === undefined && !settled.unreadable.includes("model")) await store.write(into.model.hits, modelHitsJson({ ...modelHits, hits: [] }));
+  if (typeof modelHits === "object" && modelHits.ended === undefined && open.some(({ stage }) => stage === "model") && !settled.unreadable.includes("model")) await store.write(into.model.hits, modelHitsJson({ ...modelHits, hits: [] }));
   if (settled.marks.length + settled.visible.length + settled.rejected.length === 0) return document;
   return withSettled(withDraft(document), settled);
 }
