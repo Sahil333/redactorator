@@ -23,7 +23,7 @@ test("a run with every pack loaded searches the 100 pages and offers their findi
 
   const started = Date.now();
   await runButton(page).click();
-  await expect(valuesPanel(page)).toBeVisible({ timeout: 4 * limit });
+  await expect(page.getByRole("button", { name: "Run Auto again", exact: true })).toBeVisible({ timeout: 4 * limit });
   const took = Date.now() - started;
   test.info().annotations.push({ type: "run took", description: `${took} ms` });
 

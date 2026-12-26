@@ -428,6 +428,7 @@ test("the switch is two icon radio buttons named on hover and for a screen reade
   await page.setViewportSize({ width: 1280, height: 720 });
   await openApp(page);
   await openPdf(page, oneWordPdf);
+  await pastAuto(page);
   await saved(page);
   const banner = page.getByRole("banner");
   const output = banner.getByRole("radiogroup", { name: "Output" });

@@ -91,6 +91,8 @@ interface TopBarProps {
   /** Undefined while no document is open. */
   readonly history: History | undefined;
   readonly editing: Editing | undefined;
+  /** The open document's, also before its pages show, which says which controls do; undefined while none is open. */
+  readonly standing: Pick<Editing, "phase" | "isRunning" | "away"> | undefined;
   readonly versions: Versions | undefined;
   readonly auto: Auto;
   readonly choices: Omit<ComponentProps<typeof ChoicesButton>, "card" | "belowBand">;
@@ -351,12 +353,12 @@ interface Shown {
  * band's at Auto and while a run goes. With another kind of tab in front, which has no band's
  * buttons, or none open, the bar holds them, as they can still be pressed or say why not.
  */
-function shownIn(editing: Editing | undefined): Shown {
+function shownIn(standing: TopBarProps["standing"]): Shown {
   const every: Shown = { run: true, choices: true, tools: true, history: true, output: true };
-  if (editing === undefined || (editing.away && editing.phase !== "approved")) return every;
-  if (editing.phase === "approved") return { run: false, choices: false, tools: false, history: false, output: true };
-  if (editing.isRunning) return { ...every, run: false, choices: false };
-  return editing.phase === "auto" ? { run: false, choices: true, tools: true, history: false, output: false } : every;
+  if (standing === undefined || (standing.away && standing.phase !== "approved")) return every;
+  if (standing.phase === "approved") return { run: false, choices: false, tools: false, history: false, output: true };
+  if (standing.isRunning) return { ...every, run: false, choices: false };
+  return standing.phase === "auto" ? { run: false, choices: true, tools: true, history: false, output: false } : every;
 }
 
 /** Whether the project's changes are stored. */
@@ -374,13 +376,13 @@ interface PhaseGroupProps extends TopBarProps {
 }
 
 /** Auto, what it looks for, and marking by hand. */
-function MarkingGroup({ shown, auto, choices, editing, history }: PhaseGroupProps) {
+function MarkingGroup({ shown, auto, choices, standing, editing, history }: PhaseGroupProps) {
   if (!shown.run && !shown.choices && !shown.tools) return null;
   return (
     <>
       <Group>
         {shown.run && <RunButton place="bar" auto={auto} />}
-        {shown.choices && <ChoicesButton {...choices} card={auto.card} belowBand={editing?.phase === "auto" && !editing.away} />}
+        {shown.choices && <ChoicesButton {...choices} card={auto.card} belowBand={standing?.phase === "auto" && !standing.away} />}
         {editing && shown.tools && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
         {history && shown.history && <HistoryButtons history={history} />}
       </Group>
@@ -415,7 +417,7 @@ function OutputGroup({ shown, mode, onMode, editing, restoring, versions, labell
  */
 export function TopBar(props: TopBarProps) {
   const { labelling, restoring, auto } = props;
-  const shown = shownIn(props.editing);
+  const shown = shownIn(props.standing);
   return (
     <header className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5 max-[1400px]:gap-x-2 ${labelling ? "" : "min-[1280px]:flex-nowrap"}`}>
       <Logo />

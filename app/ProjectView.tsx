@@ -332,6 +332,8 @@ function useEditing(
   return {
     values,
     history,
+    // From the start, so no control shows that its phase takes away once its pages do.
+    standing: editing,
     editing: shown && editing,
     tool,
     cleaned,
@@ -351,12 +353,13 @@ function editingOf(
   document: ProjectDocument | undefined,
   controls: Pick<Editing, "tool" | "onTool" | "away" | "busy" | "isRunning" | "onExportLabels">,
   cleaned: Editing["cleaned"],
-): Editing {
+): Editing | undefined {
+  if (document === undefined) return undefined;
   return {
     ...controls,
     markingOff: controls.away || cleaned.shown,
     cleaned,
-    phase: document === undefined ? "auto" : shownPhaseOf(document),
+    phase: shownPhaseOf(document),
   };
 }
 
@@ -808,7 +811,7 @@ export function ProjectView(props: ProjectViewProps) {
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
   const { approved, onApproved } = useApprovedNotice(documents);
-  const { values, history, editing, tool, cleaned, labels, warning, said, images, autoOff, find, locked, band } = useEditing(
+  const { values, history, standing, editing, tool, cleaned, labels, warning, said, images, autoOff, find, locked, band } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents, refuse: failure.failed },
     settings,
@@ -843,6 +846,7 @@ export function ProjectView(props: ProjectViewProps) {
         canAdd={can.add}
         onAdd={adder.add}
         history={history}
+        standing={standing}
         editing={editing}
         versions={versions}
         auto={auto}

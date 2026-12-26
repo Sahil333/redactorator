@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, dear, drawBox, eyeButton, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox, approveButton, changeType, valuesPanel } from "./app";
+import { addType, dear, drawBox, eyeButton, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox, approveButton, changeType, valuesPanel, pastAuto } from "./app";
 
 const picker = (page: Page) => page.getByRole("combobox", { name: "Type for this mark" });
 const marksPanel = (page: Page) => valuesPanel(page);
@@ -41,7 +41,8 @@ test("clicking outside the type picker, or tabbing out of it, makes no mark", as
   await expect(picker(page)).toHaveCount(0);
 
   await expect(marksPanel(page)).toContainText("Run Auto, or select text to mark it.");
-  // With no marks, the eye still checks the file, and the document can be approved as preparation left it.
+  // With no marks, once past Auto, the eye still checks the file, and the document can be approved as preparation left it.
+  await pastAuto(page);
   await expect(eyeButton(page)).toBeEnabled();
   await expect(approveButton(page)).toBeEnabled();
 });
@@ -249,10 +250,11 @@ test("a typed name that is part of a built-in type's name is added through its o
   await changeType(marksPanel(page), "Change type of Jane Roe on page 1");
   await addType(page, "Card");
   await changeType(marksPanel(page), "Change type of Dear on page 1");
-  await picker(page).fill("card");
+  const retyping = page.getByRole("combobox", { name: "Type for Dear" });
+  await retyping.fill("card");
   await expect(list.getByRole("option")).toHaveText(["Payment card", "Card"]);
   await expect(list.getByRole("option", { name: "Card", exact: true, selected: true })).toBeVisible();
-  await picker(page).press("Enter");
+  await retyping.press("Enter");
   await expect(row(page, "Dear")).toContainText("Card · 1 place");
   await expect(row(page, "Dear")).not.toContainText("Payment");
 });
