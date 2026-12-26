@@ -291,7 +291,8 @@ parts into the published `SessionState`.
   (`facade.ts:close`).
 - Each mark made from now on records its `source`: `manual` for a hand mark,
   `pattern` or `model` for a finding that settled, `project` for Hide at the gate.
-- `marks.remove` takes a row away, every place of it, hidden or left visible; from slice 3 it adds no
+- `marks.remove` takes a row away, every place of it, hidden or left visible, and what the open
+  reviews have of its value, until the next run (`effects/findings.ts:removed`); from slice 3 it adds no
   key to `shown`, so a value hidden in another document is proposed again. Keys already in `shown`
   still count as answers, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
 - `marks.setHidden` and `marks.setReach` pass the gate as `mark`, so an approved document takes

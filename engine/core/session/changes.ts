@@ -249,7 +249,7 @@ export type SessionChange =
     }
   | { readonly type: "reviewUndo"; readonly document: DocumentId }
   | { readonly type: "reviewRedo"; readonly document: DocumentId }
-  /** What an undo or redo in a findings review brings back; history passes it to the findings slice. */
+  /** The user's changes in a document's findings reviews as an undo or redo brings them back, which history passes to the findings slice, or as a row removed under Marks, or that undone, leaves them. */
   | { readonly type: "reviewRestored"; readonly document: DocumentId; readonly edits: ReviewEdits }
   /** The resolver's findings for a stage's open findings review. */
   | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[] }

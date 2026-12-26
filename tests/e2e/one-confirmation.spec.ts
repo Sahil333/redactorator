@@ -31,6 +31,7 @@ import {
   projectFolder,
   proposalGate,
   RECORD,
+  removeMark,
   saved,
   setMode,
   show,
@@ -441,6 +442,60 @@ test("an empty Findings tab goes away once the run has ended, with a line that s
   await expect(messageWith(page, everythingMarked)).toHaveCount(1);
   await undoButton(page).click();
   await expect(finding(page, "Dana Whitlock")).toBeVisible();
+});
+
+test("Remove under Marks takes a value Auto found away for good: it is no finding again, also after a reload, until the next run; Undo brings the row back", async ({ page }) => {
+  await openLease(page, { hits: leaseHits }, [lease, note]);
+  await show(page, "will-note.pdf");
+  await markWord(page, note, "Will");
+  await approve(page, asks());
+  await show(page, "will-lease.pdf");
+  await runAuto(page);
+  // As the owner met it: the only value left in Findings is unticked and hidden in another document.
+  await rowBox(page, "Will").uncheck();
+  await runAuto(page);
+  await expect(findingRows(page)).toHaveCount(1);
+  await tab(page, "Marks").click();
+  await proposalGate(page).getByRole("button", { name: /^Keep Will visible|^Keep visible/ }).first().click();
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(approveButton(page)).toBeEnabled();
+
+  await removeMark(row(page, "Will"), /^Remove /);
+  await expect(row(page, "Will")).toHaveCount(0);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  // The other document's question is back, under Marks, where the user is.
+  await expect(proposalGate(page)).toContainText("11 places");
+  await undoButton(page).click();
+  await expect(row(page, "Will")).toContainText("left visible");
+  await expect(proposalGate(page)).toHaveCount(0);
+  // Undone too, Keep visible gives the finding back.
+  await undoButton(page).click();
+  await expect(finding(page, "Will")).toBeVisible();
+  const redo = page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
+  await redo.click();
+  await redo.click();
+  await expect(proposalGate(page)).toContainText("11 places");
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await saved(page);
+  await page.reload();
+  await show(page, "will-lease.pdf");
+  await expect(proposalGate(page)).toContainText("11 places");
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await runAuto(page);
+  await expect(finding(page, "Will")).toBeVisible();
+});
+
+test("a value marked by hand that Auto found too is not hidden once its row is removed: its value is in the approved file", async ({ page }) => {
+  await openLease(page);
+  await markWord(page, lease, "Hasan Rizvi");
+  await runAuto(page);
+  await tab(page, "Marks").click();
+  await removeMark(row(page, "Hasan Rizvi"), /^Remove /);
+  await tab(page, "Findings").click();
+  await expect(finding(page, "Hasan Rizvi")).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(3);
+  await approve(page, /3 values hidden/);
+  await lostOnly(lease, await downloadVersionFile(page), at(lease, "Will", "will", "Flat 2", "Dana Whitlock"));
 });
 
 test("the box above the list says none of what Auto found: every value stays listed, unticked, after approving, and nothing is hidden", async ({ page }) => {

@@ -47,6 +47,7 @@ import {
   openWithModel,
   preparedHits,
   recordAnnouncements,
+  runAuto,
   runButton,
   sectionHeader,
   settle,
@@ -181,7 +182,7 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
   ]);
 });
 
-test("Mark all on a found value takes its row off Findings; undo and its row's Remove each bring it back with its tick, type and edges, and the mark's cross leaves its places visible", async ({ page }) => {
+test("Mark all on a found value takes its row off Findings; undo brings it back with its tick, type and edges, its row's Remove does not, and the mark's cross leaves its places visible", async ({ page }) => {
   await namesRun(page, { 0: [rizvi, shams], 1: [rizvi], 2: [rizvi] });
   await rowOf(page, "Rizvi").getByRole("button", { name: "Change the type of Rizvi" }).focus();
   await page.keyboard.press("Enter");
@@ -227,7 +228,9 @@ test("Mark all on a found value takes its row off Findings; undo and its row's R
 
   await markIt();
   await removeMark(markRow(page, "Hasan Rizvi"), /^Remove mark Hasan Rizvi/);
-  await isBack();
+  await expect(markRow(page, "Hasan Rizvi")).toHaveCount(0);
+  await expect(tab(page, "Findings")).toHaveText("Findings 2");
+  await expect(tab(page, "Marks")).toHaveAttribute("aria-selected", "true");
   await undo(page, "remove Hasan Rizvi");
   await expect(rowOf(page, "Rizvi")).toHaveCount(0);
 });
@@ -250,7 +253,7 @@ test("a finding widened over a hand mark stays listed, and once settled hides th
   ]);
 });
 
-test("the last finding marked by hand takes the Findings tab away; it is back after Undo, and after a reload once the mark is removed", async ({ page }) => {
+test("the last finding marked by hand takes the Findings tab away; it is back after Undo, and once the mark is removed only with the next run", async ({ page }) => {
   await fakeDetection(page, preparedHits, [[account, "us-bank-account", labelled]]);
   await openApp(page);
   await openPdf(page, edgesPdf);
@@ -270,6 +273,9 @@ test("the last finding marked by hand takes the Findings tab away; it is back af
   await expect(markRow(page, account)).toContainText("3 places");
   await noTabs();
   await removeMark(markRow(page, account), /^Remove mark/);
+  await expect(markRow(page, account)).toHaveCount(0);
+  await noTabs();
+  await runAuto(page);
   await expect(rowOf(page, account)).toHaveAttribute("data-places", "3");
   await expect(tickOf(page, account)).toBeChecked();
   await markAll(page, account, "Person");
@@ -290,7 +296,7 @@ test("a value marked before the model reaches its page is not listed, and is onc
   await expect(tickOf(page, "Priya Natarajan")).toBeChecked();
 });
 
-test("a mark from before the run can be retyped during the review, and once removed its value is in Findings; undo reaches the steps from before the run", async ({ page }) => {
+test("a mark from before the run can be retyped during the review, and once removed its value is not in Findings either; undo reaches the steps from before the run", async ({ page }) => {
   await edgesReview(page, async () => {
     await markText(page, 1, [120.7, 79.1, 177.4, 95.6], "Person");
     await markText(page, 1, ref, "Redacted");
@@ -304,11 +310,10 @@ test("a mark from before the run can be retyped during the review, and once remo
   await markRow(page, account).getByRole("link").focus();
   await page.keyboard.press("Delete");
   await expect(markRow(page, account)).toHaveCount(0);
-  // Focus goes on in the marks, not to the finding that came back.
+  // Focus goes on in the marks.
   await expect(markRow(page, "Ref").getByRole("link")).toBeFocused();
-  await tab(page, "Findings").click();
-  await expect(rowOf(page, account)).toHaveAttribute("data-places", "3");
-  await expect(tickOf(page, account)).toBeChecked();
+  await expect(tab(page, "Findings")).toHaveText("Findings 1");
+  await expect(rowOf(page, account)).toHaveCount(0);
 
   await undo(page, `remove ${account}`);
   await undo(page, `type of ${account}`);
@@ -316,6 +321,8 @@ test("a mark from before the run can be retyped during the review, and once remo
   await undo(page, `mark ${account}`);
   await expect(undoButton(page)).toBeDisabled();
   await expect(tab(page, "Marks")).toHaveText("Marks 0");
+  // With the hand mark undone too, what Auto found there is a finding again.
+  await expect(tab(page, "Findings")).toHaveText("Findings 2");
 });
 
 test("undo and redo take ticks and marks in turn, a new step of either clears the redo of both, and a mark between two presses on an edge parts them", async ({ page }) => {

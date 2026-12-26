@@ -359,7 +359,9 @@ One panel takes the place of the findings panel and the marks panel. A row is on
     ("Tick Jane Roe"): with no place hidden, in a row that reaches every place, it takes them all back; else
     that place alone. The row's box ticks or unticks all of them, and one place alone is unticked in the
     row's list of places. Ticking and unticking never move a row.
-7.  **Remove,** in the menu of a row with no finding, takes the row away with all its places.
+7.  **Remove,** in the menu of a row with no finding, takes the row away with all its places. What an open run
+    found of that value goes with it: it is no finding again before the next run, and Undo brings the row back
+    (owner, 26 December 2026, after trying slice 5). A value hidden in another document is asked about again.
 8.  **Overlaps.** An unticked place holds back only its own value. Where a ticked value overlaps it, hiding
     wins, and the unticked row says "Partly hidden by Dana Whitlock".
 9.  **Lost places** are listed as lost. Unticking or removing a lost mark lifts the block on approval. A lost
@@ -391,8 +393,8 @@ An unticked place shows on the page with the thin outline.
     search can be unfinished or fail.
 *   **What is unticked is one list,** by place, compared by overlap (`unticked`). Unticking "9 more places"
     lists each of them, as one step, so a place stays unticked when the model finds it itself later.
-*   **A row stays while any place of its value is left:** in neither `marks` nor `visible`, and not taken into
-    a merge. With no found place left, its line counts the others.
+*   **A row stays while any place of its value is left:** in neither `marks` nor `visible`, not taken into
+    a merge, and not removed with its row (rule 7). With no found place left, its line counts the others.
 *   **The row's box, and the box for all findings,** set every place and clear single unticks. A dash shows
     while only some are ticked. The cross on the page unticks every place; the tick on an unticked place
     takes them all back while none is ticked, else that place alone.
@@ -723,6 +725,7 @@ project-4.json     today's fields, version 4, and
   hidden value     today's, and documents: DocumentId[]
   removed file     today's, and lastVersion?: number
 a finding's change today's, and unticked?: FindingPlace[]    places found, and more places
+                   removed?: (FindingPlace and key)[]        taken away with a removed row (slice 5)
                    reach?: "here";  more?: false             read and kept; nothing fills them
 version.json       number;  approved;  reader;  build;  appearance;  pages: { width, height }[]
                    marks;  visible;  shown;  removed: RemovalKind[];  warnings: CheckReport
@@ -1217,6 +1220,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 
 | After the review of slice 4 (26 December 2026) | One list of unticked places in place of a flag for "more places". The engine searches, not the PDF worker. A row stays while any place of its value is left. A place that joins later joins unticked where its more places are. An unticked finding settles as found, a merge as its parts. Unticking does not answer the gate. An Accept is one step of undo, and its undo takes back what was left visible too. A finding's other places can be unticked one by one now, not only from slice 6 |
 
+| After the owner tried slice 5 (26 December 2026) | Remove under Marks takes a value Auto found away too, until the next run. Before, it came back as a finding, ticked if it had been, and the Findings tab came to the front |
 | After the review of slice 5 (26 December 2026) | The gate knows about findings: a ticked one answers, an unticked one does not. A second run settles, saves, deletes and starts, in that order. Cancel in the approval's dialog changes nothing. The preview has a count of its own and can be used while Auto runs. An empty Findings tab goes away. The box above the list is how the user says "none of what Auto found". A lost mark whose text a ticked finding marks again holds nothing back. A notice for dropped findings names no value |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":

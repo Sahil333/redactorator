@@ -97,8 +97,8 @@ export interface Session {
     /** Retypes every place of the value, since a value has one type. `markId` is of a mark or a visible place. */
     retype(document: DocumentId, markId: number, type: MarkType): Result<void>;
     /**
-     * Takes the value's row away, every place of it, hidden or left visible; a value hidden in
-     * another document is then proposed here again. `markId` is of a mark or a visible place.
+     * Takes the value's row away, every place of it, hidden or left visible, and what Auto found of
+     * it with it, until the next run; a value hidden in another document is then proposed here again. `markId` is of a mark or a visible place.
      */
     remove(document: DocumentId, markId: number): Result<void>;
     /** Ticks the places `places`, mark ids of marks or visible places, or unticks them; one step of undo. Refused with `unknown-mark`. */

@@ -136,7 +136,8 @@ resolver.
 
 - `findings.ts`: `EvidenceKind`, `EvidenceLevel`, `Evidence`, `Hit`,
   `FindingPlace`, `Candidate`, `Finding`, and `FindingChange`, what the user
-  changed in an open findings review: `unticked` lists each place unticked, found or more, by where
+  changed in an open findings review: `removed` lists the places taken away with a row removed under
+  Marks, which the resolver leaves out, and `unticked` each place unticked, found or more, by where
   it stands. A `Finding` has the places Auto found, its more places (`more`), and a tick for each,
   with the key each place reads as now. `agreed(findings)`: the rows with one tick for each place,
   where a moved edge made two of them one value; `keepingVisible` finds the ticks that hold such a

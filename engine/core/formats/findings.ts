@@ -4,7 +4,7 @@
 import { packOrder, runEndings, type RunRecord } from "../../model/detection";
 import { detectionErrorCodes } from "../../model/errors";
 import { isMarkType } from "../../model/markTypes";
-import { droppedReasons, edges, type DroppedReason, type EdgeMove, type FindingChange, type FindingPlace, type Hit, type Join } from "../../model/findings";
+import { droppedReasons, edges, type DroppedReason, type EdgeMove, type FindingChange, type FindingPlace, type Hit, type Join, type KeyedPlace } from "../../model/findings";
 import { isPageIndex, type PageIndex } from "../../model/geometry";
 import { isName, isOffset, isRecord, isText, parseAll } from "../../model/guards";
 import { parseHit } from "../../detect-protocol/parse";
@@ -84,11 +84,17 @@ export function parsePlace(value: unknown): FindingPlace | undefined {
   return isPageIndex(page) && isOffset(start) && isOffset(end) && start < end ? { page, start, end } : undefined;
 }
 
-/** A change's reach, places unticked and "more places", of which only the places unticked are filled; undefined when one is not what it should be. */
-function parsePlaces({ reach, unticked, more }: Record<string, unknown>): Pick<FindingChange, "reach" | "unticked" | "more"> | undefined {
+function parseKeyedPlace(value: unknown): KeyedPlace | undefined {
+  const place = parsePlace(value);
+  return place !== undefined && isRecord(value) && isText(value.key) ? { ...place, key: value.key } : undefined;
+}
+
+/** A change's reach, places unticked, places removed and "more places", of which the two lists are filled; undefined when one is not what it should be. */
+function parsePlaces({ reach, unticked, removed, more }: Record<string, unknown>): Pick<FindingChange, "reach" | "unticked" | "removed" | "more"> | undefined {
   const places = parseList(unticked, parsePlace);
-  if (places === undefined || (reach !== undefined && reach !== "here") || (more !== undefined && more !== false)) return undefined;
-  return { ...(reach === "here" && { reach }), ...(places.list && { unticked: places.list }), ...(more === false && { more }) };
+  const gone = parseList(removed, parseKeyedPlace);
+  if (places === undefined || gone === undefined || (reach !== undefined && reach !== "here") || (more !== undefined && more !== false)) return undefined;
+  return { ...(reach === "here" && { reach }), ...(places.list && { unticked: places.list }), ...(gone.list && { removed: gone.list }), ...(more === false && { more }) };
 }
 
 // A change as an older build wrote it, with `candidate` or `edge`, makes the whole file one this build cannot read.

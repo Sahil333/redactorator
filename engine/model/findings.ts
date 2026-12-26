@@ -160,6 +160,12 @@ export interface FindingChange {
    * compared by overlap, so a place stays unticked whichever line later lists it.
    */
   readonly unticked?: readonly FindingPlace[];
+  /**
+   * The places taken out of the review with a row the user removed under Marks, found or more, each
+   * with the key of the value removed there: they are not offered again before the next run
+   * (docs/designs/phased-workbench.md, section 3, rule 7).
+   */
+  readonly removed?: readonly KeyedPlace[];
   /** Read and kept; nothing fills it, since `unticked` lists each more place (slice 4). */
   readonly more?: false;
 }

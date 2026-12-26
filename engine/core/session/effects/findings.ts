@@ -91,6 +91,12 @@ export interface FindingsReview {
   landed(change: SessionChange): void;
   /** The document was prepared again while the Session is open: its open findings stand on `texts` now, or are dropped where they no longer read. */
   prepared(document: DocumentId, texts: readonly PageText[]): void;
+  /**
+   * The row of `key` was removed under Marks, or that removal redone: its places leave the open
+   * reviews too, so the value does not come back as a finding before the next run. With `isRemoved`
+   * false that removal was undone, and they are the reviews' again.
+   */
+  removed(document: DocumentId, key: string, isRemoved: boolean): void;
   /** Undoes, or redoes, the next step of the document's open findings reviews, which has to be there, then resolves and stores each of them again. */
   step(document: DocumentId, direction: "undo" | "redo"): Result<void>;
 }
@@ -251,7 +257,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     return resolve({ ...open, others: open.text.others, marks: [], rejected: againstIn(now, document).rejected }).find((finding) => finding.key === key);
   }
 
-  /** Runs the resolver on `document`'s open findings review of `stage`. It stays open with no finding left: a mark removed brings its value back. */
+  /** Runs the resolver on `document`'s open findings review of `stage`. It stays open with no finding left: a mark undone brings its value back. */
   function resolveAgain(document: DocumentId, stage: Stage) {
     const now = view();
     const open = now?.parts.findings.present.get(document)?.[stage];
@@ -460,10 +466,33 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       const joins = open.changes.get(key)?.joins ?? [];
       const join: Join = [first.finding.key, last.finding.key];
       const known = joins.some(([from, to]) => from === join[0] && to === join[1]);
-      const change: FindingChange = { joins: known ? joins : [...joins, join], ticked: true, type: first.finding.type };
+      const change: FindingChange = { joins: known ? joins : [...joins, join], ticked: true, type: first.finding.type, removed: [] };
       dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change }], step: { kind: "review", change: "merged", key, text, first: first.finding.key } });
       resolveAndStore(document, [stage]);
       return { ok: true, value: { key, text } };
+    },
+    removed(document, key, isRemoved) {
+      const reviews = view()?.parts.findings.present.get(document);
+      if (reviews === undefined) return;
+      const edits: Partial<Record<Stage, ReadonlyMap<string, FindingChange>>> = {};
+      for (const stage of stages) {
+        const open = reviews[stage];
+        if (open === undefined) continue;
+        const changes = new Map(open.changes);
+        if (isRemoved) {
+          for (const finding of open.findings) {
+            const gone = everyPlace(finding).flatMap(({ place, span }) => (span.key === key ? [{ ...place, key }] : []));
+            const was = changes.get(finding.key);
+            if (gone.length > 0) changes.set(finding.key, { ...was, removed: [...(was?.removed ?? []), ...gone] });
+          }
+        } else {
+          for (const [of, change] of open.changes) if (change.removed !== undefined) changes.set(of, { ...change, removed: change.removed.filter((place) => place.key !== key) });
+        }
+        edits[stage] = changes;
+      }
+      // No step of its own: it is undone and redone with the step on the marks.
+      dispatch({ type: "reviewRestored", document, edits });
+      resolveAndStore(document, stages);
     },
     step(document, direction) {
       const at = allowed("reviewHistory", document);

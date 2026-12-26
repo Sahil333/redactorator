@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { addDocuments, approve, dear, drawBox, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, pickType, setMode, show, tabTo, type PointBox, asks, hideAll, proposalGate, removeMark, changeType } from "./app";
-import { announced, checked, chooseProfile, everythingMarked, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, settle, statement, stopButton, throughSurface } from "./auto";
+import { announced, checked, chooseProfile, everythingMarked, findingRows, findingsPanel, openWithModel, preparedHits, runAuto, runButton, section, sectionHeader, sectionRows, settle, statement, stopButton, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 
@@ -291,8 +291,9 @@ test("a click on a mark on the page brings Marks forward with its row at the top
   await settle(page);
   await expect(tabs(page)).toHaveCount(0);
   await expect(notifications(page)).toContainText(everythingMarked);
-  // One value taken off the marks is a finding again, so both tabs are there.
+  // One value taken off the marks is a finding again with the next run, so both tabs are there.
   await removeMark(marksPanel(page), /^Remove mark/);
+  await runAuto(page);
   await expectInFront(page, "Findings");
   await expect(findingsTab(page)).toHaveText("Findings 1");
   await page.locator("#page-2").scrollIntoViewIfNeeded();

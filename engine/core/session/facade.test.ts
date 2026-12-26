@@ -602,6 +602,30 @@ describe("Auto mode", () => {
     });
   }
 
+  test("a found value marked by hand and then removed leaves the review, more places and all; undo and redo take that back and make it again", async () => {
+    const { session, id, parts, land, ended } = await autoSession({ lines: ["SSN 123-45-6789 and 123-45-6789"], answer: () => [hit("123-45-6789", 4)] });
+    await session.detection.run(id);
+    await ended();
+    const rows = () => parts().findings.present.get(id)?.patterns?.findings.map(({ places, more }) => [places.length, more.length]);
+    expect(rows()).toEqual([[1, 1]]);
+    const handle: DocumentHandle = { document: id, pages: [page] };
+    land({ type: "opened", handle });
+    land({ type: "pageTextLoaded", handle, page: page.index, text: textOf("SSN 123-45-6789 and 123-45-6789") });
+    expect(session.marks.add({ handle, type: "us-ssn", target: { kind: "text", pieces: [{ page: page.index, start: 4, end: 15 }] } })).toEqual({ ok: true, value: { markId: 1 } });
+    expect(rows()).toEqual([[0, 1]]);
+    expect(session.marks.remove(id, 1)).toEqual({ ok: true, value: undefined });
+    expect(rows()).toEqual([]);
+    session.history.undo(id);
+    session.history.undo(id);
+    expect(rows()).toEqual([[1, 1]]);
+    session.history.redo(id);
+    session.history.redo(id);
+    expect(rows()).toEqual([]);
+    await session.detection.run(id);
+    await ended();
+    expect(rows()).toEqual([[1, 1]]);
+  });
+
   test("two presses of Auto start one run", async () => {
     let again = false;
     const { session, id, asked, ended } = await autoSession({ answer: () => (again ? "hang" : [hit("123-45-6789", 4)]) });

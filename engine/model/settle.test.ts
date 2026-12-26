@@ -213,6 +213,17 @@ describe("settle", () => {
     expect([said(alone.marks), alone.visible]).toEqual([saidOf(texts, "Whitlock", 0), []]);
   });
 
+  test("a place removed from the review settles nothing; it is another row's once a moved edge makes that row read as its value", () => {
+    const texts = [line("Ask Whitlock."), line("Dana Whitlock signed.")];
+    const hits = [hitOf(texts, "Whitlock", 0), hitOf(texts, "Dana Whitlock")];
+    const removed = [{ ...placeOf(texts, "Whitlock", 0), key: "whitlock" }, { ...placeOf(texts, "Whitlock", 1), key: "whitlock" }];
+    const gone = settled(texts, [stage(hits, { whitlock: { removed } })]);
+    expect([said(gone.marks), gone.visible]).toEqual([saidOf(texts, "Dana Whitlock", 0), []]);
+    const changes = new Map<string, FindingChange>([["whitlock", { removed }], ["dana whitlock", { moves: [{ edge: "start", removes: "dana " }] }]]);
+    const rows = resolve({ hits, changes, marks: [], rejected: [], pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) });
+    expect(rows.map((finding) => [finding.text, everyPlace(finding).map(({ span }) => span.page)])).toEqual([["Dana Whitlock", [1, 0]]]);
+  });
+
   test("rows that read as one value at one place show one tick there, the one the place settles by", () => {
     const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
     const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock", 1)];

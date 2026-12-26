@@ -4,6 +4,7 @@ import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
 import { itemKey, markedAgain, type Mark, type MarkTarget } from "../../model/marks";
 import { hiddenAt, listed, nextPlaceId, withHidden, withReach, type Places, type RowReach } from "../../model/places";
+import { keyOf } from "../../model/match";
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { Stage } from "../../model/detection";
@@ -382,9 +383,21 @@ export function openSession(
     if (next?.command === "reviewHistory") return findings.step(document, direction);
     const at = allowed("history", document);
     if (!at.ok) return at;
-    if (next !== undefined) change({ type: direction, document });
+    if (next === undefined) return done;
+    change({ type: direction, document });
+    const { tag } = next;
+    if (tag.kind === "edit" && tag.change === "removed" && tag.text !== undefined) findings.removed(document, keyOf(tag.text), direction === "redo");
     return done;
   };
+
+  /** Takes the row of `markId` off the document's list, and with it what Auto found of its value, until the next run. */
+  function removeRow(document: DocumentId, markId: number): Result<void> {
+    const found = placesToChange(document);
+    const row = found.ok ? [...found.value.marks, ...found.value.visible].find(({ id }) => id === markId) : undefined;
+    const removed = onMark(document, markId, () => change({ type: "markRemoved", document, markId }));
+    if (removed.ok && row !== undefined) findings.removed(document, itemKey(row), true);
+    return removed;
+  }
 
   const session: Session = {
     projectId: opening.project.id,
@@ -402,7 +415,7 @@ export function openSession(
           change({ type: "markRetyped", document, markId, markType: type });
           rememberType(type);
         }),
-      remove: (document, markId) => onMark(document, markId, () => change({ type: "markRemoved", document, markId })),
+      remove: removeRow,
       setHidden: (document, places, hidden) => onPlaces(document, (found) => withHidden(found, places, hidden), { type: "placesHidden", document, places: [...places], hidden }),
       setReach: (document, key, reach) => onPlaces(document, (found) => withReach(found, key, reach), { type: "reachSet", document, key, reach }),
       places: placesOf,

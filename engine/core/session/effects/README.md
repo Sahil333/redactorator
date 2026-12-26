@@ -493,8 +493,10 @@ records that the [slices](../slices/README.md) reduce.
   dropped review writes the `dropped` state, then deletes the hits
   (`findings.ts:started`, `forget`, `drop`).
 - A findings review ends as it settles, with its draft or its document, or
-  dropped: not when it has no row left, as a mark removed brings its value back
-  into it.
+  dropped: not when it has no row left, as a mark undone brings its value back
+  into it. A row removed under Marks does not: `removed` lists its places in each
+  finding's change, and takes them off again when the removal is undone. It is no
+  step of its own (`facade.ts:removeRow`, `step`).
 - When the Session begins, a document's stored review opens, with or without
   findings, exactly when its hits file can be read, a hit is the stage's own
   and every hit's text still reads at its place in the prepared page texts; a hit that no longer reads drops the review with the
