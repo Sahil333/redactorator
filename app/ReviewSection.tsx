@@ -33,7 +33,7 @@ interface ReviewSectionProps {
   readonly children: (rows: readonly ValueRow[]) => ReactNode;
 }
 
-/** One of the list's three sections, Pattern, Model and Manual: its heading, which folds it, its stage's notice, and its rows under a heading per type. Nothing while it has none and its stage did not run. */
+/** One of the list's three sections, Manual, Pattern and Model: its heading, which folds it, its stage's notice, and its rows under a heading per type. Nothing while it has none and its stage did not run. */
 export function ReviewSection({ section, rows, stage, folded, children }: ReviewSectionProps) {
   const headingId = useId();
   if (rows.length === 0 && stage === undefined) return null;

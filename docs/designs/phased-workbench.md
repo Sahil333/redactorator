@@ -376,7 +376,8 @@ document, so a tick, an approval or a second run moves none.
 
 1.  **Every place of a listed value is in the list,** ticked or not. No place of a value is in both `marks`
     and `visible`.
-2.  **Section.** By what found or made the value first: Pattern, Model or Manual. A row never changes its
+2.  **Section.** By what found or made the value first: Manual, Pattern or Model, in that order
+    in the list (owner, 26 December 2026, after trying slice 6). A row never changes its
     section: a value marked by hand stays under Manual when the model finds it later, and one Auto found stays
     where it is when a place of it is marked by hand, whose mark takes the source of the finding. Under
     Manual, a value from the gate says "From another document", and one with no source "Made before versions".
@@ -1288,7 +1289,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the review of slice 5 (26 December 2026) | The gate knows about findings: a ticked one answers, an unticked one does not. A second run settles, saves, deletes and starts, in that order. Cancel in the approval's dialog changes nothing. The preview has a count of its own and can be used while Auto runs. An empty Findings tab goes away. The box above the list is how the user says "none of what Auto found". A lost mark whose text a ticked finding marks again holds nothing back. A notice for dropped findings names no value |
 
 | After the prototype of slice 6 (26 December 2026) | One panel, "Values". The line at the top of the list as it scrolls. "New" on the row, which leads its type and its section, and no group. Why Auto found a value on the selected row only. Remove in every row's menu. The approved list by type alone. The band's buttons right after the steps, and "Run Auto" until Auto has run. The gate as a first run ends. One button and one card for what Auto looks for, kept at four levels |
-| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green, Hide the accent blue. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. The colours of the other dark buttons are still to be chosen, from a prototype |
+| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green, Hide the accent blue. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. Manual is the first section of the list. Download on an approved document is Approve's green. The colours of the other dark buttons are still to be chosen, from a prototype |
 | Settled with slice 6, by its planning session, for the owner to object to | The gate comes into view unless the user types or drags. "14 values, 3 new". "Auto skipped". No "to check" at Auto. The cross on every place. "New" only for what a run found. A row keeps its section. One red for every box. One line at 1280 pixels |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":

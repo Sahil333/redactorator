@@ -55,7 +55,7 @@ function ApprovedDownload({ download }: Pick<Band, "download">) {
         popoverTarget={menuId}
         aria-haspopup="menu"
         aria-disabled={download.saving || download.making || undefined}
-        className={`${button} border-ink bg-ink text-paper hover:bg-ink/85`}
+        className={`${button} border-done bg-done font-semibold text-white hover:bg-done/85`}
       >
         <DownloadIcon />
         Download

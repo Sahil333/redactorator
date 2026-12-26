@@ -302,8 +302,8 @@ test("a mark from before the run can be retyped during the review, and once remo
   await markRow(page, account).getByRole("link").focus();
   await page.keyboard.press("Delete");
   await expect(markRow(page, account)).toHaveCount(0);
-  // Focus goes on in the marks.
-  await expect(markRow(page, "Ref").getByRole("link")).toBeFocused();
+  // Focus goes to the row now in its place, the first Auto found.
+  await expect(findingRows(page).getByRole("link")).toBeFocused();
   await expect(findingRows(page)).toHaveCount(1);
   await expect(rowOf(page, account)).toHaveCount(0);
 

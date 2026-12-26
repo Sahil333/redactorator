@@ -46,8 +46,8 @@ export function joinUnticked({ marks, visible }: Places, lost: ReadonlySet<Mark[
 /** Whether `key`, an item key, has a row: a place hidden or left visible. */
 export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
 
-/** The sections of the list, in its order: what the pattern stage found, what the model found, and what was marked by hand. */
-export const rowSections = ["pattern", "model", "manual"] as const;
+/** The sections of the list, in its order: what was marked by hand, what the pattern stage found, and what the model found. */
+export const rowSections = ["manual", "pattern", "model"] as const;
 export type RowSection = (typeof rowSections)[number];
 
 /** The section of a row by what made its first place. A value from the gate, or from a build that recorded none, stands with those marked by hand. */

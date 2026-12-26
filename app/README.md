@@ -489,7 +489,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   alone. `WhereLine` is the one line at the top as it scrolls, "Pattern › Phone · 15"; the list's scroll padding
   keeps what focus or a click brings into view clear of it. Focus left nowhere as a phase or a run takes its control away goes to the
   heading; after a removal it goes to the next row, and after a retype to the row's type control in its new group.
-- `ReviewSection`, `newFirst` (ReviewSection.tsx): Pattern, Model or Manual: a heading that folds it and says how
+- `ReviewSection`, `newFirst` (ReviewSection.tsx): Manual, Pattern or Model: a heading that folds it and says how
   many values it has and where its stage is, its stage's notice, and its rows under a heading per type
   (`TypeGroups`), a type a run found something new for first.
 - `ReviewRow` (ReviewRow.tsx): one value: its box (`TickBox`), a dash while some of its places are ticked; its name, a

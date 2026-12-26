@@ -168,14 +168,14 @@ test("Skip starts the review with nothing marked, and so does a first mark by ha
   await expect(currentStep(page)).toContainText("Nothing listed");
 });
 
-test("one list: a row for each value, in Pattern, Model and Manual; what found it first keeps it there, and the approved list is by type alone", async ({ page }) => {
+test("one list: a row for each value, in Manual, Pattern and Model; what found it first keeps it there, and the approved list is by type alone", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Flat 2", "address", { kind: "format", level: "format" }]]);
   await openWith(page, { hits: { 0: [person("Will")], 2: [person("Will"), person("Dana Whitlock")] } }, lease);
   await markWord(page, lease, "Hasan Rizvi");
   await markWord(page, lease, "Dana Whitlock");
   await runAuto(page);
 
-  await expect(sectionHeaders(page)).toHaveText([/^Pattern\s*1$/, /^Model\s*1$/, /^Manual\s*2$/]);
+  await expect(sectionHeaders(page)).toHaveText([/^Manual\s*2$/, /^Pattern\s*1$/, /^Model\s*1$/]);
   // Marked by hand before the model found her, she stays under Manual, in one row.
   await expect(row(page, "Dana Whitlock")).toHaveCount(1);
   await expect(section(page, "Manual")).toContainText("Dana Whitlock");
@@ -261,8 +261,8 @@ test("in a second version what a run finds says New, leads its type and its type
   await newVersion(page);
   await markWord(page, lease, "Flat 2");
   await runAuto(page);
-  await expect(valuesPanel(page).getByRole("heading", { level: 4 })).toHaveText(["Person · 2", "Company · 1", "Person · 1"]);
-  await expect(names(valueRows(page))).toHaveText(["Hasan Rizvi", "Will", "Dana Whitlock", "Flat 2"]);
+  await expect(valuesPanel(page).getByRole("heading", { level: 4 })).toHaveText(["Person · 1", "Person · 2", "Company · 1"]);
+  await expect(names(valueRows(page))).toHaveText(["Flat 2", "Hasan Rizvi", "Will", "Dana Whitlock"]);
   for (const name of ["Hasan Rizvi", "Dana Whitlock"]) await expect(row(page, name).getByText("New", { exact: true })).toBeVisible();
   for (const name of ["Will", "Flat 2"]) await expect(row(page, name).getByText("New", { exact: true })).toHaveCount(0);
   await expect(valuesPanel(page)).toContainText("4 values, 2 new");

@@ -300,7 +300,7 @@ function ValueList({ listRef, gate, merging, canEdit, onCleared, children }: Val
 
 /**
  * The open document's values (docs/designs/phased-workbench.md, section 3): one row for each,
- * whichever way it was found or marked, in three sections, Pattern, Model and Manual, by type
+ * whichever way it was found or marked, in three sections, Manual, Pattern and Model, by type
  * inside each; an approved document's by type alone. The box beside the heading ticks or unticks them
  * all. The gate, when it shows, is at the top of the list.
  */
