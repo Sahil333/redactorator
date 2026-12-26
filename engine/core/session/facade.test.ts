@@ -540,6 +540,42 @@ describe("Auto mode", () => {
     expect(hidden()).toEqual([]);
   });
 
+  test("a row removed leaves another row's value to that row, also once the removed one reads as it", async () => {
+    const trimmed = await reviewOf("Mr Dana met Dana and Dana again", ["Mr Dana", 0], ["Dana", 12], ["Dana", 21]);
+    trimmed.session.findings.setEdges(trimmed.id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
+    expect(trimmed.session.review.remove(trimmed.id, "mr dana").ok).toBe(true);
+    // The value is still hidden, so the place it leaves is listed there, ticked.
+    expect(trimmed.listed()).toEqual([["dana", [12, 21, 3]]]);
+    expect(trimmed.hidden().map(([start]) => start)).toEqual([3, 12, 21]);
+
+    const widened = await reviewOf("Dana Whitlock met Dana, and Dana Whitlock", ["Dana", 18], ["Dana Whitlock", 28]);
+    widened.session.findings.setEdges(widened.id, "patterns", "dana", 0, 14, 22, false);
+    expect(widened.session.review.remove(widened.id, "dana").ok).toBe(true);
+    expect(widened.listed().map(([key]) => key)).toEqual(["dana whitlock"]);
+  });
+
+  test("a value removed twice before its review opens stays removed until both are undone", async () => {
+    const { session, id, land, parts, ended } = await autoSession({ lines: ["Dana met Dana", "more"], answer: (at) => (at === 0 ? [hit("Dana", 0), hit("Dana", 9)] : "hang") });
+    const handle: DocumentHandle = { document: id, pages: [page] };
+    land({ type: "opened", handle });
+    land({ type: "pageTextLoaded", handle, page: page.index, text: textOf("Dana met Dana") });
+    await session.detection.run(id);
+    for (let times = 0; times < 2; times++) {
+      expect(session.marks.add({ handle, type: "person", target: { kind: "text", pieces: [{ page: page.index, start: 0, end: 4 }] }, reach: "here" }).ok).toBe(true);
+      expect(session.review.remove(id, "dana").ok).toBe(true);
+    }
+    session.detection.stop(id);
+    await ended();
+    const found = () => parts().findings.present.get(id)?.patterns?.findings.map((finding) => everyPlace(finding).length) ?? [];
+    expect(found()).toEqual([]);
+    session.history.undo(id);
+    session.history.undo(id);
+    expect(found()).toEqual([]);
+    // The first mark is back, over one of its two places.
+    session.history.undo(id);
+    expect(found()).toEqual([1]);
+  });
+
   test("a found value marked at one place with another type is hidden everywhere as that type, which its row shows", async () => {
     const { mark, hidden } = await reviewOf("Dana met Dana", ["Dana", 0], ["Dana", 9]);
     expect(mark(0, 4, "company", "here").ok).toBe(true);
