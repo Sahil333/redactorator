@@ -411,7 +411,22 @@ describe("a row's more places", () => {
       });
       expect(new Set(will?.spans.map(({ page, start }) => `${page}:${start}`)).size).toBe(3);
       const jane = [line("Jane Roe Jane Roe Jane signs")];
-      expect(approvedWith(jane, [hitOf(jane, "Jane Roe", 0)], { "jane roe": { moves: [adds("end", " jane")] } })).toEqual(["█████████████████ Jane signs"]);
+      expect(approvedWith(jane, [hitOf(jane, "Jane Roe", 0)], { "jane roe": { moves: [adds("end", " jane")] } })).toEqual(["██████████████████████ signs"]);
+      const three = [line("Jane Roe and Jane Roe and Jane Roe")];
+      expect(approvedWith(three, [0, 1, 2].map((nth) => hitOf(three, "Jane Roe", nth)), { "jane roe": { moves: [adds("end", " and jane roe")] } })).toEqual(["██████████████████████████████████"]);
+    });
+
+    test("a joined place the user moved an edge of stays once the others go", () => {
+      const texts = [line("John Smith Invoice"), line("Mr John Smith now"), line("Pay John Smith")];
+      expect(reads(texts, [hitOf(texts, "John Smith Invoice")], "john smith invoice", removes("end", " invoice"), adds("start", "mr "), adds("end", " invoice"))).toEqual(["+1:0 Mr John Smith"]);
+    });
+
+    test("a row can widen over a place another row's edge has left, and lists a place its own edge left while its value is still hidden", () => {
+      const kumar = [line("Mr Kumar Shaji here"), line("Shaji there")];
+      const listed = rows(kumar, [hitOf(kumar, "Kumar Shaji"), hitOf(kumar, "Shaji", 1)], { "kumar shaji": { moves: [removes("end", " shaji")] }, shaji: { moves: [adds("start", "kumar ")] } });
+      expect(listed.find(({ key }) => key === "shaji")).toEqual({ key: "shaji", places: 1, more: ["+0:3 Kumar Shaji"] });
+      const nair = [line("Nair Shaji here"), line("Shaji there")];
+      expect(rows(nair, [hitOf(nair, "Shaji", 0), hitOf(nair, "Shaji", 1)], { shaji: { moves: [adds("start", "nair "), removes("end", " shaji")] } })).toEqual([{ key: "shaji", places: 2, more: ["+0:5 Shaji"] }]);
     });
 
     test("every place an approval hides is listed, also where the value as found was left visible or is another row's", () => {

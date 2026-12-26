@@ -434,7 +434,8 @@ An unticked place shows on the page with the thin outline.
     is searched as it appears. A place one row has is never another row's.
 *   **Their edges move with the found ones** (owner, 27 December 2026). A move applies at every place, found or
     not, where the text it moved over is next to that edge, or that can read as the new value too; any other place keeps what it hid before, so an edge moved at one place never leaves another readable. The other places of a value shortened
-    by its edge join, and go again once the edge is put back. Every place of the selected value has edge handles.
+    by its edge join, and go again once the edge is put back. A place an edge has left is listed again where
+    the value still stands in it, since an approval hides it there. Every place of the selected value has edge handles.
 *   **A place wholly inside a longer value of the same type is the longer one's** (owner, 27 December 2026): with
     "SHAJI" found at one place and "SHAJI P." at another, "SHAJI" lists only the places that are not part of
     "SHAJI P.", and is no row when none is left. While the longer value is

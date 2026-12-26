@@ -373,21 +373,6 @@ interface Stands {
   readonly others: readonly Standing[];
 }
 
-/** `move` made at each of `all` where it fits, but not where that would run into another place of the row it moves. */
-function literally(all: readonly Standing[], move: EdgeMove, pageOf: ReturnType<typeof edgePages>): Stepped[] {
-  const movedOn = new Map<PageIndex, Stepped[]>();
-  return all.map((each) => {
-    const now = steppedBy(each, move, pageOf);
-    if (!now.isMoved) return now;
-    const onPage = movedOn.get(now.span.page) ?? [];
-    movedOn.set(now.span.page, onPage);
-    // Two hits at one place, as with and without its full stop, stay over each other.
-    if (onPage.some((other) => overlaps(other.span, now.span) && !overlaps(other.place, each.place))) return { ...each, isMoved: false, was: now.was };
-    onPage.push(now);
-    return now;
-  });
-}
-
 /**
  * `steps` with each place a move did not fit that can still read as what it made of another: one
  * that lies inside it, as after an edge was taken too far and back, or one that read as the value
@@ -409,12 +394,12 @@ function followed(steps: readonly Stepped[], fresh: readonly Standing[]): Steppe
 /**
  * `stands` once `move` was made: at every place where it fits, and at one that can follow it
  * (`followed`). Any other place keeps its span, so no move at one place leaves another readable.
- * What the moved places read as stands at other places too, which join; one of those goes again
- * once a place reads as found, or as it did before that one joined, and no place of the row reads
- * as it any more.
+ * What the moved places read as stands at other places too, which join, and so does a place the move
+ * left where a value of the row still stands. One of those goes again once a place reads as found, or
+ * as it did before that one joined, unless an edge of it moved or a place of the row still reads as it.
  */
 function movedBy({ found, others }: Stands, move: EdgeMove, key: string, search: KeyPlaces, pageOf: ReturnType<typeof edgePages>): Stands {
-  const first = literally([...found, ...others], move, pageOf);
+  const first = [...found, ...others].map((each) => steppedBy(each, move, pageOf));
   const moved = first.filter(({ isMoved }) => isMoved);
   const movedOn = Map.groupBy(moved, pageOfSpan);
   const now = new Set(moved.map(({ span }) => span.key));
@@ -423,12 +408,13 @@ function movedBy({ found, others }: Stands, move: EdgeMove, key: string, search:
   const foundNow = steps.slice(0, found.length);
   const othersNow = steps.slice(found.length);
   const isBack = (joinedFrom: ReadonlySet<string> | undefined) => joinedFrom !== undefined && (now.has(key) || !now.isDisjointFrom(joinedFrom));
-  const stays = ({ isMoved, joinedFrom }: Stepped) => isMoved || !isBack(joinedFrom);
+  const stays = ({ isMoved, joinedFrom, place, span }: Stepped) => isMoved || !isBack(joinedFrom) || place.start !== span.start || place.end !== span.end;
   const reads = new Set([...foundNow, ...othersNow.filter(stays)].map(({ span }) => span.key));
   const kept = othersNow.filter((each) => stays(each) || reads.has(each.span.key));
   const held = Map.groupBy([...foundNow, ...kept], pageOfSpan);
   const joinedFrom = new Set(moved.map(({ was }) => was));
-  const joining = fresh.filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span))).map((each) => ({ ...each, joinedFrom }));
+  const left = [...reads].flatMap((value) => (now.has(value) ? [] : standingAt(search, value))).filter(({ span }) => movedOn.has(span.page));
+  const joining = [...fresh, ...left].filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span))).map((each) => ({ ...each, joinedFrom }));
   return { found: foundNow, others: [...kept, ...joining] };
 }
 
@@ -482,36 +468,44 @@ interface Covers {
   readonly typed: Typed;
   readonly visible: Marked;
   /** Each row's more places join it as the row is made, so of two rows of one value the first lists them. */
-  readonly claimed: Map<string, FindingPlace[]>;
+  readonly claimed: Map<string, Claim[]>;
 }
 
-function claim(claimed: Covers["claimed"], key: string, place: FindingPlace) {
+/** A place a row has, and the key of that row. */
+interface Claim {
+  readonly place: FindingPlace;
+  readonly by: string;
+}
+
+function claim(claimed: Covers["claimed"], key: string, place: FindingPlace, by: string) {
   const places = claimed.get(key) ?? [];
   claimed.set(key, places);
-  places.push(place);
+  places.push({ place, by });
 }
 
 /** Whether the user removed `place` of a row with `change`, with the row that listed it. */
 const isRemoved = (change: FindingChange | undefined, place: FindingPlace): boolean => change?.removed?.some((each) => overlaps(each, place)) ?? false;
 
-/** Where the rows' places stand, but for those the user removed, by the key each reads as there: as found, under the key it was found as, also where a merge took it in, and as moved, under its span's. */
-function claimedBy(spans: readonly Span[], rows: readonly { readonly found: Found; readonly placed: readonly Placed[] }[], { changes }: Pick<ResolverInput, "changes">): Map<string, FindingPlace[]> {
-  const claimed = new Map<string, FindingPlace[]>();
-  for (const { key, place } of spans) if (!isRemoved(changes.get(key), place)) claim(claimed, key, place);
+/** Where the rows' places stand, but for those the user removed, by the key each reads as there: as found, also where a merge took it in, or where a moved edge left it, under its span's. */
+function claimedBy(spans: readonly Span[], rows: readonly { readonly found: Found; readonly placed: readonly Placed[] }[], { changes }: Pick<ResolverInput, "changes">): Covers["claimed"] {
+  const claimed: Covers["claimed"] = new Map();
+  const moved = new Set<FindingPlace>();
   for (const { found, placed } of rows) {
     for (const { place, span, value } of placed) {
-      if (isRemoved(changes.get(found.key), place)) continue;
-      claim(claimed, found.key, place);
-      claim(claimed, value, span);
+      if (value !== found.key) moved.add(place);
+      if (!isRemoved(changes.get(found.key), place)) claim(claimed, value, span, found.key);
     }
   }
+  for (const { key, place } of spans) if (!moved.has(place) && !isRemoved(changes.get(key), place)) claim(claimed, key, place, key);
   return claimed;
 }
 
-/** Whether a row can't have `standing` as one of its more places, by what it reads as now: a row has it, the user left it visible, or a mark hides the whole of it. */
-function isTaken({ span }: Standing, foundAs: MarkType, chars: readonly string[] | undefined, { claimed, visible, marked, typed }: Covers): boolean {
+/** Whether a row can't have `standing` as one of its more places, by what it reads as now: another row has it, or this one, `key`, already, the user left it visible, or a mark hides the whole of it. */
+function isTaken({ span }: Standing, key: string, foundAs: MarkType, chars: readonly string[] | undefined, { claimed, visible, marked, typed }: Covers): boolean {
   const hidden = (mark: FindingPlace) => hides(mark, span, chars);
-  if (claimed.get(span.key)?.some((claim) => overlaps(claim, span)) || isMarked(visible, span.key, span, () => true)) return true;
+  // Of a value that repeats, two places of one row can run into each other: each hides its own letters.
+  const isClaimed = ({ place, by }: Claim) => overlaps(place, span) && (by !== key || holds(place, span));
+  if (claimed.get(span.key)?.some(isClaimed) || isMarked(visible, span.key, span, () => true)) return true;
   return isMarked(marked, span.key, span, hidden) || isInsideType(typed, foundAs, span, hidden);
 }
 
@@ -521,13 +515,13 @@ function isTaken({ span }: Standing, foundAs: MarkType, chars: readonly string[]
  * user left visible for it, one removed from the row, one lying wholly inside a text mark of the
  * type the row was found as that hides it, and one of its own a merge took in. In page order.
  */
-function moreOf(all: readonly Standing[], foundAs: MarkType, change: FindingChange | undefined, { pages }: ResolverInput, covers: Covers): Standing[] {
+function moreOf(all: readonly Standing[], key: string, foundAs: MarkType, change: FindingChange | undefined, { pages }: ResolverInput, covers: Covers): Standing[] {
   const more: Standing[] = [];
   for (const standing of all) {
     const { place, span } = standing;
-    if (isRemoved(change, place) || isRemoved(change, span) || isTaken(standing, foundAs, pages.get(place.page), covers)) continue;
+    if (isRemoved(change, place) || isRemoved(change, span) || isTaken(standing, key, foundAs, pages.get(place.page), covers)) continue;
     more.push(standing);
-    claim(covers.claimed, span.key, span);
+    claim(covers.claimed, span.key, span, key);
   }
   return more.sort((a, b) => byPlace(a.place, b.place));
 }
@@ -554,7 +548,7 @@ function findingOf({ found, placed, standing }: PlacedRow, input: ResolverInput,
     if (isMarked(covers.visible, found.key, place, () => true) || isMarked(covers.visible, value, span, () => true)) return false;
     return !(isMarked(covers.marked, found.key, place, hidden) || isMarked(covers.marked, value, span, hidden) || isInsideType(covers.typed, foundAs, place, hidden));
   });
-  const more = moreOf(standing, foundAs, change, input, covers);
+  const more = moreOf(standing, found.key, foundAs, change, input, covers);
   if (kept.length === 0 && more.length === 0) return undefined;
   const ticked = change?.ticked ?? !rejected.has(found.key);
   const unticked = change?.unticked ?? [];
