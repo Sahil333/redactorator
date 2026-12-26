@@ -68,9 +68,15 @@ export function agreedReviews(reviews: OpenReviews): OpenReviews {
   return made;
 }
 
-/** The values the open reviews of a document have rows of: what found each, and its type. */
+/** The values the open reviews of a document have rows of, as found and as their places read with their edges moved: what found each, and its type. */
 export const foundRows = (reviews: OpenReviews | undefined): ReadonlyMap<string, FoundRow> =>
-  new Map(stages.flatMap((stage) => (reviews?.[stage]?.findings ?? []).map(({ key, type }): [string, FoundRow] => [key, { source: stageSources[stage], type }])));
+  new Map(
+    stages.flatMap((stage) =>
+      (reviews?.[stage]?.findings ?? []).flatMap(({ key, type, reads, moreSpans }) =>
+        [...reads, ...moreSpans.map((span) => span.key), key].map((value): [string, FoundRow] => [value, { source: stageSources[stage], type }]),
+      ),
+    ),
+  );
 
 /** What found a value with an open finding, and the type its row has. */
 export interface FoundRow {

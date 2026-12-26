@@ -108,8 +108,8 @@ test("an edge dragged with the pointer sets where it is let go, and the value's 
   await expect(valuesPanel(page).getByRole("heading", { name: "Values" })).toBeVisible();
 });
 
-test("an Only this mark moved onto a value Auto found leaves that value's other places hidden", async ({ page }) => {
-  await openWithModel(page, { hits: { 0: [{ text: "Shams Hasan Rizvi", identifier: "address", label: "address", strong: true }] } });
+for (const found of ["Shams Hasan Rizvi", "Shams Hasan"]) test(`an Only this mark moved onto what Auto found as ${found} leaves that value's other places hidden`, async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [{ text: found, identifier: "address", label: "address", strong: true }] } });
   await openPdf(page, mergeNames);
   await chooseProfile(page, []);
   const [first] = wordPlaces(mergeNames, "Shams");
@@ -118,12 +118,16 @@ test("an Only this mark moved onto a value Auto found leaves that value's other 
   await page.getByRole("button", { name: "Only this" }).click();
   await pickType(page, "Person");
   await runAuto(page);
+  if (found === "Shams Hasan") {
+    await valuesPanel(page).locator('[data-row="shams hasan"]').getByRole("link").first().click();
+    await page.getByRole("slider", { name: /^End of the finding, place 1/ }).focus();
+    for (const _ of "Rizvi") await page.keyboard.press("ArrowRight");
+  }
   await valuesPanel(page).locator('[data-row="shams"]').getByRole("link").first().click();
   await edge(page, "End", 1).focus();
   for (const _ of "HasanRizvi") await page.keyboard.press("ArrowRight");
   // One row, with the type and the places Auto gave it.
-  const row = valuesPanel(page).locator('[data-row="shams hasan rizvi"]');
-  await expect(row).toContainText("Address · 2 places");
+  if (found === "Shams Hasan Rizvi") await expect(valuesPanel(page).locator('[data-row="shams hasan rizvi"]')).toContainText("Address · 2 places");
   const [, onTwo] = at(mergeNames, "Hasan Rizvi");
   if (onTwo === undefined) throw new Error("No second Hasan Rizvi");
   await judge(mergeNames, await approveAndDownload(page), [{ check: "glyphs-absent", regions: [...at(mergeNames, "Shams Hasan Rizvi"), onTwo] }]);

@@ -48,11 +48,13 @@ export function markEdgesOf({ allowed, change, spreader }: MarkEdgesHost): Sessi
     const at = allowed("add", document);
     if (!at.ok) return at;
     const now = markIn(at.value, document, markId);
-    const target = now && movedTarget(at.value.parts.viewer.texts, now.mark, start, end);
-    if (now === undefined || target === undefined) return unknownMark;
+    if (now === undefined) return unknownMark;
     const join = nudged ? JSON.stringify(["mark", markId, start === now.mark.target.pieces[0].start ? "end" : "start"]) : undefined;
     const from = before(at.value, document, join, now.places);
     const was = from.marks.find(({ id }) => id === markId) ?? now.mark;
+    // By what made it, not the row a press on the way took it through.
+    const target = movedTarget(at.value.parts.viewer.texts, { ...was, target: now.mark.target }, start, end);
+    if (target === undefined) return unknownMark;
     const key = itemKey({ ...was, target });
     const found = foundRows(at.value.parts.findings.present.get(document)).get(key);
     const places = withMovedMark(from, markId, target, found);

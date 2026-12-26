@@ -51,7 +51,7 @@ export function withMovedMark({ marks, visible }: Places, id: Mark["id"], target
   const joined = found ?? row[0];
   const source = joined?.source;
   const under = new Set(row.filter((mark) => isWithin(mark.target, target)).map((mark) => mark.id));
-  const moved = (mark: Mark): Mark => ({ ...mark, target, type: joined?.type ?? mark.type, ...(source !== undefined && { source }) });
+  const moved = (mark: Mark): Mark => ({ ...mark, target, type: row[0]?.type ?? found?.type ?? mark.type, ...(source !== undefined && { source }) });
   const left = (list: readonly Mark[]) => list.filter((mark) => !under.has(mark.id));
   return { marks: left(marks).map((mark) => (mark.id === id ? moved(mark) : mark)), visible: left(visible) };
 }
