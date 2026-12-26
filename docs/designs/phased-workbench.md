@@ -396,7 +396,8 @@ document, so a tick, an approval or a second run moves none.
     row's list of places. Ticking and unticking never move a row.
 7.  **Remove,** in every row's menu, also of a value Auto found and while a run goes, takes the row away with
     all its places. It is not found again before the next run, and Undo brings the row back
-    (owner, 26 December 2026, after trying slice 5 and the prototype of slice 6). A value hidden in another document is asked about again.
+    (owner, 26 December 2026, after trying slice 5 and the prototype of slice 6). A row whose moved edges read as
+    another row's value leaves that value to the other row, which then lists the place too. A value hidden in another document is asked about again.
 8.  **Overlaps.** An unticked place holds back only its own value. Where a ticked value overlaps it, hiding
     wins, and the unticked row says "Partly hidden by Dana Whitlock".
 9.  **Lost places** are listed as lost. Unticking or removing a lost mark lifts the block on approval. A lost
@@ -788,7 +789,7 @@ are worked out from `marks`.
 **Going back from slice 6** to slices 2 to 5: that release drops `model`, `skipped` and the settings' `profile`
 as it next saves, and reads a finding's `reach` without following it. The project then follows the settings'
 model switches again, one skipped with nothing marked is at Auto again, and a project with no `profile` asks
-for its patterns at the first run. A test reads both files with the released build's reader.
+for its patterns at the first run. A test checks that every other field of both files is one that release knows; its own reader was tried on them by hand.
 
 **Two rules for originals,** in slice 1, so that every release that can be gone back to has them. A new
 original takes a name that is free in the folder itself, not only in the record
@@ -1212,7 +1213,7 @@ Close, most through the helper `auto.ts`, which has `runAuto` and `settle` in it
 **Tests.** New: `review-list.spec.ts`: one main button in each phase; Skip and the first mark; the levels of
 choices, with a project from before this slice; a run once from the open card; "New" in a second version and
 not in a first; Remove during a run, undone, and found again; the gate at the end of a run; the approved list.
-In `earlier-release.spec.ts`, a project and settings of this build read by the released build's reader.
+In `earlier-release.spec.ts`, a project and settings of this build, whose every other field the released build knows.
 `panel-tabs.spec.ts` goes. **Existing:** `tests/e2e/app.ts` and `auto.ts`, whose helpers find the one panel, and
 press Skip where a test approves, switches the output or previews a document at Auto; the specs that named
 either panel, a tab, or a patterns popover.
