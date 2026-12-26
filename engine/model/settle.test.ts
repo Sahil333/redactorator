@@ -194,6 +194,19 @@ describe("settle", () => {
     expect(approvedText(will, after.marks, visible)).toEqual(["████ will pay. He ████ sign.", "Ask ████. It ████ do."]);
   });
 
+  test("a place a hand mark holds as found joins no other list, though its moved edges reach past the mark", () => {
+    const texts = [line("Hasan Rizvi signed.")];
+    const after = settled(texts, [stage([hitOf(texts, "Rizvi")], { rizvi: { moves: [{ edge: "start", adds: "hasan " }], ticked: false } })], { marks: [markOf(texts, 1, "Rizvi")] });
+    expect([after.marks, after.visible]).toEqual([[], []]);
+  });
+
+  test("of two rows that read as one value at one place, the unticked one counts, and the place is left visible", () => {
+    const texts = [line("Dana Whitlock signed.")];
+    const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock")];
+    const after = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })]);
+    expect([after.marks, said(after.visible)]).toEqual([[], [...saidOf(texts, "Whitlock", 0), ...saidOf(texts, "Dana Whitlock", 0)]]);
+  });
+
   test("a stage whose hits no longer read settles nothing, and the other does", () => {
     const wrong = { ...hitOf(will, "Will", 0), text: "Bill" };
     const patterns: StageFindings = { ...stage([hitOf(will, "sign")]), stage: "patterns" };

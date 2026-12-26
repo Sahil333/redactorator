@@ -136,7 +136,8 @@ export function settle(input: SettleInput): Settled {
   }
   const shown = settled.flatMap((stage) => stage.shown);
   const isUnticked = ({ key, place }: Settling) => shown.some((each) => [each, each.now].some((at) => at?.key === key && at !== undefined && overlaps(at.place, place)));
-  const hidden = settled.flatMap((stage) => stage.hidden).filter((each) => !isUnticked(each));
+  const ticked = settled.flatMap((stage) => stage.hidden);
+  const hidden = ticked.filter((each) => !isUnticked(each));
 
   let id = nextPlaceId({ marks, visible });
   const made: Mark[] = [];
@@ -149,10 +150,14 @@ export function settle(input: SettleInput): Settled {
   const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...made.map(itemKey)]);
   const isWaiting = ({ key }: Settling) => key !== undefined && asked.has(key) && !spreading.has(key);
   const leave = (each: Settling, reach?: Mark["reach"]) => {
-    if (!holds(standing.visible, each.target) && !holds(left, each.target)) left.push({ ...markOf(each), ...(reach && { reach }) });
+    // A hand mark of the value may hold the place as found, though not as its moved edges make it.
+    const isHidden = holds(standing.marks, each.target) || holds(made, each.target);
+    if (!isHidden && !holds(standing.visible, each.target) && !holds(left, each.target)) left.push({ ...markOf(each), ...(reach && { reach }) });
   };
+  // Of the values another row ticks, an unticked place is listed too, though nothing of them is hidden in the end.
+  const wanted = new Set([...spreading, ...ticked.flatMap(({ key }) => key ?? [])]);
   for (const each of shown) {
-    if (each.now?.key !== undefined && spreading.has(each.now.key)) leave(each.now);
+    if (each.now?.key !== undefined && wanted.has(each.now.key)) leave(each.now);
     if (isWaiting(each)) continue;
     // `joinUnticked` reads this: a place that joins the row later joins it unticked too.
     leave(each, each.moreOff && each.key !== undefined && spreading.has(each.key) ? "here" : undefined);
