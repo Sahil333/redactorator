@@ -99,7 +99,7 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
             <button type="button" onClick={onClose} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
               Cancel
             </button>
-            <button type="submit" disabled={reply === ""} className="rounded-md bg-ink px-3.5 py-1.5 text-paper enabled:hover:bg-ink/85 disabled:opacity-40">
+            <button type="submit" disabled={reply === ""} className="rounded-md bg-primary px-3.5 py-1.5 text-white enabled:hover:bg-primary/85 disabled:opacity-40">
               Restore
             </button>
           </div>

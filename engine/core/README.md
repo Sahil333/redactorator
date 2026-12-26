@@ -128,8 +128,8 @@ through `AllowancePort` in `engine/api/facade.ts`.
   `pdf-protocol`, `detect-protocol`, `model-protocol`, `fetch-protocol` and
   `ocr-protocol`.
 - The model's download starts by itself, with no question, once the stored
-  settings have been read and whenever they or the model's state change, when
-  the model is absent, the user has agreed, and `auto` asks for the model
+  settings have been read and whenever they, the open project's own choice or the model's state change, when
+  the model is absent, the user has agreed, and one of them asks for the model
   with at least one kind on (`createEngine.ts`,
   `model-store/slice.ts:startsByItself`).
 

@@ -27,6 +27,7 @@ import {
   showCleaned,
   showOriginal,
   changeType,
+  review,
 } from "./app";
 
 export async function goldenSession(page: Page): Promise<void> {
@@ -58,13 +59,13 @@ export async function goldenSession(page: Page): Promise<void> {
   await approve(page, asks());
 
   // The other documents are asked, and Hide marks the values there; Keep visible keeps one, in logo-b.pdf.
-  await show(page, "one-word (2).pdf");
+  await review(page, "one-word (2).pdf");
   await hideAll(page);
   await markText(page, 1, dear, "Client");
   await (await openSettings(page, "Appearance")).getByText("White", { exact: true }).click();
   await page.keyboard.press("Escape");
 
-  await show(page, "logo-b.pdf");
+  await review(page, "logo-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Part of an image visible" }).click();
   // Its cleaned file is made and checked; a preview is never downloaded, and approving it would store a version.
   await showCleaned(page);

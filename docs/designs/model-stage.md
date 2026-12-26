@@ -14,6 +14,11 @@
 > and one Close are gone (C2, C3, C5): an approval, or the next run, settles both stages' findings together. Only a
 > run going holds back an approval or another run. The panel goes once the run has ended and it has no row and
 > no notice, and the document list says only that Auto is running, not that findings wait.
+> **And slice 6 (sections 2 and 3).** The findings panel is the one list of values, always there, whose
+> headings Pattern and Model say where each stage is. A project can have its own choice of the model and its
+> kinds; Settings holds the user's for all projects, as a switch and boxes in place of "Patterns only" and
+> "Patterns and the model" (section 13). "Run without the model" switches it off where the choice in force was
+> saved.
 
 This is the design for phase 6 of the Implementation Plan
 (`docs/Implementation-Plan.md`). It needs one other document to be read:

@@ -88,7 +88,7 @@ const problemText: Record<Unreadable["unreadable"], string> = {
 const button = "rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk";
 // A file input is hidden inside its label, so the label shows its focus.
 const pickFocus = "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent";
-const darkButton = `cursor-pointer rounded-md bg-ink text-paper hover:bg-ink/85 has-disabled:cursor-not-allowed has-disabled:opacity-50 ${pickFocus}`;
+const mainButton = `cursor-pointer rounded-md bg-primary text-white hover:bg-primary/85 has-disabled:cursor-not-allowed has-disabled:opacity-50 ${pickFocus}`;
 
 /** A blank sheet's outline, and a line of text on it, for the pictures of the steps. */
 const sheetOf = (x: number, y: number, width: number, height: number) => <rect x={x} y={y} width={width} height={height} rx="1.5" className="fill-white stroke-rule" />;
@@ -209,7 +209,7 @@ function FolderCard({ where, later, folder, canChoose }: { readonly where: Where
         <p className="font-display font-semibold text-base">{title}</p>
         <p className="text-ink-muted">{text}</p>
       </div>
-      <button type="button" disabled={!canChoose} onClick={onAction} className="rounded-md bg-ink px-3.5 py-1.5 text-paper enabled:hover:bg-ink/85 disabled:opacity-50">
+      <button type="button" disabled={!canChoose} onClick={onAction} className="rounded-md bg-primary px-3.5 py-1.5 text-white enabled:hover:bg-primary/85 disabled:opacity-50">
         {action}
       </button>
       {where.kind === "browser" && (
@@ -250,7 +250,7 @@ function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
       <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-field bg-paper-raised p-8 text-center">
         <p className="font-display font-semibold text-xl">Drop PDFs or images here to start a project</p>
         <div className="flex flex-wrap justify-center gap-2">
-          <PickFiles label="Choose files" disabled={!canAdd} className={`${darkButton} px-4 py-2`} onFiles={onFiles} />
+          <PickFiles label="Choose files" disabled={!canAdd} className={`${mainButton} px-4 py-2`} onFiles={onFiles} />
           <PickFiles label="Choose a folder" folder disabled={!canAdd} className={`${button} cursor-pointer has-disabled:opacity-50 ${pickFocus}`} onFiles={onFiles} />
         </div>
         <p className="text-ink-muted">Kept on this computer only. Nothing is uploaded.</p>
@@ -476,7 +476,7 @@ function DeleteDialog({ listed, onDelete, onClose }: {
               onDelete();
               dialogRef.current?.close();
             }}
-            className="rounded-md bg-mark px-3.5 py-1.5 text-paper-raised hover:bg-mark/85"
+            className="rounded-md bg-delete px-3.5 py-1.5 text-white hover:bg-delete/85"
           >
             Delete project
           </button>

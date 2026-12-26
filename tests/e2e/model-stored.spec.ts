@@ -4,20 +4,19 @@
 // any page leaves its notice once; the run file holds no text of the document, and an
 // approval deletes it with the hits and the state. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, damageOlderText, writeStored, asks, hideAll, type PointBox } from "./app";
+import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, storedJson, storedText, storeUnderOlderReader, damageOlderText, writeStored, type PointBox, valuesPanel, marks, removeMark } from "./app";
 import {
   chooseProfile,
   nothingNewText,
   field,
   findingRows,
   findingsFile,
-  findingsPanel,
   marksStored,
   openWithModel,
   openWithStoredModel,
   runButton,
   section,
-  sectionHeader,
+  stageText,
   sectionHeaders,
   sectionRows,
   statement,
@@ -34,7 +33,7 @@ const statementOnPages: PointBox = [72, 79.1, 126.7, 95.6];
 const pageTwo: FakeModelHit = { text: "page 2", identifier: "person", label: "last_name" };
 
 const cutOff =
-  "The model stopped before it read a page. If this happens each time, this computer may not have enough free memory for it. To run Auto without the model, choose “Patterns only” in Settings.";
+  "The model stopped before it read a page. If this happens each time, this computer may not have enough free memory for it. To run Auto without the model, switch the model off.";
 
 const cutOffNotice = (page: Page): Locator => notifications(page).getByRole("listitem").filter({ hasText: cutOff });
 
@@ -66,14 +65,14 @@ test("a reload during the model stage ends it as stopped: the review opens with 
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await sectionRows(page, "Model").filter({ hasText: "page 2" }).getByRole("checkbox").uncheck();
   await saved(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
 
   await reloaded(page);
 
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · 3", "Model · 2"]);
+  await expect(sectionHeaders(page)).toHaveText(["Pattern3", "Model2"]);
   // Under their types, Person before Company (docs/designs/panels-and-page.md, section 1).
   await expect(sectionRows(page, "Model")).toHaveText([/page 2/, /Statement/]);
   await expect(sectionRows(page, "Model").filter({ hasText: "page 2" }).getByRole("checkbox")).not.toBeChecked();
@@ -85,7 +84,7 @@ test("a reload during the model stage ends it as stopped: the review opens with 
   expect(field(record, "notRead")).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
   expect(field(await storedJson(page, await findingsFile(page, document, "model.hits")), "ended")).toBe("stopped");
   await approve(page, /4 values hidden/);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   // "Statement" stands on each of the 12 pages.
   await expect.poll(() => marksStored(page)).toBe(15);
 });
@@ -95,30 +94,30 @@ test("both stages' reviews survive a reload, with their sections", async ({ page
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await saved(page);
 
   await reloaded(page);
 
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · 1", "Model · 1"]);
+  await expect(sectionHeaders(page)).toHaveText(["Pattern1", "Model1"]);
   await expect(sectionRows(page, "Model")).toHaveText([/Statement/]);
-  await expect(findingsPanel(page)).toContainText("2 findings");
+  await expect(valuesPanel(page)).toContainText("2 values");
 });
 
-test("a model stage cut off before any page leaves the pattern stage's review, with no section of its own, and its notice once in the message area; dismissed, the notice does not come back", async ({ page }) => {
+test("a model stage cut off before any page leaves the pattern stage's rows, with no section of its own, and its notice once in the message area; dismissed, the notice does not come back", async ({ page }) => {
   await openWithModel(page, { load: "hold" });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · starting");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )starting$/);
   await saved(page);
   const document = await documentId(page, firstProject, "auto-card.pdf");
 
   await reloaded(page);
 
   await expect(findingRows(page)).toHaveText([/4111 1111 1111 1111/]);
-  await expect(sectionHeaders(page)).toHaveCount(0);
-  await expect(findingsPanel(page)).not.toContainText(cutOff);
+  await expect(sectionHeaders(page)).toHaveText(["Pattern1"]);
+  await expect(valuesPanel(page)).not.toContainText(cutOff);
   await expect(cutOffNotice(page)).toHaveCount(1);
   await expect(cutOffNotice(page).getByRole("button", { name: "Run" })).toHaveCount(0);
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeUndefined();
@@ -132,7 +131,7 @@ test("a model stage cut off before any page leaves the pattern stage's review, w
 
   await expect(findingRows(page)).toHaveCount(1);
   await expect(cutOffNotice(page)).toHaveCount(0);
-  await expect(sectionHeaders(page)).toHaveCount(0);
+  await expect(sectionHeaders(page)).toHaveText(["Pattern1"]);
 });
 
 test("the model stage's run file holds no text of the document, and an approval deletes every findings file of both stages", async ({ page }) => {
@@ -160,12 +159,12 @@ test("closing the project while the model reads ends the model stage as a reload
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
 
   await goHome(page);
   await openProject(page);
 
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · 3", "Model · 1"]);
+  await expect(sectionHeaders(page)).toHaveText(["Pattern3", "Model1"]);
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
   expect(model.started()).toBe(1);
 });
@@ -175,7 +174,7 @@ test("a reader change whose older text can't be read drops a stored model review
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await saved(page);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
@@ -184,7 +183,7 @@ test("a reader change whose older text can't be read drops a stored model review
 
   await openProject(page);
 
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(droppedNotice(page, readerChanged)).toHaveCount(1);
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeUndefined();
   expect(await storedJson(page, await findingsFile(page, document, "model.state"))).toMatchObject({ kind: "dropped", reason: "reader-changed" });
@@ -194,12 +193,12 @@ test("a reader change whose older text can't be read drops a stored model review
   expect(await storedText(page, await findingsFile(page, document, "state"))).toBeUndefined();
 });
 
-test("a stored model hit whose text no longer reads at its place drops the model review with the text-changed notice in the message area, and keeps the pattern stage's, with no section headers", async ({ page }) => {
+test("a stored model hit whose text no longer reads at its place drops the model review with the text-changed notice in the message area, and keeps the pattern stage's, with no Model section", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await saved(page);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
@@ -212,7 +211,7 @@ test("a stored model hit whose text no longer reads at its place drops the model
 
   await expect(droppedNotice(page, textChanged)).toHaveCount(1);
   await expect(findingRows(page)).toHaveText([/4111 1111 1111 1111/]);
-  await expect(sectionHeaders(page)).toHaveCount(0);
+  await expect(sectionHeaders(page)).toHaveText(["Pattern1"]);
   await saved(page);
   expect(await storedText(page, hitsFile)).toBeUndefined();
   expect(await storedJson(page, await findingsFile(page, document, "model.state"))).toMatchObject({ kind: "dropped", reason: "text-changed" });
@@ -229,7 +228,7 @@ test("when a queued write fails before the model would start, no model worker st
 
   await runButton(page).click();
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+  await expect(stageText(page, "Model")).toHaveText("nothing found");
   await expect(section(page, "Model")).toContainText("The model did not read page 1.");
   await expect(notifications(page)).toContainText("Your latest changes could not be saved.");
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
@@ -241,7 +240,7 @@ test("a page the model reads whose only value is already marked opens the model'
   await chooseProfile(page, []);
   await markText(page, 1, statementOnPages, "Company");
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await expect(sectionRows(page, "Model")).toHaveCount(0);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
   await saved(page);
@@ -249,9 +248,9 @@ test("a page the model reads whose only value is already marked opens the model'
 
   await reloaded(page);
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
+  await expect(stageText(page, "Model")).toHaveText("nothing found");
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
-  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+  await expect(sectionRows(page, "Pattern")).toHaveCount(3);
 });
 
 test("a reload while the model reads, with everything found so far marked and nothing found by the model, says which pages the model did not read", async ({ page }) => {
@@ -259,49 +258,37 @@ test("a reload while the model reads, with everything found so far marked and no
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await stopButton(page).click();
   // The second run settles what the first found, and finds it again.
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await saved(page);
 
   await reloaded(page);
 
-  await expect(findingsPanel(page)).toContainText(nothingNewText);
+  await expect(marks(page)).toHaveCount(3);
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
 });
 
-test("a mark made by Hide while the model reads that leaves its section with no row keeps the section and its stored hits, also once the stage has ended", async ({ page }) => {
-  // auto-card.pdf's "Statement for June 2026" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
-  const statementOnCard: PointBox = [72, 79.1, 126.7, 95.6];
+test("a row removed while the model reads that leaves its section with no row keeps the section and its stored hits, also once the stage has ended", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
-  await openPdf(page, pagesPdf, cardPdf);
+  await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
-  await show(page, "auto-pages.pdf");
   await runButton(page).click();
   await expect(sectionRows(page, "Model")).toHaveText([/Statement/]);
-  // Unticked, it does not answer for the value, so the gate asks.
-  await sectionRows(page, "Model").getByRole("checkbox").first().uncheck();
   const document = await documentId(page, firstProject, "auto-pages.pdf");
 
-  await show(page, "auto-card.pdf");
-  await markText(page, 1, statementOnCard, "Redacted");
-  await approve(page, asks());
-  await show(page, "auto-pages.pdf");
-  const tabs = page.getByRole("tablist", { name: "Findings and marks" });
-  await tabs.getByRole("tab", { name: /^Marks/ }).click();
-  await hideAll(page);
-  await tabs.getByRole("tab", { name: /^Findings/ }).click();
+  await removeMark(sectionRows(page, "Model"), /^Remove Statement/);
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await expect(sectionRows(page, "Model")).toHaveCount(0);
   await saved(page);
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeDefined();
   await model.release();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
-  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
-  await expect(findingsPanel(page)).not.toContainText(nothingNewText);
+  await expect(stageText(page, "Model")).toHaveText("nothing found");
+  await expect(sectionRows(page, "Pattern")).toHaveCount(3);
+  await expect(valuesPanel(page)).not.toContainText(nothingNewText);
   await saved(page);
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeDefined();
 });

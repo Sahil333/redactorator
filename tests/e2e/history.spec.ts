@@ -36,6 +36,7 @@ import {
   newVersion,
   removeMark,
   changeType,
+  review,
 } from "./app";
 import { delayApplied, holdApprovalSearch, holdPreparation, holdRead } from "./fakes";
 
@@ -72,11 +73,11 @@ test("Undo and Redo name each step on marks, and say it to a screen reader once 
   await markText(page, 1, dear, "Redacted");
   await changeType(page, "Change type of Jane Roe on page 1");
   await pickType(page, "Company");
-  await removeMark(page, "Remove mark Dear on page 1");
+  await removeMark(page, "Remove Dear on page 1");
   await drawBox(page, 1, [300, 300, 360, 340], "Redacted");
   await changeType(page, "Change type of Box on page 1");
   await pickType(page, "Photo");
-  await removeMark(page, "Remove mark Box on page 1");
+  await removeMark(page, "Remove Box on page 1");
 
   const steps = ["mark Jane Roe", "mark Dear", "type of Jane Roe", "remove Dear", "mark a box", "type of a box", "remove a box"];
   for (const step of steps.toReversed()) await undoes(page, step);
@@ -101,7 +102,7 @@ test("the undo of Mark all names how many places it marked, and an answer at the
   await redoes(page, "mark 2 places");
 
   await approve(page, asks());
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Hide Roe" }).click();
   await undoes(page, "hide Roe");
   // In a document in review, Keep visible is a step too.
@@ -119,7 +120,7 @@ test("a mark whose value is in other places too is named alone, and its removal 
   await expect(marks(page)).toContainText("2 places");
   await saysStep(undoButton(page), "Undo", "mark Roe");
 
-  await removeMark(page, /^Remove mark Roe/);
+  await removeMark(page, /^Remove Roe/);
   await undoes(page, "remove Roe");
   await expect(marks(page)).toContainText("Place 1 of 2");
 });

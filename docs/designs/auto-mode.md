@@ -16,6 +16,10 @@
 > and 7).** Accept and Close are gone (section 4, D13): an approval takes the findings with it, the preview hides
 > the ticked ones, and a new run settles what the last one left open. A review stored on disk that can't be
 > read is said to be dropped, where it was ignored before.
+> **And slice 6 (section 2).** The profile is asked for no more: what Auto looks for is the project's own
+> choice, else the user's for all projects, else India, Finance and Legal, chosen in one card with the model's
+> kinds. The findings panel is the one list of values (section 3), whose rows follow the document within each
+> type, not the strength of the evidence.
 
 *   **Author:** Sahil Chaddha
 *   **Status:** Built. Revised twice on 2026-11-28, after each of two

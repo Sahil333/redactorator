@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
 import { approve, documentId, downloadIn, firstProject, fixturePath, inExplorer, marks, notifications, openApp, openPdf, pickType, projectFolder, READER, selectText, show, storedJson, type PointBox } from "./app";
-import { chooseProfile, findingOf, findingRows, openWithModel, runButton, sectionHeader } from "./auto";
+import { chooseProfile, findingOf, findingRows, openWithModel, runButton, stageText } from "./auto";
 import { test } from "./coverage";
 import { fakeOcrEngine } from "./fakes";
 import { openFixture, vectors, wordsOf } from "./leakVectors";
@@ -121,7 +121,7 @@ test("a typed letter with a photo of a card pasted in: only the card is read, Au
   await show(page, letterFile);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await expect(findingRows(page)).toHaveCount(2);
   // One place each: the email the letter types, found by the pattern stage, and the name on the card, found by the model.
   expect(await findingOf(findingRows(page).filter({ hasText: email }))).toMatchObject({ places: 1 });

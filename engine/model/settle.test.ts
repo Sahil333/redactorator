@@ -8,7 +8,7 @@ import { rangeText, searchChars } from "./pageText";
 import { newDocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { resolve } from "./resolver";
 import { askedHere, settle, type SettleInput, type StageFindings } from "./settle";
-import { edgePagesOf } from "./edges";
+import { pageChars } from "./edges";
 import { approve } from "./spread";
 import { textTarget } from "./selection";
 
@@ -181,15 +181,16 @@ describe("settle", () => {
     expect([hand.rejected, approvedText(will, [markOf(will, 1, "Will", 0)], hand.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask Will. It will do."]]);
   });
 
-  test("a value kept visible at the gate settles nothing; a row whose moved edges make it another value, or that value, still does", () => {
+  test("a value kept visible at the gate starts unticked, and is left visible; a row whose moved edges make it another value, or that value, still does", () => {
     const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
     const shown = ["dana whitlock"];
-    const nothing = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { ticked: false } })], { shown });
-    expect(nothing).toMatchObject({ marks: [], visible: [], rejected: [] });
-    const narrowed = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }] } })], { shown });
+    const nothing = settled(texts, [stage([hitOf(texts, "Dana Whitlock")])], { shown });
+    expect([nothing.marks, said(nothing.visible), nothing.rejected]).toEqual([[], saidOf(texts, "Dana Whitlock", 0), []]);
+    const narrowed = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { ticked: true, moves: [{ edge: "start", removes: "dana " }] } })], { shown });
     expect(said(narrowed.marks)).toEqual(saidOf(texts, "Whitlock", 0, 1));
     const widened = settled(texts, [stage([hitOf(texts, "Whitlock", 0)], { whitlock: { moves: [{ edge: "start", adds: "dana " }] } })], { shown });
-    expect(said(widened.marks)).toEqual(saidOf(texts, "Dana Whitlock", 0));
+    // Where the wider text does not stand, the value as found stays hidden.
+    expect(said(widened.marks)).toEqual([...saidOf(texts, "Dana Whitlock", 0), ...saidOf(texts, "Whitlock", 1, 0)]);
   });
 
   test("a lost mark holds nothing: the found place is marked, and takes its place", () => {
@@ -215,7 +216,7 @@ describe("settle", () => {
     const texts = [line("Dana Whitlock signed.")];
     const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock")];
     const after = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })]);
-    expect([after.marks, said(after.visible)]).toEqual([[], [...saidOf(texts, "Whitlock", 0), ...saidOf(texts, "Dana Whitlock", 0)]]);
+    expect([after.marks, said(after.visible).toSorted()]).toEqual([[], ["0:0 Dana Whitlock", "0:5 Whitlock"]]);
     // Hidden in another document, it still waits at the gate.
     const asked = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })], { asked: new Set(["whitlock"]) });
     expect([said(asked.visible), asked.rejected]).toEqual([saidOf(texts, "Dana Whitlock", 0), ["whitlock"]]);
@@ -231,7 +232,7 @@ describe("settle", () => {
     const gone = settled(texts, [stage(hits, { whitlock: { removed } })]);
     expect([said(gone.marks), gone.visible]).toEqual([saidOf(texts, "Dana Whitlock", 0), []]);
     const changes = new Map<string, FindingChange>([["whitlock", { removed }], ["dana whitlock", { moves: [{ edge: "start", removes: "dana " }] }]]);
-    const rows = resolve({ hits, changes, marks: [], rejected: [], pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) });
+    const rows = resolve({ hits, changes, marks: [], rejected: [], pages: pageChars(texts), others: placesFinder(texts, searchChars) });
     expect(rows.map((finding) => [finding.text, everyPlace(finding).map(({ span }) => span.page)])).toEqual([["Dana Whitlock", [1, 0]]]);
   });
 
@@ -240,7 +241,7 @@ describe("settle", () => {
     const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock", 1)];
     const rows = (whitlock: FindingChange) => {
       const changes = new Map<string, FindingChange>([["dana whitlock", { moves: [{ edge: "start", removes: "dana " }] }], ["whitlock", whitlock]]);
-      const found = resolve({ hits, changes, marks: [], rejected: [], pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) });
+      const found = resolve({ hits, changes, marks: [], rejected: [], pages: pageChars(texts), others: placesFinder(texts, searchChars) });
       return agreed(found).map((finding) => [finding.text, everyPlace(finding).map(({ span, ticked }) => `${span.page} ${ticked}`)]);
     };
     expect(rows({})).toEqual([["Dana Whitlock", ["0 true"]], ["Whitlock", ["1 true"]]]);
@@ -264,6 +265,18 @@ describe("settle", () => {
     expect(approvedText([...will, line("Then will too.")], [only], visible)[2]).toBe("Then will too.");
   });
 
+  test("a row whose Spread is off settles its ticks as they are, reaching only here, also where its value waits at the gate", () => {
+    const { marks, visible, rejected } = settled(will, [stage(willHits, { will: { reach: "here", unticked: everyWill } })], { asked: new Set(["will"]) });
+    expect(said(marks)).toEqual(saidOf(will, "Will", 0, 1));
+    expect(said(visible)).toEqual(saidOf(will, "will", 0, 1, 2));
+    expect([...marks, ...visible].every(({ reach }) => reach === "here")).toBe(true);
+    expect(rejected).toEqual([]);
+    expect(approvedText(will, marks, visible)).toEqual(["████ will pay. He will sign.", "Ask ████. It will do."]);
+    // A row of the value that reaches every place makes it reach every place again.
+    const spread = settled(will, [stage(willHits, { will: { reach: "here" } })], { marks: [markOf(will, 1, "Will")] });
+    expect(spread.marks.some(({ reach }) => reach === "here")).toBe(false);
+  });
+
   test("a stage whose hits no longer read settles nothing, and the other does", () => {
     const wrong = { ...hitOf(will, "Will", 0), text: "Bill" };
     const patterns: StageFindings = { ...stage([hitOf(will, "sign")]), stage: "patterns" };
@@ -281,10 +294,10 @@ describe("settle", () => {
 
 describe("a row's more places", () => {
   const rows = (texts: readonly PageText[], hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>> = {}, marks: readonly Mark[] = []) =>
-    resolve({ hits, marks, rejected: [], changes: new Map(Object.entries(changes)), pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) }).map(({ key, places, more, moreTicks }) => ({
+    resolve({ hits, marks, rejected: [], changes: new Map(Object.entries(changes)), pages: pageChars(texts), others: placesFinder(texts, searchChars) }).map(({ key, places, moreSpans, moreTicks }) => ({
       key,
       places: places.length,
-      more: more.map(({ page, start, end }, at) => `${moreTicks[at] === true ? "+" : "-"}${page}:${start} ${rangeText(texts[page] ?? line(""), start, end)}`),
+      more: moreSpans.map(({ page, start, end }, at) => `${moreTicks[at] === true ? "+" : "-"}${page}:${start} ${rangeText(texts[page] ?? line(""), start, end)}`),
     }));
 
   test("a place unticked as one of the more places stays unticked once the model finds it", () => {
@@ -312,5 +325,133 @@ describe("a row's more places", () => {
       { key: "jane roe", places: 1, more: ["+1:0 Jane"] },
       { key: "jane", places: 1, more: [] },
     ]);
+  });
+
+  const form = [line("SHAJI P. V. 6569 7566"), line("I SHAJI P. V... declare"), line("shaji.n@example.com")];
+
+  test("a longer value of the same type has the places it stands at, not the shorter one inside it; the shorter keeps its others", () => {
+    const hits = [hitOf(form, "SHAJI P.", 1), hitOf(form, "SHAJI", 0)];
+    expect(rows(form, hits)).toEqual([
+      { key: "shaji", places: 0, more: ["+2:0 shaji"] },
+      { key: "shaji p", places: 1, more: ["+0:0 SHAJI P"] },
+    ]);
+    expect(rows(form, hits, { "shaji p": { ticked: false } })).toEqual([
+      { key: "shaji", places: 1, more: ["+1:2 SHAJI", "+2:0 shaji"] },
+      { key: "shaji p", places: 1, more: ["-0:0 SHAJI P"] },
+    ]);
+    // Settled, the shorter value is not marked for itself where the longer one hides it.
+    expect(said(settled(form.slice(0, 2), [stage(hits)]).marks)).toEqual([...saidOf(form, "SHAJI P.", 1), ...saidOf(form, "SHAJI P", 0)]);
+    expect(rows(form, [hitOf(form, "SHAJI P.", 1), { ...hitOf(form, "SHAJI", 0), identifier: "company" }]).map(({ key, more }) => [key, more.length])).toEqual([["shaji", 2], ["shaji p", 1]]);
+  });
+
+  test("an edge moved at one place moves at the others it fits, and one dragged too far leaves them hidden as they were", () => {
+    const hits = [hitOf(form, "SHAJI P.", 0)];
+    const over = (...moves: NonNullable<FindingChange["moves"]>) => rows(form, hits, { "shaji p": { moves } });
+    expect(over({ edge: "end", adds: " v" })).toEqual([{ key: "shaji p", places: 1, more: ["+1:2 SHAJI P. V"] }]);
+    expect(over({ edge: "end", adds: " v" }, { edge: "end", adds: " 6569" })).toEqual([{ key: "shaji p", places: 1, more: ["+1:2 SHAJI P. V"] }]);
+    expect(over({ edge: "end", adds: " v 6569" })).toEqual([{ key: "shaji p", places: 1, more: ["+1:2 SHAJI P"] }]);
+  });
+
+  test("a place found with the full stop at its end follows an edge moved at one without it", () => {
+    const hits = [hitOf(form, "SHAJI P.", 1)];
+    const [row] = resolve({ hits, marks: [], rejected: [], changes: new Map([["shaji p", { moves: [{ edge: "end", adds: ". v" }] }]]), pages: pageChars(form), others: placesFinder(form, searchChars) });
+    expect([row?.reads, row?.moreSpans.map(({ key }) => key)]).toEqual([["shaji p. v"], ["shaji p. v"]]);
+  });
+
+  describe("no move at one place leaves another readable", () => {
+    const adds = (edge: "start" | "end", text: string) => ({ edge, adds: text });
+    const removes = (edge: "start" | "end", text: string) => ({ edge, removes: text });
+    const approvedWith = (texts: readonly PageText[], hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>>) => {
+      const { marks, visible } = settled(texts, [stage(hits, changes)]);
+      return approvedText(texts, marks, visible);
+    };
+
+    test("a place that reads as a longer value keeps it when another gets there, or is shortened", () => {
+      const far = [line("SHAJI P. V. 6569 end"), line("Ask SHAJI P. V. now")];
+      const both = (texts: readonly PageText[]) => [hitOf(texts, "SHAJI P", 0), hitOf(texts, "SHAJI P", 1)];
+      expect(approvedWith(far, both(far), { "shaji p": { moves: [adds("end", ". v. 6569"), adds("end", ". v")] } })).toEqual(["████████████████ end", "Ask ██████████. now"]);
+      const near = [line("SHAJI P. V. end"), line("Ask SHAJI P now")];
+      expect(approvedWith(near, both(near), { "shaji p": { moves: [adds("end", ". v"), removes("end", " p")] } })).toEqual(["██████████. end", "Ask █████ P now"]);
+    });
+
+    test("two places side by side never come to stand on one", () => {
+      const texts = [line("Will Will signs")];
+      const [row] = resolve({ hits: [hitOf(texts, "Will", 0), hitOf(texts, "Will", 1)], marks: [], rejected: [], changes: new Map([["will", { moves: [adds("end", " will"), removes("end", " will")] }]]), pages: pageChars(texts), others: placesFinder(texts, searchChars) });
+      expect(row?.spans.map(({ start, end }) => [start, end])).toEqual([[0, 4], [5, 9]]);
+    });
+
+    test("a place that joined as one edge was shortened stays when the other edge goes too far", () => {
+      const texts = [line("Mr John Smith Invoice"), line("Pay John Smith")];
+      expect(approvedWith(texts, [hitOf(texts, "John Smith Invoice")], { "john smith invoice": { moves: [removes("end", " invoice"), adds("start", "mr ")] } })).toEqual(["█████████████ Invoice", "Pay ██████████"]);
+    });
+
+    const reads = (texts: readonly PageText[], hits: readonly Hit[], key: string, ...moves: NonNullable<FindingChange["moves"]>) =>
+      rows(texts, hits, { [key]: { moves } })[0]?.more;
+
+    test("an edge taken too far and then back brings the other places along", () => {
+      const texts = [line("SHAJI P. V. 6569 ask"), line("SHAJI P. V. now")];
+      const back = [adds("end", ". v. 6569"), removes("end", ". 6569")];
+      expect(reads(texts, [hitOf(texts, "SHAJI P", 0)], "shaji p", ...back)).toEqual(["+1:0 SHAJI P. V"]);
+      const [row] = resolve({ hits: [hitOf(texts, "SHAJI P", 0), hitOf(texts, "SHAJI P", 1)], marks: [], rejected: [], changes: new Map([["shaji p", { moves: back }]]), pages: pageChars(texts), others: placesFinder(texts, searchChars) });
+      expect(row?.reads).toEqual(["shaji p. v", "shaji p. v"]);
+    });
+
+    test("a place that joined stays until the value it joined by is back, whatever another place does", () => {
+      const smith = [line("Mr John Smith Invoice"), line("Pay John Smith"), line("Ask John Smith Jr")];
+      const shortened = [removes("end", " invoice"), adds("start", "mr ")];
+      expect(reads(smith, [hitOf(smith, "John Smith Invoice")], "john smith invoice", ...shortened, adds("end", " jr"))).toEqual(["+1:4 John Smith", "+2:4 John Smith Jr"]);
+      expect(reads(smith, [hitOf(smith, "John Smith Invoice")], "john smith invoice", removes("end", "e"), removes("end", " invoic"), adds("end", " invoice"))).toEqual([]);
+    });
+
+    test("in a run of one word, no two places come to stand on each other", () => {
+      const run = [line("Will. Will signs"), line("ask Will. Will now")];
+      const [will] = resolve({
+        hits: [hitOf(run, "Will.", 0), hitOf(run, "Will", 1), hitOf(run, "Will", 2)],
+        marks: [], rejected: [], changes: new Map([["will", { moves: [adds("end", ". will"), removes("end", ". will")] }]]), pages: pageChars(run), others: placesFinder(run, searchChars),
+      });
+      expect(new Set(will?.spans.map(({ page, start }) => `${page}:${start}`)).size).toBe(3);
+      const jane = [line("Jane Roe Jane Roe Jane signs")];
+      expect(approvedWith(jane, [hitOf(jane, "Jane Roe", 0)], { "jane roe": { moves: [adds("end", " jane")] } })).toEqual(["██████████████████████ signs"]);
+      const three = [line("Jane Roe and Jane Roe and Jane Roe")];
+      expect(approvedWith(three, [0, 1, 2].map((nth) => hitOf(three, "Jane Roe", nth)), { "jane roe": { moves: [adds("end", " and jane roe")] } })).toEqual(["██████████████████████████████████"]);
+    });
+
+    test("a joined place the user moved an edge of stays once the others go", () => {
+      const texts = [line("John Smith Invoice"), line("Mr John Smith now"), line("Pay John Smith")];
+      expect(reads(texts, [hitOf(texts, "John Smith Invoice")], "john smith invoice", removes("end", " invoice"), adds("start", "mr "), adds("end", " invoice"))).toEqual(["+1:0 Mr John Smith"]);
+    });
+
+    test("a row can widen over a place another row's edge has left", () => {
+      const kumar = [line("Mr Kumar Shaji here"), line("Shaji there")];
+      const listed = rows(kumar, [hitOf(kumar, "Kumar Shaji"), hitOf(kumar, "Shaji", 1)], { "kumar shaji": { moves: [removes("end", " shaji")] }, shaji: { moves: [adds("start", "kumar ")] } });
+      expect(listed.find(({ key }) => key === "shaji")).toEqual({ key: "shaji", places: 1, more: ["+0:3 Kumar Shaji"] });
+    });
+
+    test("a place is listed unticked while a row left out for a longer value keeps it visible", () => {
+      const texts = [line("Mr Ed Shaji Rao now")];
+      const hits = ["Ed Shaji Rao", "Ed Shaji", "Rao"].map((text) => hitOf(texts, text));
+      const changes = { "ed shaji rao": { ticked: false, moves: [removes("end", " shaji rao")] }, rao: { moves: [adds("start", "ed shaji ")] } };
+      const listed = resolve({ hits, marks: [], rejected: [], changes: new Map(Object.entries(changes)), pages: pageChars(texts), others: placesFinder(texts, searchChars) });
+      expect(listed.map(({ key, ticks }) => [key, ticks])).toEqual([["ed shaji", [true]], ["rao", [false]]]);
+    });
+
+    test("every place an approval hides is listed, also where the value as found was left visible or is another row's", () => {
+      const texts = [line("SHAJI P here"), line("SHAJI P there"), line("SHAJI alone")];
+      const [row] = resolve({ hits: [hitOf(texts, "SHAJI", 0)], marks: [markOf(texts, 2, "SHAJI", 2)], visible: [markOf(texts, 1, "SHAJI", 1)], rejected: [], changes: new Map([["shaji", { moves: [adds("end", " p")] }]]), pages: pageChars(texts), others: placesFinder(texts, searchChars) });
+      expect(row?.moreSpans.map(({ page, key }) => [page, key])).toEqual([[1, "shaji p"]]);
+      const names = [line("Mr SHAJI Nair"), line("SHAJI Nair three")];
+      const listed = rows(names, [hitOf(names, "Mr SHAJI"), hitOf(names, "SHAJI", 1)], { "mr shaji": { moves: [removes("start", "mr "), adds("end", " nair")] }, shaji: { ticked: false } });
+      expect(listed.find(({ key }) => key === "mr shaji")?.more).toEqual(["+1:0 SHAJI Nair"]);
+    });
+  });
+
+  test("the places a shortened value gains go again once its edge is put back", () => {
+    const hits = [hitOf(form, "SHAJI P", 0)];
+    const over = (...moves: NonNullable<FindingChange["moves"]>) => rows(form, hits, { "shaji p": { moves } })[0]?.more;
+    expect(over({ edge: "end", removes: " p" })).toEqual(["+1:2 SHAJI", "+2:0 shaji"]);
+    expect(over({ edge: "end", removes: " p" }, { edge: "end", adds: " p" })).toEqual(["+1:2 SHAJI P"]);
+    expect(over({ edge: "end", removes: " p" }, { edge: "end", adds: " p" }, { edge: "end", removes: " p" })).toEqual(["+1:2 SHAJI", "+2:0 shaji"]);
+    // A place that joined can have its own edge moved.
+    expect(over({ edge: "end", removes: " p" }, { edge: "end", adds: "." }, { edge: "end", adds: "n" })?.length).toBe(2);
   });
 });

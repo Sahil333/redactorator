@@ -46,8 +46,10 @@ import {
   newVersion,
   pickDownload,
   removeMark,
+  valuesPanel,
+  review,
 } from "./app";
-import { chooseProfile, findingRows, findingsPanel, runButton } from "./auto";
+import { chooseProfile, findingRows, runButton } from "./auto";
 import { test } from "./coverage";
 import { delayApplied, failWrites, holdApprovalSearch } from "./fakes";
 import { makeMark, vectors } from "./leakVectors";
@@ -60,7 +62,7 @@ const tallJane: PointBox = [101.3, 106, 127.4, 110];
 const aRoe: PointBox = [72, 119.1, 94.0, 135.6];
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
-const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
+const marksPanel = (page: Page) => valuesPanel(page);
 const banner = (page: Page) => page.getByRole("banner");
 const making = (page: Page, file = "cleaned") => notifications(page).getByRole("listitem").filter({ hasText: `Making and checking the ${file} file…` });
 const firstPage = 0;
@@ -113,7 +115,7 @@ test("an approval right after a mark changes is made from the marks as they are 
   await judge(oneWordPdf, afterAMark, [{ check: "absent", values: ["Jane Roe", "Dear"] }]);
 
   await newVersion(page);
-  await removeMark(page, "Remove mark Dear on page 1");
+  await removeMark(page, "Remove Dear on page 1");
   const afterARemoval = await approveAndDownload(page);
   expect(afterARemoval).toMatch(/one-word-v2-redacted\.pdf$/);
   await judge(oneWordPdf, afterARemoval, [{ check: "absent", values: ["Jane Roe"] }, { check: "kept", values: ["Dear"] }]);
@@ -159,7 +161,7 @@ test("while the cleaned pages show the marks can't change: the Marks panel's con
   await expect(marks(page)).toHaveCount(1);
   await showCleaned(page);
 
-  await expect(marksPanel(page)).toContainText("Marks can be changed on the original pages.");
+  await expect(marksPanel(page)).toContainText("Values can be changed on the original pages.");
   await expect(marksPanel(page).getByRole("button", { name: "More for Dear" })).toBeDisabled();
   await expect(banner(page).getByRole("button", { name: "Undo" })).toBeDisabled();
   await expect(banner(page).getByRole("button", { name: "Redo" })).toBeDisabled();
@@ -178,7 +180,7 @@ test("while the cleaned pages show the marks can't change: the Marks panel's con
 
   await showOriginal(page);
   await expect(marksPanel(page).getByRole("button", { name: "More for Dear" })).toBeEnabled();
-  await expect(marksPanel(page)).not.toContainText("Marks can be changed on the original pages.");
+  await expect(marksPanel(page)).not.toContainText("Values can be changed on the original pages.");
   await banner(page).getByRole("button", { name: "Redo" }).click();
   await expect(marks(page)).toHaveCount(2);
 });
@@ -213,16 +215,16 @@ test("while the cleaned pages show, an open findings review can't be changed: no
   await expect(findingRows(page)).not.toHaveCount(0);
   await showCleaned(page);
 
-  const panel = findingsPanel(page);
-  await expect(panel).toContainText("Findings can be changed on the original pages.");
-  await expect(panel.getByRole("checkbox", { name: "All findings" })).toBeDisabled();
+  const panel = valuesPanel(page);
+  await expect(panel).toContainText("Values can be changed on the original pages.");
+  await expect(panel.getByRole("checkbox", { name: "Hide every value" })).toBeDisabled();
   for (const box of await findingRows(page).getByRole("checkbox").all()) await expect(box).toBeDisabled();
-  for (const type of await findingRows(page).getByRole("button", { name: /^Change the type of / }).all()) await expect(type).toBeDisabled();
+  for (const type of await findingRows(page).getByRole("button", { name: /^More for / }).all()) await expect(type).toBeDisabled();
   for (const type of await findingRows(page).getByRole("combobox").all()) await expect(type).toBeDisabled();
 
   await showOriginal(page);
-  await expect(panel.getByRole("checkbox", { name: "All findings" })).toBeEnabled();
-  await expect(panel).not.toContainText("Findings can be changed on the original pages.");
+  await expect(panel.getByRole("checkbox", { name: "Hide every value" })).toBeEnabled();
+  await expect(panel).not.toContainText("Values can be changed on the original pages.");
 });
 
 test("while the cleaned pages show, Settings opens: Appearance is off and says where to change it, and Patterns can still be changed", async ({ page }) => {
@@ -306,7 +308,7 @@ test("opening another document from the cleaned view shows its original pages wi
   await openPdf(page, letterA, letterB);
   await showCleaned(page);
 
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
   await show(page, "letter-a.pdf");
@@ -475,8 +477,8 @@ test("in Pseudonymise the line after the check counts the values replaced and th
   await showOriginal(page);
 
   // A mark of the type Redacted is a box too.
-  await removeMark(page, "Remove mark Jane Roe on page 1");
-  await removeMark(page, "Remove mark 0161 496 0123 on page 1");
+  await removeMark(page, "Remove Jane Roe on page 1");
+  await removeMark(page, "Remove 0161 496 0123 on page 1");
   await markText(page, 1, twoJaneRoe, "Redacted");
   await showCleaned(page);
   await expect(notifications(page)).toContainText("Checked: no text is left under the 2 boxes, and the file's metadata is gone.");

@@ -11,10 +11,10 @@ import type { Selecting } from "./useSelected";
 export type Marks = ReturnType<typeof useMarks>;
 
 /**
- * The places drawn stronger, and what pointing at, clicking, ticking and removing one does: what
- * the pages and the marks panel share. A place is a mark, or a place left visible.
+ * The places drawn stronger, and what pointing at and clicking one does: what the pages and the
+ * list share. A place is a mark, or a place left visible.
  */
-export type MarkFocus = Pick<Marks, "highlighted" | "selected" | "highlight" | "select" | "remove" | "toggle" | "visibleIds">;
+export type MarkFocus = Pick<Marks, "highlighted" | "selected" | "highlight" | "select" | "visibleIds">;
 
 /**
  * What the type picker says of a new mark's place (docs/designs/phased-workbench.md, section 4):
@@ -80,7 +80,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
     if (!added.ok) return;
     // "Only here" on a place a mark hides already changes nothing, and gives that mark.
     const already = [...marks, ...visible].some(({ id }) => id === added.value.markId);
-    // Highlighted, a new mark shows its type until the pointer or the marks panel moves on.
+    // Highlighted, a new mark shows its type until the pointer or the list moves on.
     setHighlighted(added.value.markId);
     say(already ? "Already hidden." : `Marked ${pending.target.kind === "text" ? pending.target.text : "a box"}${reach === "here" ? " here" : ""}`);
   }
@@ -118,40 +118,10 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
     /** What the type picker needs to offer hiding the new mark's one place. */
     pickHere: { ...standing, onlyThis, onChoose: setOnlyThis, onPick: (type: MarkTypeOption) => add(type, "here") } satisfies PickHere,
     addAll,
-    /** A value has one type, so retyping a mark retypes its item. */
-    retype: (mark: Mark, type: MarkTypeOption) => {
-      setLastType(type.id);
+    /** A row was typed as `type`, which the next new mark is offered first. */
+    onRetyped: (type: MarkType) => {
+      setLastType(type);
       letGoOfFinding();
-      if (documentKey !== undefined) session.marks.retype(documentKey, mark.id, type.id);
-    },
-    /** Takes a place's row away, every place of it, hidden or left visible. */
-    remove: (removed: Mark) => {
-      if (documentKey !== undefined) session.marks.remove(documentKey, removed.id);
-    },
-    /**
-     * What a place's cross on the page does. On a hidden place it unticks every place of the value.
-     * The tick of a visible place undoes that: with no place hidden, in a row that reaches every
-     * place, it ticks them all; else that place alone.
-     */
-    toggle: (place: Mark) => {
-      if (documentKey === undefined) return;
-      const row = places.filter((each) => itemKey(each) === itemKey(place));
-      const hidden = row.filter(({ id }) => !visibleIds.has(id));
-      const isVisible = visibleIds.has(place.id);
-      const alone = isVisible && (hidden.length > 0 || reachesHere({ marks, visible }, itemKey(place)));
-      session.marks.setHidden(documentKey, (alone ? [place] : isVisible ? row : hidden).map(({ id }) => id), isVisible);
-    },
-    /** Ticks or unticks one place alone, its box in the row's list. */
-    tickPlace: (place: Mark) => {
-      if (documentKey !== undefined) session.marks.setHidden(documentKey, [place.id], visibleIds.has(place.id));
-    },
-    /** Ticks or unticks every place of `row`, the row's own box. */
-    tickRow: (row: readonly Mark[], hidden: boolean) => {
-      if (documentKey !== undefined) session.marks.setHidden(documentKey, row.filter(({ id }) => visibleIds.has(id) === hidden).map(({ id }) => id), hidden);
-    },
-    /** The row of `place` reaching every place, all ticked (Spread on), or only here, its ticks kept (Spread off). */
-    setReach: (place: Mark, reach: RowReach) => {
-      if (documentKey !== undefined) session.marks.setReach(documentKey, itemKey(place), reach);
     },
     link: (mark: Mark, linkId: string) => {
       if (documentKey !== undefined) session.labelling.link(documentKey, mark.id, linkId);

@@ -1,6 +1,7 @@
 // How a hidden value is found again in other text. Two spellings match when they differ only
 // in case, in spaces and line ends, or in the spaces, dashes and dots inside a number. A match
-// sits on word boundaries, so "Roe" never matches inside "Monroe", and never crosses pages.
+// sits on word boundaries, so "Roe" never matches inside "Monroe", and never crosses pages; but a
+// value selected by hand from inside a word matches inside words at the end cut there.
 import { charRange, mapText, type TextView } from "./textView";
 
 const isSpace = (c: string) => c.trim() === "";
@@ -121,6 +122,32 @@ export function keyOf(value: string): string {
   return points.slice(kept.start, kept.end).join("");
 }
 
+/** Which ends of a value lie inside a word, as when "Kulkar" is selected in "Kulkarni". */
+export const cuts = ["start", "end", "both"] as const;
+export type Cut = (typeof cuts)[number];
+
+// What a cut end is written as in a key. No key has it at an end otherwise: `keyOf` drops it.
+const CUT = "*";
+
+/** `key` with its cut ends written in it: "kulkar*". It finds its value inside words there, and is another value than the whole word's. */
+export const cutKey = (key: string, cut: Cut | undefined): string => (key === "" || cut === undefined ? key : `${cut === "end" ? "" : CUT}${key}${cut === "start" ? "" : CUT}`);
+
+/** The cut ends written in `key`, if it has any (`cutKey`). */
+export function cutOf(key: string): Cut | undefined {
+  if (key.startsWith(CUT)) return key.endsWith(CUT) ? "both" : "start";
+  return key.endsWith(CUT) ? "end" : undefined;
+}
+
+/** Which ends of the value from `start` on one page's characters to `end` on the same page's or another's lie inside a word. */
+export function cutAt(first: readonly string[], start: number, last: readonly string[], end: number): Cut | undefined {
+  const from = first[start];
+  const to = last[end - 1];
+  const isStart = isWordUnit(from) && isWordUnit(first[start - 1]);
+  const isEnd = isWordUnit(to) && isWordUnit(last[end]);
+  if (isStart && isEnd) return "both";
+  return isStart ? "start" : isEnd ? "end" : undefined;
+}
+
 /** Whether `c` is a character a key keeps: one whose NFKC form holds a letter or a digit, as `keyOf` reads it. */
 export const kept = (c: string) => letterOrDigit.test(c.normalize("NFKC"));
 const isCombining = (c: string) => /^\p{M}$/u.test(c);
@@ -149,12 +176,15 @@ export interface Found {
 
 type Span = { readonly start: number; readonly end: number };
 
-/** Where `key` sits in a page's normalised text, in order and apart: on word boundaries when `wholeWords`, else anywhere. */
-function placesOf(view: TextView, key: string, wholeWords: boolean): Span[] {
+/** Where `cuttable` sits in a page's normalised text, in order and apart: on word boundaries when `wholeWords`, but at an end the key says is cut, else anywhere. */
+function placesOf(view: TextView, cuttable: string, wholeWords: boolean): Span[] {
   const { text } = view;
   const places: Span[] = [];
+  const cut = cutOf(cuttable);
+  const key = cuttable.slice(cut === "start" || cut === "both" ? CUT.length : 0, cut === "end" || cut === "both" ? -CUT.length : undefined);
   // A key's end that is a bracket is no part of a word, so nothing next to it can make the match one.
-  const [startsWord, endsWord] = wholeWords ? [isWordUnit([...key][0]), isWordUnit([...key].at(-1))] : [false, false];
+  const startsWord = wholeWords && cut !== "start" && cut !== "both" && isWordUnit([...key][0]);
+  const endsWord = wholeWords && cut !== "end" && cut !== "both" && isWordUnit([...key].at(-1));
   let at = text.indexOf(key);
   while (at !== -1) {
     const end = at + key.length;

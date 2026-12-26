@@ -4,7 +4,7 @@
 // the same output.
 import type { Stage } from "./detection";
 import type { PageText } from "./document";
-import { edgePagesOf } from "./edges";
+import { pageChars, type PageChars } from "./edges";
 import { everyPlace, moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex } from "./geometry";
 import { itemKey, markedAgain, markKey, type Mark, type MarkSource, type TextTarget } from "./marks";
@@ -12,7 +12,7 @@ import { placesFinder, type KeyPlaces } from "./match";
 import { searchChars, textsByPage } from "./pageText";
 import { holds, joinUnticked, nextPlaceId, reachingEvery } from "./places";
 import { hiddenElsewhere, type Project, type ProjectDocument } from "./project";
-import { resolve, type Owned } from "./resolver";
+import { resolve, type Owned, type ResolverInput } from "./resolver";
 import { textTarget, type Texts } from "./selection";
 import { readsAt } from "./textAnchor";
 
@@ -51,7 +51,8 @@ export interface Settled {
   readonly unreadable: readonly Stage[];
 }
 
-const sources: Readonly<Record<Stage, MarkSource>> = { patterns: "pattern", model: "model" };
+/** What a mark says made it when a stage found its value. */
+export const stageSources: Readonly<Record<Stage, "pattern" | "model">> = { patterns: "pattern", model: "model" };
 
 /**
  * The keys of the text values that `project` hides in another document than `document`, and that
@@ -84,7 +85,7 @@ interface StagePlaces {
 /**
  * Every place of `findings` by its tick, and the places the user unticked in the review that a mark
  * of another value covers now: the unticked ones of `whole`, the same findings with no mark in the
- * document and no value that starts unticked. Undefined when one can't be built from `pages`. An unticked one is as found,
+ * document, no value that starts unticked, and those inside a longer value. Undefined when one can't be built from `pages`. An unticked one is as found,
  * and a merged one is its parts (docs/designs/phased-workbench.md, section 6).
  */
 function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly Finding[], source: MarkSource): StagePlaces | undefined {
@@ -145,6 +146,7 @@ function untickedAmong(shown: readonly Unticked[]): (place: Settling) => boolean
  * - an unticked value that waits at the gate, and that nothing here hides, adds no visible place,
  *   which would answer the gate: its key goes on `rejected`;
  * - no place joins twice, and none is hidden that another finding of the same value has unticked;
+ * - a value whose row reaches only here settles so, unless a row of it reaches every place;
  * - a place of a value hidden here that no row held, such as one inside a mark of another value,
  *   joins too, by rule 10 of section 3, so an approval of the same text adds nothing.
  */
@@ -152,12 +154,13 @@ export function settle(input: SettleInput): Settled {
   const { texts, marks, visible, lost, asked } = input;
   const pages = textsByPage(texts);
   const others = input.others ?? placesFinder(texts, searchChars);
+  const chars = pageChars(texts);
   const standing = resolvedAgainst(input, lost);
   const settled: StagePlaces[] = [];
   const unreadable: Stage[] = [];
   for (const each of input.stages) {
-    const against = (document: typeof standing) => findingsOf(each, texts, document, others);
-    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, shown: standing.shown, rejected: [] }), sources[each.stage]) : undefined;
+    const against = (document: Pick<ResolverInput, "withInner"> & typeof standing) => findingsOf(each, chars, document, others);
+    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [], withInner: true }), stageSources[each.stage]) : undefined;
     if (places === undefined) unreadable.push(each.stage);
     else settled.push(places);
   }
@@ -166,16 +169,24 @@ export function settle(input: SettleInput): Settled {
   const ticked = settled.flatMap((stage) => stage.hidden);
   const hidden = ticked.filter((each) => !isUnticked(each));
 
+  // The values with a row that reaches every place, and those that only rows reaching only here have.
+  const every = reachingEvery({ marks, visible });
+  const reaching = new Set([...every, ...[...ticked, ...shown].flatMap(({ key, finding }) => (finding.reach === "here" ? [] : (key ?? [])))]);
+  const isHere = (key: string | undefined) => key !== undefined && !reaching.has(key);
+
+  // A value has one type: that of the places its row has already.
+  const typeHere = new Map([...marks, ...visible].toSorted((a, b) => b.id - a.id).map((mark) => [itemKey(mark), mark.type]));
+
   let id = nextPlaceId({ marks, visible });
   const [made, left] = [byValue(), byValue()];
   const [hiding, leaving] = [byValue(standing.marks), byValue(standing.visible)];
-  const markOf = ({ target, finding, source }: Settling): Mark => ({ id: id++, type: finding.type, linkId: "", target, isNew: false, source });
+  const markOf = ({ target, key, finding, source }: Settling): Mark => ({ id: id++, type: (key === undefined ? undefined : typeHere.get(key)) ?? finding.type, linkId: "", target, isNew: false, source, ...(isHere(key) && { reach: "here" as const }) });
   for (const each of hidden) if (!hiding.holds(each.target) && !made.holds(each.target)) made.add(markOf(each));
 
   // The values an approval hides at every place: those marked here before in a row that reaches every place, and those just made.
-  const every = reachingEvery({ marks, visible });
-  const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...made.all.map(itemKey)]);
-  const isWaiting = ({ key }: Settling) => key !== undefined && asked.has(key) && !spreading.has(key);
+  const madeKeys = new Set(made.all.map(itemKey));
+  const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...[...madeKeys].filter((key) => !isHere(key))]);
+  const isWaiting = ({ key }: Settling) => key !== undefined && asked.has(key) && !spreading.has(key) && !madeKeys.has(key);
   // An untick doesn't widen a row that reaches only here.
   const onlyHere = new Set([...marks, ...visible].map(itemKey).filter((key) => !every.has(key) && !spreading.has(key)));
   const leave = (each: Settling, isJoining = false) => {
@@ -220,20 +231,20 @@ export function settle(input: SettleInput): Settled {
   };
 }
 
-const findingsOf = ({ hits, changes, owned }: StageFindings, texts: readonly PageText[], against: ReturnType<typeof resolvedAgainst>, others: KeyPlaces): readonly Finding[] =>
-  resolve({ hits, changes, ...against, pages: edgePagesOf(hits, texts), others, ...(owned && { owned }) });
+const findingsOf = ({ hits, changes, owned }: StageFindings, pages: PageChars, against: Pick<ResolverInput, "withInner"> & ReturnType<typeof resolvedAgainst>, others: KeyPlaces): readonly Finding[] =>
+  resolve({ hits, changes, ...against, pages, others, ...(owned && { owned }) });
 
 /**
  * What a document's findings are resolved against, in its review as when they settle: its marks and
- * visible places that still match their pages, the values kept visible here, and the values whose rows start unticked, rejected
- * or joining unticked (`joinUnticked`).
+ * visible places that still match their pages, and the values whose rows start unticked: rejected, kept visible here by an
+ * answer at the gate, or joining unticked (`joinUnticked`).
  */
 export function resolvedAgainst(
   { marks, visible, shown, rejected }: Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected">,
   lost: ReadonlySet<Mark["id"]>,
-): Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected"> {
+): Pick<ProjectDocument, "marks" | "visible" | "rejected"> {
   const stands = ({ id }: Mark) => !lost.has(id);
-  return { marks: marks.filter(stands), visible: visible.filter(stands), shown, rejected: [...rejected, ...joinUnticked({ marks, visible }, lost)] };
+  return { marks: marks.filter(stands), visible: visible.filter(stands), rejected: [...rejected, ...shown, ...joinUnticked({ marks, visible }, lost)] };
 }
 
 /** `document` with what its findings settled to. A value hidden now is no longer one it was asked to keep visible (`shown`). */

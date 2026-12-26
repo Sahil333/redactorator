@@ -50,6 +50,7 @@ import {
   READER,
   documentButtons,
   documentId,
+  valuesPanel,
 } from "./app";
 
 const projectName = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
@@ -552,7 +553,7 @@ test("links to pages, in the marks panel and the page list, scroll the pages and
   await openApp(page);
   await openPdf(page, oneWordPdf, twoPagePdf);
   await markText(page, 1, janeRoe, "Person");
-  await page.getByRole("complementary", { name: "Marks" }).getByRole("link", { name: "Jane Roe" }).click();
+  await valuesPanel(page).getByRole("link", { name: "Jane Roe" }).click();
 
   await expect(projectName(page)).toContainText(firstProject);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeInViewport();

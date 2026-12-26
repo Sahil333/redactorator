@@ -16,6 +16,9 @@
 > document's undo. An empty Findings tab goes away once the run has ended. The preview hides what is ticked,
 > so no line says how many findings are "not accepted yet". A mark removed under Marks does not bring its value
 > back as a finding before the next run; an undone one does.
+> **And slice 6 (section 3).** The two tabs are gone (section 5): one panel, "Values", has a row for each
+> value, whether Auto found it or it was marked. A found value marked by hand keeps its section, Pattern or
+> Model. What is done to a row that has both is one step of undo.
 
 --------------------------------------------------------------------------------
 
@@ -461,7 +464,8 @@ removes the value at every place. This was read from the code.
 
 **Solid means marked, dashed means found.** A found value and a hand-drawn box
 are both dashed today, and the found value is lost at Close. Boxes get a solid
-outline like other marks.
+outline like other marks. *Since 27 December 2026 ([phased-workbench.md](./phased-workbench.md), section 3) every hidden
+place in review is dashed, marked or found, and an approved document's are filled.*
 
 ### 5. The side panel
 

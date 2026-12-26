@@ -22,7 +22,7 @@ import type { PageIndex } from "../../engine/model/geometry";
 import { isRecord } from "../../engine/model/guards";
 import { resolve } from "../../engine/model/resolver";
 import { addDocuments, documentId, explorer, firstProject, fixturePath, inExplorer, openApp, openPdf, projectFolder, READER, saved as allSaved, show, storedJson, storedText } from "../e2e/app";
-import { choiceOf, chooseProfile, findingsFile, runButton, sectionHeader } from "../e2e/auto";
+import { choiceOf, chooseProfile, findingsFile, runButton, sectionHeader, stageText } from "../e2e/auto";
 
 const data = process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6");
 /** The phase 7 spike's data folder, or a link to it, inside the data folder. */
@@ -449,7 +449,7 @@ function recallOf(scores: readonly Scored[]) {
 
 /** Runs Auto on the document in front, answering the download question the first time, until its model stage has ended. */
 async function runAuto(page: Page): Promise<void> {
-  const ended = /^Model · (?!waiting$|starting$|reading page )/;
+  const ended = /^(\d+|nothing found)$/;
   const download = page.getByRole("dialog", { name: "Download the model?" });
   await expect(runButton(page)).toBeEnabled();
   await runButton(page).click();
@@ -460,7 +460,7 @@ async function runAuto(page: Page): Promise<void> {
     await expect(runButton(page)).toBeEnabled({ timeout: 30 * 60_000 });
     await runButton(page).click();
   }
-  await expect(sectionHeader(page, "Model")).toHaveText(ended, { timeout: 30 * 60_000 });
+  await expect(stageText(page, "Model")).toHaveText(ended, { timeout: 30 * 60_000 });
   await allSaved(page);
 }
 

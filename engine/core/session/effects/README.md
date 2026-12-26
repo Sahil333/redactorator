@@ -7,7 +7,7 @@ PDF worker, applying (writing the cleaned file), planning and confirming an
 approval, adding documents, reading stored readings, searching the documents
 for the project's hidden values and answering proposals, preparing documents
 again for this build, saving the project record, and Auto mode's runs, findings
-reviews and profile. Each effect receives its
+reviews, the rows of the list and the project's choices. Each effect receives its
 dependencies (store, folder, PDF client, the host's image codec, the gate's `allowed`, `view`,
 `dispatch` and `change`, and for adding, `intake`, which reads the chosen files
 and has the PDF worker prepare them within the allowance's budget, an image
@@ -220,8 +220,8 @@ records that the [slices](../slices/README.md) reduce.
   - `answer(document, keys, answer)` passes the gate as `answer`; it is refused
     with `unknown-proposal` unless every key is one of the document's
     proposals. Hide makes its marks with `model/proposals.ts:hideMarks` from the document's last
-    `Standing`; Keep visible makes no row: the value's key goes on `shown`, which the
-    resolver does not offer (docs/designs/phased-workbench.md, section 9). Only a value with a row here, or a
+    `Standing`; Keep visible makes no row: the value's key goes on `shown`, and its row leaves the open
+    reviews in the same step (`findings.ts:keptVisible`); the next run lists it unticked (docs/designs/phased-workbench.md, section 9). Only a value with a row here, or a
     ticked finding, gets visible places in it with `model/proposals.ts:keepPlaces`. Both take the source `project`, and land as one `proposalsAnswered`, through `change`,
     which saves it.
   - `search(document)` passes the gate as `search`, and resolves to
@@ -277,11 +277,10 @@ records that the [slices](../slices/README.md) reduce.
     written, and `landed` runs at once, before any later write.
 - `detect.ts`
   - `detectionOf(host)`: builds `Session["detection"]` (`run`, `stop`) plus
-    `end()`. `run` refuses with `no-profile` when neither the project nor the
-    call names a profile, then reads the document's stored page texts: missing
+    `end()`. `run` reads what to look for once, from the call or `choicesOf`, then the document's stored page texts: missing
     or damaged ones start the update and refuse with `busy-updating`, and with
     the original gone too it refuses with `original-missing`. It asks the gate
-    again and reads the settings `auto` and `kinds` once (`modelKinds`: with
+    again (`modelKinds`: with
     no kind on, the run has the pattern stage alone, T27), has
     `host.findings.settleBefore` settle and save what an earlier run left open,
     and asks the gate a last time. Then it dispatches, as changes that are saved,
@@ -337,16 +336,16 @@ records that the [slices](../slices/README.md) reduce.
     in their place when the document is prepared again while the Session is open,
     and drops a review that no longer reads there. A tick in one row ticks the
     place in every other row that reads as the same value there
-    (`model/findings.ts:keepingVisible`). `setTicked`, `setPlaces`,
-    `setAllTicked`, `choose` and `setEdges` dispatch one `findingChanged` for their findings,
-    one step of the review's undo with its tag (`setAllTicked` over every open
-    stage; `setEdges` with a `join` token when `nudged` moved one edge), then
+    (`model/findings.ts:keepingVisible`). `setPlaces`, `setEdges` and `changeRows`, the findings' half of a row's
+    tick, type, reach or removal, dispatch one `findingChanged` for their findings,
+    one step of the review's undo with its tag (`changeRows` with `isHalf` when the row's marks just
+    made a step, whose number it shares; `setEdges` with a `join` token when `nudged` moved one edge), then
     resolve again and store the state of each stage it changed. `step` undoes
     or redoes a step of the review (`reviewUndo`, `reviewRedo`), then resolves
-    and stores every open stage again (docs/designs/review-undo.md); a key that is no finding, a type that
-    is neither built in nor named by the user, or a range that changes nothing
-    or is off the place's span is refused with `unknown-finding`. `choose`
-    remembers a type the user named, as a hand mark does. `setEdges` adds the
+    and stores every open stage again (docs/designs/review-undo.md); a key that is no finding, or a range that changes nothing
+    or is off the place's span is refused with `unknown-finding`. `removeRow` takes a row out of the open reviews, with every place that reads as one of its values there or in
+    another row (`removals`), one step of the review's undo or the other half of the step on its marks, and keeps it out of
+    what the run going finds later (`removedInRun`, `firstChanges`); a review opened after a removal follows its undo and redo too (`stepRemoval`). `setEdges` adds the
     moves the range makes at that place (`edges.ts:movesAt`), read from the
     page characters the review keeps (`OpenFindings.pages`), to the finding's
     moves; where the row's more places are unticked, so are those of the text
@@ -367,19 +366,22 @@ records that the [slices](../slices/README.md) reduce.
     gets the `nothing-found` notice with the pages not read.
     `dismissNotice` dispatches `noticeDismissed`, and removes the hits and state
     files of a `dropped` notice.
-- `profile.ts`
-  - `profileOf(host)`: builds `Session["profile"]`. `set` dispatches
-    `profileSet` through `change`, so the project is saved.
+- `rows.ts`
+  - `rowsOf(host)`: builds `Session["review"]`: `setTicked`, `retype`, `setReach` and `remove` on whole rows,
+    the marks' half first, and `skip`.
+- `record.ts`
+  - `choicesCommandsOf(host)`: builds `Session["choices"]`. `save` dispatches
+    `choicesSaved` through `change`, so the project is saved.
   - `projectOf(host)`: builds `Session["project"]`. `rename` takes the name
     through `projectName`, refuses an empty one with `empty-name`, and
-    dispatches `projectRenamed` through `change`. It passes the gate as
-    `profile` does.
+    dispatches `projectRenamed` through `change`. Both pass the gate as
+    `record`.
 
 ## Invariants
 
 - Every command built here first asks the gate through `allowed(...)` and
   returns its refusal unchanged (`viewerOf`, `approvalOf`, `adderOf`,
-  `detectionOf`, `findingsOf`, `profileOf`).
+  `detectionOf`, `findingsOf`, `rowsOf`, `choicesCommandsOf`).
   `apply.ts:applyOutput` does not call the gate; the facade calls
   `allowed("apply")` before it and passes the allowed view
   (`facade.ts:openSession`, `output.apply`).
@@ -494,9 +496,8 @@ records that the [slices](../slices/README.md) reduce.
   (`findings.ts:started`, `forget`, `drop`).
 - A findings review ends as it settles, with its draft or its document, or
   dropped: not when it has no row left, as a mark undone brings its value back
-  into it. A row removed under Marks does not: `removed` lists its places in each
-  finding's change, and takes them off again when the removal is undone. It is no
-  step of its own (`facade.ts:removeRow`, `step`).
+  into it. A row removed does not: `removed` lists its places in each finding's change, and undoing
+  the removal takes them off again (`findings.ts:removeRow`, `step`).
 - When the Session begins, a document's stored review opens, with or without
   findings, exactly when its hits file can be read, a hit is the stage's own
   and every hit's text still reads at its place in the prepared page texts; a hit that no longer reads drops the review with the
@@ -552,7 +553,7 @@ records that the [slices](../slices/README.md) reduce.
   `approvalCancelled`, `proposalsSearching`, `proposalsSearched`,
   `proposalsFailed`, `proposalsAnswered`, `addStarted`, `documentsAdded`, `addFailed`, `saved`,
   `saveFailed`, `updateStarted`, `updateFinished`, `documentPrepared`,
-  `preparationFailed`, `reanchored`, `profileSet`, `projectRenamed`, and Auto mode's records,
+  `preparationFailed`, `reanchored`, `autoSkipped`, `choicesSaved`, `projectRenamed`, and Auto mode's records,
   among them `findingsOpened`, `findingChanged`, `findingsSettled`,
   `findingsClosed`, `noticeSet`,
   `noticeDismissed` and `filing`.

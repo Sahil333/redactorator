@@ -3,7 +3,7 @@
 import type { ModelState } from "../../api/state";
 import { modelKinds } from "../../model/kinds";
 import { modelSpec } from "../../model/modelSpec";
-import type { Settings } from "../../model/project";
+import type { ModelChoice } from "../../model/project";
 import type { LibraryChange } from "../library/changes";
 
 export interface ModelPart {
@@ -56,8 +56,9 @@ export function model(part: ModelPart, change: { readonly type: "model"; readonl
 
 /**
  * Whether the download starts by itself, with no question: the model is absent, the user agreed
- * before, and the stored settings, once read, ask for the model with at least one kind on (D55;
- * with no kind on, a run needs no model: owner, 10 December 2026).
+ * before, and one of `choices`, the stored settings, once read, and the open project's own, asks
+ * for the model with at least one kind on (D55; with no kind on, a run needs no model: owner, 10
+ * December 2026).
  */
-export const startsByItself = ({ state, settingsRead }: ModelPart, settings: Settings): boolean =>
-  settingsRead && state.is === "absent" && state.agreed && modelKinds(modelSpec, settings) !== undefined;
+export const startsByItself = ({ state, settingsRead }: ModelPart, choices: readonly (ModelChoice | undefined)[]): boolean =>
+  settingsRead && state.is === "absent" && state.agreed && choices.some((choice) => choice !== undefined && modelKinds(modelSpec, choice) !== undefined);

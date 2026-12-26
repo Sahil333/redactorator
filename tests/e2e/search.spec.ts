@@ -4,7 +4,7 @@
 // undo.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fixturePath, inExplorer, letterB, marks, oneWordPdf, openApp, openPdf, show, showCleaned } from "./app";
-import { announced, checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
+import { announced, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, fakeOcrEngine, holdPageTexts } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -184,7 +184,7 @@ test("during a findings review, search finds and steps through every page, and M
   await markAll(page).click();
   await expect(bar(page)).toContainText("12 marked");
   // With no finding left, the findings panel goes away, and the tabs with it.
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "Findings and marks" })).toHaveCount(0);
 });
 
@@ -213,7 +213,7 @@ test("on the cleaned pages Mark all says marks are changed on the original pages
   await find(page, "jane roe");
   await expect(bar(page)).toContainText("2 matches");
   await expect(markAll(page)).toBeDisabled();
-  await expect(markAll(page)).toHaveAttribute("title", "Marks can be changed on the original pages.");
+  await expect(markAll(page)).toHaveAttribute("title", "Values can be changed on the original pages.");
 });
 
 const scanPdf = fixturePath("fixtures/ocr-scan.pdf");

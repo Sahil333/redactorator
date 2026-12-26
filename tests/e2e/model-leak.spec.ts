@@ -4,7 +4,7 @@
 // is not changed by this design.
 import { expect } from "@playwright/test";
 import { applyAndDownload, firstProject, marks, oneWordPdf, openPdf, projectFile } from "./app";
-import { chooseProfile, openWithModel, runButton, sectionHeader, sectionRows } from "./auto";
+import { chooseProfile, openWithModel, runButton, stageText, sectionRows } from "./auto";
 import { test } from "./coverage";
 import { judge } from "./oracle";
 
@@ -13,7 +13,7 @@ test("a name the model found and the user approved is removed from the cleaned f
   await openPdf(page, oneWordPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await expect(sectionRows(page, "Model")).toHaveText([/Jane Roe/]);
 
   const output = await applyAndDownload(page);

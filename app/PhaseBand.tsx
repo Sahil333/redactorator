@@ -46,28 +46,40 @@ function reviewDetail(document: ProjectDocument, { detection, proposals, toAppro
  * The three steps of the document (docs/designs/phased-workbench.md, section 2, and the owner's
  * band of 25 December 2026): Auto, current until a run, a skip or a first mark; In review, with a
  * draft; Approved, with a version and no draft. A first run shows on Auto, with its page. A draft
- * no run has touched says "Marked by hand" on its Auto step.
+ * no run has touched says "Marked by hand" on its Auto step, or "Auto skipped" while nothing is.
  */
 function stepsOf(document: ProjectDocument, facts: BandFacts): readonly [Step, Step, Step] {
   const phase = shownPhaseOf(document);
-  const firstRun = facts.detection?.run.state === "running" && neverApproved(document) && (document.draft?.runs.length ?? 0) === 0;
+  const firstRun = isFirstRun(document, facts.detection);
   const review: Step = firstRun || phase === "auto" ? { label: "In review", state: "later" } : phase === "review" ? { label: "In review", state: "current", detail: reviewDetail(document, facts) } : { label: "In review", state: "done" };
   return [autoStep(document, facts, firstRun), review, approvedStep(document, facts)];
 }
 
+/** Whether Auto runs on the document for the first time: the band shows it at Auto. The draft records each stage as it ends, so in a first run those before the one going. */
+const isFirstRun = (document: ProjectDocument, detection: DocumentDetection | undefined) =>
+  detection?.run.state === "running" && neverApproved(document) && (document.draft?.runs.length ?? 0) === detection.run.stages.indexOf(detection.run.stage);
+
+/** Whether the document is at Auto, a first run included: its list asks nothing yet, as what Auto finds answers many of the gate's questions. */
+export const isAtAuto = (document: ProjectDocument, detection: DocumentDetection | undefined) => shownPhaseOf(document) === "auto" || isFirstRun(document, detection);
+
 /** Whether the document has no version and its draft is a first one. */
 const neverApproved = (document: ProjectDocument) => document.versions.length === 0 && document.draft?.from === undefined;
 
-/** Whether Auto has worked on the document: a run in its draft or an earlier version, or findings or notices from one. */
-const autoRan = (document: ProjectDocument, { detection }: BandFacts) =>
-  (document.draft?.runs.length ?? 0) > 0 || !neverApproved(document) || findingsOf(detection) > 0 || Object.keys(detection?.notices ?? {}).length > 0;
+/** Whether Auto has run on the document, as far as its record and its findings show: a version keeps no word of its runs, only the places they found. */
+export const autoRan = ({ draft, marks, visible }: ProjectDocument, detection: DocumentDetection | undefined): boolean =>
+  (draft?.runs.length ?? 0) > 0 ||
+  [...marks, ...visible].some(({ source }) => source === "pattern" || source === "model") ||
+  Object.keys({ ...detection?.reviews, ...detection?.notices }).length > 0;
 
-/** The Auto step: a first run with its page, not run yet, done, or skipped for marks made by hand. */
+/** Whether a place of the document was marked by hand. */
+const hasHandMark = ({ marks, visible }: ProjectDocument) => [...marks, ...visible].some(({ source }) => source !== "project");
+
+/** The Auto step: a first run with its page, not run yet, done, as every step before a version is, or skipped, by Skip or for marks made by hand. */
 function autoStep(document: ProjectDocument, facts: BandFacts, firstRun: boolean): Step {
   const run = facts.detection?.run;
   if (firstRun && run?.state === "running") return { label: "Auto", state: "current", detail: `Page ${run.page} of ${run.pages}` };
   if (shownPhaseOf(document) === "auto") return { label: "Auto", state: "current", detail: "Not run yet" };
-  return autoRan(document, facts) ? { label: "Auto", state: "done" } : { label: "Marked by hand", state: "skipped" };
+  return !neverApproved(document) || autoRan(document, facts.detection) ? { label: "Auto", state: "done" } : { label: hasHandMark(document) ? "Marked by hand" : "Auto skipped", state: "skipped" };
 }
 
 /** The Approved step: current with a version and no draft, saying how many values wait to be checked, or the version. */
@@ -80,7 +92,7 @@ function approvedStep(document: ProjectDocument, { proposals }: BandFacts): Step
 
 /** The line into a step: thick, and in the done colour once the step is reached, so the colour moves along as the steps do. */
 function StepLine({ reached }: { readonly reached: boolean }) {
-  return <span aria-hidden="true" data-reached={reached || undefined} className={`h-[3px] w-10 shrink-0 rounded-full transition-colors duration-300 motion-reduce:transition-none ${reached ? "bg-pass" : "bg-rule"}`} />;
+  return <span aria-hidden="true" data-reached={reached || undefined} className={`h-[3px] w-10 shrink-0 rounded-full transition-colors duration-300 motion-reduce:transition-none ${reached ? "bg-done" : "bg-rule"}`} />;
 }
 
 /** Two arrows chasing each other round, as values swap for their stand-ins (owner, 25 December 2026). */
@@ -111,30 +123,26 @@ export function TabLine({ tab, standIns }: { readonly tab: Exclude<Tab, { readon
 
 const tick = "M6 10.5l2.6 2.6L14 7.5";
 
-/** A step's mark: a tick when done, and on Approved when current; a dash when skipped; else its number. */
+const markTones: Record<StepState, string> = {
+  done: "border-done bg-done text-white",
+  current: "border-now bg-now-wash text-now",
+  later: "border-field text-ink-muted",
+  skipped: "border-dashed border-ink-muted text-ink-muted",
+};
+
+/** A step's mark: a white tick on green when done, and on Approved when current; a dot on yellow while it is the current one; a dash when skipped; else its number. */
 function StepMark({ step, number }: { readonly step: Step; readonly number: number }) {
-  const ticked = step.state === "done" || (step.state === "current" && number === 3);
-  const tone =
-    step.state === "current"
-      ? number === 3
-        ? "border-pass bg-pass text-paper"
-        : "border-ink bg-ink text-paper"
-      : step.state === "done"
-        ? "border-pass text-pass"
-        : step.state === "skipped"
-          ? "border-dashed border-ink-muted text-ink-muted"
-          : "border-field text-ink-muted";
+  const state = step.state === "current" && number === 3 ? "done" : step.state;
   return (
-    <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border text-[11px] leading-none ${tone}`}>
-      {ticked ? (
+    <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border text-[11px] leading-none ${markTones[state]}`}>
+      {state === "current" && <span className="size-2 rounded-full bg-current" />}
+      {state === "done" && (
         <svg viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[2.2] [stroke-linecap:round] [stroke-linejoin:round]">
           <path d={tick} />
         </svg>
-      ) : step.state === "skipped" ? (
-        "–"
-      ) : (
-        number
       )}
+      {state === "skipped" && "–"}
+      {state === "later" && number}
     </span>
   );
 }
@@ -152,8 +160,8 @@ function usePhaseSaid(file: string, current: Step | undefined): string {
 }
 
 /**
- * The band under the top bar: the open document's name, its three steps in one line, and at its
- * end the phase's main button with what goes beside it (`children`). The steps are not buttons;
+ * The band under the top bar: the open document's name, its three steps in one line, and right
+ * after them the phase's main button with what goes beside it (`children`). The steps are not buttons;
  * each change of the current step is announced.
  */
 export function PhaseBand({ document, facts, children }: { readonly document: ProjectDocument; readonly facts: BandFacts; readonly children: ReactNode }) {
@@ -161,11 +169,11 @@ export function PhaseBand({ document, facts, children }: { readonly document: Pr
   const current = steps.find(({ state }) => state === "current");
   const said = usePhaseSaid(document.file, current);
   return (
-    <div role="region" aria-label="Phase" data-tour="phase" className="flex h-12 items-center gap-4 border-b border-rule bg-paper-raised px-4">
-      <span title={document.file} className="w-48 min-w-0 shrink truncate font-semibold">
+    <div role="region" aria-label="Phase" data-tour="phase" className="flex h-12 items-center gap-6 border-b border-rule bg-paper-raised px-4">
+      <span title={document.file} className="min-w-0 flex-1 truncate font-semibold">
         {document.file}
       </span>
-      <ol aria-label={`Phase of ${document.file}`} className="flex min-w-0 flex-1 items-center justify-center gap-2.5 text-sm">
+      <ol aria-label={`Phase of ${document.file}`} className="flex min-w-130 flex-none items-center justify-end gap-2.5 text-sm whitespace-nowrap">
         {steps.map((step, index) => (
           <li key={step.label} aria-current={step.state === "current" ? "step" : undefined} className="flex min-w-0 items-center gap-2.5">
             {index > 0 && <StepLine reached={step.state === "done" || step.state === "current"} />}
@@ -181,7 +189,7 @@ export function PhaseBand({ document, facts, children }: { readonly document: Pr
           </li>
         ))}
       </ol>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
+      <div className="flex min-w-max flex-1 items-center gap-2">{children}</div>
       <p aria-live="polite" data-phase-said="" className="sr-only">
         {said}
       </p>

@@ -24,7 +24,7 @@ export const newDocumentId = (): DocumentId => {
 /**
  * Where a document is (docs/designs/phased-workbench.md, section 2), worked out from its record so
  * it can't disagree with it: in review while it has a draft; approved with a version and no draft;
- * else not started, which slice 6 calls the Auto phase.
+ * else in the Auto phase.
  */
 export type Phase = "auto" | "review" | "approved";
 
@@ -32,12 +32,12 @@ export const phaseOf = ({ draft, versions }: Pick<ProjectDocument, "draft" | "ve
 
 /**
  * The phase the band and the document list show (owner, 25 December 2026): a first draft that holds
- * only values taken from other documents at the gate, with no run and no mark by hand, is still at
- * Auto, so running Auto stays the next step.
+ * only values taken from other documents at the gate, with no run, no Skip and no mark by hand, is
+ * still at Auto, so running Auto stays the next step.
  */
 export function shownPhaseOf(document: Pick<ProjectDocument, "draft" | "versions" | "marks">): Phase {
   const { draft, marks } = document;
-  const onlyAnswers = draft !== undefined && draft.from === undefined && draft.runs.length === 0 && marks.every(({ source }) => source === "project");
+  const onlyAnswers = draft !== undefined && draft.from === undefined && draft.skipped !== true && draft.runs.length === 0 && marks.every(({ source }) => source === "project");
   return onlyAnswers ? "auto" : phaseOf(document);
 }
 
@@ -53,6 +53,13 @@ export function withDraft(document: ProjectDocument): ProjectDocument {
   const last = document.versions.at(-1);
   const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown }, runs: [] };
   return { ...document, draft };
+}
+
+/** `document` past its Auto phase with no run: Skip was pressed, or a first mark made by hand, which stays so once that mark is undone. */
+export function withSkipped(document: ProjectDocument): ProjectDocument {
+  if (shownPhaseOf(document) !== "auto") return document;
+  const drafted = withDraft(document);
+  return drafted.draft === undefined ? drafted : { ...drafted, draft: { ...drafted.draft, skipped: true } };
 }
 
 /** `document` back at what its draft began with: its marks, visible places and kept-visible keys, with no draft. */
@@ -84,6 +91,8 @@ export interface Draft {
   readonly from?: number;
   readonly start: DraftStart;
   readonly runs: readonly Run[];
+  /** The document went on to review with no run: by Skip, or by a first mark made by hand. */
+  readonly skipped?: true;
 }
 
 export const versionFileKinds = ["redacted", "pseudonymised"] as const;
@@ -196,8 +205,10 @@ export interface Project {
   /** Read only through `joined`, `pending` and `everyDocument`, which a unit test holds every other file to (T3). */
   readonly documents: readonly ProjectDocument[];
   readonly hidden: readonly HiddenValue[];
-  /** What Auto mode looks for; absent until the user chooses. */
+  /** The project's own choice of patterns; absent, the user's for all projects holds (`choicesOf`). */
   readonly profile?: Profile;
+  /** The project's own choice for the model, saved with its patterns; absent, the user's holds, as in a project from before that choice. */
+  readonly model?: ModelChoice;
   /** The files removed from the project, each of which takes its old id when it is added again; absent when there are none (T43). */
   readonly held?: readonly HeldFile[];
   /** The `project.json` this record was taken over from, while there is one to compare (docs/designs/phased-workbench.md, section 10). */
@@ -266,13 +277,23 @@ export const autoRuns = ["patterns", "patterns-and-model"] as const;
 /** What a press of Auto runs: the pattern stage alone, or the model stage after it. */
 type AutoRuns = (typeof autoRuns)[number];
 
-export interface Settings {
+/** Whether Auto runs the model, and the model's kinds switched on or off; a kind not listed follows the spec. */
+export interface ModelChoice {
+  readonly auto: AutoRuns;
+  readonly kinds: Readonly<Partial<Record<KindId, boolean>>>;
+}
+
+/** What Auto looks for: its patterns, and whether the model runs and for which kinds. */
+export interface AutoChoices extends ModelChoice {
+  readonly profile: Profile;
+}
+
+export interface Settings extends ModelChoice {
   readonly appearance: Appearance;
   /** Mark types the user typed in, by name, offered on every later mark. */
   readonly customTypes: readonly string[];
-  readonly auto: AutoRuns;
-  /** The model's kinds the user switched, on or off; a kind not listed follows the spec. */
-  readonly kinds: Readonly<Partial<Record<KindId, boolean>>>;
+  /** The user's patterns for all projects; absent until they choose, when what we ship holds. */
+  readonly profile?: Profile;
   /** Whether scanned pages and pictures are read (docs/designs/ocr-and-images.md, T6). */
   readonly ocr: OcrSetting;
 }
@@ -281,6 +302,19 @@ export const ocrSettings = ["on", "off"] as const;
 export type OcrSetting = (typeof ocrSettings)[number];
 
 export const defaultSettings: Settings = { appearance: { colour: "#000000", label: false }, customTypes: [], auto: "patterns-and-model", kinds: {}, ocr: "on" };
+
+/** The patterns we ship, for a user who has chosen none (owner, 26 December 2026). */
+const shippedProfile: Profile = { countries: ["in"], industries: ["finance", "legal"] };
+
+/**
+ * What Auto looks for in `project`: for the patterns and for the model alike, the project's own
+ * choice, else the user's for all projects, else what we ship (docs/designs/phased-workbench.md,
+ * section 2). A run given choices of its own uses those.
+ */
+export function choicesOf(project: Pick<Project, "profile" | "model"> | undefined, settings: Pick<Settings, "profile" | "auto" | "kinds">): AutoChoices {
+  const { auto, kinds } = project?.model ?? settings;
+  return { profile: project?.profile ?? settings.profile ?? shippedProfile, auto, kinds };
+}
 
 /**
  * Whether a document other than `document` hides the value, or its list is empty, as an earlier

@@ -87,7 +87,7 @@ test("a mark whose offsets point at other letters in this build's text is placed
   // Its documents are prepared again for this build first; until then none can be switched to.
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await show(page, "one-word.pdf");
-  await expect(marks(page)).toHaveText([/Jane Roe/, /Dear/]);
+  await expect(marks(page)).toHaveText([/Dear/, /Jane Roe/]);
   await saved(page);
 
   const output = await applyAndDownload(page);

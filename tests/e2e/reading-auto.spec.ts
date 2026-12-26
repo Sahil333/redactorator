@@ -3,8 +3,8 @@
 // the model worker are fakes (fakes.ts); the OCR worker, its layer step and Auto's runs ship.
 import { copyFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import { addDocuments, approve, deleteStoredText, documentId, drawBox, firstProject, fixturePath, inAccount, inExplorer, marks, notifications, oneWordPdf, openApp, openPdf, projectFolder, READER, show, storedNamesIn, storedPages } from "./app";
-import { chooseProfile, findingRows, openWithModel, openWithStoredModel, runButton, sectionHeader, settle, stopButton } from "./auto";
+import { addDocuments, approve, deleteStoredText, drawBox, firstProject, fixturePath, inAccount, inExplorer, marks, notifications, oneWordPdf, openApp, openPdf, projectFolder, show, storedNamesIn, storedPages } from "./app";
+import { chooseProfile, findingRows, openWithModel, openWithStoredModel, runButton, stageText, settle, stopButton } from "./auto";
 import { test } from "./coverage";
 import { fakeOcrEngine, holdOcrLayer, holdPreparation, readAs, type FakeModelHit, type FakeOcrPicture } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -85,7 +85,7 @@ test("Auto with the model while another scan is read: the reading stops at the e
 
   // The model stage waits for the page in hand: its worker does not start while the OCR worker lives.
   await expect(inExplorer(page, "second-scan.pdf")).toContainText("Paused while Auto runs");
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · starting");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )starting$/);
   expect(heavyWorkers(page)).toEqual({ ocr: 1, model: 0 });
   await engine.release();
   // The page finished; the OCR worker is ended, and only then the model worker started.
@@ -94,7 +94,7 @@ test("Auto with the model while another scan is read: the reading stops at the e
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0", "1 0", "2 0"]);
 
   await model.release();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await joins(page, "second-scan.pdf");
   // The reading picked up at the page after the one it finished.
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0", "1 0", "2 0", "3 0"]);
@@ -159,7 +159,7 @@ test("a pattern identifier and a model finding on a scan's OCR text are found, m
 
   await runButton(page).click();
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await expect(findingRows(page)).toHaveCount(2);
   await expect(findingRows(page).filter({ hasText: email })).toHaveCount(1);
   await expect(findingRows(page).filter({ hasText: "Marisol" })).toHaveCount(1);

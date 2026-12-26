@@ -14,6 +14,8 @@ interface Step<S, T> {
   readonly snapshot: S;
   readonly tag: T;
   readonly join?: string;
+  /** Set on the other half of a step of the marks. */
+  readonly isHalf?: true;
 }
 
 /** A document's steps to undo and to redo, the next one last in each. */
@@ -32,14 +34,19 @@ export interface HistoryPart<P, S, T> {
 /** What a change did to a history: the part after it, and the document of a step it made (`isNew`), undid or redid. */
 interface Outcome<P, S, T> {
   readonly part: HistoryPart<P, S, T>;
-  readonly step?: { readonly document: DocumentId; readonly isNew: boolean };
+  readonly step?: { readonly document: DocumentId; readonly isNew: boolean; /** It is the other half of the step made last, whose number it shares. */ readonly isHalf?: true };
 }
 
-/** What an undoable change does to the history: the document it changes, its step's tag, and a token that joins it to the newest step made with the same token. */
+/**
+ * What an undoable change does to the history: the document it changes, its step's tag, a token
+ * that joins it to the newest step made with the same token, and whether it is the half of a change
+ * of a row whose other half just made a step in the other history: both have one number, and are undone together.
+ */
 interface Undoable<T> {
   readonly document: DocumentId;
   readonly tag: T;
   readonly join?: string;
+  readonly isHalf?: boolean;
 }
 
 /** How a history keeps a slice's steps. */
@@ -70,6 +77,35 @@ export function withoutRedo<P, S, T>(part: HistoryPart<P, S, T>, document: Docum
   return future.length === 0 ? part : { ...part, steps: new Map(part.steps).set(document, { past, future: [] }) };
 }
 
+/** `part` without the steps `isGone` tells of, and without those that can be reached only through one of them. */
+function without<P, S, T>(part: HistoryPart<P, S, T>, document: DocumentId, isGone: (step: Step<S, T>) => boolean): HistoryPart<P, S, T> {
+  const { past, future } = stepsOf(part, document);
+  const reachable = (steps: readonly Step<S, T>[]) => steps.slice(steps.findLastIndex(isGone) + 1);
+  const [kept, ahead] = [reachable(past), reachable(future)];
+  return kept.length === past.length && ahead.length === future.length ? part : { ...part, steps: new Map(part.steps).set(document, { past: kept, future: ahead }) };
+}
+
+/**
+ * The marks' and the reviews' histories with no half of a step left alone on `document`: where one
+ * half is gone, as when either history dropped its oldest step or the marks' ended, the other can't
+ * be undone or redone by itself. `before`: the reviews' history before the change.
+ */
+export function withWholeSteps<M, F, S, U, T, V>(marks: HistoryPart<M, S, T>, reviews: HistoryPart<F, U, V>, before: HistoryPart<F, U, V>, document: DocumentId): readonly [HistoryPart<M, S, T>, HistoryPart<F, U, V>] {
+  const numbers = <A, B>(part: HistoryPart<unknown, A, B>) => {
+    const { past, future } = stepsOf(part, document);
+    return [...past, ...future];
+  };
+  const halves = numbers(reviews).filter(({ isHalf }) => isHalf);
+  const left = new Set(numbers(reviews).map(({ number }) => number));
+  // Once every review has ended, a step of the marks is whole by itself.
+  const isOver = !reviews.steps.has(document);
+  const dropped = new Set(isOver ? [] : numbers(before).flatMap(({ number, isHalf }) => (isHalf && !left.has(number) ? [number] : [])));
+  const wholeMarks = dropped.size === 0 ? marks : without(marks, document, ({ number }) => dropped.has(number));
+  if (halves.length === 0) return [wholeMarks, reviews];
+  const marked = new Set(numbers(wholeMarks).map(({ number }) => number));
+  return [wholeMarks, without(reviews, document, ({ number, isHalf }) => isHalf === true && !marked.has(number))];
+}
+
 /**
  * Wraps `inner` with per-document undo and redo, kept as `keeping` says. An undoable change
  * records a snapshot from before it and clears redo, unless it joins the newest step: then that
@@ -87,15 +123,15 @@ export function history<P, S, T>(inner: (part: P, change: SessionChange) => P, k
     return { part: { present: inner(part.present, keeping.restored(document, to.snapshot)), steps: new Map(part.steps).set(document, steps) }, step: { document, isNew: false } };
   }
 
-  function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join }: Undoable<T>, counter: number): Outcome<P, S, T> {
+  function recorded(part: HistoryPart<P, S, T>, present: P, { document, tag, join, isHalf = false }: Undoable<T>, counter: number): Outcome<P, S, T> {
     const { past } = stepsOf(part, document);
     const newest = past.at(-1);
     const withPast = (steps: readonly Step<S, T>[]) => ({ present, steps: new Map(part.steps).set(document, { past: steps, future: [] }) });
     if (newest !== undefined && join !== undefined && join === newest.join && newest.number === counter) {
       return { part: withPast([...past.slice(0, -1), { ...newest, tag }]) };
     }
-    const made = { number: counter + 1, snapshot: keeping.snapshot(part.present, document), tag, ...(join !== undefined && { join }) };
-    return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), step: { document, isNew: true } };
+    const made = { number: isHalf ? counter : counter + 1, snapshot: keeping.snapshot(part.present, document), tag, ...(join !== undefined && { join }), ...(isHalf && { isHalf: true as const }) };
+    return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), step: { document, isNew: true, ...(isHalf && { isHalf: true as const }) } };
   }
 
   return (part, change, counter) => {

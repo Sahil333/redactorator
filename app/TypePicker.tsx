@@ -244,7 +244,7 @@ function HideWhere({ count, onlyThis, onChoose }: HideWhereProps) {
         type="button"
         aria-pressed={chosen}
         onClick={() => onChoose(only)}
-        className={`flex min-h-7 items-center justify-center gap-1 rounded-full px-2 whitespace-nowrap ${only ? "flex-1" : "flex-[1.25]"} ${chosen ? "bg-ink font-semibold text-paper" : "text-ink hover:bg-rule"}`}
+        className={`flex min-h-7 items-center justify-center gap-1 rounded-full px-2 whitespace-nowrap ${only ? "flex-1" : "flex-[1.25]"} ${chosen ? "bg-primary font-semibold text-white" : "text-ink hover:bg-rule"}`}
       >
         {chosen && (
           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3 shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">

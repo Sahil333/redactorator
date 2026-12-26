@@ -49,8 +49,8 @@ export function placesOf(input: string, standIn: string): Region[] {
   return regions;
 }
 
-/** Every place of the whole word or words `text`, written so, in the PDF at `file`: its 1-based page and its box in the app's convention. */
-export function wordPlaces(file: string, text: string): { readonly page: number; readonly box: PointBox }[] {
+/** Every place of the whole word or words `text`, or with `inWords` of its letters inside words too, written so, in the PDF at `file`: its 1-based page and its box in the app's convention. */
+export function wordPlaces(file: string, text: string, inWords = false): { readonly page: number; readonly box: PointBox }[] {
   const document = new mupdf.PDFDocument(readFileSync(file));
   return Array.from({ length: document.countPages() }, (_, index) => index).flatMap((index) => {
     const chars: { c: string; quad: mupdf.Quad }[] = [];
@@ -62,7 +62,7 @@ export function wordPlaces(file: string, text: string): { readonly page: number;
     return [...all.matchAll(new RegExp(text, "g"))].flatMap(({ index: at }) => {
       const quads = chars.slice(at, at + text.length).map(({ quad }) => quad);
       const box: PointBox = [Math.min(...quads.map((quad) => quad[0])), Math.min(...quads.map((quad) => quad[1])), Math.max(...quads.map((quad) => quad[2])), Math.max(...quads.map((quad) => quad[5]))];
-      return isWord(at - 1) || isWord(at + text.length) ? [] : [{ page: index + 1, box }];
+      return !inWords && (isWord(at - 1) || isWord(at + text.length)) ? [] : [{ page: index + 1, box }];
     });
   });
 }

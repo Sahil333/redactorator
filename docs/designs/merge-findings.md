@@ -10,6 +10,8 @@
 > places a merge takes in stays a row while its value stands elsewhere in the document. A merged value is
 > searched for its other places too. Accepted unticked, a merge leaves its parts visible, so a later run
 > offers none of them. **And slice 5:** a merge is settled by an approval or the next run, as there is no Accept.
+> **And slice 6:** the bar and the picked rows are in the one list of values. Merging is still between
+> findings of one section.
 
 The owner's feedback of 2026-12-19, in their words: "Discover the merging
 experience of multiple findings into one when doing the review - cmd + select

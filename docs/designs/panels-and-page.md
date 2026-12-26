@@ -11,6 +11,9 @@
 > the end of its line, and its type is changed and it is removed from its ⋯ menu. **And slice 4:** the rows of
 > findings and of the gate have the same arrows. A finding's places left unticked stay on the page too,
 > outlined thinly, each with a tick.
+> **And slice 6 (section 3):** the marks panel, the findings panel and their tabs (section 13) are one list of
+> values, in three sections, by type inside each, or by type alone once approved. The rows of a type follow
+> the document.
 
 Four pieces of the owner's feedback of 2026-12-19 about the marks panel, the
 findings panel, the Stand-ins tab and the page view. In the owner's words:

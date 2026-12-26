@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "./coverage";
-import { downloadButton, eyeButton, imagePdf, oneWordPdf, openApp, openPdf, saveFile, tablePdf, tabTo, toScreen, approvalDialog, approveButton, currentStep, downloadMenu } from "./app";
+import { downloadButton, eyeButton, imagePdf, oneWordPdf, openApp, openPdf, saveFile, tablePdf, tabTo, toScreen, approvalDialog, approveButton, currentStep, downloadMenu, valuesPanel } from "./app";
 import { judge } from "./oracle";
 
 test("a word is marked, applied, approved and downloaded with the keyboard alone", async ({ page }) => {
@@ -25,7 +25,7 @@ test("a word is marked, applied, approved and downloaded with the keyboard alone
   await page.keyboard.type("Person");
   await page.keyboard.press("Enter");
   await expect(surface).toBeFocused();
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Jane Roe,");
+  await expect(valuesPanel(page)).toContainText("Jane Roe,");
 
   await tabTo(page, eyeButton(page));
   await page.keyboard.press("Enter");
@@ -75,13 +75,13 @@ test("a box is placed, moved and resized with the keyboard, and Delete removes i
   await page.keyboard.press("Enter");
   await page.keyboard.type("Photo");
   await page.keyboard.press("Enter");
-  const marks = page.getByRole("complementary", { name: "Marks" });
+  const marks = valuesPanel(page);
   await expect(marks.getByRole("listitem")).toHaveCount(1);
 
   await tabTo(page, marks.getByRole("link", { name: "Box" }));
   await page.keyboard.press("Delete");
   await expect(marks.getByRole("listitem")).toHaveCount(0);
-  await expect(marks.getByRole("heading", { name: "Marks" })).toBeFocused();
+  await expect(marks.getByRole("heading", { name: "Values" })).toBeFocused();
 });
 
 test("keyboard marking shows no hint on screen, but screen readers still get it", async ({ page }) => {

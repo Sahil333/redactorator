@@ -27,6 +27,7 @@ import {
   storedJson,
   type PointBox,
   writeStored,
+  review,
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton, stopButton } from "./auto";
 import { failReadFromStart, fakeDetection } from "./fakes";
@@ -58,7 +59,7 @@ test("a document not started, then its first run, says so on Auto; the steps are
   await expect(phaseBand(page).getByRole("list").getByRole("button")).toHaveCount(0);
   // Nothing is said as the document opens, nor as a run's page changes: only as the step does.
   await expect(announced(page)).toHaveText("");
-  await expect(approveButton(page)).toBeEnabled();
+  await expect(approveButton(page)).toHaveCount(0);
 
   await chooseProfile(page, []);
   await runButton(page).click();
@@ -112,7 +113,7 @@ test("values to answer, a failed check, and a lost place hold In review, with Ap
   await show(page, "letter-a.pdf");
   await markText(page, 1, aJaneRoe, "Person");
   await approve(page, asks());
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await expect(currentStep(page)).toContainText("1 to answer");
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");

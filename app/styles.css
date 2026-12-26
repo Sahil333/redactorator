@@ -20,6 +20,15 @@
   --color-mark-wash: light-dark(#b3261e29, #f2938a33);
   --color-pass: light-dark(#2f6b3a, #8ccb98);
   --color-pass-wash: light-dark(#e4efe2, #1d2e21);
+  /* A finished step, Approve, Download and Save for this project: filled, with white on it, which reaches 4.5:1 in both. */
+  --color-done: light-dark(#2f6b3a, #3a7f48);
+  /* The main button of a dialog, a form or a page, and Hide at the gate; and one that deletes. White
+     on them reaches 4.5:1 in both. */
+  --color-primary: light-dark(#2c5a85, #3d74a6);
+  --color-delete: light-dark(#b3261e, #c2473c);
+  /* The step the document is at: yellow, with a dot and a ring that reach 3:1 on it and on the band. */
+  --color-now: light-dark(#a06c00, #f0cd6b);
+  --color-now-wash: light-dark(#fbe7a1, #4a3b12);
   --color-fail-wash: light-dark(#f6e1dd, #3b2320);
   /* A run that stopped before its last page: a warning, neither a failure nor a pass. */
   --color-warn: light-dark(#7a5a0a, #e2c26a);
@@ -86,19 +95,24 @@
   background-color: #ffffff;
 }
 
-/* The patterns popover opens under its chip. Without anchor positioning the
-   popover keeps its default place, the middle of the window. */
+/* The card of what Auto looks for opens under its button, or below the phase band, 48 pixels high,
+   while the band holds Run Auto. Without anchor positioning it keeps its default place, the
+   middle of the window. */
 @supports (position-area: bottom) {
-  .patterns-anchor {
-    anchor-name: --patterns;
+  .choices-anchor {
+    anchor-name: --choices;
   }
 
-  .patterns-popover {
-    position-anchor: --patterns;
+  .choices-card {
+    position-anchor: --choices;
     position-area: bottom span-right;
     position-try-fallbacks: flip-inline;
     inset: auto;
     margin: 6px 0 0;
+  }
+
+  .choices-card.below-band {
+    margin-top: 66px;
   }
 }
 

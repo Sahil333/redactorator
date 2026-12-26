@@ -1,11 +1,18 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
+const tones = {
+  go: "bg-primary hover:bg-primary/85",
+  delete: "bg-delete hover:bg-delete/85",
+} as const;
+
 interface AskDialogProps {
   /** The question, as the dialog's title. */
   readonly title: string;
   readonly children?: ReactNode;
   /** The label of the button that agrees. */
   readonly action: string;
+  /** The colour of that button: "delete", red, for one that deletes something; "go", blue, unless given. */
+  readonly tone?: keyof typeof tones;
   /** The label of the button that declines; "Cancel" unless the question needs its own words. */
   readonly decline?: string;
   /** Another answer, at the left end of the buttons' row. */
@@ -15,7 +22,7 @@ interface AskDialogProps {
 }
 
 /** A modal dialog in the centre of the view that asks one question, with the button that declines focused. */
-export function AskDialog({ title, children, action, decline = "Cancel", otherAnswer, onAgree, onCancel }: AskDialogProps) {
+export function AskDialog({ title, children, action, tone = "go", decline = "Cancel", otherAnswer, onAgree, onCancel }: AskDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -41,7 +48,7 @@ export function AskDialog({ title, children, action, decline = "Cancel", otherAn
           <button ref={cancelRef} type="button" onClick={onCancel} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
             {decline}
           </button>
-          <button type="button" onClick={onAgree} className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85">
+          <button type="button" onClick={onAgree} className={`rounded-md px-3.5 py-1.5 text-white ${tones[tone]}`}>
             {action}
           </button>
         </div>

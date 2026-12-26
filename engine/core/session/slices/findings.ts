@@ -1,29 +1,33 @@
 import { stages, type RunRecord, type Stage } from "../../../model/detection";
+import type { MarkSource } from "../../../model/marks";
+import type { MarkType } from "../../../model/markTypes";
 import type { DocumentId } from "../../../model/project";
+import { stageSources } from "../../../model/settle";
 import { agreed, type Finding, type FindingChange, type Hit } from "../../../model/findings";
 import type { PageText } from "../../../model/document";
 import type { PageIndex } from "../../../model/geometry";
+import type { PageChars } from "../../../model/edges";
 import type { KeyPlaces } from "../../../model/match";
 import type { Owned } from "../../../model/resolver";
 import type { ReviewStep } from "../../../api/state";
-import type { ReviewEdits, SessionChange } from "../changes";
+import type { FindingEdit, ReviewEdits, SessionChange } from "../changes";
 import type { Keeping } from "./history";
 import { without } from "./maps";
 
 /** The stored page texts a document's findings stand in, and where each value stands in them, searched as it is first asked for. */
 export interface SearchedText {
   readonly pages: readonly PageText[];
+  /** Their characters, where moved edges are searched for. */
+  readonly chars: PageChars;
   readonly others: KeyPlaces;
 }
 
 /**
- * A stage's open findings review: its run's hits, the characters of the pages that hold them,
- * where moved edges are searched for, the user's changes by finding key, and the resolver's findings.
+ * A stage's open findings review: its run's hits, the document's text, the user's changes by finding key, and the resolver's findings.
  */
 export interface OpenFindings {
   readonly run: string;
   readonly hits: readonly Hit[];
-  readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
   readonly text: SearchedText;
   /** Absent while the model stage still reads. */
   readonly ended?: RunRecord["ended"];
@@ -64,6 +68,22 @@ export function agreedReviews(reviews: OpenReviews): OpenReviews {
   return made;
 }
 
+/** The values the open reviews of a document have rows of, as found and as their places read with their edges moved: what found each, and its type. */
+export const foundRows = (reviews: OpenReviews | undefined): ReadonlyMap<string, FoundRow> =>
+  new Map(
+    stages.flatMap((stage) =>
+      (reviews?.[stage]?.findings ?? []).flatMap(({ key, type, reads, moreSpans }) =>
+        [...reads, ...moreSpans.map((span) => span.key), key].map((value): [string, FoundRow] => [value, { source: stageSources[stage], type }]),
+      ),
+    ),
+  );
+
+/** What found a value with an open finding, and the type its row has. */
+export interface FoundRow {
+  readonly source: MarkSource;
+  readonly type: MarkType;
+}
+
 /** `part` with `stage`'s review of `document` replaced by `open`, or ended when it is undefined. */
 function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open: OpenFindings | undefined): FindingsPart {
   const { [stage]: _was, ...others } = part.get(document) ?? {};
@@ -72,6 +92,13 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
   if (Object.keys(reviews).length === 0) next.delete(document);
   else next.set(document, reviews);
   return next;
+}
+
+/** What the user changed in a finding, `was` before, once they changed it as `made` says. */
+function withChange(was: FindingChange | undefined, { reach, ...made }: FindingEdit): FindingChange {
+  const { reach: before, ...kept } = was ?? {};
+  const now = reach ?? before;
+  return { ...kept, ...made, ...(now === "here" && { reach: now }) };
 }
 
 /**
@@ -83,8 +110,8 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
     case "findingsOpened": {
-      const { run, hits, pages, text, ended, notSearched, changes, findings: resolved, owned } = change;
-      const open = { run, hits, pages, text, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
+      const { run, hits, text, ended, notSearched, changes, findings: resolved, owned } = change;
+      const open = { run, hits, text, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
       return withReview(part, change.document, change.stage, open);
     }
     case "findingChanged":
@@ -92,7 +119,7 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
         const open = changed.get(change.document)?.[stage];
         if (open === undefined) return changed;
         const changes = new Map(open.changes);
-        for (const key of keys) changes.set(key, { ...open.changes.get(key), ...made });
+        for (const key of keys) changes.set(key, withChange(open.changes.get(key), made));
         return withReview(changed, change.document, stage, { ...open, changes });
       }, part);
     case "reviewRestored":
@@ -138,7 +165,7 @@ export const reviewKeeping: Keeping<FindingsPart, ReviewEdits, ReviewStep> = {
     if (change.type === "reviewUndo") return { document: change.document, direction: "undo" };
     return change.type === "reviewRedo" ? { document: change.document, direction: "redo" } : undefined;
   },
-  undoable: (change) => (change.type === "findingChanged" ? { document: change.document, tag: change.step, ...(change.join !== undefined && { join: change.join }) } : undefined),
+  undoable: (change) => (change.type === "findingChanged" ? { document: change.document, tag: change.step, isHalf: change.isHalf === true, ...(change.join !== undefined && { join: change.join }) } : undefined),
   snapshot: editsOf,
   restored: (document, edits) => ({ type: "reviewRestored", document, edits }),
   ends: (change, present) => ("document" in change && !present.has(change.document) ? [change.document] : []),

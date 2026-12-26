@@ -1,7 +1,7 @@
 import { copyFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { crossPagePdf, explorer, inkedPixels, janeRoe, longPdf, markText, oneWordPdf, openApp, openPdf, openSettings, showPageList, twoPagePdf } from "./app";
+import { crossPagePdf, explorer, inkedPixels, janeRoe, longPdf, markText, oneWordPdf, openApp, openPdf, openSettings, showPageList, twoPagePdf, valuesPanel } from "./app";
 
 const thumbnail = (page: Page, pageNumber: number) =>
   page.getByRole("link", { name: `Page ${pageNumber}` }).locator("canvas");
@@ -27,10 +27,10 @@ test("the page list and marks panel resize by drag and keyboard, within limits",
   await openPdf(page, twoPagePdf);
   await showPageList(page);
   const list = page.getByRole("separator", { name: "Resize the page list" });
-  const marks = page.getByRole("separator", { name: "Resize the marks panel" });
+  const marks = page.getByRole("separator", { name: "Resize the values" });
   await expect(list).toHaveAttribute("aria-valuenow", "184");
   expect(await width(page, "Pages")).toBe(184);
-  expect(await width(page, "Marks")).toBe(288);
+  expect(await width(page, "Values")).toBe(288);
 
   const at = await list.boundingBox();
   if (at === null) throw new Error("the page list splitter is not on screen");
@@ -45,11 +45,11 @@ test("the page list and marks panel resize by drag and keyboard, within limits",
 
   await marks.focus();
   await marks.press("ArrowLeft");
-  expect(await width(page, "Marks")).toBe(304);
+  expect(await width(page, "Values")).toBe(304);
   await marks.press("End");
-  expect(await width(page, "Marks")).toBe(480);
+  expect(await width(page, "Values")).toBe(480);
   await marks.press("Home");
-  expect(await width(page, "Marks")).toBe(240);
+  expect(await width(page, "Values")).toBe(240);
 });
 
 test("the document list resizes by drag and keyboard, within limits, and keeps its width while hidden", async ({ page }) => {
@@ -143,7 +143,7 @@ test("nothing spills out sideways with both panels at their narrowest", async ({
   await page.getByRole("button", { name: "Documents", exact: true }).click();
   await markText(page, 1, janeRoe, "Person");
   await page.getByRole("separator", { name: "Resize the page list" }).press("Home");
-  await page.getByRole("separator", { name: "Resize the marks panel" }).press("Home");
+  await page.getByRole("separator", { name: "Resize the values" }).press("Home");
   const settings = await openSettings(page, "Auto");
   await expect(settings).toBeVisible();
 
@@ -175,7 +175,7 @@ test("a page too wide for the space between the panels shrinks to fit it, and ca
         const [shown, pages, marks] = await Promise.all([
           pageBox.boundingBox(),
           page.getByRole("navigation", { name: "Pages" }).boundingBox(),
-          page.getByRole("complementary", { name: "Marks" }).boundingBox(),
+          valuesPanel(page).boundingBox(),
         ]);
         return shown !== null && pages !== null && marks !== null && shown.x >= pages.x + pages.width && shown.x + shown.width <= marks.x;
       })
@@ -183,7 +183,7 @@ test("a page too wide for the space between the panels shrinks to fit it, and ca
   }
   await markText(page, 1, janeRoe, "Person");
 
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("listitem")).toHaveText([/Jane Roe/]);
+  await expect(valuesPanel(page).getByRole("listitem")).toHaveText([/Jane Roe/]);
 });
 
 const zoomShown = (page: Page) => page.getByRole("group", { name: "Zoom" }).getByText(/^\d+%$/);
@@ -232,7 +232,7 @@ test("Ctrl with the wheel over the pages zooms them, and a zoomed page is drawn 
   await expect.poll(async () => Number.parseInt((await zoomShown(page).textContent()) ?? "0", 10)).toBeGreaterThan(100);
   await expect.poll(canvasWidth).toBe(printed * 2);
   await markText(page, 1, janeRoe, "Person");
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("listitem")).toHaveText([/Jane Roe/]);
+  await expect(valuesPanel(page).getByRole("listitem")).toHaveText([/Jane Roe/]);
 });
 
 test("in a text field the zoom keys are left to the browser", async ({ page }) => {

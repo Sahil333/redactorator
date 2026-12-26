@@ -1,6 +1,6 @@
 // The notification area at the bottom-right of the pages, and its rules (docs/designs/auto-mode-polish.md, piece 2).
 import { expect, type Page } from "@playwright/test";
-import { dear, eyeButton, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show, approveButton } from "./app";
+import { dear, eyeButton, fixturePath, janeRoe, markText, notifications, oneWordPdf, openApp, openPdf, openSettings, saved, show, approveButton, valuesPanel } from "./app";
 import { announced, chooseProfile, recordAnnouncements, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { delayApplied, failWrites, fakeDetection, refuseApply, type DetectionWorkerScope } from "./fakes";
@@ -82,7 +82,7 @@ test("any other message stays until it is dismissed, and Dismiss works from the 
   await page.keyboard.press("Enter");
 
   await expect(messages(page)).toHaveCount(0);
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" })).toBeFocused();
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values" })).toBeFocused();
 });
 
 test("a newer message of the same kind takes the place of the older", async ({ page }) => {

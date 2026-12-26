@@ -23,6 +23,10 @@
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 5 (section 11, row 5).** There is no Accept:
 > step 8 of section 3 is gone, and the tour has nine steps. Step 5 waits for Auto's run to end and for the
 > findings' rows. The last step's approval takes the findings with it.
+>
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 6 (section 11, "The order from slice 6").**
+> Ten steps in a new order: the demo project is made in the step on patterns, Auto runs before the mark by
+> hand, and the last step lights Download without pressing it. The words are listed there.
 
 The owner's feedback of 2026-12-19, in their words: "A walk through the
 workbench experience for the first time user."

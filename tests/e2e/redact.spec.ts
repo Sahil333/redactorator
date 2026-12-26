@@ -31,6 +31,7 @@ import {
   workingCopy,
   removeMark,
   changeType,
+  valuesPanel,
 } from "./app";
 import { delayApplied, failRenderUntilApply, tamperApply } from "./fakes";
 import { judge } from "./oracle";
@@ -48,7 +49,7 @@ test("a marked word is removed from the file, boxed, and its neighbours stay put
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Jane Roe");
+  await expect(valuesPanel(page)).toContainText("Jane Roe");
 
   const output = await applyAndDownload(page);
 
@@ -119,7 +120,7 @@ test("the eye shows the cleaned pages before download, and the original with its
   await expect(eyeButton(page)).toBeFocused();
   await expect(page.getByText("Showing the original pages.")).toBeAttached();
   await expect(page.getByRole("application", { name: "Page 1, select text" })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Jane Roe");
+  await expect(valuesPanel(page)).toContainText("Jane Roe");
 });
 
 test("a box over part of an image blanks the pixels under it in the file", async ({ page }) => {
@@ -238,9 +239,9 @@ test("a removed mark is kept in the file, and a mark can change to a new custom 
   await openPdf(page, oneWordPdf);
   await markText(page, 1, dear, "Redacted");
   await markText(page, 1, janeRoe, "Person");
-  const marks = page.getByRole("complementary", { name: "Marks" });
+  const marks = valuesPanel(page);
 
-  await removeMark(marks, "Remove mark Dear on page 1");
+  await removeMark(marks, "Remove Dear on page 1");
   await changeType(marks, "Change type of Jane Roe on page 1");
   await pickType(page, "Client");
   await printTypes(page);
@@ -261,7 +262,7 @@ test("a custom type joins the picker for the next mark", async ({ page }) => {
 
   await markText(page, 1, dear, "Cli");
 
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByText("Client · 1 place")).toHaveCount(2);
+  await expect(valuesPanel(page).getByText("Client · 1 place")).toHaveCount(2);
 });
 
 test("an encrypted PDF is refused with a reason", async ({ page }) => {
@@ -294,7 +295,7 @@ test("changing a mark while apply runs drops the output that arrives after, and 
   await expect(making(page)).toHaveCount(1);
   await expect(page.getByRole("status")).toHaveText("Page 1 of 1");
 
-  await removeMark(page, "Remove mark Dear on page 1");
+  await removeMark(page, "Remove Dear on page 1");
 
   await expect(page.getByText("Checked: no text is left under the mark,")).toBeVisible();
   await expect(page.getByText("under the 2 marks")).toHaveCount(0);

@@ -44,6 +44,8 @@ import {
   newVersion,
   removeMark,
   changeType,
+  valuesPanel,
+  review,
 } from "./app";
 import { test } from "./coverage";
 import { delayApplied } from "./fakes";
@@ -94,7 +96,7 @@ test("each document's tab keeps its eye on in both modes, across another documen
   await markText(page, 1, janeRoe, "Person");
   await showCleaned(page);
 
-  await show(page, "letter-a.pdf");
+  await review(page, "letter-a.pdf");
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   await backToKept(page, "one-word.pdf");
 
@@ -106,7 +108,7 @@ test("each document's tab keeps its eye on in both modes, across another documen
   await backToKept(page, "one-word.pdf");
   await restorePasted(page, "PERSON_1 wrote back.");
   await backToKept(page, "one-word.pdf");
-  await show(page, "letter-a.pdf");
+  await review(page, "letter-a.pdf");
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   await backToKept(page, "one-word.pdf");
 
@@ -123,7 +125,7 @@ test("leaving a tab before its file shows keeps its eye on, and coming back show
   await expect(making(page, "cleaned")).toHaveCount(1);
 
   // Another document opens once the file is made, so the file is kept.
-  await show(page, "letter-a.pdf");
+  await review(page, "letter-a.pdf");
   await expect(making(page, "cleaned")).toHaveCount(0, { timeout: HELD + 5000 });
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   await backToKept(page, "one-word.pdf");
@@ -153,11 +155,11 @@ test("a mark added, removed or retyped is never served from the file kept before
   // Each file is had by approving, so each change is a draft of the next version.
   await newVersion(page);
 
-  await removeMark(page, "Remove mark Dear on page 1");
+  await removeMark(page, "Remove Dear on page 1");
   await judge(oneWordPdf, await madeAndSaved(page, "pseudonymised"), [{ check: "kept", values: ["Dear"] }, standInAt(janeRoe, "PERSON_1")]);
   await newVersion(page);
 
-  await changeType(page.getByRole("complementary", { name: "Marks" }), "Change type of Jane Roe on page 1");
+  await changeType(valuesPanel(page), "Change type of Jane Roe on page 1");
   await pickType(page, "Email");
   await judge(oneWordPdf, await madeAndSaved(page, "pseudonymised"), [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "EMAIL_1")]);
 });
@@ -195,7 +197,7 @@ test("a change of mode makes the file again, in the new mode", async ({ page }) 
   await openHeld(page, oneWordPdf, letterA);
   await markText(page, 1, janeRoe, "Person");
   await showCleaned(page);
-  await show(page, "letter-a.pdf");
+  await review(page, "letter-a.pdf");
   await setMode(page, "Pseudonymise");
 
   await backMadeAgain(page, "one-word.pdf", "pseudonymised");

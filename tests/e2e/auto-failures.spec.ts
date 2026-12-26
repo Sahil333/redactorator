@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approve, approveButton, fixturePath, marks, markText, notifications, openApp, openPdf, type PointBox } from "./app";
-import { announced, chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, runButton, runProgress, stopButton } from "./auto";
+import { approve, approveButton, fixturePath, marks, markText, notifications, openApp, openPdf, type PointBox, valuesPanel } from "./app";
+import { announced, chooseProfile, nothingNewText, findingOf, findingRows, runButton, runProgress, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
@@ -82,8 +82,8 @@ for (const { fault, what, sentence } of noPage) {
     const shown = notifications(page);
     await expect(shown).toContainText(sentence);
     await expect(runButton(page)).toBeEnabled();
-    await expect(findingsPanel(page)).toHaveCount(0);
-    await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
+    await expect(findingRows(page)).toHaveCount(0);
+    await expect(valuesPanel(page)).toBeVisible();
     await expect(approveButton(page)).toBeEnabled();
 
     // The failed worker was ended; this run starts another, which searches every page.
@@ -99,7 +99,7 @@ test("a worker that fails on page 3 ends the run early: the panel offers the fin
 
   await runButton(page).click();
 
-  const panel = findingsPanel(page);
+  const panel = valuesPanel(page);
   await expect(findingRows(page)).toHaveCount(1);
   expect(await texts(page)).toEqual(cards.slice(0, 1));
   // A red warning box, for as long as the review is open.
@@ -109,23 +109,22 @@ test("a worker that fails on page 3 ends the run early: the panel offers the fin
   await expect(notifications(page)).not.toContainText("Auto mode stopped because of an error.");
   // It holds no approval back, and goes with it.
   await approve(page, /1 value hidden/);
-  await expect(panel).toHaveCount(0);
+  await expect(box).toHaveCount(0);
   await expect(marks(page)).toHaveCount(1);
 });
 
-test("a run that fails after its searched pages gave only a marked value keeps the panel, with no row, for the pages not searched it names", async ({ page }) => {
+test("a run that fails after its searched pages gave only a marked value names the pages not searched in its section, and says it found nothing new", async ({ page }) => {
   await openPages(page, { at: 2, by: "error" });
   await markText(page, 1, firstCard, "Payment card");
   await expect(marks(page)).toHaveCount(1);
 
   await runButton(page).click();
 
-  await expect(findingsPanel(page)).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
-  await expect(notifications(page)).toHaveText("");
-  // The panel's line is not read out there, so it is said as the run ends.
-  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched. Auto found nothing new.")).toHaveCount(1);
+  await expect(valuesPanel(page)).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
+  await expect(notifications(page)).toHaveText(nothingNewText);
+  // The section's line is not read out there, so it is said as the run ends.
+  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched.")).toHaveCount(1);
   await expect(findingRows(page)).toHaveCount(0);
-  await expect(findingsPanel(page)).toContainText(nothingNewText);
   await expect(runButton(page)).toBeEnabled();
   await expect(approveButton(page)).toBeEnabled();
 });
@@ -138,10 +137,10 @@ test("a worker that answers 11 pages and then nothing holds the Stop button's li
   // Eleven of the twelve pages read; the message area says nothing of it.
   await expect.poll(() => runProgress(page)).toBeCloseTo(11 / 12);
   await expect(notifications(page)).toHaveText("");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await stopButton(page).click();
 
-  const panel = findingsPanel(page);
+  const panel = valuesPanel(page);
   await expect(findingRows(page)).toHaveCount(2);
   expect(await texts(page)).toEqual(cards.slice(0, 2));
   // A yellow warning box, for as long as the review is open.
@@ -151,8 +150,8 @@ test("a worker that answers 11 pages and then nothing holds the Stop button's li
   await expect(panel).not.toContainText("ended early");
   await findingRows(page).first().getByRole("checkbox").uncheck();
   await expect(box).toBeVisible();
-  await expect(announced(page, "Auto has finished: 2 findings to review.")).toHaveCount(1);
+  await expect(announced(page, "Auto has finished, 2 values found.")).toHaveCount(1);
   await approve(page, /1 value hidden/);
-  await expect(panel).toHaveCount(0);
+  await expect(box).toHaveCount(0);
   await expect(marks(page)).toHaveCount(2);
 });

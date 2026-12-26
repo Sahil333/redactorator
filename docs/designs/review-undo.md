@@ -8,6 +8,8 @@
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 5 (section 6).** There is no Accept or
 > Close, nor a dialog before the undo of an Accept. Once a run is over, undo goes on from the review's steps to
 > those before the run. The steps end as an approval or the next run settles the findings.
+> **And slice 6 (section 3):** a found row can be removed, and its Spread switched off, each a step of undo. A
+> step on a row that has marks too is one step over both.
 
 The owner's feedback of 2026-12-19, in their words: "Add undo/redo while
 reviewing findings."

@@ -10,6 +10,7 @@ import {
   pickType,
   selectText,
   tabTo,
+  valuesPanel,
 } from "./app";
 import { test } from "./coverage";
 import { delayPageText } from "./fakes";
@@ -24,7 +25,7 @@ test("a drag down to a page's footer leaves out the running header drawn after t
   // From the "T" of "The agreement…" down to the "P" of the footer "Page 1 of 3".
   await markText(page, 1, [72, 99.1, 74, 754.7], "Redacted");
 
-  const marks = page.getByRole("complementary", { name: "Marks" });
+  const marks = valuesPanel(page);
   await expect(marks).toContainText("The agreement was signed by Jane");
   await expect(marks).not.toContainText("Agreement 2026");
 });
@@ -38,7 +39,7 @@ test("a drag from one page onto the next marks text on both, and leaves the runn
   await dragAcrossPages(page, [1, 237, 107], [2, 96, 87]);
   await pickType(page, "Person");
 
-  const marks = page.getByRole("complementary", { name: "Marks" });
+  const marks = valuesPanel(page);
   await expect(marks.getByRole("listitem")).toHaveCount(1);
   await expect(marks).toContainText("Jane Roe,");
   await expect(marks).toContainText("Person · 1 place");
@@ -61,7 +62,7 @@ test("a drag that starts inside a page's footer keeps the footer, and still leav
   await dragAcrossPages(page, [1, 73, 748], [2, 96, 87]);
   await pickType(page, "Redacted");
 
-  const marks = page.getByRole("complementary", { name: "Marks" });
+  const marks = valuesPanel(page);
   await expect(marks).toContainText("Page 1 of 3 Roe,");
   await expect(marks).not.toContainText("Agreement");
 });
@@ -78,7 +79,7 @@ test("a drag released over a page whose text is still coming is marked once the 
 
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toBeVisible({ timeout: 15_000 });
   await pickType(page, "Redacted");
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Redacted · 1 place");
+  await expect(valuesPanel(page)).toContainText("Redacted · 1 place");
 });
 
 test("switching to Draw box drops a text selection", async ({ page }) => {
@@ -144,5 +145,5 @@ test("Shift with an arrow in the type picker adjusts a mouse selection by a lett
   await picker.press("Shift+ArrowRight");
   await pickType(page, "Person");
 
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("link", { name: "Jane Roe," })).toBeVisible();
+  await expect(valuesPanel(page).getByRole("link", { name: "Jane Roe," })).toBeVisible();
 });

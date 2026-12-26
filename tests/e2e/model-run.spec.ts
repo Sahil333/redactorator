@@ -5,21 +5,20 @@
 import { expect, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
-import { approveButton, documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson } from "./app";
+import { approveButton, documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson, valuesPanel } from "./app";
 import {
   chooseProfile,
   field,
   findingOf,
   findingRows,
   findingsFile,
-  findingsPanel,
   openWithModel,
   openWithStoredModel,
   recordAnnouncements,
   recordNotifications,
   runButton,
   section,
-  sectionHeader,
+  stageText,
   sectionHeaders,
   sectionRows,
   statement,
@@ -44,14 +43,14 @@ test("a run has the pattern stage, then the model stage with the same run id, wh
 
   await runButton(page).click();
 
-  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 1");
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · starting");
+  await expect(stageText(page, "Pattern")).toHaveText("1");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )starting$/);
   await model.release();
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · 1", "Model · 1"]);
+  await expect(stageText(page, "Model")).toHaveText("1");
+  await expect(sectionHeaders(page)).toHaveText(["Pattern1", "Model1"]);
   // Each stage's progress is in its section's header; a screen reader is told the run started, and its end with the findings of both stages, and the message area shows none of it.
-  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished: 2 findings to review."]);
+  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished, 2 values found."]);
   expect((await seen()).filter((text) => text !== "")).toEqual([]);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   const [atStart] = model.filesAtStart();
@@ -80,7 +79,7 @@ test("with the kinds at their defaults, the model's section shows a row of a dat
 
   await runButton(page).click();
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 3");
+  await expect(stageText(page, "Model")).toHaveText("3");
   const rows = await Promise.all((await sectionRows(page, "Model").all()).map(findingOf));
   // The rows sit in their types' groups, in `typeOrder`: the general types, then the identifiers (docs/designs/panels-and-page.md, section 1).
   expect(rows.map(({ text, identifier }) => [text, identifier])).toEqual([
@@ -97,10 +96,10 @@ test("while the model reads, its section's header says which page and the messag
 
   await runButton(page).click();
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await expect(notifications(page)).toHaveText("");
-  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 3");
-  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+  await expect(stageText(page, "Pattern")).toHaveText("3");
+  await expect(sectionRows(page, "Pattern")).toHaveCount(3);
   await expect(page.getByRole("banner").getByRole("button", { name: "Select text", exact: true })).toBeEnabled();
   await expect(stopButton(page)).toBeVisible();
 });
@@ -110,18 +109,18 @@ test("Stop while the model reads ends the run: the model's section keeps the row
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await expect(sectionRows(page, "Model")).toHaveCount(1);
   await expect(section(page, "Model")).not.toContainText("did not read");
 
   await stopButton(page).click();
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   await expect(runButton(page)).toBeVisible();
-  await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+  await expect(sectionRows(page, "Pattern")).toHaveCount(3);
   await expect(sectionRows(page, "Model")).toHaveCount(1);
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
-  await expect(section(page, "Patterns")).not.toContainText("did not read");
+  await expect(section(page, "Pattern")).not.toContainText("did not read");
   await expect(approveButton(page)).toBeEnabled();
   await expect.poll(() => modelWorkerRunning(page)).toBe(false);
 });
@@ -142,13 +141,12 @@ test("Stop during the pattern stage ends the run: no model stage starts", async 
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · searching page 1 of 1", "Model · waiting"]);
-  await expect(findingsPanel(page)).toContainText("0 so far");
+  await expect(sectionHeaders(page)).toHaveText(["Patternsearching page 1 of 1", "Modelwaiting"]);
 
   await stopButton(page).click();
 
   await expect(runButton(page)).toBeEnabled();
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(notifications(page)).toContainText("Stopped. Pages 1 to 1 were not searched.");
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
@@ -160,7 +158,7 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   await show(page, "auto-pages.pdf");
   const said = await recordAnnouncements(page);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
 
   await show(page, "one-word.pdf");
 
@@ -169,7 +167,7 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   await expect(runButton(page)).toHaveAccessibleDescription(why);
   await expect(runButton(page)).toHaveAttribute("title", why);
   await expect(notifications(page)).not.toContainText(why);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(inExplorer(page, "auto-pages.pdf")).toHaveAccessibleName(/Auto is running$/);
   await expect(inExplorer(page, "one-word.pdf")).not.toContainText("Auto is running");
   await markText(page, 1, janeRoe, "Person");
@@ -178,14 +176,14 @@ test("the run goes on while another document is open: there Auto is dimmed and n
 
   await expect(inExplorer(page, "auto-pages.pdf")).not.toContainText("Auto is running");
   await show(page, "auto-pages.pdf");
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+  await expect(stageText(page, "Model")).toHaveText("1");
   // Each said once: going back to the run's document says none of it again.
   await show(page, "one-word.pdf");
   await show(page, "auto-pages.pdf");
-  expect((await said()).map((text) => text.trim())).toEqual(["Auto is running on this document.", "Marked Jane Roe", "Auto has finished: 4 findings to review."]);
+  expect((await said()).map((text) => text.trim())).toEqual(["Auto is running on this document.", "Marked Jane Roe", "Auto has finished, 4 values found."]);
 });
 
-test("with “patterns only”, a run has the pattern stage alone: no model worker starts and the panel has no section headers", async ({ page }) => {
+test("with “patterns only”, a run has the pattern stage alone: no model worker starts and the list has no Model section", async ({ page }) => {
   const workers: string[] = [];
   page.on("worker", (worker) => workers.push(worker.url()));
   await openApp(page);
@@ -195,8 +193,7 @@ test("with “patterns only”, a run has the pattern stage alone: no model work
   await runButton(page).click();
 
   await expect(findingRows(page)).toHaveCount(1);
-  await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeVisible();
-  await expect(sectionHeaders(page)).toHaveCount(0);
-  await expect(findingsPanel(page)).toContainText("1 finding");
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values", exact: true })).toBeVisible();
+  await expect(sectionHeaders(page)).toHaveText(["Pattern1"]);
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });

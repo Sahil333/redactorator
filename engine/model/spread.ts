@@ -3,6 +3,7 @@
 // project. Pure functions over the project, the documents' stored readings and where the engine
 // found each value in their text. Approving changes no other document: its values are proposed
 // there (docs/designs/phased-workbench.md, sections 1 and 9).
+import { cutOf } from "./match";
 import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
@@ -37,12 +38,13 @@ interface ImagePlace {
 
 type Place = TextPlace | ImagePlace;
 
-/** The target of a text place: its range of the page, with the boxes and letters there; undefined when that range has no boxes. */
-export function textTargetAt(text: PageText, { page, start, end }: Pick<TextPlace, "page" | "start" | "end">): TextTarget | undefined {
+/** The target of a text place: its range of the page, with the boxes and letters there, cut as its key says; undefined when that range has no boxes. */
+export function textTargetAt(text: PageText, { page, start, end, key }: Pick<TextPlace, "page" | "start" | "end" | "key">): TextTarget | undefined {
   const [first, ...rest] = rangeBoxes(text, start, end);
   if (first === undefined) return undefined;
   const letters = rangeText(text, start, end);
-  return { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [first, ...rest], text: letters }] };
+  const cut = cutOf(key);
+  return { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [first, ...rest], text: letters }], ...(cut && { cut }) };
 }
 
 /** The target of a place: of a text place, its range on its page; of a part of an image, its box there. */
@@ -204,8 +206,19 @@ export function approve(
   };
 }
 
-/** The text keys of new marks: what their spread within their document looks for. */
-export const keysOfMarks = (marks: readonly Mark[]): string[] => [...new Set(marks.flatMap((mark) => (mark.target.kind === "text" ? (markKey(mark) ?? []) : [])))];
+/** The text keys of new marks, by their targets: what their spread within their document looks for. */
+export const keysOfTargets = (targets: readonly MarkTarget[]): string[] => [...new Set(targets.flatMap((target) => (target.kind === "text" ? (markKey({ target }) ?? []) : [])))];
+
+/**
+ * What a mark was before its edges moved (`markEdges.ts`): the place of its row that can read as
+ * its new value moves too. `pending`: a spread of it that had not landed as it moved, which this
+ * one does first.
+ */
+export interface MovedFrom {
+  readonly target: MarkTarget;
+  readonly key: string;
+  readonly pending?: Pick<SpreadHere, "made" | "moved">;
+}
 
 /** What spreads new marks within their document: the marks' targets, the document's reading, and where the marks' keys were found in it. */
 export interface SpreadHere {
@@ -215,6 +228,62 @@ export interface SpreadHere {
   readonly places: readonly TextPlace[];
   /** The first place's mark id; each place has its own after it, the same in every step of undo. */
   readonly firstId: Mark["id"];
+  /** For one mark whose edges moved. */
+  readonly moved?: MovedFrom;
+}
+
+const isWithin = (inner: Pick<TextPlace, "start" | "end">, outer: Pick<TextPlace, "start" | "end">) => outer.start <= inner.start && inner.end <= outer.end;
+
+/** The places of a row whose value moved, while its new value's places are gone through. */
+interface Following {
+  readonly from: string;
+  readonly made: readonly MarkTarget[];
+  readonly texts: readonly PageText[];
+}
+
+/** Whether `mark` is another place of the row that moved, on one page, and holds `place` or lies inside it. */
+function isFollower({ target }: Mark, place: TextPlace, { from, made }: Following): boolean {
+  if (target.kind !== "text" || target.pieces.length > 1 || made.includes(target) || markKey({ target }) !== from) return false;
+  const [piece] = target.pieces;
+  return piece.page === place.page && (isWithin(piece, place) || isWithin(place, piece));
+}
+
+/**
+ * Moves the place of the row that lies at `place`, where its new value `value` stands, to it, in
+ * its own list; or, where a mark hides the new value there already, drops the one it takes in. Where
+ * the user left the new value visible, the row's place stays as it is. Whether anything changed.
+ */
+function follow(marks: Mark[], visible: Mark[], place: Place, value: HiddenValue, following: Following): boolean {
+  if ("box" in place) return false;
+  const at = (list: readonly Mark[]) => list.findIndex((mark) => isFollower(mark, place, following));
+  if (leftVisible(visible, place)) return false;
+  if (heldAt(marks, place)) {
+    const taken = marks[at(marks)]?.target;
+    if (taken?.kind !== "text" || !isWithin(taken.pieces[0], place)) return false;
+    marks.splice(at(marks), 1);
+    return true;
+  }
+  const list = at(marks) === -1 ? visible : marks;
+  const was = list[at(list)];
+  const target = targetAt(following.texts, place, undefined);
+  if (was === undefined || target === undefined) return false;
+  list[at(list)] = { ...was, type: value.type, target };
+  return true;
+}
+
+/** `places` as if the spread of a mark that had not landed as its edges moved had: spread as it was, then moved again. */
+function withPending(places: Places, spread: SpreadHere): Places {
+  const { made, moved } = spread;
+  const [target] = made;
+  // A step of undo from before the move holds the mark as it was, and gets the pending spread itself.
+  if (moved?.pending === undefined || target === undefined || ![...places.marks, ...places.visible].some((mark) => mark.target === target)) return places;
+  const { moved: _now, ...plain } = spread;
+  const swapped = ({ marks, visible }: Places, from: MarkTarget, to: MarkTarget): Places => {
+    const swap = (list: readonly Mark[]) => list.map((mark) => (mark.target === from ? { ...mark, target: to } : mark));
+    return { marks: swap(marks), visible: swap(visible) };
+  };
+  const before = swapped(places, target, moved.target);
+  return swapped(spreadHere(before, { ...plain, ...moved.pending }) ?? before, moved.target, target);
 }
 
 /**
@@ -227,7 +296,9 @@ export interface SpreadHere {
  * again; one the user unticked meanwhile still spreads. Undefined when nothing changes, as when
  * none of them is among the places. The other documents get the values only when this one is approved.
  */
-export function spreadHere(places: Places, { document, made, reading, places: textPlaces, firstId }: SpreadHere): Places | undefined {
+export function spreadHere(before: Places, spread: SpreadHere): Places | undefined {
+  const { document, made, reading, places: textPlaces, firstId, moved } = spread;
+  const places = withPending(before, spread);
   const own = [...places.marks, ...places.visible].filter((mark) => made.includes(mark.target));
   const sources = new Map(anchored(own, reading).map((mark) => [mark.id, mark]));
   const values = ownValues({ id: document, marks: [...sources.values()] });
@@ -238,6 +309,10 @@ export function spreadHere(places: Places, { document, made, reading, places: te
   let added = 0;
   for (const [at, place] of found.entries()) {
     const value = values.get(place.key);
+    if (moved !== undefined && moved.key !== place.key && value !== undefined && follow(marks, visible, place, value, { from: moved.key, made, texts: reading.texts })) {
+      added += 1;
+      continue;
+    }
     const mark = value && placeMark(marks, visible, value, reading.texts, place, madeBy.get(place.key));
     if (mark === undefined) continue;
     added += 1;
@@ -245,7 +320,7 @@ export function spreadHere(places: Places, { document, made, reading, places: te
     if (reachesHere({ marks, visible }, place.key)) visible.push({ ...mark, id: firstId + at, reach: "here" });
     else marks.push({ ...mark, id: firstId + at });
   }
-  return added > 0 || own.some((mark) => sources.get(mark.id) !== mark) ? { marks, visible } : undefined;
+  return added > 0 || places !== before || own.some((mark) => sources.get(mark.id) !== mark) ? { marks, visible } : undefined;
 }
 
 /**

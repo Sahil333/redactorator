@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
-import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, markText, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, toScreen, newVersion } from "./app";
+import { addDocuments, approve, documentId, downloadIn, firstProject, fixturePath, inAccount, markText, oneWordPdf, pickType, printTypes, projectFolder, READER, selectText, show, toScreen, newVersion, valuesPanel } from "./app";
 import { test } from "./coverage";
 import { makeMark, openFixture, pointBox, vectors, wordsOf } from "./leakVectors";
 import { judgeListed } from "./oracle";
@@ -51,7 +51,7 @@ function leaningTypes(file: string): number[] {
   return [...contentOf(file).matchAll(typed)].map((match) => degreesOf(Number(match[1]), Number(match[2])));
 }
 
-const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
+const marksPanel = (page: Page) => valuesPanel(page);
 
 for (const [degrees, id] of [[2, "ocr-tilt-2-degrees"], [5, "ocr-tilt-5-degrees"]] as const) {
   test(`a name on a scan tilted ${degrees} degrees is selected from its first letter to its last, and redacted under a box that leans with it (CUJ 4)`, async ({ page }) => {

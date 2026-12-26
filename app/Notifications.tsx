@@ -101,7 +101,7 @@ interface NotificationsProps {
   readonly messages: readonly Message[];
   /** The open document; opening another puts away the messages that are not its own. */
   readonly opening: string | undefined;
-  /** How far from the right of the pane the area sits, in CSS pixels: clear of the marks panel. */
+  /** How far from the right of the pane the area sits, in CSS pixels: clear of the list of values. */
   readonly right: number;
   /** Where focus goes when a dismissed message held it and no other message is left to take it. */
   readonly onEmpty: () => void;

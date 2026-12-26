@@ -11,7 +11,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { packOrder, type PackId } from "../../engine/model/detection";
 import { keyOf } from "../../engine/model/match";
 import { approveButton, fixturePath, openApp, openPdf } from "./app";
-import { choiceOf, chooseProfile, findingOf, findingRows, findingsPanel, plantedKeys, runButton } from "./auto";
+import { choiceOf, chooseProfile, findingOf, findingRows, plantedKeys, runButton } from "./auto";
 import { test } from "./coverage";
 
 interface Cost {
@@ -49,7 +49,7 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
       };
 
       await press(runButton(page));
-      await expect(findingsPanel(page)).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole("button", { name: "Run Auto again", exact: true })).toBeEnabled({ timeout: 60_000 });
       const planted = plantedKeys(pack);
       const rows = await Promise.all((await findingRows(page).all()).map(async (row) => ({ row, ...(await findingOf(row)) })));
       const extra = rows.filter(({ text }) => !planted.has(keyOf(text ?? "")));
@@ -57,7 +57,7 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
 
       // Approving takes the findings with it.
       await approveDocument(page, press);
-      await expect(findingsPanel(page)).toHaveCount(0);
+      await expect(findingRows(page)).toHaveCount(0);
 
       const unticked = extra.map(({ text, identifier }) => ({ text, identifier }));
       const offered = new Set(rows.map(({ text }) => keyOf(text ?? "")));

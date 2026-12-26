@@ -136,8 +136,8 @@ resolver.
 
 - `findings.ts`: `EvidenceKind`, `EvidenceLevel`, `Evidence`, `Hit`,
   `FindingPlace`, `Candidate`, `Finding`, and `FindingChange`, what the user
-  changed in an open findings review: `removed` lists the places taken away with a row removed under
-  Marks, which the resolver leaves out, and `unticked` each place unticked, found or more, by where
+  changed in an open findings review: `removed` lists the places taken away with a row the user
+  removed, which the resolver leaves out, and `unticked` each place unticked, found or more, by where
   it stands. A `Finding` has the places Auto found, its more places (`more`), and a tick for each,
   with the key each place reads as now. `agreed(findings)`: the rows with one tick for each place,
   where a moved edge made two of them one value; `keepingVisible` finds the ticks that hold such a
@@ -176,8 +176,8 @@ resolver.
   `movesAt(page, found, span, start, end)` is the moves that take a place's
   span to a range, two for an edge that crosses the value as found; undefined
   for a range out of the page, that changes nothing, is off the span, or holds
-  no letter or digit. `pagesHolding` keeps the characters of the pages that
-  hold hits; `searchedPages` and `edgePagesOf` give them from page texts.
+  no letter or digit. `searchedPages` and `pageChars` give the pages' characters
+  from page texts, the latter each page as it is first asked for.
 - `resolver.ts`: `resolve({ hits, marks, visible, rejected, changes, pages, owned, others })`, the
   findings of one ended run. A row whose key is rejected starts unticked. `owned`
   (`Owned`: keys and places) is what the pattern stage found in the run, given
@@ -192,15 +192,17 @@ resolver.
   no change of the user's and no mark moves a row. The user's changes apply by
   key: the tick, the type (`Finding.type`; its `reasons` are empty for a type
   no candidate has), and the moves, which give each place its span
-  (`Finding.spans`), worked out from `pages`, the characters of the pages that
-  hold hits. A place where a text mark of its own key, or of its span's key,
+  (`Finding.spans`), worked out from `pages`, the characters of the document's
+  pages. A place where a text mark of its own key, or of its span's key,
   overlaps it is left out, and one the user left visible for its value. The caller passes the marks
   and visible places without the lost ones.
-  With `others` (`match.ts:placesFinder`), a row also has its more places: where its value, as its
-  places read now, stands in the text, but for a place a row has, a mark of it hides, the user left
-  visible or a merge took in (docs/designs/phased-workbench.md, section 3). A row stays while one is
+  With `others` (`match.ts:placesFinder`), a row also has its more places: where its value, as found
+  and as its places read now, stands in the text, each with the moves applied (`moreSpans`), but for a place a row has, a mark of it hides, the user left
+  visible or a merge took in (docs/designs/phased-workbench.md, section 3). A move that does not fit a place leaves it as it
+  was. A place wholly inside a longer ticked place of another finding found as the same type is left out,
+  unless `withInner` asks for it. A row stays while one is
   left, so a hand mark or a merge over its found places never drops it (`resolver.ts:rowsOf`).
-- `settle.ts`: `settle(input)`, the marks and visible places a findings review stands for, used by
+- `settle.ts`: `settle(input)`, the marks and visible places a findings review stands for, each of the type its value has here already, used by
   an approval, the preview, a new run and an update to a new reader tag (docs/designs/phased-workbench.md, section 6). A ticked
   place becomes a mark over its span, its target built by `textTarget` as a hand mark's is; an
   unticked one a visible place as it was found, a merged one its parts, and for the longer text too
@@ -437,7 +439,9 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   `Settings.auto` (one of `autoRuns`) is what a press of Auto runs,
   `"patterns-and-model"` by default; `Settings.kinds` holds the model's kinds
   the user switched on or off, none by default.
-  A project's optional `profile` is what Auto mode looks for; a document's
+  `Settings.profile` is the user's patterns for all projects, absent until they choose. A project's optional
+  `profile` and `model` (`ModelChoice`) are its own choices, and `choicesOf(project, settings)` says which are in force
+  (`AutoChoices`): the project's, else the user's, else what we ship. A document's
   `rejected` holds the keys of values Auto mode does not offer again there.
   `Settings.ocr` (one of `ocrSettings`) is whether scanned pages and pictures
   are read, `"on"` by default. A document's optional `ocr: "pending"` says it
@@ -447,7 +451,7 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   is still proposed; an empty list, as an earlier build can leave, is proposed
   to every document (docs/designs/phased-workbench.md, sections 1 and 9). A
   document's `shown` holds the keys it keeps visible: answered Keep visible at
-  the gate, with no row there; the resolver offers none of them. A document's
+  the gate, with no row there; a run lists them unticked (`settle.ts:resolvedAgainst`). A document's
   optional `format` is that of the image file it was made from; absent, it is
   a PDF. The image is wrapped as a one-page PDF, and its cleaned file is
   written in this format (T38, T39).
@@ -510,7 +514,9 @@ two lists; `RowReach` is `"every"` or `"here"`.
   record after approving document `id`, and `hidden`, how many more places
   of its own values it hid there. It changes the approved document and
   `project.hidden` only.
-- `keysOfMarks(marks)`, `SpreadHere`, `spreadHere(places, spread)`: a new mark's spread within its own
+- `markEdges.ts`: `movedTarget(texts, mark, start, end)`, the target of a text mark once its edges
+  moved, and `withMovedMark(places, id, target)`, the places with it there, in its new value's row.
+- `keysOfTargets(targets)`, `SpreadHere`, `spreadHere(places, spread)`: a new mark's spread within its own
   document (docs/designs/spread-in-document.md), its places hidden, or left visible where the row reaches only here as it lands.
 - `otherPlaces(target, reading, textPlaces)`: how many other places of a value a document has, for the
   type picker.
@@ -603,6 +609,10 @@ the API, the Session's changes and the app share.
   pages. A line end keeps the digits on either side apart
   (`match.ts:findAll`, `match.ts:joinerUnits`). `findAnywhere` drops only the
   word boundaries; spreading never uses it (`match.ts:placesOf`).
+- A value selected by hand from inside a word is cut at that end (`selection.ts:selectedTarget`,
+  `match.ts:cutAt`). The mark's target says so (`cut`), and so does its key, with a "*" at the cut end
+  (`cutKey`): the key is another value's than the whole word's, and `findAll` checks no boundary there.
+  Every place it spreads to has the same `cut` (`spread.ts:textTargetAt`).
 - A box is anchored to an image only when at least half of the box's area lies
   on that image (`images.ts:anchorOf`). An image counts as a copy of the anchor's
   image when two conditions hold (`images.ts:isCopy`):

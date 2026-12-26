@@ -24,7 +24,7 @@ export const droppedSentences: Readonly<Record<DroppedReason | "unreadable", str
 
 /** The model stage's sentence for a stage that read no page because of `code`. */
 function modelFailedText(code: ErrorCode): string {
-  if (code === "model-missing" || code === "model-damaged") return "The stored model was incomplete or damaged, so the model did not run. If pieces have to be downloaded again, the Auto button shows it.";
+  if (code === "model-missing" || code === "model-damaged") return "The stored model was incomplete or damaged, so the model did not run. If pieces have to be downloaded again, Run Auto shows it.";
   return `The model could not be used on this computer. ${withoutTheModel}`;
 }
 
@@ -87,7 +87,7 @@ export function reviewLine(stage: Stage, { ended, notSearched }: Pick<StageRevie
 }
 
 /**
- * A stage's warning in the findings panel: the pages it did not reach, or that it could not be
+ * A stage's warning in its section of the list: the pages it did not reach, or that it could not be
  * used. Yellow, or red when an error ended the stage.
  */
 export function PanelNotice({ line }: { readonly line: Line }) {

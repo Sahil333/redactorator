@@ -19,7 +19,7 @@ export function drawingScale(page: Pick<PageModel, "width" | "height">, detail: 
   return Math.min(CSS_PIXELS_PER_POINT * devicePixelRatio * detail, Math.sqrt(MOST_DRAWN_PIXELS / (page.width * page.height)));
 }
 
-/** The id of a page's frame, which the page list and marks panel link to. */
+/** The id of a page's frame, which the page list and the list of values link to. */
 export const pageFrameId = (page: PageIndex) => `page-${page + 1}`;
 
 /** CSS pixels per PDF point that pages are shown at, fitted to the pane or zoomed. */
@@ -69,14 +69,11 @@ export const markElementId = (mark: number) => `mark-${mark}`;
 /** The DOM id of the first box of a found value's `place`th place, while its page's text is drawn. */
 export const findingPlaceId = (key: string, place: number) => `finding-${place}-${key}`;
 
-/** The DOM id of a finding's tick in its row, where keyboard focus goes once its cross on the page has unticked it. */
-export const findingTickId = (key: string) => `tick-${key}`;
+/** The DOM id of the row of the value `key` in the list. */
+export const rowId = (key: string) => `row-${key}`;
 
-/** The DOM id of a finding's row in the findings panel. */
-export const findingRowId = (key: string) => `finding-row-${key}`;
-
-/** The DOM id of the row in the marks panel of the item `key` (itemKey). */
-export const markRowId = (key: string) => `mark-row-${key}`;
+/** The DOM id of that row's tick, where keyboard focus goes once a found value's cross on the page has unticked it. */
+export const rowTickId = (key: string) => `tick-${key}`;
 
 /** Scrolls a panel's row to the top of its list, or as near as the list's end allows. */
 export const showRowAtTop = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start", inline: "nearest" });
