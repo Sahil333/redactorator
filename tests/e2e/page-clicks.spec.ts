@@ -198,6 +198,8 @@ test("the hand over a mark's cross goes once the mark goes another way, with the
 
   await marksPanel(page).getByRole("button", { name: "More for Jane Roe" }).focus();
   await page.keyboard.press("Enter");
+  // The menu focuses its first item once it is open, which would take the focus back from Remove.
+  await expect(page.getByRole("menuitemcheckbox", { name: "Spread" })).toBeFocused();
   await page.getByRole("menuitem", { name: "Remove mark Jane Roe on page 1" }).focus();
   await page.keyboard.press("Enter");
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);

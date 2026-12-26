@@ -148,6 +148,21 @@ function placesChange(finding: Finding, isAsked: (place: FindingPlace) => boolea
   return { ticked: true, unticked: now.flatMap((each) => (each.ticked ? [] : [each.place])) };
 }
 
+/** The changes of `open` once every place its findings have of the value `key` is removed. */
+function withRemoved({ changes, findings }: Pick<OpenFindings, "changes" | "findings">, key: string): ReadonlyMap<string, FindingChange> {
+  const next = new Map(changes);
+  for (const finding of findings) {
+    const gone = everyPlace(finding).flatMap(({ place, span }) => (span.key === key ? [{ ...place, key }] : []));
+    const was = changes.get(finding.key);
+    if (gone.length > 0) next.set(finding.key, { ...was, removed: [...(was?.removed ?? []), ...gone] });
+  }
+  return next;
+}
+
+/** The changes of `open` once the removal of the value `key` is taken back. */
+const withoutRemoved = ({ changes }: Pick<OpenFindings, "changes">, key: string): ReadonlyMap<string, FindingChange> =>
+  new Map([...changes].map(([of, change]) => [of, change.removed === undefined ? change : { ...change, removed: change.removed.filter((place) => place.key !== key) }]));
+
 /**
  * Whether a stage found something of its own, marked or not, and so has a findings review
  * (docs/designs/mark-during-review.md, section 2): a hit the pattern stage of its run does not own.
@@ -477,18 +492,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       const edits: Partial<Record<Stage, ReadonlyMap<string, FindingChange>>> = {};
       for (const stage of stages) {
         const open = reviews[stage];
-        if (open === undefined) continue;
-        const changes = new Map(open.changes);
-        if (isRemoved) {
-          for (const finding of open.findings) {
-            const gone = everyPlace(finding).flatMap(({ place, span }) => (span.key === key ? [{ ...place, key }] : []));
-            const was = changes.get(finding.key);
-            if (gone.length > 0) changes.set(finding.key, { ...was, removed: [...(was?.removed ?? []), ...gone] });
-          }
-        } else {
-          for (const [of, change] of open.changes) if (change.removed !== undefined) changes.set(of, { ...change, removed: change.removed.filter((place) => place.key !== key) });
-        }
-        edits[stage] = changes;
+        if (open !== undefined) edits[stage] = isRemoved ? withRemoved(open, key) : withoutRemoved(open, key);
       }
       // No step of its own: it is undone and redone with the step on the marks.
       dispatch({ type: "reviewRestored", document, edits });

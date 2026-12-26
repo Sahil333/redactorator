@@ -389,11 +389,19 @@ function claimedBy(spans: readonly Span[], rows: readonly { readonly found: Foun
   return claimed;
 }
 
+/** Whether `place` can't be one of the row's more places of `value`: a row has it, the user left it visible, or a mark hides it. */
+function isTaken(value: string, foundAs: MarkType, place: FindingPlace, chars: readonly string[] | undefined, { claimed, visible, marked, typed }: Covers): boolean {
+  const hidden = (mark: FindingPlace) => hides(mark, place, chars);
+  if (claimed.get(value)?.some((claim) => overlaps(claim, place)) || isMarked(visible, value, place, () => true)) return true;
+  return isMarked(marked, value, place, hidden) || isInsideType(typed, foundAs, place, hidden);
+}
+
 /**
  * A row's more places (docs/designs/phased-workbench.md, section 3): where each of `values`, its
  * value as its places read now, stands in the text, but for a place any row has for that value,
- * one a mark of it hides, one the user left visible for it, one removed from the row, one lying wholly inside a text mark of
- * the type the row was found as that hides it, and one of its own a merge took in. In page order.
+ * one a mark of it hides, one the user left visible for it, one removed from the row, one lying
+ * wholly inside a text mark of the type the row was found as that hides it, and one of its own a
+ * merge took in. In page order.
  */
 function moreOf(values: ReadonlySet<string>, foundAs: MarkType, change: FindingChange | undefined, { others, pages }: ResolverInput, covers: Covers): KeyedPlace[] {
   if (others === undefined) return [];
@@ -402,10 +410,7 @@ function moreOf(values: ReadonlySet<string>, foundAs: MarkType, change: FindingC
     for (const at of others(value)) {
       if (!isPageIndex(at.page)) continue;
       const place: FindingPlace = { page: at.page, start: at.start, end: at.end };
-      const hidden = (mark: FindingPlace) => hides(mark, place, pages.get(place.page));
-      if (isRemoved(change, place)) continue;
-      if (covers.claimed.get(value)?.some((claim) => overlaps(claim, place)) || isMarked(covers.visible, value, place, () => true)) continue;
-      if (isMarked(covers.marked, value, place, hidden) || isInsideType(covers.typed, foundAs, place, hidden)) continue;
+      if (isRemoved(change, place) || isTaken(value, foundAs, place, pages.get(place.page), covers)) continue;
       more.push({ ...place, key: value });
       claim(covers.claimed, value, place);
     }
