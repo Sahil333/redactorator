@@ -3,7 +3,7 @@ import type { PageModel } from "../engine/model/document";
 import { pointBox, type Box } from "../engine/model/geometry";
 import type { MarkTarget } from "../engine/model/marks";
 import { asksToPick } from "./ReviewRow";
-import { MIN_BOX_POINTS, type Tool } from "./marks";
+import { MIN_BOX_POINTS, type PageTool } from "./marks";
 import { pointOnPage } from "./pageGeometry";
 import { crossOf, targetUnder, type CrossId, type PageTarget, type PageTargets, type Under } from "./pageTargets";
 import type { TextSelecting } from "./useTextSelection";
@@ -37,8 +37,8 @@ function onFoundValue(under: Under | undefined): boolean {
 
 interface PointerMarkingOptions {
   readonly page: PageModel;
-  /** Undefined while the page takes no marks. */
-  readonly tool: Tool | undefined;
+  /** Undefined on the cleaned pages; with "read" a drag makes nothing. */
+  readonly tool: PageTool | undefined;
   readonly targets: PageTargets;
   /** The page's part in the document's text selection, which a drag with Select text makes. */
   readonly text: TextSelecting;

@@ -92,7 +92,7 @@ function approvedStep(document: ProjectDocument, { proposals }: BandFacts): Step
 
 /** The line into a step: thick, and in the done colour once the step is reached, so the colour moves along as the steps do. */
 function StepLine({ reached }: { readonly reached: boolean }) {
-  return <span aria-hidden="true" data-reached={reached || undefined} className={`h-[3px] w-10 shrink-0 rounded-full transition-colors duration-300 motion-reduce:transition-none ${reached ? "bg-pass" : "bg-rule"}`} />;
+  return <span aria-hidden="true" data-reached={reached || undefined} className={`h-[3px] w-10 shrink-0 rounded-full transition-colors duration-300 motion-reduce:transition-none ${reached ? "bg-done" : "bg-rule"}`} />;
 }
 
 /** Two arrows chasing each other round, as values swap for their stand-ins (owner, 25 December 2026). */
@@ -123,30 +123,26 @@ export function TabLine({ tab, standIns }: { readonly tab: Exclude<Tab, { readon
 
 const tick = "M6 10.5l2.6 2.6L14 7.5";
 
-/** A step's mark: a tick when done, and on Approved when current; a dash when skipped; else its number. */
+const markTones: Record<StepState, string> = {
+  done: "border-done bg-done text-white",
+  current: "border-now bg-now-wash text-now",
+  later: "border-field text-ink-muted",
+  skipped: "border-dashed border-ink-muted text-ink-muted",
+};
+
+/** A step's mark: a white tick on green when done, and on Approved when current; a dot on yellow while it is the current one; a dash when skipped; else its number. */
 function StepMark({ step, number }: { readonly step: Step; readonly number: number }) {
-  const ticked = step.state === "done" || (step.state === "current" && number === 3);
-  const tone =
-    step.state === "current"
-      ? number === 3
-        ? "border-pass bg-pass text-paper"
-        : "border-ink bg-ink text-paper"
-      : step.state === "done"
-        ? "border-pass text-pass"
-        : step.state === "skipped"
-          ? "border-dashed border-ink-muted text-ink-muted"
-          : "border-field text-ink-muted";
+  const state = step.state === "current" && number === 3 ? "done" : step.state;
   return (
-    <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border text-[11px] leading-none ${tone}`}>
-      {ticked ? (
+    <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full border text-[11px] leading-none ${markTones[state]}`}>
+      {state === "current" && <span className="size-2 rounded-full bg-current" />}
+      {state === "done" && (
         <svg viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[2.2] [stroke-linecap:round] [stroke-linejoin:round]">
           <path d={tick} />
         </svg>
-      ) : step.state === "skipped" ? (
-        "–"
-      ) : (
-        number
       )}
+      {state === "skipped" && "–"}
+      {state === "later" && number}
     </span>
   );
 }

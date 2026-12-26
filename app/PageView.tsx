@@ -3,10 +3,10 @@ import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Box } from "../engine/model/geometry";
 import { boxesOn, itemKey, markName, type Mark, type MarkTarget } from "../engine/model/marks";
-import { markShapes, type Pending, type Tool } from "./marks";
-import { markTypeLabel } from "../engine/model/markTypes";
+import { markShapes, type Pending, type PageTool, type Tool, markingTool } from "./marks";
 import { FoundValues, pressFound, useFound, type ReviewOnPage } from "./FoundValues";
-import { crossArea, PlaceCross, useLinger } from "./PlaceCross";
+import { PlaceCross, useLinger } from "./PlaceCross";
+import { TypeTag } from "./TypeTag";
 import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle, rowId, showRowAtTop } from "./pageGeometry";
 import type { CrossId, PageTarget, Under } from "./pageTargets";
 import type { RenderDetail } from "./usePageImages";
@@ -29,8 +29,8 @@ interface PageViewProps {
   readonly focus: PageFocus;
   /** The open findings review, whose values the page shows apart from the marks; undefined while none is open. */
   readonly review: ReviewOnPage | undefined;
-  /** Undefined on the cleaned pages, or while the engine takes no marks: neither does the page. */
-  readonly tool: Tool | undefined;
+  /** Undefined on the cleaned pages, which take no pointer. */
+  readonly tool: PageTool | undefined;
   /** This page's part in the document's text selection. */
   readonly text: TextSelecting;
   /** The page is near the screen and its image is missing, or too coarse for the scale it is shown at. */
@@ -115,25 +115,6 @@ function InView({ page, box }: { readonly page: PageModel; readonly box: Box }) 
   return <div ref={ref} className="absolute" style={boxStyle(page, box)} />;
 }
 
-/**
- * The type of a mark drawn stronger, on a tag above the start of its first box. Where the tag has
- * no room before the cross above the box's end, or the page's side, it starts further left, but
- * never off the page: the space before it shrinks.
- */
-function TypeTag({ page, mark, look }: { readonly page: PageModel; readonly mark: Mark; readonly look: PlaceLook }) {
-  const scale = use(PageScale);
-  const [first] = boxesOn(mark.target, page.index);
-  if (first === undefined) return null;
-  const { left, top } = crossArea(page, first, scale);
-  const start = first.x0 * scale;
-  return (
-    <span className="absolute bottom-full mb-px flex" style={{ left: -start, width: top < first.y0 * scale ? left : page.width * scale }}>
-      <span style={{ flexBasis: start - 1.5 }} />
-      <span className={`max-w-40 shrink-0 truncate rounded-t-sm px-1 py-px text-[10px] leading-3 font-medium text-white ${solidOf(look)}`}>{markTypeLabel(mark.type)}</span>
-    </span>
-  );
-}
-
 interface MarkLayerProps {
   readonly page: PageModel;
   /** The page's text, once it has arrived: where the words of our OCR layer lean. */
@@ -172,7 +153,7 @@ function MarkLayer({ page, text, marks, visible, pending, strong, drawing, selec
             className={markStyle(mark.target, strong.has(mark.id), lookOf(mark, visible))}
             style={style}
           >
-            {index === 0 && strong.has(mark.id) && <TypeTag page={page} mark={mark} look={lookOf(mark, visible)} />}
+            {index === 0 && strong.has(mark.id) && <TypeTag page={page} box={boxesOn(mark.target, page.index)[0]} type={mark.type} colour={solidOf(lookOf(mark, visible))} />}
           </div>
         )),
       )}
@@ -239,16 +220,18 @@ function MarkCrosses({ page, marks, visible, shown, onSelect, onToggle }: MarkCr
 }
 
 interface MarkingSurfaceProps extends MarkCrossesProps {
-  /** Undefined while the page takes no marks: then there is no surface. */
-  readonly tool: Tool | undefined;
+  /** Undefined on the cleaned pages: then there is no surface. */
+  readonly tool: PageTool | undefined;
   readonly pointer: ReturnType<typeof usePointerMarking>;
   readonly keys: ReturnType<typeof useKeyboardMarking>;
 }
 
-/** The page's surface that takes marks with the pointer and the keyboard, what it says to a screen reader, and the crosses of its marks after it. */
+/** The page's surface that takes marks with the pointer and the keyboard, what it says to a screen reader, and the crosses of its marks after it; with "read", one that takes the pointer alone. */
 function MarkingSurface({ tool, pointer, keys, ...crosses }: MarkingSurfaceProps) {
   const hintId = useId();
   if (tool === undefined) return null;
+  // The list of values is the keyboard's way to the marks here.
+  if (tool === "read") return <div data-read-surface="" {...pointer.handlers} className="absolute inset-0" />;
   const pageNumber = crosses.page.index + 1;
   return (
     <>
@@ -294,7 +277,7 @@ const marksOf = (...ids: readonly (Mark["id"] | undefined)[]): ReadonlySet<Mark[
 function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "tool" | "text" | "onMark">) {
   const { found, crosses: foundCrosses, point } = useFound(page, pageText, review);
   const crossed = marksOf(useLinger(focus.highlighted), focus.selected);
-  const crosses = new Set<CrossId>([...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
+  const crosses = new Set<CrossId>(tool === "read" ? [] : [...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
 
   function pointAt(target: PageTarget | undefined) {
     focus.highlight(target?.kind === "mark" ? target.mark.id : undefined);
@@ -341,7 +324,7 @@ export function PageView({
   const pageNumber = page.index + 1;
   const { highlighted, selected } = focus;
   const { found, crosses, pointer } = useTargets({ page, pageText, marks, focus, review, tool, text, onMark });
-  const keys = useKeyboardMarking({ page, tool, frameRef, onMark, text });
+  const keys = useKeyboardMarking({ page, tool: markingTool(tool), frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 
   return (

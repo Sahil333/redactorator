@@ -36,6 +36,7 @@ import {
   valuesPanel,
   writeStored,
   changeType,
+  toScreen,
 } from "./app";
 import { chooseProfile, field, findingRows, findingsFile, openProfileChooser, openWithModel, preparedHits, profileChooser, profileEntry, runAuto, runButton, section, sectionHeader, sectionHeaders, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope, type FakeModelHit, type FakeModelPlan } from "./fakes";
@@ -517,4 +518,49 @@ test("undo and redo select the row their step is on, and open its group when it 
   await expect(row(page, "Hasan Rizvi")).toHaveCount(0);
   await page.getByRole("banner").getByRole("button", { name: "Redo", exact: true }).click();
   await expect(names(selected)).toHaveText("Hasan Rizvi");
+});
+
+/** The middle of the first place of `text` in `file`, on the screen. */
+async function middleOf(page: Page, file: string, text: string): Promise<readonly [number, number]> {
+  const [place] = wordPlaces(file, text);
+  if (place === undefined) throw new Error(`No ${text}`);
+  const [x0, y0, x1, y1] = place.box;
+  await page.locator(`#page-${place.page}`).scrollIntoViewIfNeeded();
+  return toScreen(page, place.page, (x0 + x1) / 2, (y0 + y1) / 2);
+}
+
+test("pointing at a value on the page shows its type on a tag, found or marked, and once approved", async ({ page }) => {
+  await openWith(page, { hits: { 0: [person("Flat 2")] } }, lease);
+  await runAuto(page);
+  const tag = page.locator("#page-1 [data-type-tag]");
+  await expect(tag).toHaveCount(0);
+  await page.mouse.move(...(await middleOf(page, lease, "Flat 2")));
+  await expect(tag).toHaveText("Person");
+  await page.mouse.move(0, 0);
+  await expect(tag).toHaveCount(0);
+  await approve(page, /1 value hidden/);
+  await page.mouse.move(...(await middleOf(page, lease, "Flat 2")));
+  await expect(tag).toHaveText("Person");
+});
+
+test("on an approved document a click on a value on the page selects its row and brings it into view, and nothing there can be changed", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await openWith(page, { hits: { 0: [person("Flat 2")], 2: [person("Dana Whitlock"), person("Hasan Rizvi"), person("Will")] } }, lease);
+  await runAuto(page);
+  await approve(page, /4 values hidden/);
+  const selected = valueRows(page).filter({ has: page.locator("[aria-current]") });
+  await list(page).evaluate((element) => element.scrollTo({ top: 0 }));
+  const at = await middleOf(page, lease, "Hasan Rizvi");
+  await page.mouse.click(...at);
+  await expect(names(selected)).toHaveText("Hasan Rizvi");
+  await expect(selected).toBeInViewport();
+  await expect(page.locator("[data-place-cross]")).toHaveCount(0);
+
+  // A drag makes no mark and draws no box.
+  await page.mouse.down();
+  await page.mouse.move(at[0] + 80, at[1] + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("combobox", { name: "Type for this mark" })).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(4);
+  await expect(currentStep(page)).toContainText("Approved");
 });

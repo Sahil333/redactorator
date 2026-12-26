@@ -3,7 +3,7 @@ import type { StandInRow } from "../engine/api/state";
 import type { PageModel, PageText, WrittenStandIn } from "../engine/model/document";
 import type { Box, PageIndex } from "../engine/model/geometry";
 import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
-import type { Pending, Tool } from "./marks";
+import { markingTool, type Pending, type PageTool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
 import { EdgeHandles, useEdgeMoving, type EdgeMoving } from "./EdgeHandles";
 import { PageView, type CheckedPlace } from "./PageView";
@@ -30,7 +30,7 @@ interface PageListProps {
   readonly pending: Pending | undefined;
   readonly focus: PageFocus;
   /** Undefined while the pages take no marks: on the cleaned pages, or while the engine takes none. */
-  readonly tool: Tool | undefined;
+  readonly tool: PageTool | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
   readonly lastType: MarkType;
   readonly onVisible: (page: PageIndex, detail: RenderDetail) => void;
@@ -102,7 +102,7 @@ export function PageList(props: PageListProps) {
   const { pages, images, texts, marks, pending, tool, typeOptions, lastType, review } = props;
   // Kept here, not in the engine's state: it changes with each press of an edge handle.
   const { moving, ...edgeMoving } = useEdgeMoving();
-  const selecting = useTextSelection({ pages, tool, texts, onMark: props.onMark, onNeedText: (page) => props.onVisible(page, 1) });
+  const selecting = useTextSelection({ pages, tool: markingTool(tool), texts, onMark: props.onMark, onNeedText: (page) => props.onVisible(page, 1) });
   const end = pending && lastBox(pending.target);
 
   return (

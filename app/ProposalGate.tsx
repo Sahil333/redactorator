@@ -76,7 +76,7 @@ interface ProposalRowProps extends Pick<ProposalGateProps, "canAnswer" | "onAnsw
   readonly onStep: (at: number) => void;
 }
 
-const buttonStyle = "rounded border border-ink px-2 py-0.5 text-xs disabled:opacity-40";
+const buttonStyle = "rounded border px-2 py-0.5 text-xs disabled:opacity-40";
 
 /** The type a value is shown with here: the one the document marks it with, when it does. */
 const typeOf = (proposal: Proposal) => proposal.typeHere ?? proposal.type;
@@ -107,7 +107,7 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
           aria-label={`${words.hide} ${name}`}
           disabled={!canAnswer}
           onClick={() => onAnswer([proposal.key], "hide")}
-          className={`${buttonStyle} bg-ink text-paper enabled:hover:bg-ink/85`}
+          className={`${buttonStyle} border-accent bg-accent text-paper-raised enabled:hover:bg-accent/85`}
         >
           {words.hide}
         </button>
@@ -116,7 +116,7 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
           aria-label={`Keep ${name} visible`}
           disabled={!canAnswer}
           onClick={() => onAnswer([proposal.key], "keep")}
-          className={`${buttonStyle} enabled:hover:bg-paper-sunk`}
+          className={`${buttonStyle} border-field enabled:hover:bg-paper-sunk`}
         >
           {words.keep}
         </button>
@@ -154,7 +154,7 @@ export function ProposalGate({ values, shown, onShow, pages, ...row }: ProposalG
           aria-label={`${words.hideAll}, ${plural(values.length, "value")}`}
           disabled={!row.canAnswer}
           onClick={() => row.onAnswer(values.map(({ key }) => key), "hide")}
-          className={`${buttonStyle} shrink-0 enabled:hover:bg-paper-sunk`}
+          className={`${buttonStyle} shrink-0 border-field enabled:hover:bg-paper-sunk`}
         >
           {words.hideAll}
         </button>

@@ -4,6 +4,7 @@ import type { PageModel, PageText } from "../engine/model/document";
 import { boxStyle, findingPlaceId, rowId, rowTickId, showRowAtTop } from "./pageGeometry";
 import { foundOn, type CrossId, type FoundPlace } from "./pageTargets";
 import { PlaceCross, useLinger } from "./PlaceCross";
+import { TypeTag } from "./TypeTag";
 import type { OpenReview } from "./useFindings";
 import type { Review } from "./useReview";
 
@@ -98,7 +99,9 @@ function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) 
           {...(picked && { "data-picked": "" })}
           className={`pointer-events-none absolute rounded-[1px] ${colour.outline} ${current && !picked ? "bg-mark-wash" : ""}`}
           style={boxStyle(page, box)}
-        />
+        >
+          {index === 0 && crossed && <TypeTag page={page} box={box} type={finding.type} colour={colour.solid} />}
+        </div>
       ))}
       <PlaceCross
         page={page}

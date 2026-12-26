@@ -100,7 +100,7 @@ export function BandActions({ band, runAuto, onDiscard }: { readonly band: Band;
         title={approve.why}
         disabled={approve.off}
         onClick={approve.onApprove}
-        className={`${button} border-ink bg-ink text-paper enabled:hover:bg-ink/85`}
+        className={`${button} border-done bg-done font-semibold text-white enabled:hover:bg-done/85`}
       >
         Approve
       </button>

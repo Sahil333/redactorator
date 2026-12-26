@@ -6,6 +6,12 @@ import type { Selection } from "../engine/model/selection";
 
 export type Tool = "text" | "box";
 
+/** What the mouse does on a page: a tool marks; "read", where nothing can be marked, as on an approved document, points at and selects the marks alone. */
+export type PageTool = Tool | "read";
+
+/** The tool that marks, if `tool` does. */
+export const markingTool = (tool: PageTool | undefined): Tool | undefined => (tool === "read" ? undefined : tool);
+
 // A box smaller than this on either side is taken as a stray click, and the keyboard
 // cannot shrink one below it.
 export const MIN_BOX_POINTS = 3;

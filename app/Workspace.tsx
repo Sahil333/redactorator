@@ -4,7 +4,7 @@ import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
 import { markPages, type Mark } from "../engine/model/marks";
 import type { Phase } from "../engine/model/project";
-import type { Tool } from "./marks";
+import type { PageTool, Tool } from "./marks";
 import { explorerWidth } from "./Explorer";
 import { ReviewPanel, reviewPanelWidth } from "./ReviewPanel";
 import type { PageTexts } from "./ReviewRow";
@@ -106,6 +106,12 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
 /** Whether a click on `target` is a page's to take, whose surface says what it selects, rather than beside the pages. */
 const onPage = (target: EventTarget) => target instanceof Element && target.closest(".page-sheet") !== null;
 
+/** What the mouse does on the pages: nothing on the cleaned ones, and reads those that take no marks, as an approved document's. */
+function toolOn({ output, canMark, tool }: Pick<WorkspaceProps, "output" | "canMark" | "tool">): PageTool | undefined {
+  if (output !== undefined) return undefined;
+  return canMark ? tool : "read";
+}
+
 /** The marks the cleaned pages show: none. */
 const noMarks: Pick<OpenValues["marking"], "marks" | "places"> = { marks: [], places: [] };
 
@@ -166,7 +172,7 @@ export function Workspace(props: WorkspaceProps) {
                 review={output === undefined ? values.findings.review : undefined}
                 pending={marks.pending}
                 focus={{ ...marks, toggle: values.review.toggle }}
-                tool={editing ? props.tool : undefined}
+                tool={toolOn(props)}
                 typeOptions={marks.typeOptions}
                 lastType={marks.lastType}
                 onVisible={(page, detail) => viewer.show(source, page, detail)}
