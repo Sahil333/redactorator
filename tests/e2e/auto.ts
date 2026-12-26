@@ -21,8 +21,8 @@ export function plantedKeys(name: string): Set<string> {
   return new Set(values.map(keyOf));
 }
 
-/** The top bar's button that names what Auto looks for and opens its card. */
-export const profileEntry = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^What Auto looks for: / });
+/** The top bar's button that opens the card of what Auto looks for, with what is chosen as its description. */
+export const profileEntry = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Auto settings", exact: true });
 
 /** The card that button opens. */
 export const profileChooser = (page: Page): Locator => page.getByRole("dialog", { name: "What Auto looks for" });

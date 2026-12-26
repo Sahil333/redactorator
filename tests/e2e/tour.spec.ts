@@ -58,7 +58,7 @@ const acted = expect.configure({ timeout: 15_000 });
 const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
   2: async (page) => {
     await acted(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
-    await acted(profileEntry(page)).toHaveText("UK, India +2 · 7 kinds");
+    await acted(profileEntry(page)).toHaveAccessibleDescription("United Kingdom, India, Finance, Legal · Model: 7 kinds");
   },
   3: async (page) => {
     await acted(findingRows(page)).toHaveCount(5);

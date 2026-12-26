@@ -29,7 +29,7 @@ test("the first run on a new project asks nothing: it looks for the patterns we 
   await expect(findingRows(page)).toHaveCount(1);
   await expect(profileChooser(page)).toHaveCount(0);
   expect(await storedProfile(page)).toBeUndefined();
-  await expect(profileEntry(page)).toHaveText("India, Finance +1 · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("India, Finance, Legal · Model off");
 });
 
 test("a run is told to a screen reader as it starts and ends, with nothing in the message area, then lists the card number in the findings panel, ticked, and not the near-miss", async ({ page }) => {
@@ -154,7 +154,7 @@ test("a run for this run only uses its own choices and leaves the project's prof
 
   await expect(findingRows(page)).toHaveCount(1);
   expect(await storedProfile(page)).toEqual({ countries: ["us"], industries: [] });
-  await expect(profileEntry(page)).toHaveText("US · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United States · Model off");
 });
 
 test("closing the project during a run stops it, and the project opens again with no run and no findings", async ({ page }) => {

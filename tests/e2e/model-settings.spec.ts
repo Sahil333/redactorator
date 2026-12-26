@@ -175,10 +175,10 @@ test("with every kind switched off, the button says the model is off, and a pres
   await openWithStoredModel(page);
   await openPdf(page, cardPdf);
   await noPatterns(page);
-  await expect(profileEntry(page)).toHaveText("Everywhere only · 7 kinds");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("No country or industry · Model: 7 kinds");
 
   await switchKinds(page, onByDefault, false);
-  await expect(profileEntry(page)).toHaveText("Everywhere only · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("No country or industry · Model off");
   await runButton(page).click();
 
   await expect(findingRows(page)).toHaveCount(1);

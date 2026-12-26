@@ -385,8 +385,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   starts a run from it or from the card, and holds the question about the model's download.
   `ModelControls`: the model's state, and its download and removal.
 - `ChoicesButton`, `useChoicesCard`, `ChoiceColumns`, `choicesText` (AutoChoices.tsx): what Auto
-  looks for (docs/designs/phased-workbench.md, section 2). The top bar's button names it
-  ("India, Finance +1 · 7 kinds") and opens the card: the patterns on the left, the model
+  looks for (docs/designs/phased-workbench.md, section 2). The top bar's button, "Auto settings",
+  says it on hover ("India, Finance, Legal · Model: 7 kinds") and opens the card: the patterns on the left, the model
   with its switch and its kinds on the right, with what each pattern adds on hover, from `identifierPacks`. "Save for
   this project" stores every box (`choices.save`), and "Run once with these" runs with them and
   stores nothing. A press outside closes the card and drops its changes; Run Auto pressed with changed

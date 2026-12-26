@@ -84,7 +84,7 @@ test("the first press of Auto asks to download the model in two sentences, with 
 
   await expect(question(page)).toHaveCount(0);
   await expect(findingRows(page)).toHaveCount(1);
-  await expect(profileEntry(page)).toHaveText("Everywhere only · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("No country or industry · Model off");
   expect(model.requested()).toEqual([]);
   expect(await storedNamesIn(page, "")).not.toContain("models");
 });

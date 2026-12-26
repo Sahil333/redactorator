@@ -394,6 +394,12 @@ test("a row's places open as a list with the words around each, the arrows go th
   await expect(thirty).toContainText("2 / 4");
   await thirty.getByRole("button", { name: "Places of 30" }).click();
   const lines = thirty.getByRole("list", { name: "Places of 30" }).getByRole("listitem");
+  // A long line is cut short, so the panel never scrolls sideways.
+  await expect(lines.first()).toBeVisible();
+  const sideways = await page
+    .getByRole("complementary", { name: "Values" })
+    .evaluate((panel) => [...panel.querySelectorAll("*")].filter((each) => getComputedStyle(each).overflowX === "auto").map((each) => each.scrollWidth - each.clientWidth));
+  expect(sideways).toEqual([0]);
   await expect(lines).toHaveText(["…Dana Whitlock, aged 30, of Flat 2.", "…due on day 30 of each month.", "…Either side gives 30 days of notice.", "…is kept for 30 weeks."].map((words) => new RegExp(`^${literally(words)}`)));
   // The line of the place stepped to is the current one, and a press on another goes there.
   const current = thirty.locator("button[aria-current]");

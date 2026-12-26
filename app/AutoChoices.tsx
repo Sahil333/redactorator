@@ -17,29 +17,12 @@ for (const [type, pack] of Object.entries(identifierPacks)) addedNames.set(pack,
 
 const namesOf = (pack: PackId) => (addedNames.get(pack) ?? []).join(", ");
 
-const shortNames: Readonly<Record<Country | Industry, string>> = {
-  us: "US",
-  uk: "UK",
-  in: "India",
-  ca: "Canada",
-  au: "Australia",
-  finance: "Finance",
-  legal: "Legal",
-  medical: "Medical",
-};
-
-/** The patterns chosen, in few words: up to two short names in the card's order, then a count. */
-function patternsText({ countries: chosenCountries, industries: chosenIndustries }: Profile): string {
-  const chosen = [...chosenCountries, ...chosenIndustries].map((pack) => shortNames[pack]);
-  if (chosen.length === 0) return "Everywhere only";
-  const named = chosen.slice(0, 2).join(", ");
-  return chosen.length > 2 ? `${named} +${chosen.length - 2}` : named;
-}
-
-/** "India, Finance +1 · 7 kinds", or "· Model off" while the model does not run. */
+/** "India, Finance, Legal · Model: 7 kinds", in the card's order, or "· Model off" while the model does not run. */
 function choicesText(choices: AutoChoices): string {
+  const { countries: chosenCountries, industries: chosenIndustries } = choices.profile;
+  const patterns = [...chosenCountries, ...chosenIndustries].map((pack) => packNames[pack]);
   const kinds = modelKinds(modelSpec, choices);
-  return `${patternsText(choices.profile)} · ${kinds === undefined ? "Model off" : plural(kinds.length, "kind")}`;
+  return `${patterns.join(", ") || "No country or industry"} · ${kinds === undefined ? "Model off" : `Model: ${plural(kinds.length, "kind")}`}`;
 }
 
 const isChosen = ({ profile }: AutoChoices, pack: Country | Industry) => [...profile.countries, ...profile.industries].some((each) => each === pack);
@@ -176,14 +159,13 @@ interface ChoicesButtonProps {
 }
 
 /**
- * The top bar's one button for what Auto looks for, and the card it opens: Save for this project,
+ * The top bar's one button for what Auto looks for, which says what is chosen on hover, and the card it opens: Save for this project,
  * which stores every box, and Run once with these, which stores none. Escape or a press outside
  * closes it and drops what was changed.
  */
 export function ChoicesButton({ saved, card, belowBand, onSave, canRun, onRunOnce }: ChoicesButtonProps) {
   const popoverId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const text = choicesText(saved);
   return (
     <>
       <button
@@ -191,11 +173,11 @@ export function ChoicesButton({ saved, card, belowBand, onSave, canRun, onRunOnc
         type="button"
         popoverTarget={popoverId}
         aria-haspopup="dialog"
-        aria-label={`What Auto looks for: ${text}`}
+        title={choicesText(saved)}
         data-tour="patterns"
         className="choices-anchor flex items-center gap-1.5 rounded-md border border-rule bg-paper-raised py-1 pr-2 pl-2.5 text-xs whitespace-nowrap text-ink-muted hover:bg-paper-sunk hover:text-ink"
       >
-        {text}
+        Auto settings
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]">
           <path d="m6 8 4 4 4-4" />
         </svg>

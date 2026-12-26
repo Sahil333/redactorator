@@ -22,7 +22,7 @@ test("a new project has no choice of its own: India, Finance and Legal, which we
   await openApp(page);
   await openPdf(page, oneWordPdf);
   expect(await storedProfile(page)).toBeUndefined();
-  await expect(profileEntry(page)).toHaveText("India, Finance +1 · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("India, Finance, Legal · Model off");
 
   const settings = await openSettings(page, "Auto");
   await expect(settings.getByRole("group", { name: "Countries" }).getByRole("checkbox")).toHaveCount(5);
@@ -70,16 +70,16 @@ test("the card works from the keyboard: Space ticks, Save for this project store
   expect(await storedProfile(page)).toEqual({ countries: ["us", "in"], industries: ["finance", "legal"] });
 });
 
-test("the card's button names up to two patterns in the card's order, then a count, and the model's kinds", async ({ page }) => {
+test("the button reads Auto settings, and says on hover the patterns chosen, in the card's order, and the model's kinds", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await chooseProfile(page, []);
-  await expect(profileEntry(page)).toHaveText("Everywhere only · Model off");
-  await expect(profileEntry(page)).toHaveAccessibleName("What Auto looks for: Everywhere only · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("No country or industry · Model off");
+  await expect(profileEntry(page)).toHaveText("Auto settings");
   await chooseProfile(page, ["Medical", "India"]);
-  await expect(profileEntry(page)).toHaveText("India, Medical · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("India, Medical · Model off");
   await chooseProfile(page, ["Legal", "United Kingdom", "Australia", "United States", "Finance"]);
-  await expect(profileEntry(page)).toHaveText("US, UK +3 · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United States, United Kingdom, Australia, Finance, Legal · Model off");
 });
 
 test("a choice changed in the settings counts at once for a project with none of its own, and no longer once the project has one", async ({ page }) => {
@@ -89,7 +89,7 @@ test("a choice changed in the settings counts at once for a project with none of
   await settings.getByRole("checkbox", { name: "Canada" }).check();
   await settings.getByRole("checkbox", { name: "India" }).uncheck();
   await page.keyboard.press("Escape");
-  await expect(profileEntry(page)).toHaveText("Canada, Finance +1 · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("Canada, Finance, Legal · Model off");
   expect(await storedProfile(page)).toBeUndefined();
 
   await chooseProfile(page, ["United States"]);
@@ -97,12 +97,12 @@ test("a choice changed in the settings counts at once for a project with none of
   await expectPatterns(settings, ["Canada", "Finance", "Legal"]);
   await settings.getByRole("checkbox", { name: "Medical" }).check();
   await page.keyboard.press("Escape");
-  await expect(profileEntry(page)).toHaveText("US · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United States · Model off");
   // A new project follows the settings again, also after a reload.
   await page.getByRole("link", { name: "Projects" }).click();
   await page.reload();
   await page.getByLabel("New project").setInputFiles(oneWordPdf);
-  await expect(profileEntry(page)).toHaveText("Canada, Finance +2 · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("Canada, Finance, Legal, Medical · Model off");
 });
 
 test("the card can be saved with nothing selected, and the stored answer survives a reload", async ({ page }) => {

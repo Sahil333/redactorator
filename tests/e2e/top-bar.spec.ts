@@ -98,7 +98,7 @@ test("every control of the top bar keeps its place on the original and the clean
     expect(await control.evaluate((element) => getComputedStyle(element).opacity)).toBe("0.4");
   }
   await expect(profileEntry(page)).toBeEnabled();
-  await expect(page.getByRole("banner").getByRole("button", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("button", { name: "Settings", exact: true })).toBeVisible();
   // A preview is never downloaded: the bar has no Download (owner, 25 December 2026).
   await expect(page.getByRole("banner").getByRole("button", { name: /^Download/ })).toHaveCount(0);
   // From the eye, Shift+Tab passes over the dimmed tools.
@@ -223,7 +223,7 @@ test("the settings panel opens in the middle of the window with Appearance, Auto
   await page.keyboard.press("Tab");
   await expect(section.getByRole("checkbox", { name: "United States" })).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(profileEntry(page)).toHaveText("US, India +2 · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United States, India, Finance, Legal · Model off");
 
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
@@ -489,7 +489,7 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
   const order = [
     ["Projects", `Rename ${firstProject}`],
     ["Add documents"],
-    ["Run Auto", "What Auto looks for: India, Finance +1 · Model off", "Select text", "Draw box", "Undo", "Redo"],
+    ["Run Auto", "Auto settings", "Select text", "Draw box", "Undo", "Redo"],
     // Approve stands in the phase band under the bar (docs/designs/phased-workbench.md, section 2).
     ["Redact", "Pseudonymise", "Show cleaned pages"],
     ["Restore"],
@@ -501,7 +501,7 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
     elements
       .filter((element) => element.checkVisibility())
       .map((element) => ({
-        name: element.getAttribute("aria-label") ?? element.getAttribute("title") ?? (element instanceof HTMLElement ? element.innerText.trim() : ""),
+        name: element.getAttribute("aria-label") ?? ((element instanceof HTMLElement && element.innerText.trim()) || element.getAttribute("title")),
         x: element.getBoundingClientRect().x,
       })),
   );

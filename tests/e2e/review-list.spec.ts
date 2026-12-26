@@ -363,21 +363,21 @@ test("a project from before this slice keeps its patterns and takes the model's 
   Reflect.deleteProperty(Object(project), "model");
   await writeStored(page, path, JSON.stringify(project));
   await page.reload();
-  await expect(profileEntry(page)).toHaveText("UK · 7 kinds");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United Kingdom · Model: 7 kinds");
   const settings = await openSettings(page, "Auto");
   await settings.getByRole("checkbox", { name: "Company" }).uncheck();
   await settings.getByRole("checkbox", { name: "Medical" }).check();
   await page.keyboard.press("Escape");
-  await expect(profileEntry(page)).toHaveText("UK · 6 kinds");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United Kingdom · Model: 6 kinds");
 
   const card = await openProfileChooser(page);
   await card.getByRole("checkbox", { name: "Email" }).check();
   await card.getByRole("button", { name: "Save for this project" }).click();
-  await expect(profileEntry(page)).toHaveText("UK · 7 kinds");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United Kingdom · Model: 7 kinds");
   await openSettings(page, "Auto");
   await settings.getByRole("switch", { name: "Model" }).click();
   await page.keyboard.press("Escape");
-  await expect(profileEntry(page)).toHaveText("UK · 7 kinds");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("United Kingdom · Model: 7 kinds");
   expect((await storedRecord(page)).project).toMatchObject({ model: { auto: "patterns-and-model", kinds: { company: false, email: true, person: true } } });
 });
 
@@ -398,7 +398,7 @@ test("Run Auto pressed with changed boxes in the open card runs once with them a
   await over();
   await expect(profileChooser(page)).toHaveCount(0);
   await expect.poll(run).toEqual({ countries: ["ca"], industries: ["finance", "legal"] });
-  await expect(profileEntry(page)).toHaveText("India, Finance +1 · Model off");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("India, Finance, Legal · Model off");
   expect((await storedRecord(page)).project).not.toHaveProperty("profile");
 
   await openProfileChooser(page);
@@ -454,7 +454,7 @@ test("run once without the model, which is not stored, asks nothing; with it, it
   await runButton(page).click();
   await expect(approveButton(page)).toBeVisible();
   await expect(question).toHaveCount(0);
-  await expect(profileEntry(page)).toHaveText("India, Finance +1 · 7 kinds");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("India, Finance, Legal · Model: 7 kinds");
 
   await openProfileChooser(page);
   await profileChooser(page).getByRole("checkbox", { name: "Email" }).check();
@@ -463,7 +463,7 @@ test("run once without the model, which is not stored, asks nothing; with it, it
   await question.getByRole("button", { name: "Run without the model" }).click();
   await expect(question).toHaveCount(0);
   // For this run only: the choice in force still has the model.
-  await expect(profileEntry(page)).toHaveText("India, Finance +1 · 7 kinds");
+  await expect(profileEntry(page)).toHaveAccessibleDescription("India, Finance, Legal · Model: 7 kinds");
   await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
 });

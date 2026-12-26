@@ -239,7 +239,7 @@ function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shar
         </label>
       )}
       {list?.open === true && (
-        <div className="basis-full">
+        <div className="min-w-0 basis-full">
           <PlaceList
             name={name}
             places={places.map((place) => {
