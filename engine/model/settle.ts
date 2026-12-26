@@ -130,7 +130,7 @@ export function settle(input: SettleInput): Settled {
   const unreadable: Stage[] = [];
   for (const each of input.stages) {
     const against = (document: typeof standing) => findingsOf(each, texts, document, others);
-    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: [], rejected: [] }), sources[each.stage]) : undefined;
+    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [] }), sources[each.stage]) : undefined;
     if (places === undefined) unreadable.push(each.stage);
     else settled.push(places);
   }
@@ -158,11 +158,16 @@ export function settle(input: SettleInput): Settled {
   };
   // Of the values another row ticks, an unticked place is listed too, though nothing of them is hidden in the end.
   const wanted = new Set([...spreading, ...ticked.flatMap(({ key }) => key ?? [])]);
+  const waiting = new Set<string>();
+  /** Leaves the place visible, unless its value waits at the gate, which it would answer. */
+  const settleShown = (each: Settling, isJoining = false) => {
+    if (each.key !== undefined && isWaiting(each)) waiting.add(each.key);
+    else leave(each, isJoining);
+  };
   for (const each of shown) {
-    if (each.now?.key !== undefined && wanted.has(each.now.key)) leave(each.now);
-    if (isWaiting(each)) continue;
+    if (each.now?.key !== undefined && wanted.has(each.now.key)) settleShown(each.now);
     // `joinUnticked` reads this: a place that joins the row later joins it unticked too.
-    leave(each, each.moreOff && each.key !== undefined && spreading.has(each.key));
+    settleShown(each, each.moreOff && each.key !== undefined && spreading.has(each.key));
   }
   for (const [key, one] of new Map(hidden.map((each) => [each.key, each]))) {
     if (key === undefined || !spreading.has(key)) continue;
@@ -181,7 +186,7 @@ export function settle(input: SettleInput): Settled {
     visible: left,
     replaces: [...new Set(made.flatMap(({ target }) => markedAgain(lostMarks, target)))],
     accepted: [...new Set(hidden.map(({ finding }) => finding.key))],
-    rejected: [...new Set(shown.filter(isWaiting).flatMap(({ key }) => key ?? []))],
+    rejected: [...waiting],
     unreadable,
   };
 }

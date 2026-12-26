@@ -205,6 +205,12 @@ describe("settle", () => {
     const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock")];
     const after = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })]);
     expect([after.marks, said(after.visible)]).toEqual([[], [...saidOf(texts, "Whitlock", 0), ...saidOf(texts, "Dana Whitlock", 0)]]);
+    // Hidden in another document, it still waits at the gate.
+    const asked = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })], { asked: new Set(["whitlock"]) });
+    expect([said(asked.visible), asked.rejected]).toEqual([saidOf(texts, "Dana Whitlock", 0), ["whitlock"]]);
+    // Once the unticked row is gone, its place left visible, the ticked row counts.
+    const alone = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })], { visible: [markOf(texts, 1, "Dana Whitlock")] });
+    expect([said(alone.marks), alone.visible]).toEqual([saidOf(texts, "Whitlock", 0), []]);
   });
 
   test("a place unticked in the review stays readable under a hand mark of another value, once that mark is unticked", () => {
