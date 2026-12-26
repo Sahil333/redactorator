@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, dear, drawBox, firstProject, janeRoe, markText, notAdded, oneWordPdf, openApp, openPdf, openSettings, pickType, projectFile, saved, selectText, storedText, twoPagePdf } from "./app";
+import { addDocuments, dear, drawBox, firstProject, janeRoe, markText, notAdded, oneWordPdf, openApp, openPdf, openSettings, pickType, projectFile, saved, selectText, storedText, twoPagePdf, removeMark } from "./app";
 import { countWrites, failWrites, holdWrites, stopWorkerAfter } from "./fakes";
 
 /** The project made from one-word.pdf, as stored. */
@@ -47,7 +47,7 @@ test("after the PDF engine stops, a mark removed from the open document is still
   await addDocuments(page, twoPagePdf);
   await expect(notAdded(page, "1 file not added")).toBeVisible();
 
-  await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
+  await removeMark(page, "Remove mark Dear on page 1");
 
   await saved(page);
   expect(await storedProject(page)).toHaveProperty(markCount, 1);

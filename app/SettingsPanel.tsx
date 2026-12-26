@@ -11,6 +11,7 @@ import { AskDialog } from "./AskDialog";
 import type { ModelControls } from "./AutoControls";
 import { modelMegabytes, removeRefusals } from "./errors";
 import { InfoHint } from "./InfoHint";
+import { SwitchTrack } from "./SwitchTrack";
 import { PatternsSection } from "./Patterns";
 
 interface SettingsPanelProps {
@@ -239,14 +240,9 @@ function Switch({ id, on, onSwitch }: { readonly id: string; readonly on: boolea
       role="switch"
       aria-checked={on}
       onClick={() => onSwitch(!on)}
-      className="group grid h-6 w-10 shrink-0 place-items-center justify-self-end rounded-full disabled:cursor-not-allowed"
+      className="grid h-6 w-10 shrink-0 place-items-center justify-self-end rounded-full disabled:cursor-not-allowed"
     >
-      <span
-        aria-hidden="true"
-        className="relative h-5 w-9 rounded-full border border-field bg-paper-sunk group-aria-checked:border-accent group-aria-checked:bg-accent"
-      >
-        <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-field transition-transform group-aria-checked:translate-x-4 group-aria-checked:bg-paper-raised motion-reduce:transition-none" />
-      </span>
+      <SwitchTrack on={on} />
     </button>
   );
 }

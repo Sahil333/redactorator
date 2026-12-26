@@ -435,13 +435,32 @@ export async function markText(page: Page, pageNumber: number, box: PointBox, ty
   await pickType(page, type);
 }
 
+/** Presses the item named `name` of a marks row's ⋯ menu, such as "Remove mark Dear on page 1". */
+async function inRowMenu(within: Page | Locator, name: string | RegExp): Promise<void> {
+  const item = within.getByRole("menuitem", { name, includeHidden: true }).first();
+  const menu = await item.locator("xpath=..").getAttribute("id");
+  await within.locator(`button[popovertarget="${menu}"]`).click();
+  await item.click();
+}
+
+/** Takes a row away with Remove in its ⋯ menu; `name` is the item's name, "Remove mark Dear on page 1". */
+export const removeMark = inRowMenu;
+
+/** Opens the type picker of a row from its ⋯ menu; `name` is the item's name, "Change type of Dear on page 1". */
+export const changeType = inRowMenu;
+
 /** Draws `box` with the Draw box tool, then picks `type`. */
-export async function drawBox(page: Page, pageNumber: number, [x0, y0, x1, y1]: PointBox, type: string): Promise<void> {
+export async function drawBox(page: Page, pageNumber: number, box: PointBox, type: string): Promise<void> {
+  await drawOnly(page, pageNumber, box);
+  await pickType(page, type);
+}
+
+/** Draws `box` with the Draw box tool, leaving the type picker open. */
+export async function drawOnly(page: Page, pageNumber: number, [x0, y0, x1, y1]: PointBox): Promise<void> {
   await page.getByRole("button", { name: "Draw box" }).click();
   await page.locator(`#page-${pageNumber}`).scrollIntoViewIfNeeded();
   await expect(page.getByRole("img", { name: `Page ${pageNumber}` })).toBeVisible();
   await drag(page, pageNumber, [x0, y0], [x1, y1]);
-  await pickType(page, type);
 }
 
 /** Presses Tab until `target` has focus, as a keyboard user would reach it. */

@@ -38,6 +38,7 @@ import {
   newVersion,
   approveAndDownload,
   pickDownload,
+  removeMark,
 } from "./app";
 import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, holdReadFromStart, readAs } from "./fakes";
@@ -422,7 +423,7 @@ test("a download waiting for its document's check is dropped when the document s
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 });
 
-test("a value that one document stops hiding stays hidden while another hides it, and its marks gone keep it visible there", async ({ page }) => {
+test("a value that one document stops hiding stays hidden while another hides it; its row removed is asked about again, and unticked it is not", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
   await show(page, "letter-b.pdf");
@@ -431,8 +432,12 @@ test("a value that one document stops hiding stays hidden while another hides it
 
   await show(page, "letter-a.pdf");
   await newVersion(page);
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
-  // Hidden in letter-b.pdf, so removing it keeps it visible here: nothing is proposed.
+  // Removing its row takes every place off the list, so the value hidden in letter-b.pdf is asked
+  // about again; unticking keeps it listed and readable, which answers it (docs/designs/phased-workbench.md, section 3).
+  await removeMark(page, "Remove mark Jane Roe on page 1");
+  await expect(gateRow(page, "Jane Roe")).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await marks(page).getByRole("checkbox", { name: "Hide Jane Roe on page 1" }).uncheck();
   await expect(proposalGate(page)).toHaveCount(0);
   await approve(page, undefined);
 
@@ -459,7 +464,7 @@ test("a document removed and added again is asked about its own old values, and 
 });
 
 for (const order of ["before", "after"] as const) {
-  test(`Auto's finding accepted at 1 of 2 places ${order} the other document's approval leaves Hide alone and holds no approval`, async ({ page }) => {
+  test(`Auto's finding accepted at 1 of 2 places ${order} the other document's approval is still asked about, and holds no approval`, async ({ page }) => {
     await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
     await openLetters(page);
     const acceptInB = async () => {
@@ -478,7 +483,8 @@ for (const order of ["before", "after"] as const) {
     await show(page, "letter-b.pdf");
     const row = gateRow(page, "1234 5678");
     await expect(row).toContainText("1 place · partly hidden here");
-    await expect(row.getByRole("button", { name: /^Keep/ })).toHaveCount(0);
+    // Its row does not hold the other place, so the place is still asked about (docs/designs/phased-workbench.md, section 9, until slice 4).
+    await expect(row.getByRole("button", { name: /^Keep/ })).toHaveCount(1);
     // Found here as a US bank account, hidden in letter-a.pdf as a financial account: Hide keeps this document's type.
     await expect(row).not.toContainText("Financial account");
 

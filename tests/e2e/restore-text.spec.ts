@@ -43,6 +43,8 @@ import {
   type PointBox,
   asks,
   hideAll,
+  removeMark,
+  changeType,
 } from "./app";
 import { test } from "./coverage";
 
@@ -141,7 +143,7 @@ test("CUJ 9: a stand-in given before the value's type changed still restores to 
   await showOriginal(page);
 
   // The value, typed again as an Address in B, is written there as an Address from now on.
-  await marks(page).getByRole("button", { name: /^Change type of / }).first().click();
+  await changeType(marks(page), /^Change type of /);
   await pickType(page, "Address");
   await showCleaned(page);
   await openStandIns(page);
@@ -159,7 +161,7 @@ test("CUJ 9: a stand-in given before the value's type changed still restores to 
 test("CUJ 10: a removed mark's stand-in still restores, and the value marked again after undo and redo is written with it", async ({ page }) => {
   await pseudonymised(page);
   await showOriginal(page);
-  await marks(page).filter({ hasText: "Jane Roe" }).getByRole("button", { name: /^Remove mark / }).click();
+  await removeMark(marks(page).filter({ hasText: "Jane Roe" }), /^Remove mark /);
   await expect(marks(page)).toHaveCount(1);
 
   await restorePasted(page, "PERSON_1 called from PHONE_1.");

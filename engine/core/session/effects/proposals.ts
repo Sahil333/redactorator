@@ -5,7 +5,7 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import type { Reading } from "../../../model/document";
-import { hideMarks, standingOf, type Standing } from "../../../model/proposals";
+import { hideMarks, keepPlaces, standingOf, type Standing } from "../../../model/proposals";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project } from "../../../model/project";
 import { hiddenTextKeys, type TextPlace } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
@@ -130,15 +130,12 @@ export function searcherOf({ source, view, allowed, dispatch, change }: Proposal
         const open = found && proposalsIn(project, found, proposals);
         const values = new Map(open?.values.map((proposal) => [proposal.key, proposal]));
         const unique = [...new Set(keys)];
-        const answerable = (key: string) => {
-          const proposal = values.get(key);
-          return proposal !== undefined && (answer === "hide" || !proposal.hideOnly);
-        };
-        if (found === undefined || unique.length === 0 || !unique.every(answerable)) return unknownProposal;
+        const answered = unique.flatMap((key) => values.get(key) ?? []);
+        if (found === undefined || unique.length === 0 || answered.length < unique.length) return unknownProposal;
         const standing = proposals.get(document)?.standing ?? new Map();
-        // Hide's marks come from the gate (docs/designs/phased-workbench.md, section 1).
-        const marks = answer === "hide" ? hideMarks(project, found.marks, standing, unique).map((mark) => ({ ...mark, source: "project" as const })) : [];
-        change({ type: "proposalsAnswered", document, keys: unique, answer, marks });
+        // Both answers' places come from the gate (docs/designs/phased-workbench.md, section 1).
+        const made = answer === "hide" ? hideMarks(project, found, standing, unique) : keepPlaces(found, answered);
+        change({ type: "proposalsAnswered", document, keys: unique, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })) });
         return { ok: true, value: undefined };
       },
       async search(document) {

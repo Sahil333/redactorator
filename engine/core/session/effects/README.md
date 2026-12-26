@@ -125,7 +125,9 @@ records that the [slices](../slices/README.md) reduce.
 - `spreadHere.ts`
   - `spreaderOf(host)`: `spread(document, marks)`, which spreads new marks to
     the other places of their values in their document and lands them as
-    `markSpread`; `landed()`, told of every change, which starts again the
+    `markSpread`, hidden, or left visible where their row reaches only here as it lands; `others(document, target)`, how many
+    other places of a value the document has, for the type picker, which starts no update when the
+    reading is missing; `landed()`, told of every change, which starts again the
     spreads that wait while the gate refuses `add` on their document; and
     `settled()`, once none but those waiting is under way, which an apply and
     a close wait for. A spread whose marks no step of the document holds is
@@ -213,11 +215,13 @@ records that the [slices](../slices/README.md) reduce.
     `proposalsFailed` for each document whose reading could not be had or
     whose search threw. With nothing hidden it lands an empty `Standing` for
     each document and reads nothing.
-  - `answer(document, keys, answer)` passes the gate as `mark`; it is refused
+  - `answer(document, keys, answer)` passes the gate as `answer`; it is refused
     with `unknown-proposal` unless every key is one of the document's
-    proposals and, for `"keep"`, none is `hideOnly`. Hide makes its marks with
-    `model/proposals.ts:hideMarks` from the document's last `Standing`. Both
-    land as one `proposalsAnswered`, through `change`, which saves it.
+    proposals. Hide makes its marks with `model/proposals.ts:hideMarks` from the document's last
+    `Standing`; Keep visible makes visible places at the proposed places with
+    `model/proposals.ts:keepPlaces`, and adds no key to `shown` (docs/designs/phased-workbench.md,
+    slice 3). Both take the source `project`, and land as one `proposalsAnswered`, through `change`,
+    which saves it.
   - `search(document)` passes the gate as `search`, and resolves to
     `search-failed` when the document could not be searched.
 - `readings.ts`

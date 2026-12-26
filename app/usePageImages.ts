@@ -123,5 +123,5 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
     for (const { index } of handle.pages) fetchText(index);
   };
 
-  return { images, texts, unreadable, show, round, readAll };
+  return { images, texts, unreadable, show, round, readAll, readText: fetchText };
 }

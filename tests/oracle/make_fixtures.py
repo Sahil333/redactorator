@@ -1690,6 +1690,23 @@ def merge_names() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(lines)) for lines in MERGE_NAMES_PAGES])
 
 
+# age-lease.pdf and age-invoice.pdf: an age that also stands elsewhere as an ordinary number, for
+# hiding one place only (docs/designs/phased-workbench.md, slice 3, CUJ 2). "30" four times in the
+# lease, the first the tenant's age; "Whitlock" alone, and inside "Dana Whitlock"; the invoice
+# hides "30" too.
+AGE_LEASE_LINES = ["Tenant Dana Whitlock, aged 30, of Flat 2.", "Rent is due on day 30 of each month.",
+                   "Either side gives 30 days of notice.", "The deposit is kept for 30 weeks.", "Signed by Whitlock for the tenant."]
+AGE_INVOICE_LINES = ["Invoice for Dana Whitlock", "Paid within 30 days."]
+
+
+def age_lease() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AGE_LEASE_LINES))])
+
+
+def age_invoice() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AGE_INVOICE_LINES))])
+
+
 # auto-edges.pdf: values for moving a found value's edges (slice R3). "7788 2211" three times, after
 # "No." twice; "4471-2290-5531" twice, written two ways; and "4471.2290", the shorter value alone.
 AUTO_EDGES_LINES = ["Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held",
@@ -3418,7 +3435,7 @@ if __name__ == "__main__":
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
-                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves), ("merge-names", merge_names),
+                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves), ("merge-names", merge_names), ("age-lease", age_lease), ("age-invoice", age_invoice),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
                         *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:

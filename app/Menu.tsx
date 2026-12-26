@@ -1,9 +1,11 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { InfoHint } from "./InfoHint";
+import { SwitchTrack } from "./SwitchTrack";
 
 const menuSteps: Partial<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 };
 
-/** A ⋯ button and its menu, both named `label`. */
-export function Menu({ label, disabled, children }: { readonly label: string; readonly disabled: boolean; readonly children: ReactNode }) {
+/** A ⋯ button and its menu, both named `label`. `boxed` outlines the button, where it would be missed among a row's other parts. */
+export function Menu({ label, disabled, boxed = false, children }: { readonly label: string; readonly disabled: boolean; readonly boxed?: boolean; readonly children: ReactNode }) {
   const menuId = useId();
   return (
     <>
@@ -13,9 +15,11 @@ export function Menu({ label, disabled, children }: { readonly label: string; re
         aria-label={label}
         aria-haspopup="menu"
         disabled={disabled}
-        className="grid size-8 place-items-center rounded-md text-ink-muted enabled:hover:bg-paper-sunk enabled:hover:text-ink disabled:opacity-50"
+        className={`grid place-items-center rounded-md text-ink-muted enabled:hover:bg-paper-sunk enabled:hover:text-ink disabled:opacity-50 ${boxed ? "size-6 border border-ink-muted/20" : "size-8"}`}
       >
-        ⋯
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3 fill-current">
+          <path d="M3 6.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Zm5 0a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Z" />
+        </svg>
       </button>
       <MenuPopover id={menuId} label={label}>
         {children}
@@ -47,7 +51,7 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
     event.preventDefault();
     // A menu inside this one moves through its own items only.
     event.stopPropagation();
-    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')].filter((item) => item.closest('[role="menu"]') === event.currentTarget);
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]')].filter((item) => item.closest('[role="menu"]') === event.currentTarget);
     const at = items.findIndex((item) => item === document.activeElement);
     items.at((at + step) % items.length)?.focus();
   }
@@ -60,11 +64,11 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
       role="menu"
       aria-label={label}
       onToggle={(event) => {
-        if (event.newState === "open") menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+        if (event.newState === "open") menuRef.current?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')?.focus();
       }}
       onKeyDown={onKeyDown}
       onClick={() => menuRef.current?.hidePopover()}
-      className={`${placements[placement]} min-w-40 rounded-md border border-rule bg-paper-raised p-1 text-ink shadow-[0_4px_16px_rgb(31_27_22/0.16)]`}
+      className={`${placements[placement]} min-w-40 overflow-visible rounded-md border border-rule bg-paper-raised p-1 text-ink shadow-[0_4px_16px_rgb(31_27_22/0.16)]`}
     >
       {children}
     </div>
@@ -108,5 +112,45 @@ export function MenuItem({ label, icon, detail, why, name, onSelect }: { readonl
         </span>
       )}
     </button>
+  );
+}
+
+interface MenuSwitchProps {
+  readonly label: string;
+  readonly icon: ReactNode;
+  readonly on: boolean;
+  readonly onSwitch: (on: boolean) => void;
+  /** What its "i" says to a screen reader, and `children`, as it shows it. */
+  readonly hint: string;
+  readonly children: ReactNode;
+}
+
+/** A menu's switch: its label, an "i" that says what it does, and the switch at the end. The menu stays open as it is switched, so the switch is seen to move. */
+export function MenuSwitch({ label, icon, on, onSwitch, hint, children }: MenuSwitchProps) {
+  return (
+    <div onClick={(event) => event.stopPropagation()} className="relative flex min-h-9 min-w-48 items-center gap-2.5 px-3">
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={on}
+        aria-label={label}
+        aria-description={hint}
+        onPointerEnter={(event) => event.currentTarget.focus()}
+        onClick={() => onSwitch(!on)}
+        className="absolute inset-0 rounded hover:bg-paper-sunk focus:bg-paper-sunk"
+      />
+      <span aria-hidden="true" className="pointer-events-none relative flex items-center gap-2.5">
+        <span className="text-ink-muted">{icon}</span>
+        {label}
+      </span>
+      <span className="relative -ml-2">
+        <InfoHint text={hint} align="end" role="menuitem">
+          {children}
+        </InfoHint>
+      </span>
+      <span className="pointer-events-none relative ml-auto flex">
+        <SwitchTrack on={on} />
+      </span>
+    </div>
   );
 }

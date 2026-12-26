@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, dear, drawBox, eyeButton, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox, approveButton } from "./app";
+import { addType, dear, drawBox, eyeButton, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox, approveButton, changeType } from "./app";
 
 const picker = (page: Page) => page.getByRole("combobox", { name: "Type for this mark" });
 const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
@@ -153,7 +153,7 @@ test("the type picker lists the general types, then each pack's identifiers unde
   await picker(page).press("Enter");
   await expect(row(page, "Jane Roe")).toContainText("SSN · 1 place");
 
-  await marksPanel(page).getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await changeType(marksPanel(page), "Change type of Jane Roe on page 1");
   await expectGroupedTypes(list);
   await expect(list.getByRole("option", { name: "SSN", selected: true })).toBeInViewport();
 });
@@ -246,9 +246,9 @@ test("a typed name that is part of a built-in type's name is added through its o
   await expect(row(page, "Dear")).not.toContainText("Court");
 
   // A type the user added is picked by its whole name, even listed below a type whose name holds it.
-  await marksPanel(page).getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await changeType(marksPanel(page), "Change type of Jane Roe on page 1");
   await addType(page, "Card");
-  await marksPanel(page).getByRole("button", { name: "Change type of Dear on page 1" }).click();
+  await changeType(marksPanel(page), "Change type of Dear on page 1");
   await picker(page).fill("card");
   await expect(list.getByRole("option")).toHaveText(["Payment card", "Card"]);
   await expect(list.getByRole("option", { name: "Card", exact: true, selected: true })).toBeVisible();
@@ -260,7 +260,7 @@ test("a typed name that is part of a built-in type's name is added through its o
 test("clicking away from a mark's type picker keeps its type", async ({ page }) => {
   await open(page);
   await markText(page, 1, janeRoe, "Person");
-  await marksPanel(page).getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await changeType(marksPanel(page), "Change type of Jane Roe on page 1");
   await expect(picker(page)).toBeFocused();
 
   await page.locator("#page-1").click({ position: { x: 400, y: 600 } });
@@ -307,7 +307,7 @@ test("on a value too short for its type's tag and its cross, the tag moves left 
   await markText(page, 1, dear, "Driving Licence");
   const tag = page.locator("#page-1").getByText("Driving Licence", { exact: true });
   await expect(tag).toBeVisible();
-  const [at, cross] = await Promise.all([tag.boundingBox(), page.getByRole("button", { name: "Remove Dear", exact: true }).boundingBox()]);
+  const [at, cross] = await Promise.all([tag.boundingBox(), page.getByRole("button", { name: "Untick Dear", exact: true }).boundingBox()]);
   if (at === null || cross === null) throw new Error("The tag or the cross is not on screen");
   expect(Math.abs(at.x + at.width - cross.x)).toBeLessThanOrEqual(1);
   const [left] = await toScreen(page, 1, dear[0], dear[1]);

@@ -103,7 +103,7 @@ describe("hideMarks", () => {
     const project = projectOf([document, documentOf(other, [])], hidden);
     const standing = standingOf(here, reading, hidden, [at(here, 0), at(here, 10)]);
     expect(proposalsOf(project, document, standing)).toMatchObject([{ hideOnly: true, type: "person", typeHere: "company" }]);
-    expect(hideMarks(project, marks, standing, ["dana"])).toMatchObject([{ id: 2, type: "company", target: { pieces: [{ start: 10 }] } }]);
+    expect(hideMarks(project, { marks, visible: [] }, standing, ["dana"])).toMatchObject([{ id: 2, type: "company", target: { pieces: [{ start: 10 }] } }]);
   });
 
 
@@ -112,7 +112,7 @@ describe("hideMarks", () => {
     const hidden = [dana([other])];
     const marks = [textMark(4, text, 0, 4), textMark(7, text, 8, 20, "other")];
     const project = projectOf([documentOf(here, marks)], hidden);
-    const made = hideMarks(project, marks, standingOf(here, reading, hidden, [at(here, 0), at(here, 10), at(here, 16)]), ["dana"]);
+    const made = hideMarks(project, { marks, visible: [] }, standingOf(here, reading, hidden, [at(here, 0), at(here, 10), at(here, 16)]), ["dana"]);
     expect(made).toMatchObject([
       { id: 8, type: "person", target: { text: "Dana", pieces: [{ start: 10 }] } },
       { id: 9, type: "person", target: { text: "Dana", pieces: [{ start: 16 }] } },

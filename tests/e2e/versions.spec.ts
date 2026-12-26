@@ -61,6 +61,7 @@ import {
   pickDownload,
   pickFromVersions,
   versionRow,
+  removeMark,
 } from "./app";
 import { judge } from "./oracle";
 import { fakeDetection, type DetectionWorkerScope, failWritesTo, holdApplied, holdWrites, refuseApply, restoreWrites, warnApply } from "./fakes";
@@ -389,7 +390,7 @@ test("version 1 gives back its file after version 2, and after an update; an upd
   await markText(page, 1, aAccount, "Financial account");
   await approve(page, /1 newly hidden/);
   await newVersion(page);
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
   await expect(marks(page)).toHaveCount(1);
   await saved(page);
   await storeUnderOlderReader(page, firstProject);
@@ -433,7 +434,7 @@ test("the pseudonymised file is made at its first download, kept, judged, and sh
 test("a version's pseudonymised file made while a draft's preview shows is that version's, and the preview shows again", async ({ page }) => {
   await versionOne(page);
   await newVersion(page);
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   // Made now, from version 1's marks: the preview waits meanwhile.
@@ -611,13 +612,13 @@ test("CUJ 6: Hide starts a draft; version 1's download from the Versions menu st
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
 });
 
-test("Hide, the mark removed, and the draft discarded: the gate is back", async ({ page }) => {
+test("Hide, the places unticked, and the draft discarded: the gate is back", async ({ page }) => {
   await invoiceToCheck(page);
   await hideAll(page);
   await expect(marks(page).first()).toBeVisible();
-  // Removing the marks keeps the value visible here, which answers the gate.
-  await marks(page).first().getByRole("button", { name: /^Remove mark/ }).click();
-  await expect(marks(page)).toHaveCount(0);
+  // Unticking keeps the value listed and readable here, which answers the gate (docs/designs/phased-workbench.md, section 9).
+  await marks(page).first().getByRole("checkbox", { name: /^Hide / }).uncheck();
+  await expect(marks(page).first()).toContainText("left visible");
   await expect(proposalGate(page)).toHaveCount(0);
   await discardButton(page).click();
   await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();

@@ -92,7 +92,7 @@ test("the type picker lists the candidates, nearest label first, then Another ty
   await expect(row).toContainText("next to the label Acct");
   await confirmFindings(page, "Accept 1 finding?");
 
-  await expect(marks(page)).toHaveText([new RegExp(`^${account}Bank account number \\(India\\) · 3 places`)]);
+  await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Bank account number \\(India\\) · 3 places`)]);
 });
 
 test("Another type… opens the full type picker; a type no candidate has says Chosen by user, and stays in the list", async ({ page }) => {
@@ -106,7 +106,7 @@ test("Another type… opens the full type picker; a type no candidate has says C
   await expect(picker(row).locator("option")).toHaveText(["Bank account number (US)", "Phone", "Person", "Another type…"]);
   await confirmFindings(page, "Accept 1 finding?");
 
-  await expect(marks(page)).toHaveText([new RegExp(`^${account}Person · 3 places`)]);
+  await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Person · 3 places`)]);
 });
 
 test("a type picked with the pointer leaves the picker without an outline; the keyboard brings it back", async ({ page }) => {
@@ -146,7 +146,7 @@ test("a value with one candidate shows its type and a pencil that opens the type
   await expect(pencil).toBeFocused();
   await confirmFindings(page, "Accept 1 finding?");
 
-  await expect(marks(page)).toHaveText([new RegExp(`^${account}Redacted · 3 places`)]);
+  await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Redacted · 3 places`)]);
 });
 
 test("a value with one candidate shows its type next to its places; its pencil shows after them, and nothing on the line moves when it does", async ({ page }) => {
@@ -201,7 +201,7 @@ test("a lengthened edge marks the wider text where it is present, and the value 
   await confirmFindings(page, "Accept 1 finding?");
 
   // The marks panel lists a value's marks as one row.
-  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}Bank account number \\(US\\) · 1 place`)]);
+  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}.*Bank account number \\(US\\) · 1 place`)]);
 });
 
 test("a shortened edge, dragged with the pointer, applies at every place; a later run offers the whole value again, ticked", async ({ page }) => {

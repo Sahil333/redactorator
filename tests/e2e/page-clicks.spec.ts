@@ -1,8 +1,9 @@
 // A click on a mark or a found value on its page highlights its row in the panel and brings the row
-// into view; the cross above its end removes the mark's value, or unticks the found value, at every
-// place, as its row does, and an unticked value leaves the page; by keyboard, Tab reaches each cross,
-// which highlights its row too (owner's feedback of 2026-12-19, items 5 and 7, and the fixes after
-// it; docs/designs/panels-and-page.md, sections 5 and 7).
+// into view; the cross above its end unticks every place of the mark, which stay listed and outlined
+// with a tick that takes them back (docs/designs/phased-workbench.md, slice 3), or unticks the found
+// value at every place, as its row does, and an unticked found value leaves the page; by keyboard,
+// Tab reaches each cross, which highlights its row too (owner's feedback of 2026-12-19, items 5 and
+// 7, and the fixes after it; docs/designs/panels-and-page.md, sections 5 and 7).
 import { writeFileSync } from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
@@ -43,6 +44,8 @@ const row = (page: Page, text: string) => marksPanel(page).getByRole("listitem")
 const NOTHING = "rgba(0, 0, 0, 0)";
 const background = (element: Locator) => element.evaluate((each) => getComputedStyle(each).backgroundColor);
 const centre = ([x0, y0, x1, y1]: PointBox): [number, number] => [(x0 + x1) / 2, (y0 + y1) / 2];
+/** Jane Roe's row once its one place is unticked: listed, left visible. */
+const janeLeftVisible = /^Jane Roe.*1 place, left visible/;
 
 async function twoMarks(page: Page): Promise<void> {
   await openApp(page);
@@ -99,9 +102,9 @@ async function middleOf(cross: Locator): Promise<[number, number]> {
   return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
-test("the cross over a mark shows while it is pointed at, and a click on it removes its value at every place, as its row's remove button does", async ({ page }) => {
+test("the cross over a mark shows while it is pointed at, and a click on it unticks the value, which stays listed and outlined", async ({ page }) => {
   await twoMarks(page);
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "0");
   await expect(cross).toHaveAccessibleDescription("page 1");
 
@@ -115,8 +118,10 @@ test("the cross over a mark shows while it is pointed at, and a click on it remo
   await page.mouse.down();
   await page.mouse.up();
 
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/, janeLeftVisible]);
   await expect(cross).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tick Jane Roe", exact: true })).toHaveCount(1);
+  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(1);
 });
 
 /** The cross's circle, in its outline's colour, inside the wider area that takes its clicks. */
@@ -146,7 +151,7 @@ async function expectAtEnd(cross: Locator, outlined: Locator, side: "above" | "b
 test("a mark's cross is a small circle in its outline's colour diagonally above the box's end, with a 24-pixel area that takes its click", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   const mark = page.locator("#page-1 [id^='mark-']").filter({ hasText: "Person" });
   await expectAtEnd(cross, mark);
@@ -162,7 +167,7 @@ test("a mark's cross is a small circle in its outline's colour diagonally above 
   await page.mouse.move(area.x + 22, area.y + 2);
   await page.mouse.down();
   await page.mouse.up();
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/, janeLeftVisible]);
 });
 
 test("the cross of a new mark, which an earlier build's approval of another document brought, is blue as its outline is", async ({ page }) => {
@@ -178,7 +183,7 @@ test("the cross of a new mark, which an earlier build's approval of another docu
   const newRow = marksPanel(page).getByRole("listitem").first();
   await newRow.hover();
   const name = await newRow.getByRole("link").textContent();
-  const cross = page.locator("#page-1").getByRole("button", { name: `Remove ${name}`, exact: true }).first();
+  const cross = page.locator("#page-1").getByRole("button", { name: `Untick ${name}`, exact: true }).first();
   await expect(cross).toHaveCSS("opacity", "1");
   await expect(circle(cross)).toHaveCSS("background-color", BLUE);
 });
@@ -186,12 +191,14 @@ test("the cross of a new mark, which an earlier build's approval of another docu
 test("the hand over a mark's cross goes once the mark goes another way, with the pointer still", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await page.mouse.move(...(await middleOf(cross)));
   const surface = page.getByRole("application", { name: /^Page 1, / });
   await expect(surface).toHaveCSS("cursor", "pointer");
 
-  await marksPanel(page).getByRole("button", { name: "Remove mark Jane Roe on page 1" }).focus();
+  await marksPanel(page).getByRole("button", { name: "More for Jane Roe" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Remove mark Jane Roe on page 1" }).focus();
   await page.keyboard.press("Enter");
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
   await expect(surface).toHaveCSS("cursor", "text");
@@ -201,7 +208,7 @@ test("a drag that starts on a mark's cross draws a box, and leaves the mark", as
   await twoMarks(page);
   await page.getByRole("button", { name: "Draw box" }).click();
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   const [x, y] = await middleOf(cross);
   await page.mouse.move(x, y);
@@ -213,12 +220,12 @@ test("a drag that starts on a mark's cross draws a box, and leaves the mark", as
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/, /^Jane Roe/]);
 });
 
-test("a box at the page's top edge keeps its cross on the page, where a click removes it", async ({ page }) => {
+test("a box at the page's top edge keeps its cross on the page, where a click unticks it", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await drawBox(page, 1, [300, 1, 360, 40], "Redacted");
   await page.mouse.move(...(await toScreen(page, 1, 330, 20)));
-  const cross = page.getByRole("button", { name: "Remove Box", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Box", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   const [crossBox, pageBox] = await Promise.all([cross.boundingBox(), page.locator("#page-1").boundingBox()]);
   if (crossBox === null || pageBox === null) throw new Error("The cross or the page is not on screen");
@@ -227,13 +234,13 @@ test("a box at the page's top edge keeps its cross on the page, where a click re
   await page.mouse.move(...(await middleOf(cross)));
   await page.mouse.down();
   await page.mouse.up();
-  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(0);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Box.*1 place, left visible/]);
 });
 
 test("with Select text, a press on a cross that moves a pixel or two is a press of the cross, and selects nothing", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   const [x, y] = await middleOf(cross);
   await page.mouse.move(x, y);
@@ -241,19 +248,21 @@ test("with Select text, a press on a cross that moves a pixel or two is a press 
   await page.mouse.move(x + 2, y);
   await page.mouse.up();
 
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/, janeLeftVisible]);
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toHaveCount(0);
 });
 
-test("a double-click on a mark's cross removes the mark and marks no word under the cross", async ({ page }) => {
+test("a double-click on a mark's cross unticks and ticks it again, and marks no word under the cross", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   await page.mouse.move(...(await middleOf(cross)));
   await page.mouse.dblclick(...(await middleOf(cross)));
 
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
+  // Two presses: unticked, then ticked again.
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/, /^Jane Roe.*Person · 1 place/]);
+  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toHaveCount(0);
 });
 
@@ -264,7 +273,7 @@ test("zoomed out, with Draw box, a press on a cross that moves a pixel or two dr
   while ((await percent()) > 50) await zoom.getByRole("button", { name: "Zoom out" }).click();
   await page.getByRole("button", { name: "Draw box" }).click();
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   const [x, y] = await middleOf(cross);
   await page.mouse.move(x, y);
@@ -272,36 +281,37 @@ test("zoomed out, with Draw box, a press on a cross that moves a pixel or two dr
   await page.mouse.move(x + 2, y + 2);
   await page.mouse.up();
 
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/, janeLeftVisible]);
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toHaveCount(0);
 });
 
 test("the cross stays a moment after the pointer leaves its mark, so the pointer can reach it over the page", async ({ page }) => {
   await twoMarks(page);
   await page.mouse.move(...(await toScreen(page, 1, ...centre(janeRoe))));
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toHaveCSS("opacity", "1");
   // From the middle of the mark to the cross above its end: the path leaves the mark first.
   await page.mouse.move(...(await middleOf(cross)), { steps: 4 });
   await page.mouse.down();
   await page.mouse.up();
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/, janeLeftVisible]);
 });
 
-test("Tab from a page reaches each mark's cross, which highlights its row; Enter removes the mark and leaves focus on the page", async ({ page }) => {
+test("Tab from a page reaches each mark's cross, which highlights its row; Enter unticks the place and leaves focus on its tick", async ({ page }) => {
   await twoMarks(page);
   const surface = page.getByRole("application", { name: /^Page 1, / });
   await surface.focus();
   await page.keyboard.press("Tab");
 
-  const cross = page.getByRole("button", { name: "Remove Jane Roe", exact: true });
+  const cross = page.getByRole("button", { name: "Untick Jane Roe", exact: true });
   await expect(cross).toBeFocused();
   await expect(cross).toHaveCSS("opacity", "1");
   await expect.poll(() => background(row(page, "Jane Roe"))).not.toBe(NOTHING);
 
   await page.keyboard.press("Enter");
-  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
-  await expect(surface).toBeFocused();
+  await expect(page.locator("#page-1 [data-visible]")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Tick Jane Roe", exact: true })).toBeFocused();
+  await expect(row(page, "Jane Roe").getByRole("checkbox", { name: /^Hide Jane Roe/ })).not.toBeChecked();
 });
 
 // auto-edges.pdf (tests/oracle/README.md): "7788 2211" three times on page 1.
@@ -514,7 +524,7 @@ test("on a page's first line the cross of a mark goes below its box, and at a pa
   await openApp(page);
   await openPdf(page, edgesPdf(testInfo.outputPath("edges.pdf")));
   await markText(page, 1, [72, 1, 128.7, 14], "Bank account");
-  const cross = page.getByRole("button", { name: "Remove 7788 2211", exact: true });
+  const cross = page.getByRole("button", { name: "Untick 7788 2211", exact: true });
   // One value at two places: each has its cross.
   await expect(cross).toHaveCount(2);
 
@@ -526,16 +536,17 @@ test("on a page's first line the cross of a mark goes below its box, and at a pa
   await expect(cross.last()).toHaveCSS("opacity", "1");
   await expectOnPage(page, cross.last());
   await page.mouse.click(...(await middleOf(cross.last())));
-  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(0);
+  // Pressed at one place, it unticks both.
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^7788 2211.*2 places, left visible/]);
 
   // At the page's left side, a box too narrow for the cross.
   await drawBox(page, 1, [1, 300, 8, 340], "Redacted");
   await page.mouse.move(...(await toScreen(page, 1, 4, 320)));
-  const boxCross = page.getByRole("button", { name: "Remove Box", exact: true });
+  const boxCross = page.getByRole("button", { name: "Untick Box", exact: true });
   await expect(boxCross).toHaveCSS("opacity", "1");
   await expectOnPage(page, boxCross);
   await page.mouse.click(...(await middleOf(boxCross)));
-  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(0);
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Box.*1 place, left visible/, /^7788 2211.*2 places, left visible/]);
 });
 
 test("on a page's first line the cross of a found value goes below its box, and at a page's side it is moved in", async ({ page }, testInfo) => {
@@ -556,7 +567,7 @@ test("a double-click on the word right after a mark chooses that word, and remov
   await markText(page, 1, dear, "Redacted");
   // Over the mark first, so its cross shows, then on to "Jane", the word right after it.
   await page.mouse.move(...(await toScreen(page, 1, ...centre(dear))));
-  await expect(page.getByRole("button", { name: "Remove Dear", exact: true })).toHaveCSS("opacity", "1");
+  await expect(page.getByRole("button", { name: "Untick Dear", exact: true })).toHaveCSS("opacity", "1");
   await page.mouse.dblclick(...(await toScreen(page, 1, janeRoe[0] + 6, centre(janeRoe)[1])));
 
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toBeFocused();

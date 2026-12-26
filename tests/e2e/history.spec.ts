@@ -34,6 +34,8 @@ import {
   proposalGate,
   tjStringsPdf,
   newVersion,
+  removeMark,
+  changeType,
 } from "./app";
 import { delayApplied, holdApprovalSearch, holdPreparation, holdRead } from "./fakes";
 
@@ -68,13 +70,13 @@ test("Undo and Redo name each step on marks, and say it to a screen reader once 
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, dear, "Redacted");
-  await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await changeType(page, "Change type of Jane Roe on page 1");
   await pickType(page, "Company");
-  await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
+  await removeMark(page, "Remove mark Dear on page 1");
   await drawBox(page, 1, [300, 300, 360, 340], "Redacted");
-  await page.getByRole("button", { name: "Change type of Box on page 1" }).click();
+  await changeType(page, "Change type of Box on page 1");
   await pickType(page, "Photo");
-  await page.getByRole("button", { name: "Remove mark Box on page 1" }).click();
+  await removeMark(page, "Remove mark Box on page 1");
 
   const steps = ["mark Jane Roe", "mark Dear", "type of Jane Roe", "remove Dear", "mark a box", "type of a box", "remove a box"];
   for (const step of steps.toReversed()) await undoes(page, step);
@@ -117,7 +119,7 @@ test("a mark whose value is in other places too is named alone, and its removal 
   await expect(marks(page)).toContainText("2 places");
   await saysStep(undoButton(page), "Undo", "mark Roe");
 
-  await page.getByRole("button", { name: /^Remove mark Roe/ }).click();
+  await removeMark(page, /^Remove mark Roe/);
   await undoes(page, "remove Roe");
   await expect(marks(page)).toContainText("Place 1 of 2");
 });
@@ -165,10 +167,10 @@ test("a new change after an undo clears redo", async ({ page }) => {
   await expect(marks(page)).toHaveText([/Dear/]);
 });
 
-test("undoing Keep visible brings the proposal back, and marking the value again stops keeping it visible", async ({ page }) => {
+test("undoing Keep visible brings the proposal back, and marking the value again ticks the place it left visible", async ({ page }) => {
   const keep = proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" });
   const storedProject = () => projectFile(page, firstProject);
-  const shown = ["documents", "1", "shown"];
+  const visible = ["documents", "1", "visible"];
   await openApp(page);
   await openPdf(page, oneWordPdf, tjStringsPdf);
   await markText(page, 1, janeRoe, "Person");
@@ -182,14 +184,18 @@ test("undoing Keep visible brings the proposal back, and marking the value again
   await undoButton(page).click();
   await expect(keep).toBeVisible();
   await saved(page);
-  expect(await storedProject()).toHaveProperty(shown, []);
+  expect(await storedProject()).toHaveProperty(visible, []);
 
+  // Keep visible lists the value with its place unticked, and adds no key to `shown`
+  // (docs/designs/phased-workbench.md, section 9).
   await keep.click();
   await saved(page);
-  expect(await storedProject()).toHaveProperty([...shown, "length"], 1);
+  expect(await storedProject()).toHaveProperty([...visible, "length"], 1);
+  expect(await storedProject()).toHaveProperty(["documents", "1", "shown"], []);
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
-  expect(await storedProject()).toHaveProperty(shown, []);
+  expect(await storedProject()).toHaveProperty(visible, []);
+  await expect(marks(page).filter({ hasText: "Jane Roe" })).toContainText("Person · 1 place");
 });
 
 test("approval ends undo only in its own document, and changes no other", async ({ page }) => {

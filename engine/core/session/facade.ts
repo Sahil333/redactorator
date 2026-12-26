@@ -2,12 +2,12 @@ import type { Result } from "../../api/errors";
 import type { AllowancePort, IncomingFile, Session, TargetInput } from "../../api/facade";
 import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
-import { markedAgain, markKey, nextId, type Mark, type MarkTarget } from "../../model/marks";
+import { itemKey, markedAgain, type Mark, type MarkTarget } from "../../model/marks";
+import { hiddenAt, listed, nextPlaceId, withHidden, withReach, type Places, type RowReach } from "../../model/places";
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { Stage } from "../../model/detection";
 import { everyDocument, pending, type DocumentId, type HeldFile, type Project, type Settings } from "../../model/project";
-import { hiddenElsewhere } from "../../model/proposals";
 import type { StandInTable } from "../../model/standIns";
 import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
@@ -85,19 +85,9 @@ export interface SessionHost {
 
 const done: Result<void> = { ok: true, value: undefined };
 const closed: Result<never> = { ok: false, error: { code: "session-closed" } };
+const unknownMark: Result<never> = { ok: false, error: { code: "unknown-mark" } };
 
 const documentIn = (project: Project, id: DocumentId) => everyDocument(project).find((document) => document.id === id);
-
-/**
- * The key a removed mark's value is kept visible under in `document`, when the value is hidden in
- * another document, or its list is empty, so it would be proposed again once its marks are gone
- * (docs/designs/phased-workbench.md, section 9, before slice 3).
- */
-function keptVisible(project: Project | undefined, document: DocumentId, mark: Mark): string | undefined {
-  const key = markKey(mark);
-  const value = key === undefined ? undefined : project?.hidden.find((each) => each.key === key);
-  return value !== undefined && hiddenElsewhere(value, document) ? key : undefined;
-}
 
 /** Whether a piece's offsets lie within its page's text; a page with no text yet is `textTarget`'s to refuse. */
 function fits(texts: Texts, { page, start, end }: TextPieceRange): boolean {
@@ -154,13 +144,29 @@ export function openSession(
   /** Dispatches a change to the project record, which saves it. */
   const change = (record: SessionChange) => dispatch(record, saving.changed);
 
-  /** A command on mark `markId` of `document`, with that mark, once the gate allows it. */
-  function onMark(document: DocumentId, markId: number, act: (mark: Mark) => void): Result<void> {
+  /** `document`'s record once the gate allows a change to its places; `unknown-mark` when the project has no such document. */
+  function placesToChange(document: DocumentId): Result<Places> {
     const at = allowed("mark", document);
     if (!at.ok) return at;
-    const mark = documentIn(at.value.parts.record.present.project, document)?.marks.find(({ id }) => id === markId);
-    if (mark === undefined) return { ok: false, error: { code: "unknown-mark" } };
-    act(mark);
+    const found = documentIn(at.value.parts.record.present.project, document);
+    return found === undefined ? unknownMark : { ok: true, value: found };
+  }
+
+  /** A command on place `markId` of `document`, a mark or a visible place, once the gate allows it. */
+  function onMark(document: DocumentId, markId: number, act: () => void): Result<void> {
+    const found = placesToChange(document);
+    if (!found.ok) return found;
+    if (![...found.value.marks, ...found.value.visible].some(({ id }) => id === markId)) return unknownMark;
+    act();
+    return done;
+  }
+
+  /** A change to `document`'s places once the gate allows it; refused with `unknown-mark` when `places` say they change nothing. */
+  function onPlaces(document: DocumentId, places: (found: Places) => Places | undefined, record: SessionChange): Result<void> {
+    const found = placesToChange(document);
+    if (!found.ok) return found;
+    if (places(found.value) === undefined) return unknownMark;
+    change(record);
     return done;
   }
 
@@ -315,9 +321,11 @@ export function openSession(
   /**
    * Adds a mark of `type` at each of `targets`, all of them one step of undo, and none when any
    * target is refused. Their ids follow on from the first, which it returns. Each then spreads to
-   * the other places of its value in the document, in the same step.
+   * the other places of its value in the document, in the same step: hidden, or for `reach` "here"
+   * left visible, and only when its value was not listed before. "Here" on a place a mark already
+   * hides changes nothing, and gives that mark.
    */
-  function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[]): Result<Mark["id"]> {
+  function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[], reach: RowReach): Result<Mark["id"]> {
     const at = allowed("add", handle.document);
     if (!at.ok) return at;
     const { viewer, record } = at.value.parts;
@@ -328,16 +336,40 @@ export function openSession(
       if (typeof one === "string") return { ok: false, error: { code: one } };
       built.push(one);
     }
-    const marks = documentIn(record.present.project, handle.document)?.marks ?? [];
-    const first = nextId(marks);
-    const added = built.map((target, index): Mark => ({ id: first + index, type, linkId: "", target, isNew: false, source: "manual" }));
+    const found = documentIn(record.present.project, handle.document);
+    const places: Places = { marks: found?.marks ?? [], visible: found?.visible ?? [] };
+    const { marks } = places;
     const lost = new Set(at.value.parts.documents.get(handle.document)?.lost ?? []);
+    // A lost mark's offsets point at other letters, so it hides no place now.
+    const live = marks.filter(({ id }) => !lost.has(id));
+    const already = reach === "here" ? built.map((target) => hiddenAt(live, target)) : [];
+    if (already.length > 0 && already.every((mark) => mark !== undefined)) return { ok: true, value: already[0]?.id ?? 0 };
+    const first = nextPlaceId(places);
+    const added = built.map((target, index): Mark => ({ id: first + index, type, linkId: "", target, isNew: false, source: "manual" }));
     const replaces = [...new Set(built.flatMap((target) => markedAgain(marks.filter((each) => lost.has(each.id)), target)))];
     if (added.length === 0) return { ok: true, value: first };
-    change({ type: "markAdded", document: handle.document, marks: added, replaces });
+    // A value with an open finding counts as listed: its found places are the finding's, so "Only
+    // here" leaves them as they are rather than listing them unticked.
+    const reviews = Object.values(at.value.parts.findings.present.get(handle.document) ?? {});
+    const inFindings = new Set(reviews.flatMap(({ findings }) => findings.map(({ key }) => key)));
+    const spreads = added.filter((mark) => reach === "every" || !(listed(places, itemKey(mark)) || inFindings.has(itemKey(mark))));
+    change({ type: "markAdded", document: handle.document, marks: added, replaces, reach });
     rememberType(type);
-    spreader.spread(handle.document, added);
+    if (spreads.length > 0) spreader.spread(handle.document, spreads);
     return { ok: true, value: first };
+  }
+
+  /** How many other places of the value at `target` the open document has, for the type picker. */
+  async function placesOf(handle: DocumentHandle, input: TargetInput): Promise<Result<{ readonly others: number }>> {
+    const at = allowed("query", handle.document);
+    if (!at.ok) return at;
+    const { viewer, record } = at.value.parts;
+    const document = documentIn(record.present.project, handle.document);
+    if (viewer.handle !== handle || document === undefined) return staleHandle;
+    const target = targetOf(viewer.texts, handle, input);
+    if (typeof target === "string") return { ok: false, error: { code: target } };
+    const others = await spreader.others(document, target);
+    return others === undefined ? { ok: false, error: { code: "search-failed" } } : { ok: true, value: { others } };
   }
 
   /** Undo, or redo, on `document`: of the next step of its marks or of its open findings review. With none, it changes nothing, and is refused as a step of the marks is. */
@@ -354,12 +386,12 @@ export function openSession(
   const session: Session = {
     projectId: opening.project.id,
     marks: {
-      add({ handle, type, target }) {
-        const added = addMarks(handle, type, [target]);
+      add({ handle, type, target, reach = "every" }) {
+        const added = addMarks(handle, type, [target], reach);
         return added.ok ? { ok: true, value: { markId: added.value } } : added;
       },
       addAll({ handle, type, targets }) {
-        const added = addMarks(handle, type, targets);
+        const added = addMarks(handle, type, targets, "every");
         return added.ok ? { ok: true, value: { marks: targets.length } } : added;
       },
       retype: (document, markId, type) =>
@@ -367,11 +399,10 @@ export function openSession(
           change({ type: "markRetyped", document, markId, markType: type });
           rememberType(type);
         }),
-      remove: (document, markId) =>
-        onMark(document, markId, (mark) => {
-          const keep = keptVisible(view()?.parts.record.present.project, document, mark);
-          change({ type: "markRemoved", document, markId, ...(keep !== undefined && { keep }) });
-        }),
+      remove: (document, markId) => onMark(document, markId, () => change({ type: "markRemoved", document, markId })),
+      setHidden: (document, places, hidden) => onPlaces(document, (found) => withHidden(found, places, hidden), { type: "placesHidden", document, places: [...places], hidden }),
+      setReach: (document, key, reach) => onPlaces(document, (found) => withReach(found, key, reach), { type: "reachSet", document, key, reach }),
+      places: placesOf,
     },
     proposals: proposals.commands,
     history: { undo: step("undo"), redo: step("redo") },

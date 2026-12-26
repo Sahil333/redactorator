@@ -29,6 +29,8 @@ import {
   notifications,
   showOriginal,
   workingCopy,
+  removeMark,
+  changeType,
 } from "./app";
 import { delayApplied, failRenderUntilApply, tamperApply } from "./fakes";
 import { judge } from "./oracle";
@@ -238,8 +240,8 @@ test("a removed mark is kept in the file, and a mark can change to a new custom 
   await markText(page, 1, janeRoe, "Person");
   const marks = page.getByRole("complementary", { name: "Marks" });
 
-  await marks.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
-  await marks.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await removeMark(marks, "Remove mark Dear on page 1");
+  await changeType(marks, "Change type of Jane Roe on page 1");
   await pickType(page, "Client");
   await printTypes(page);
   const output = await applyAndDownload(page);
@@ -292,7 +294,7 @@ test("changing a mark while apply runs drops the output that arrives after, and 
   await expect(making(page)).toHaveCount(1);
   await expect(page.getByRole("status")).toHaveText("Page 1 of 1");
 
-  await page.getByRole("button", { name: "Remove mark Dear on page 1" }).click();
+  await removeMark(page, "Remove mark Dear on page 1");
 
   await expect(page.getByText("Checked: no text is left under the mark,")).toBeVisible();
   await expect(page.getByText("under the 2 marks")).toHaveCount(0);

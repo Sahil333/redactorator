@@ -37,9 +37,11 @@ limit this folder to importing [engine/model](../model/README.md) and
   `subscribeProgress()` tell the download's bytes as they arrive, apart from
   `EngineState` (appendix D, D-11).
 - `Session` is one open, locked project. It has these groups:
-  - `marks`: `add`, `retype`, `remove`. Removing the marks of a value hidden
-    in another document keeps it visible here, so it is not proposed again
-    (`facade.ts:Session.marks.remove`)
+  - `marks`: `add`, with an optional `reach` ("here" hides the one place), `addAll`, `retype`,
+    `remove`, which takes a row away, every place of it, `setHidden`, which ticks or unticks places,
+    `setReach`, which sets how far a row reaches, and `places`, how many other places a value has in
+    the open document (docs/designs/phased-workbench.md, slice 3). A mark id names a mark or a
+    visible place, which share one run of ids (`facade.ts:Session.marks`)
   - `proposals`: `answer(document, keys, answer)` and `search(document)`, the
     values hidden in other documents that stand readable in a document
     (docs/designs/phased-workbench.md, section 9). `answer` takes `"hide"`,

@@ -31,6 +31,7 @@ import {
   approveAndDownload,
   downloadButton,
   newVersion,
+  removeMark,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -147,7 +148,7 @@ test("a value marked again keeps its link, and a new value gets the next free nu
 
   await show(page, file);
   await page.getByRole("button", { name: "Show original pages" }).click();
-  await page.getByRole("button", { name: "Remove mark J. Roe on page 1" }).click();
+  await removeMark(page, "Remove mark J. Roe on page 1");
   await openStandIns(page);
   // Spellings are every value linked, whether in use or not.
   expect(await standInRows(page)).toContainEqual(["PERSON_1", "Jane Roe | J. Roe", "Person", "1 place in 1 document"]);
@@ -233,7 +234,7 @@ test("a link into a stand-in whose own value is no longer marked in any document
   await linkStandIns(page, "PERSON_1", ["PERSON_2"]);
   await show(page, file);
   await page.getByRole("button", { name: "Show original pages" }).click();
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
   await openStandIns(page);
   expect(await standInRows(page)).toContainEqual(["PERSON_1", "Jane Roe | J. Roe", "Person", "1 place in 1 document"]);
 

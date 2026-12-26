@@ -52,6 +52,8 @@ import {
   approveAndDownload,
   downloadVersionFile,
   pickDownload,
+  removeMark,
+  changeType,
 } from "./app";
 import { fakeOcrEngine, holdApprovalSearch, holdPreparation, readAs, stopWorkerOnSearch } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -236,7 +238,7 @@ test("a mark hides every other place of its value in its own document at once, a
   await expect(marks(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Redo" }).click();
   // Back, and selected at the place marked by hand, the third line's.
-  await expect(marks(page)).toHaveText([/Roe.*· Place 2 of 2/]);
+  await expect(marks(page)).toHaveText([/Roe.*· 2 places.*Place 2 of 2/]);
   await judge(letterA, await applyAndDownload(page), [
     { check: "absent", values: ["Roe"] },
     { check: "present", text: "Jane" },
@@ -404,7 +406,8 @@ test("Keep visible keeps a value in one document only", async ({ page }) => {
   await show(page, "letter-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
-  await expect(marks(page)).toHaveCount(0);
+  // Listed with its places unticked (docs/designs/phased-workbench.md, section 9).
+  await expect(marks(page)).toHaveText([/^JANE ROE.*2 places, left visible/]);
   await expect(newMarksStrip(page)).toHaveCount(0);
   // The value is still hidden across the project: a document added now is asked.
   await addDocuments(page, oneWordPdf);
@@ -463,7 +466,7 @@ test("Keep visible keeps the copies of a logo in one document", async ({ page })
   await show(page, "logo-b.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Part of an image visible" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
-  await expect(marks(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveText([/Redacted · 3 places, left visible/]);
 });
 
 test("a box not mostly on an image, or on an image too big, small or plain to tell apart, stays in its document", async ({ page }) => {
@@ -496,7 +499,7 @@ test("a signature drawn as a stencil, and a logo shaped by its mask, spread to t
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks(page)).toHaveText([/· 2 places/]);
   await page.getByRole("button", { name: "Redo" }).click();
-  await expect(marks(page)).toHaveText([/· 2 places/, /· Place 1 of 2/]);
+  await expect(marks(page)).toHaveText([/· 2 places/, /· 2 places.*Place 1 of 2/]);
   await approve(page, undefined);
 
   const output = await applyAndDownload(page);
@@ -514,7 +517,7 @@ test("a value its only document stops hiding, once approved so, is no longer hid
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
 
   await newVersion(page);
-  await page.getByRole("button", { name: "Remove mark Jane Roe on page 1" }).click();
+  await removeMark(page, "Remove mark Jane Roe on page 1");
   await expect(inExplorer(page, "letter-a.pdf")).toContainText("In review");
   // Not yet approved, so letter-b.pdf is still asked.
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
@@ -529,7 +532,7 @@ test("a value's type is the one it was last approved with, as the other document
   await approve(page, asks());
 
   await newVersion(page);
-  await page.getByRole("button", { name: "Change type of Jane Roe on page 1" }).click();
+  await changeType(page, "Change type of Jane Roe on page 1");
   const picker = page.getByRole("combobox", { name: "Type for this mark" });
   await picker.fill("Redacted");
   await picker.press("Enter");
@@ -733,14 +736,13 @@ test("while an approval is worked out, the page and the marks panel take no mark
   await page.mouse.up();
   await expect(page.getByRole("combobox", { name: "Type for this mark" })).toHaveCount(0);
   const panel = page.getByRole("complementary", { name: "Marks" });
-  await expect(panel.getByRole("button", { name: /^Remove mark Jane Roe/ })).toBeDisabled();
-  await expect(panel.getByRole("button", { name: /^Change type of Jane Roe/ })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "More for Jane Roe" })).toBeDisabled();
 
   await release();
   await approvalLands(page, undefined);
   await expect(marks(page)).toHaveText([/Jane Roe/]);
-  // Approved, the document takes no marks until New version: its marks have no remove cross.
-  await expect(panel.getByRole("button", { name: /^Remove mark Jane Roe/ })).toHaveCount(0);
+  // Approved, the document takes no marks until New version: its rows have no menu.
+  await expect(panel.getByRole("button", { name: "More for Jane Roe" })).toHaveCount(0);
   await saved(page);
   await page.reload();
   await expect(marks(page)).toHaveText([/Jane Roe/]);
@@ -851,5 +853,5 @@ test("an approval reaches OCR text in a joined scan, which is asked about it", a
   await show(page, "ocr-scan.pdf");
   await hideAll(page);
   await expect(marks(page)).toHaveText([/Jane Roe.*1 place/]);
-  await expect(marks(page).getByRole("button", { name: "Change type of Jane Roe on page 2" })).toHaveCount(1);
+  await expect(marks(page).getByRole("menuitem", { name: "Change type of Jane Roe on page 2", includeHidden: true })).toHaveCount(1);
 });

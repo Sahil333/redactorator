@@ -75,8 +75,8 @@ test("a mark's arrows step through the places of its value, drawing the one show
   const before = await next.boundingBox();
   expect(before).not.toBeNull();
   await next.click();
-  await expect(row).toContainText("Company · Place 1 of 12");
-  // The count keeps the room of "Place 12 of 12", so the arrow stays under the pointer.
+  await expect(row).toContainText("Place 1 of 12");
+  // The count, "1 / 12", keeps its room, so the arrow stays under the pointer.
   expect((await next.boundingBox())?.x).toBe(before?.x);
   await next.click();
   await expect(row).toContainText("Place 2 of 12");

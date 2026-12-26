@@ -43,7 +43,7 @@ parts into the published `SessionState`.
     `ocrQueued`, `ocrStarted`, `ocrPageDone`, `ocrNext`, `ocrStopped`,
     `ocrPaused`, `ocrResumed`, `joinStarted` and `documentJoined`; and
     `documentRemoved`, which carries the removed file's `held` entry (T40).
-  - `Edits`: a document's `marks` and kept-visible `shown` list.
+  - `Edits`: a document's `marks`, its `visible` places and its kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`, `mode`, and `revision`: the table of stand-ins' revision in
     Pseudonymise, 0 in Redact).
@@ -267,7 +267,10 @@ parts into the published `SessionState`.
   (`selectors.ts:documentValues`).
 - `marks.add` and `marks.addAll` (both `facade.ts:addMarks`, one `markAdded`
   record of every new mark, so one step of undo) then spread the new marks to
-  the other places of their values in the document (`effects/spreadHere.ts`),
+  the other places of their values in the document (`effects/spreadHere.ts`): by a type's name every
+  place is ticked; by "Only here" (`reach: "here"`) only a value not listed before spreads, its other
+  places left visible, and a place a mark already hides changes nothing
+  (docs/designs/phased-workbench.md, section 3, rules 3 and 4),
   whose `markSpread` record amends every step that holds the marks. They refuse a handle that is not
   the open one (`stale-handle`) and a
   text piece whose offsets fall outside its page's text, or a box that is empty
@@ -280,10 +283,12 @@ parts into the published `SessionState`.
   (`facade.ts:close`).
 - Each mark made from now on records its `source`: `manual` for a hand mark,
   `pattern` or `model` for an Accept, `project` for Hide at the gate.
-- `marks.remove` of a mark whose value is hidden in another document, or
-  whose list is empty, adds the value's key to the document's `shown`, so it
-  is not proposed there again; marking the value again takes the key off
-  (`facade.ts:keptVisible`, `slices/marks.ts:withEdits`).
+- `marks.remove` takes a row away, every place of it, hidden or left visible; from slice 3 it adds no
+  key to `shown`, so a value hidden in another document is proposed again. Keys already in `shown`
+  still count as answers, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
+- `marks.setHidden` and `marks.setReach` pass the gate as `mark`, so an approved document takes
+  neither, and are refused with `unknown-mark` when they would change nothing (`facade.ts:onPlaces`).
+  `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.
 - `proposals.answer` passes the gate as `answer`, and `proposals.search` as
   `search`, which waits for an update and for the document to join
   (`gate.ts`). Each document's latest search wins, an approval's own search

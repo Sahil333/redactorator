@@ -101,12 +101,13 @@ function can(view: SessionView): SessionState["can"] {
   };
 }
 
-/** Each document's status, with lost marks only while the document still has them. */
+/** Each document's status, with lost places only while the document still has them, hidden or left visible. */
 function documentStatus({ parts }: SessionView): ReadonlyMap<DocumentId, DocumentStatus> {
   const documents = everyDocument(parts.record.present.project);
   return new Map(
     [...parts.documents].map(([id, status]) => {
-      const marks = new Set(documents.find((document) => document.id === id)?.marks.map((mark) => mark.id));
+      const found = documents.find((document) => document.id === id);
+      const marks = new Set([...(found?.marks ?? []), ...(found?.visible ?? [])].map((mark) => mark.id));
       const lost = status.lost.filter((mark) => marks.has(mark));
       return [id, lost.length === status.lost.length ? status : { ...status, lost }];
     }),

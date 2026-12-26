@@ -1,6 +1,7 @@
 import type { CheckReport, FileWarnings } from "../model/check";
 import type { Changes } from "../model/versions";
 import type { Reach } from "../model/spread";
+import type { RowReach } from "../model/places";
 import type { Proposal, ProposalAnswer } from "../model/proposals";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
@@ -204,12 +205,16 @@ export type ReviewStep =
 
 /**
  * A step on a document's marks: the user made `marks` marks, not counting the places a spread
- * added; or removed a value's marks, or changed their type. `text` is the value, absent for a box;
- * `mark` the id of the first of the marks made, or of the value's marks in page order.
+ * added; removed a value's places, or changed their type; ticked or unticked places of it; or set
+ * how far its row reaches, every place ticking them all. `text` is the value, absent
+ * for a box; `mark` the id of the first of the marks made, of the first place ticked or unticked,
+ * or of the value's places in page order.
  */
 export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly mark: number } & (
   | { readonly change: "marked"; readonly marks: number }
   | { readonly change: "removed" | "type" }
+  | { readonly change: "ticked" | "unticked" }
+  | { readonly change: "reach"; readonly reach: RowReach }
 );
 
 /**
@@ -276,7 +281,7 @@ export interface DocumentDetection {
 
 export interface DocumentStatus {
   readonly removed: readonly RemovalKind[];
-  /** The ids of its text marks whose letters could not be found again; each is marked again. */
+  /** The ids of its text marks, and of its visible places, whose letters could not be found again; a lost mark is marked again, unticked or removed before approving. */
   readonly lost: readonly number[];
   /** The same of the marks its draft began with, which are listed as lost once the draft is discarded. */
   readonly startLost?: readonly number[];

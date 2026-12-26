@@ -11,7 +11,7 @@ import type { StandIn } from "../engine/model/standIns";
 import { StandInMarks } from "./StandInMarks";
 import { ProposedPlaces, type Proposed } from "./ProposedPlaces";
 import { SearchMatches, type Shown } from "./SearchMatches";
-import { PICKER_WIDTH, TypePicker } from "./TypePicker";
+import { PICKER_WIDTH, TypePicker, type PickHere } from "./TypePicker";
 import type { RenderDetail } from "./usePageImages";
 import type { OpenReview } from "./useFindings";
 import type { MarkFocus } from "./useMarks";
@@ -23,6 +23,7 @@ interface PageListProps {
   /** A page waiting for its image asks again when this changes (usePageImages). */
   readonly round: number;
   readonly texts: ReadonlyMap<PageIndex, PageText>;
+  /** Every place of the document's rows: its marks, and the places left visible, which `focus.visibleIds` names. */
   readonly marks: readonly Mark[];
   /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
   readonly review: OpenReview | undefined;
@@ -36,7 +37,10 @@ interface PageListProps {
   readonly lastType: MarkType;
   readonly onVisible: (page: PageIndex, detail: RenderDetail) => void;
   readonly onMark: (pending: Pending) => void;
+  /** A type picked for the new mark, which hides every place of its value. */
   readonly onPick: (type: MarkTypeOption) => void;
+  /** What the picker needs to offer hiding the new mark's one place. */
+  readonly pickHere: PickHere;
   readonly onCancel: () => void;
   /** Where a refused cleaned file, and each warning of the check not dismissed, point. */
   readonly checked: readonly CheckedPlace[];
@@ -132,6 +136,7 @@ export function PageList(props: PageListProps) {
               options={typeOptions}
               initial={lastType}
               onPick={props.onPick}
+              here={props.pickHere}
               onCancel={props.onCancel}
               {...(pending?.selection && { onAdjust: (event: KeyboardEvent) => selecting.adjust(pending, event) })}
             />
