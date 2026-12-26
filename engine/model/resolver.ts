@@ -338,6 +338,8 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
 interface Standing {
   readonly place: KeyedPlace;
   readonly span: KeyedPlace;
+  /** The move that made it join, for a place where only what a moved place reads as stands. */
+  readonly by?: EdgeMove;
 }
 
 /** Every place where the value `key` stands in the text. */
@@ -348,49 +350,83 @@ const standingAt = (others: KeyPlaces, key: string): Standing[] =>
     return [{ place, span: place }];
   });
 
-/** One of the row's places as a move leaves it, and whether the move changed it. */
+/** One of the row's places as a move leaves it: whether the move changed it, and the key it read as before. */
 interface Stepped extends Standing {
   readonly isMoved: boolean;
+  readonly was: string;
 }
 
 /** `standing` once `move` was made: moved where the move fits. */
 function steppedBy(standing: Standing, move: EdgeMove, pageOf: ReturnType<typeof edgePages>): Stepped {
-  const { span, value } = spanAt(standing.span.key, standing.span, [move], pageOf);
-  return span === standing.span ? { ...standing, isMoved: false } : { place: standing.place, span: { ...span, key: value }, isMoved: true };
+  const was = standing.span.key;
+  const { span, value } = spanAt(was, standing.span, [move], pageOf);
+  return span === standing.span ? { ...standing, isMoved: false, was } : { ...standing, span: { ...span, key: value }, isMoved: true, was };
 }
-
-/** The keys that those of `steps` a move changed read as now. */
-const freshOf = (steps: readonly Stepped[]): ReadonlySet<string> => new Set(steps.flatMap(({ isMoved, span }) => (isMoved ? [span.key] : [])));
 
 const pageOfSpan = ({ span }: Standing): PageIndex => span.page;
 
-/** Where a row's value stands: the places found, and every place its value stands at in the text, those among them. */
+const holds = (outer: FindingPlace, inner: FindingPlace): boolean => outer.start <= inner.start && inner.end <= outer.end;
+
+/** Whether `move` goes back over the edge whose move made a place join: that value is then no longer the row's. */
+const takesBack = (move: EdgeMove, by: EdgeMove | undefined): boolean => by !== undefined && by.edge === move.edge && "adds" in by !== "adds" in move;
+
+/** Where a row's value stands: the places found, and every other place in the text. */
 interface Stands {
   readonly found: readonly Standing[];
-  readonly all: readonly Standing[];
+  readonly others: readonly Standing[];
 }
 
 /**
- * `stands` once `move` was made. It applies at every place where it fits, or that can read as what
- * it made of another, such as one found without the full stop at its end; a place of the value as
- * found keeps its span where it does neither. What the moved places read as stands at other places
- * too, which join; one of those goes again once a later move passes it by and no place of the row
- * reads as it any more, as when a shortened edge is put back.
+ * `stands` once `move` was made. It applies at every place where it fits, and at one that read as
+ * the value it was made on and can read as what it made of it, such as one found without the full
+ * stop at its end. Any other place keeps its span, so no move at one place leaves another readable.
+ * What the moved places read as stands at other places too, which join; one of those goes again
+ * once its edge is put back and no place of the row reads as it any more.
  */
-function movedBy({ found, all }: Stands, move: EdgeMove, { key }: Found, others: KeyPlaces, pageOf: ReturnType<typeof edgePages>): Stands {
-  const first = [...found, ...all].map((each) => steppedBy(each, move, pageOf));
-  const now = Map.groupBy([...freshOf(first)].flatMap((value) => standingAt(others, value)), pageOfSpan);
+function movedBy({ found, others }: Stands, move: EdgeMove, search: KeyPlaces, pageOf: ReturnType<typeof edgePages>): Stands {
+  const first = [...found, ...others].map((each) => steppedBy(each, move, pageOf));
+  const moved = first.filter(({ isMoved }) => isMoved);
+  const before = new Set(moved.map(({ was }) => was));
+  const movedOn = Map.groupBy(moved, pageOfSpan);
+  const fresh = [...new Set(moved.map(({ span }) => span.key))].flatMap((value) => standingAt(search, value)).filter(({ span }) => !movedOn.get(span.page)?.some((each) => overlaps(each.span, span)));
+  const freshOn = Map.groupBy(fresh, pageOfSpan);
   const steps = first.map((each) => {
-    const as = each.isMoved ? undefined : now.get(each.span.page)?.find(({ span }) => overlaps(span, each.span));
+    if (each.isMoved || !before.has(each.was)) return each;
+    const as = freshOn.get(each.span.page)?.find(({ span }) => holds(span, each.span) || holds(each.span, span));
     return as === undefined ? each : { ...each, span: as.span, isMoved: true };
   });
-  const [foundNow, allNow] = [steps.slice(0, found.length), steps.slice(found.length)];
-  const stays = ({ isMoved, place }: Stepped) => isMoved || place.key === key;
-  const reads = new Set([...foundNow, ...allNow.filter(stays)].map(({ span }) => span.key));
-  const kept = allNow.filter((each) => stays(each) || reads.has(each.span.key));
+  const foundNow = steps.slice(0, found.length);
+  const stays = ({ isMoved, by }: Stepped) => isMoved || !takesBack(move, by);
+  const othersNow = steps.slice(found.length);
+  const reads = new Set([...foundNow, ...othersNow.filter(stays)].map(({ span }) => span.key));
+  const kept = othersNow.filter((each) => stays(each) || reads.has(each.span.key));
   const held = Map.groupBy([...foundNow, ...kept], pageOfSpan);
-  const joining = [...now.values()].flat().filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span)));
-  return { found: foundNow, all: [...kept, ...joining] };
+  const joining = fresh.filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span)));
+  return { found: foundNow, others: [...kept, ...joining.map((each) => ({ ...each, by: move }))] };
+}
+
+/** A row's moves already applied, by the text's search and then the row: a review resolves its findings again at every change, each mostly one more move. */
+const walked = new WeakMap<KeyPlaces, Map<string, { readonly places: string; readonly moves: readonly EdgeMove[]; readonly stands: Stands }>>();
+
+const isSameMove = (a: EdgeMove, b: EdgeMove | undefined): boolean => b !== undefined && a.edge === b.edge && ("adds" in a ? "adds" in b && a.adds === b.adds : "removes" in b && a.removes === b.removes);
+
+/** Where the value of `found` stands with `moves` applied, in the order they were made. */
+function standsOf({ key, places }: Found, moves: readonly EdgeMove[], search: KeyPlaces, pageOf: ReturnType<typeof edgePages>): Stands {
+  const rows = walked.get(search) ?? new Map<string, never>();
+  walked.set(search, rows);
+  const at = places.map(({ page, start, end }) => `${page}:${start}:${end}`).join();
+  const known = rows.get(key);
+  const isPrefix = known?.places === at && known.moves.length <= moves.length && known.moves.every((move, index) => isSameMove(move, moves[index]));
+  let stands: Stands;
+  if (known !== undefined && isPrefix) stands = moves.slice(known.moves.length).reduce<Stands>((so, move) => movedBy(so, move, search, pageOf), known.stands);
+  else {
+    const found = places.map((place): Standing => ({ place: { ...place, key }, span: { ...place, key } }));
+    const foundOn = Map.groupBy(places, ({ page }) => page);
+    const others = standingAt(search, key).filter(({ span }) => !foundOn.get(span.page)?.some((each) => overlaps(each, span)));
+    stands = moves.reduce<Stands>((so, move) => movedBy(so, move, search, pageOf), { found, others });
+  }
+  rows.set(key, { places: at, moves, stands });
+  return stands;
 }
 
 /** One found place of a row with the user's moves applied: the place as found, the span it marks, the key that span reads as, and what a merge took in there. */
@@ -408,13 +444,9 @@ interface PlacedRow {
   readonly standing: readonly Standing[];
 }
 
-function placedOf(found: Found, moves: readonly EdgeMove[], others: KeyPlaces | undefined, pageOf: ReturnType<typeof edgePages>): PlacedRow {
-  const { key, places, parts } = found;
-  const search = others ?? (() => []);
-  const asFound: Stands = { found: places.map((at) => ({ place: { ...at, key }, span: { ...at, key } })), all: standingAt(search, key) };
-  const { found: moved, all } = moves.reduce((stands, move) => movedBy(stands, move, found, search, pageOf), asFound);
-  const plain = ({ page, start, end }: FindingPlace): FindingPlace => ({ page, start, end });
-  return { found, placed: moved.map(({ span }, at) => ({ place: places[at] ?? plain(span), span: plain(span), value: span.key, parts: parts[at] ?? [] })), standing: all };
+function placedOf(found: Found, moves: readonly EdgeMove[], search: KeyPlaces, pageOf: ReturnType<typeof edgePages>): PlacedRow {
+  const stands = standsOf(found, moves, search, pageOf);
+  return { found, placed: found.places.flatMap((place, at) => stands.found.slice(at, at + 1).map(({ span }) => ({ place, span: { page: span.page, start: span.start, end: span.end }, value: span.key, parts: found.parts[at] ?? [] }))), standing: stands.others };
 }
 
 /** What keeps a place off a row: the marks by value and by type, the visible places by value, and the places rows have, by the key each reads as there. */
@@ -449,11 +481,11 @@ function claimedBy(spans: readonly Span[], rows: readonly { readonly found: Foun
   return claimed;
 }
 
-/** Whether a row can't have `standing` as one of its more places: a row has it, the user left it visible, or a mark hides the whole of it. */
-function isTaken({ place, span }: Standing, foundAs: MarkType, chars: readonly string[] | undefined, { claimed, visible, marked, typed }: Covers): boolean {
+/** Whether a row can't have `standing` as one of its more places, by what it reads as now: a row has it, the user left it visible, or a mark hides the whole of it. */
+function isTaken({ span }: Standing, foundAs: MarkType, chars: readonly string[] | undefined, { claimed, visible, marked, typed }: Covers): boolean {
   const hidden = (mark: FindingPlace) => hides(mark, span, chars);
-  const isHeld = (each: KeyedPlace) => claimed.get(each.key)?.some((claim) => overlaps(claim, each)) === true || isMarked(visible, each.key, each, () => true) || isMarked(marked, each.key, each, hidden);
-  return isHeld(place) || isHeld(span) || isInsideType(typed, foundAs, span, hidden);
+  if (claimed.get(span.key)?.some((claim) => overlaps(claim, span)) || isMarked(visible, span.key, span, () => true)) return true;
+  return isMarked(marked, span.key, span, hidden) || isInsideType(typed, foundAs, span, hidden);
 }
 
 /**
@@ -468,7 +500,6 @@ function moreOf(all: readonly Standing[], foundAs: MarkType, change: FindingChan
     const { place, span } = standing;
     if (isRemoved(change, place) || isRemoved(change, span) || isTaken(standing, foundAs, pages.get(place.page), covers)) continue;
     more.push(standing);
-    claim(covers.claimed, place.key, place);
     claim(covers.claimed, span.key, span);
   }
   return more.sort((a, b) => byPlace(a.place, b.place));
@@ -573,7 +604,8 @@ export function resolve(input: ResolverInput): Finding[] {
   const rejected = new Set(input.rejected);
   const pageOf = edgePages(input.pages);
   const { rows, spans } = rowsOf(input);
-  const placed = rows.map((found) => placedOf(found, input.changes.get(found.key)?.moves ?? [], input.others, pageOf));
+  const search: KeyPlaces = input.others ?? (() => []);
+  const placed = rows.map((found) => placedOf(found, input.changes.get(found.key)?.moves ?? [], search, pageOf));
   const covers: Covers = {
     marked: marksBy(input.marks, markKey),
     typed: marksBy(input.marks, ({ type }) => type),

@@ -554,6 +554,36 @@ describe("Auto mode", () => {
     expect(widened.listed().map(([key]) => key)).toEqual(["dana whitlock"]);
   });
 
+  test("a place listed inside a longer value unticks, and stays unticked while the longer one goes off and on", async () => {
+    const marked = await reviewOf("SHAJI P one SHAJI two SHAJI P three", ["SHAJI", 12], ["SHAJI P", 22]);
+    marked.mark(0, 7, "company", "here");
+    const place = (start: number) => ({ page: page.index, start, end: start + 5 });
+    const ticks = ({ findings }: typeof marked) => findings().map((finding) => [finding.key, everyPlace(finding).flatMap(({ span, ticked }) => (ticked ? [span.start] : []))]);
+    expect(marked.listed()).toEqual([["shaji", [12, 0]], ["shaji p", [22]]]);
+    expect(marked.session.findings.setPlaces(marked.id, "patterns", "shaji", [place(0)], false).ok).toBe(true);
+    expect(ticks(marked)).toEqual([["shaji", [12]], ["shaji p", [22]]]);
+
+    const two = await reviewOf("SHAJI P one SHAJI two SHAJI three", ["SHAJI P", 0], ["SHAJI", 12]);
+    const longer = (ticked: boolean) => two.session.review.setTicked(two.id, ["shaji p"], ticked);
+    longer(false);
+    two.session.findings.setPlaces(two.id, "patterns", "shaji", [place(0)], false);
+    longer(true);
+    expect(two.listed()).toEqual([["shaji p", [0]], ["shaji", [12, 22]]]);
+    two.session.findings.setPlaces(two.id, "patterns", "shaji", [place(22)], false);
+    longer(false);
+    expect(ticks(two)).toEqual([["shaji p", []], ["shaji", [12]]]);
+    two.session.review.setTicked(two.id, "all", false);
+    expect(two.hidden()).toEqual([]);
+  });
+
+  test("a row removed leaves a value whose only place is inside a longer one to be listed once that one is unticked", async () => {
+    const { session, id, listed } = await reviewOf("Kumar SHAJI one SHAJI P two", ["Kumar SHAJI", 0], ["SHAJI P", 16], ["SHAJI", 16]);
+    session.findings.setEdges(id, "patterns", "kumar shaji", 0, 6, 11, false);
+    expect(session.review.remove(id, "kumar shaji").ok).toBe(true);
+    session.review.setTicked(id, ["shaji p"], false);
+    expect(listed()).toContainEqual(["shaji", expect.arrayContaining([16])]);
+  });
+
   /** The ranges a drag over "Kulkar" in the "Kulkarni" that starts at `start` selects. */
   const partOf = (start: number) => [start, start + 6] as const;
 

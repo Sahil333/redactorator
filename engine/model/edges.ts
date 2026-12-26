@@ -111,10 +111,14 @@ export const searchedPages = (texts: readonly PageText[]): { readonly index: Pag
 /** The characters of a document's pages, by page, where moved edges and merges are worked out. */
 export type PageChars = Pick<ReadonlyMap<PageIndex, readonly string[]>, "get">;
 
-/** The pages of `texts` as the detection worker read them, each made as it is first asked for. */
+const charsOf = new WeakMap<readonly PageText[], PageChars>();
+
+/** The pages of `texts` as the detection worker read them, each made once, as it is first asked for. */
 export function pageChars(texts: readonly PageText[]): PageChars {
+  const known = charsOf.get(texts);
+  if (known !== undefined) return known;
   const made = new Map<PageIndex, readonly string[]>();
-  return {
+  const pages: PageChars = {
     get(page) {
       const text = texts[page];
       const chars = made.get(page) ?? (text && workerChars(text));
@@ -122,6 +126,8 @@ export function pageChars(texts: readonly PageText[]): PageChars {
       return chars;
     },
   };
+  charsOf.set(texts, pages);
+  return pages;
 }
 
 /**

@@ -340,11 +340,11 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     return change.reach === "here" ? asked({ reach: "here" }) : [...asked({ reach: "every", ticked: true, unticked: [] }), ...tickedWhole()];
   }
 
-  /** The finding `key` of `open` as it would be with no mark or visible place in the document: those a mark covers now come back once it goes. */
+  /** The finding `key` of `open` as it would be with no mark or visible place in the document, and with its places inside a longer value: those come back once the mark goes, or the longer value is unticked. */
   function uncovered(document: DocumentId, open: Pick<OpenFindings, "hits" | "changes" | "owned" | "text">, key: string): Finding | undefined {
     const now = view();
     if (now === undefined) return undefined;
-    return resolve({ ...open, pages: open.text.chars, others: open.text.others, marks: [], rejected: againstIn(now, document).rejected }).find((finding) => finding.key === key);
+    return resolve({ ...open, pages: open.text.chars, others: open.text.others, marks: [], rejected: againstIn(now, document).rejected, withInner: true }).find((finding) => finding.key === key);
   }
 
   /** Runs the resolver on `document`'s open findings review of `stage`. It stays open with no finding left: a mark undone brings its value back. */
@@ -364,6 +364,10 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       return review === undefined ? [] : [{ stage, review }];
     });
   }
+
+  /** `openOn`, with the places inside a longer value, which no row lists while that one is ticked. */
+  const wholeOn = (at: SessionView, document: DocumentId): ReturnType<typeof openOn> =>
+    openOn(at, document).map(({ stage, review }) => ({ stage, review: { ...review, findings: findingsIn(at, document, review, true) } }));
 
   /** Drops the reviews of `stages`, whose hits no longer read in the document's text: each leaves the notice `text-changed`. */
   function dropUnreadable(document: DocumentId, stages: readonly Stage[]) {
@@ -485,7 +489,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   function valuesOfRow(document: DocumentId, key: string): ReadonlySet<string> {
     const now = view();
     const places = now && documentIn(now, document);
-    return valuesOf(Object.values(now?.parts.findings.present.get(document) ?? {}), key, (value) => places !== undefined && listed(places, value));
+    return valuesOf(now === undefined ? [] : wholeOn(now, document).map(({ review }) => review), key, (value) => places !== undefined && listed(places, value));
   }
 
   /** The removal of a row was undone, or redone: so are its places in each review that opened since, which `stepped`, the changes that step brought back, does not hold. */
@@ -512,7 +516,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   /** Removes the row `key` (`FindingsReview.removeRow`); `join` as in `SessionChange`. */
   function removeRow(document: DocumentId, key: string, { isHalf, join }: { readonly isHalf: boolean; readonly join?: string }): boolean {
     const now = view();
-    const open = now === undefined ? [] : openOn(now, document);
+    const open = now === undefined ? [] : wholeOn(now, document);
     const row = open.flatMap(({ review }) => review.findings).find((finding) => finding.key === key);
     if (!isHalf && row === undefined) return false;
     const values = valuesOfRow(document, key);
