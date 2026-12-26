@@ -55,10 +55,9 @@ test.describe("the cost of a findings review", { tag: "@report" }, () => {
       const extra = rows.filter(({ text }) => !planted.has(keyOf(text ?? "")));
       for (const { row } of extra) await press(row.getByRole("checkbox").first());
 
-      await press(findingsPanel(page).getByRole("button", { name: /^Accept$/ }));
-      await press(page.getByRole("dialog").getByRole("button", { name: "Accept" }));
-      await expect(findingsPanel(page)).toHaveCount(0);
+      // Approving takes the findings with it.
       await approveDocument(page, press);
+      await expect(findingsPanel(page)).toHaveCount(0);
 
       const unticked = extra.map(({ text, identifier }) => ({ text, identifier }));
       const offered = new Set(rows.map(({ text }) => keyOf(text ?? "")));

@@ -1,4 +1,4 @@
-import type { EditStep, ProposalStep, ReviewStep, UndoStep } from "../../../api/state";
+import type { EditStep, ProposalStep, ReviewStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
 import { byPlace, itemKey, type Mark } from "../../../model/marks";
 import { everyDocument, phaseOf, type DocumentId, type Project } from "../../../model/project";
@@ -14,7 +14,7 @@ import { answerKind, firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
 import { firstProposals, proposals, type ProposalsPart } from "./proposals";
-import { kept, mode, output, shownVersion, warnings, type KeptPart, type OutputPart, type ShownVersionPart, type WarningsPart } from "./output";
+import { firstReviewed, kept, mode, output, reviewed, shownVersion, warnings, type KeptPart, type OutputPart, type ReviewedPart, type ShownVersionPart, type WarningsPart } from "./output";
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstUndoOrder, undoOrder, type UndoOrderPart } from "./undoOrder";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
@@ -28,6 +28,7 @@ export interface SessionParts {
   /** A version's kept file the PDF worker holds as its output, to draw. */
   readonly shownVersion: ShownVersionPart;
   readonly kept: KeptPart;
+  readonly reviewed: ReviewedPart;
   readonly warnings: WarningsPart;
   readonly mode: Mode;
   readonly approval: ApprovalPart | undefined;
@@ -49,6 +50,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   output: undefined,
   shownVersion: undefined,
   kept: new Map(),
+  reviewed: firstReviewed,
   warnings: new Map(),
   mode: "redact",
   approval: undefined,
@@ -61,8 +63,8 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   proposals: firstProposals,
 });
 
-/** What a step of a document's marks undoes: a change of them by the user, an answer to its proposals, or the marks a run's Accept made, with its counts. */
-type MarkStep = Exclude<UndoStep, ReviewStep>;
+/** What a step of a document's marks undoes: a change of them by the user, or an answer to its proposals. */
+type MarkStep = EditStep | ProposalStep;
 
 const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(project).find((each) => each.id === id);
 
@@ -118,10 +120,10 @@ function answerStep(change: Extract<SessionChange, { readonly type: "proposalsAn
 
 /**
  * How a document's marks keep their undo and redo: a step keeps its `marks`, `visible` and `shown`. A label
- * change, and a confirm that only rejects, are not undone. An approval can't be undone, so it ends
- * the history of every document it changed; placing a document's marks again, or removing it, ends
- * its history too: snapshots from before would bring back marks at offsets this build no longer
- * reads, or, for a removed document, the marks of a document gone; a file added again under its id
+ * change is not undone. An approval can't be undone, so it ends the document's history, and so do
+ * findings that settle as a new run starts: an older step would bring back marks without the settled
+ * ones. Placing a document's marks again, or removing it, ends its history too: snapshots from
+ * before would bring back marks at offsets this build no longer reads, or, for a removed document, the marks of a document gone; a file added again under its id
  * starts afresh.
  */
 const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
@@ -140,11 +142,6 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
         const tag = answerStep(change, before);
         return tag && { document: change.document, tag };
       }
-      // An Accept that changes the marks or the visible places is one step, whose undo takes both back.
-      case "findingsApplied":
-        return change.marks.length === 0 && change.visible.length === 0
-          ? undefined
-          : { document: change.document, tag: { kind: "findings", run: change.run, values: change.accepted.length, marks: change.marks.length } };
       default:
         return undefined;
     }
@@ -157,7 +154,7 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
   // A new mark's other places are found after it lands: they belong to its step, whatever was done since.
   amended: (change) => (change.type === "markSpread" ? { document: change.document, amend: (edits) => ({ ...edits, ...spreadHere(edits, change) }) } : undefined),
   ends: (change) =>
-    change.type === "approved" || change.type === "draftDiscarded" || change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : [],
+    change.type === "approved" || change.type === "findingsSettled" || change.type === "draftDiscarded" || change.type === "reanchored" || change.type === "documentRemoved" ? [change.document] : [],
 };
 
 const marksHistory = history(marks, marksKeeping);
@@ -166,11 +163,11 @@ const reviewHistory = history(findings, reviewKeeping);
 /** The marks, the findings reviews and the order of their steps after `change`: a new step in either history clears what could be redone in both. */
 function histories({ record, findings, undoOrder: order }: SessionParts, change: SessionChange): Pick<SessionParts, "record" | "findings" | "undoOrder"> {
   const marked = marksHistory(record, change, order.counter);
-  const reviewed = reviewHistory(findings, change, order.counter);
+  const reviewing = reviewHistory(findings, change, order.counter);
   return {
-    record: reviewed.step?.isNew ? withoutRedo(marked.part, reviewed.step.document) : marked.part,
-    findings: marked.step?.isNew ? withoutRedo(reviewed.part, marked.step.document) : reviewed.part,
-    undoOrder: undoOrder(order, change, marked.step !== undefined || reviewed.step !== undefined),
+    record: reviewing.step?.isNew ? withoutRedo(marked.part, reviewing.step.document) : marked.part,
+    findings: marked.step?.isNew ? withoutRedo(reviewing.part, marked.step.document) : reviewing.part,
+    undoOrder: undoOrder(order, change, marked.step !== undefined || reviewing.step !== undefined),
   };
 }
 
@@ -182,6 +179,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     output: output(parts.output, change),
     shownVersion: shownVersion(parts.shownVersion, change),
     kept: kept(parts.kept, change),
+    reviewed: reviewed(parts.reviewed, change),
     warnings: warnings(parts.warnings, change),
     mode: mode(parts.mode, change),
     approval: approval(parts.approval, change),
@@ -198,6 +196,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.output === parts.output &&
     next.shownVersion === parts.shownVersion &&
     next.kept === parts.kept &&
+    next.reviewed === parts.reviewed &&
     next.warnings === parts.warnings &&
     next.mode === parts.mode &&
     next.approval === parts.approval &&

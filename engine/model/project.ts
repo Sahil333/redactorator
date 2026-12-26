@@ -140,7 +140,7 @@ export interface ProjectDocument {
   readonly shown: readonly string[];
   /** What preparing it removed, by kind, as the approval dialog last listed it: a later approval lists only other kinds. */
   readonly removedSeen: readonly RemovalKind[];
-  /** Keys of values the user left unticked at an Accept: Auto mode offers them again here, their rows unticked. */
+  /** Keys of found values the user left unticked while they waited at the gate: Auto mode offers them again here, their rows unticked. */
   readonly rejected: readonly string[];
   /**
    * Set while the document is still being read: it takes no part in the project's work until its

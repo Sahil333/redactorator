@@ -7,11 +7,6 @@ import type { OpenReview } from "./useFindings";
 import type { MarkFocus } from "./useMarks";
 import type { PanelTabs } from "./usePanelTab";
 
-/** A step with words: every one but a run's Accept, whose undo asks first. */
-export type NamedStep = EditStep | ProposalStep | ReviewStep;
-
-export const namedStepOf = (step: UndoStep | undefined): NamedStep | undefined => (step?.kind === "findings" ? undefined : step);
-
 function editText(step: EditStep): string {
   const what = step.text ?? "a box";
   switch (step.change) {
@@ -64,13 +59,13 @@ function reviewText(step: ReviewStep): string {
  * (docs/designs/mark-during-review.md, section 3; docs/designs/review-undo.md): "mark Jane Roe",
  * "untick 7788 2211", "tick all".
  */
-export function stepText(step: NamedStep): string {
+export function stepText(step: UndoStep): string {
   if (step.kind === "edit") return editText(step);
   return step.kind === "proposal" ? proposalText(step) : reviewText(step);
 }
 
 /** What a screen reader is told once a step is undone, or redone. */
-export const steppedText = (step: NamedStep, direction: "undo" | "redo") => `${direction === "undo" ? "Undone" : "Redone"}: ${stepText(step)}`;
+export const steppedText = (step: UndoStep, direction: "undo" | "redo") => `${direction === "undo" ? "Undone" : "Redone"}: ${stepText(step)}`;
 
 /** What shows a step: the review and its rows, what selects a mark, and what then brings the selected one's tab forward. */
 interface Shows {
@@ -119,7 +114,7 @@ function showEditStep({ change, mark }: EditStep, direction: "undo" | "redo", { 
 }
 
 /** Shows what an undone or redone step changed, on the pages and in the panel; focus stays where it was, unless its panel is now behind. */
-export function showStepped(step: NamedStep, direction: "undo" | "redo", shows: Shows) {
+export function showStepped(step: UndoStep, direction: "undo" | "redo", shows: Shows) {
   if (step.kind === "edit") showEditStep(step, direction, shows);
   else if (step.kind === "review") showReviewStep(step, direction, shows);
   // An answer of Hide, redone, selects the first mark it made; undone, or Keep visible, selects none.

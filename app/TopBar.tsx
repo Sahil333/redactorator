@@ -67,7 +67,7 @@ export interface Versions {
 export interface History {
   readonly canUndo: boolean;
   readonly canRedo: boolean;
-  /** What undo takes back, or redo puts back: "mark Jane Roe", "untick 7788 2211"; absent for a run's Accept. */
+  /** What undo takes back, or redo puts back: "mark Jane Roe", "untick 7788 2211". */
   readonly undoStep?: string;
   readonly redoStep?: string;
   /** Why undo stops here though there are earlier steps; absent when there are none, or it does not stop. */

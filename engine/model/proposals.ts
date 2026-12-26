@@ -32,10 +32,9 @@ export interface Proposal {
   /** Its readable places here, in page order. */
   readonly places: readonly MarkTarget[];
   /**
-   * The document already marks the value at some place, as Accept marks only the places a run
-   * found, so approving it does not wait for an answer: it hides the other places itself, as the
-   * row reaches every place. Until a run's row holds every place of its value
-   * (docs/designs/phased-workbench.md, section 9, before slice 4).
+   * The document already marks the value at some place, as a record from before slice 4 can, so
+   * approving it does not wait for an answer: it hides the other places itself, as the row reaches
+   * every place (docs/designs/phased-workbench.md, section 9).
    */
   readonly hideOnly: boolean;
   /**

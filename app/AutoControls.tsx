@@ -139,7 +139,7 @@ function useButtonFocus(ref: RefObject<HTMLButtonElement | null>, idle: boolean,
     wasIdle.current = idle;
     if (document.activeElement === document.body) ref.current?.focus();
   }, [ref, idle]);
-  // A run that opens a findings review disables the button under focus: focus is let go, so the panel's heading takes it.
+  // Disabled under focus, as when the model is found missing, the button lets focus go, so a panel's heading can take it.
   useEffect(() => {
     if (disabled && document.activeElement === ref.current) ref.current?.blur();
   }, [ref, disabled]);

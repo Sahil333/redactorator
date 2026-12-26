@@ -137,7 +137,10 @@ resolver.
 - `findings.ts`: `EvidenceKind`, `EvidenceLevel`, `Evidence`, `Hit`,
   `FindingPlace`, `Candidate`, `Finding`, and `FindingChange`, what the user
   changed in an open findings review: `unticked` lists each place unticked, found or more, by where
-  it stands. A `Finding` has the places Auto found, its more places (`more`), and a tick for each.
+  it stands. A `Finding` has the places Auto found, its more places (`more`), and a tick for each,
+  with the key each place reads as now. `agreed(findings)`: the rows with one tick for each place,
+  where a moved edge made two of them one value; `keepingVisible` finds the ticks that hold such a
+  place visible.
   `overlaps(a, b)` is how two places are compared. `droppedReasons`: why a review was
   dropped with a notice in its place, `reader-changed`, `text-changed`, or
   `interrupted` for a model stage cut off before it read a page. `parseHit(value: unknown): Hit | undefined`
@@ -197,7 +200,7 @@ resolver.
   visible or a merge took in (docs/designs/phased-workbench.md, section 3). A row stays while one is
   left, so a hand mark or a merge over its found places never drops it (`resolver.ts:rowsOf`).
 - `settle.ts`: `settle(input)`, the marks and visible places a findings review stands for, used by
-  Accept and by an update to a new reader tag (docs/designs/phased-workbench.md, section 6). A ticked
+  an approval, the preview, a new run and an update to a new reader tag (docs/designs/phased-workbench.md, section 6). A ticked
   place becomes a mark over its span, its target built by `textTarget` as a hand mark's is; an
   unticked one a visible place as it was found, a merged one its parts, and for the longer text too
   where that is hidden elsewhere in the document. Ids follow the highest of both lists, and `source`
@@ -205,8 +208,8 @@ resolver.
   `rejected`. Every place of a value it hides ends in one of the two lists, also one inside a mark of
   another value, and an untick holds there too. A stage whose hits no longer read is `unreadable` and settles nothing. A lost mark or
   place holds nothing. `askedHere(project, document)`: the values the document's gate asks about. `resolvedAgainst`: what a
-  document's findings are resolved against, in the review as at Accept. `withSettled`: the document with
-  what they settled to, for Accept and for an update.
+  document's findings are resolved against, in the review as when they settle. `withSettled`: the document with
+  what they settled to.
 
 ### Parsers (`parse.ts`)
 
@@ -491,7 +494,7 @@ two lists; `RowReach` is `"every"` or `"here"`.
   too) or by "Only here" (its one place ticked, nothing unticked).
 - `reachingEvery(places)`: the keys of the rows that reach every place.
 - `joinUnticked(places, lost)`: rule 10, the keys of the values a later place joins unticked: none of
-  its places is ticked, one left visible is lost, or its more places were unticked at Accept, which
+  its places is ticked, one left visible is lost, or its more places were unticked in a review that settled, which
   `reach: "here"` on those places says. The approval and a run's findings both follow it.
 - `partlyHiddenBy(marks, place)`: rule 8, the mark of another value that hides part of a visible place.
 

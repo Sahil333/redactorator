@@ -95,7 +95,7 @@ export interface Finding {
   /** The value as found at its first place: the row's title, which no change of the user's alters. */
   readonly text: string;
   readonly places: readonly FindingPlace[];
-  /** What confirming marks at each place, in the order of `places`: the place as found with the row's moves applied there. */
+  /** What is marked at each place while it is ticked, in the order of `places`: the place as found with the row's moves applied there. */
   readonly spans: readonly FindingPlace[];
   /** The key of the value each of `spans` reads as. */
   readonly reads: readonly string[];

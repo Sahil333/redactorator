@@ -52,22 +52,23 @@ limit this folder to importing [engine/model](../model/README.md) and
     is refused with `search-failed` when that fails
   - `history`: `undo` and `redo`, per document: of the steps on its marks and
     of its open findings review (docs/designs/review-undo.md) in one order,
-    down to the start of the run while one goes or its review is open
-    (docs/designs/mark-during-review.md, section 3)
+    down to the start of the run while one goes
+    (docs/designs/phased-workbench.md, section 6)
   - `approval`: `plan`, `confirm`, `cancel` (docs/designs/phased-workbench.md,
     section 7). An approval keeps the redacted file as a version, and changes
     the approved document and the project's hidden values only; the other
     documents are asked about its values as proposals. `plan` holds the
     project, searches every document again, and is refused with
     `proposals-open` while the document has a proposal it must answer, with
-    `approved`, `mark-lost`, `stale-handle` and `findings-open`; it gives the
+    `approved`, `mark-lost`, `stale-handle`, `busy-detecting` and
+    `findings-dropped`; the document's open findings settle in it; it gives the
     plan's id, and the plan, in the state, opens the dialog while the file is
     written. `confirm` gives the version's number, refused with
     `not-checked-yet` and `save-failed`; `cancel` is refused with `committing`.
   - `versions`: `start`, `discard`, `file` and `show` (section 8): New
     version, Discard draft, a version's file in a mode (`VersionDownload`),
     and its kept file opened to draw.
-  - `documents`: `add`, whose result names in `reading` the documents written still to be read, each joining with no marks and then searched for the project's hidden values; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto or a findings review is on it; the hidden values keep its id in their lists (docs/designs/ocr-and-images.md, T40; docs/designs/phased-workbench.md, section 1)
+  - `documents`: `add`, whose result names in `reading` the documents written still to be read, each joining with no marks and then searched for the project's hidden values; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto is on it; the hidden values keep its id in their lists (docs/designs/ocr-and-images.md, T40; docs/designs/phased-workbench.md, section 1)
   - `viewer`: `open`, `render`, `pageText`, `images`
   - `detection`: `run` (with an optional profile for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
@@ -133,16 +134,18 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `SessionState` holds `project`, `folder`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
   build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
-  `writtenStandIns`, `shownVersion` (the handle of a version's kept file the
+  `writtenMarks` and `writtenStandIns`, what `output` was made from and holds, `shownVersion` (the handle of a version's kept file the
   PDF worker holds to draw, as `versions.show` gave it, until another file is
   written there), `warnings` (for each document, what the check found in the last file
   written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`,
   `proposals`: per joined document from its first search, its
   `DocumentProposals`; `approveRefused`, the code the open document's
-  approval is refused with now, when it is; `documentStatus`: per document, its removed kinds, the ids of
+  approval is refused with now, when it is; `toApprove`: per joined document,
+  how many values approving it would hide, its ticked findings' among them, and
+  how many lost places it has left; `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
   and `detection`: per joined document, its `DocumentDetection`. The operation
-  `"marking"` runs while confirmed findings become marks, and `"joining"` while
+  `"joining"` runs while
   a document whose reading ended joins. The project's `profile` is part of
   `project`. `ocr` (`OcrState`) is the reading queue: each document still being
   read, in the order it is read, `waiting`, `reading` on `page` of `of` (its
@@ -165,14 +168,12 @@ limit this folder to importing [engine/model](../model/README.md) and
   while the model stage still reads, and the pages not searched), `notices`,
   each stage's `RunNotice` about its last run or its dropped findings review,
   `nextUndo` and `nextRedo` (`UndoStep`: an `EditStep`, what the user
-  did to the marks, of which value and at which mark, a run's Accept with the
-  run's id, its `values` and its `marks`, or a `ReviewStep`, what the user
+  did to the marks, of which value and at which mark, or a `ReviewStep`, what the user
   changed in the open review and on which finding, or a `ProposalStep`, an
   answer to proposals: Hide, or Keep visible in a document in review, of how
   many values, with the value's text when it is one and the first mark Hide
   made), `earlierSteps`, whether
-  undo has steps from before the run it does not reach yet, and `can` (`run`, `stop`, `confirm` and `close` for every stage's
-  review together, and `dismiss` per stage) (docs/designs/model-stage.md,
+  undo has steps from before the run it does not reach yet, and `can` (`run`, `stop`, and `dismiss` per stage) (docs/designs/model-stage.md,
   Technical Plan, sections 8 and 9, and appendix C).
 - `DocumentProposals`: a document's search for where the project's hidden
   values stand in it, `searching`, `done` or `failed` (not checked), and its
@@ -208,7 +209,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     project's folder;
   - `busy-updating`, while documents are prepared again, and for an approval
     of a document whose prepared files are not read yet;
-  - `busy-adding`, `busy-approving`, `busy-applying`, `busy-marking` and
+  - `busy-adding`, `busy-approving`, `busy-applying` and
     `busy-joining`, while another operation runs: the app shows them where no
     state disables the control, as when setting the profile or for a dropped
     file;

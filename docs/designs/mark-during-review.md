@@ -10,6 +10,12 @@
 > Auto found is already in Marks." An unticked value stays on the page, outlined thinly. An Accept with
 > nothing ticked is a step of undo too.
 
+> **And slice 5 (sections 6 and 7).** There is no Accept or Close. Findings end as an approval or the next run
+> settles them; the box above the list unticks them all. Approving and running Auto work with findings open.
+> Undo stops at the start of a run only while the run goes, and a run that settles findings ends the
+> document's undo. An empty Findings tab goes away once the run has ended. The preview hides what is ticked,
+> so no line says how many findings are "not accepted yet".
+
 --------------------------------------------------------------------------------
 
 ## Overview

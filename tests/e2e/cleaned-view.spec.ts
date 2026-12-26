@@ -205,7 +205,7 @@ test("while the cleaned pages show, the answers at the gate and a link id are of
   await expect(marksPanel(page).getByRole("textbox", { name: "Link id for Statement on page 1" })).toBeEnabled();
 });
 
-test("while the cleaned pages show, an open findings review can't be changed: no tick, type, Accept or Close", async ({ page }) => {
+test("while the cleaned pages show, an open findings review can't be changed: no tick and no type", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -219,12 +219,9 @@ test("while the cleaned pages show, an open findings review can't be changed: no
   for (const box of await findingRows(page).getByRole("checkbox").all()) await expect(box).toBeDisabled();
   for (const type of await findingRows(page).getByRole("button", { name: /^Change the type of / }).all()) await expect(type).toBeDisabled();
   for (const type of await findingRows(page).getByRole("combobox").all()) await expect(type).toBeDisabled();
-  await expect(panel.getByRole("button", { name: "Accept" })).toBeDisabled();
-  await expect(panel.getByRole("button", { name: "Close" })).toBeDisabled();
 
   await showOriginal(page);
   await expect(panel.getByRole("checkbox", { name: "All findings" })).toBeEnabled();
-  await expect(panel.getByRole("button", { name: "Accept" })).toBeEnabled();
   await expect(panel).not.toContainText("Findings can be changed on the original pages.");
 });
 

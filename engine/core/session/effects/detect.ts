@@ -33,7 +33,7 @@ interface DetectionHost {
   change(change: SessionChange): void;
   readonly client: DetectionClient;
   readonly model: ModelClient;
-  readonly findings: Pick<FindingsReview, "started" | "ended" | "modelStarting" | "modelRead" | "modelEnded">;
+  readonly findings: Pick<FindingsReview, "settleBefore" | "started" | "ended" | "modelStarting" | "modelRead" | "modelEnded">;
   /** Has the stored model's pieces checked against their hashes. */
   checkModel(): void;
   /**
@@ -249,6 +249,11 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
       // The settings are read once, at the press: a change during the run does not affect it.
       const { settings } = again.value;
       const kinds = alone === undefined ? modelKinds(modelSpec, settings) : undefined;
+      const settled = await findings.settleBefore(document, stored.value.texts);
+      if (!settled.ok) return settled;
+      // And while what the earlier run found was saved.
+      const still = allowed("run", document, alone);
+      if (!still.ok) return still;
       underWay = search(document, chosen, stored.value, kinds, unread);
       return done;
     },

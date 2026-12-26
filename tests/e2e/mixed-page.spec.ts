@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import * as mupdf from "mupdf";
 import { approve, documentId, downloadIn, firstProject, fixturePath, inExplorer, marks, notifications, openApp, openPdf, pickType, projectFolder, READER, selectText, show, storedJson, type PointBox } from "./app";
-import { accept, chooseProfile, findingOf, findingRows, openWithModel, runButton, sectionHeader } from "./auto";
+import { chooseProfile, findingOf, findingRows, openWithModel, runButton, sectionHeader } from "./auto";
 import { test } from "./coverage";
 import { fakeOcrEngine } from "./fakes";
 import { openFixture, vectors, wordsOf } from "./leakVectors";
@@ -126,9 +126,8 @@ test("a typed letter with a photo of a card pasted in: only the card is read, Au
   // One place each: the email the letter types, found by the pattern stage, and the name on the card, found by the model.
   expect(await findingOf(findingRows(page).filter({ hasText: email }))).toMatchObject({ places: 1 });
   expect(await findingOf(findingRows(page).filter({ hasText: name }))).toMatchObject({ places: 1 });
-  await accept(page, 2);
-  await expect(marks(page)).toHaveCount(2);
   await approve(page, undefined);
+  await expect(marks(page)).toHaveCount(2);
 
   const output = await downloadIn(page, "Redact");
   await expect(warnings(page)).toHaveCount(0);

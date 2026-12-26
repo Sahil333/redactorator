@@ -6,6 +6,8 @@ import { test } from "./coverage";
 import {
   addDocuments,
   aJaneRoe,
+  approvalDialog,
+  approvalLands,
   approve,
   approveButton,
   documentId,
@@ -40,7 +42,7 @@ import {
   pickDownload,
   removeMark,
 } from "./app";
-import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
+import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, holdReadFromStart, readAs } from "./fakes";
 import { wordsOf } from "./leakVectors";
 import { judge } from "./oracle";
@@ -464,21 +466,24 @@ test("a document removed and added again is asked about its own old values, and 
 });
 
 for (const order of ["before", "after"] as const) {
-  test(`Auto's finding accepted ${order} the other document's approval hides the place Auto did not find too, and answers for the value`, async ({ page }) => {
+  test(`Auto's ticked finding, found ${order} the other document's approval, hides the place Auto did not find too, and answers for the value`, async ({ page }) => {
     await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
     await openLetters(page);
-    const acceptInB = async () => {
+    const findInB = async () => {
       await show(page, "letter-b.pdf");
       await chooseProfile(page, []);
       await runButton(page).click();
       await expect(findingRows(page)).toContainText("1 more place");
-      await accept(page, 1);
     };
-    if (order === "before") await acceptInB();
+    if (order === "before") await findInB();
     await show(page, "letter-a.pdf");
     await markText(page, 1, aAccount, "Financial account");
-    await approve(page, order === "after" ? asks() : undefined);
-    if (order === "after") await acceptInB();
+    await approveButton(page).click();
+    // Found there first, the value is answered there, so nothing is said of that document.
+    if (order === "after") await expect(approvalDialog(page)).toContainText(asks());
+    else await expect(approvalDialog(page)).not.toContainText("will need checking");
+    await approvalLands(page, undefined);
+    if (order === "after") await findInB();
 
     await show(page, "letter-b.pdf");
     await expect(proposalGate(page)).toHaveCount(0);

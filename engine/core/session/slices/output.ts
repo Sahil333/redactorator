@@ -1,8 +1,10 @@
 import type { DocumentHandle } from "../../../api/state";
 import type { FileWarnings } from "../../../model/check";
 import type { Mode, WrittenStandIn } from "../../../model/document";
+import type { Mark } from "../../../model/marks";
 import type { DocumentId } from "../../../model/project";
 import type { OutputTag, SessionChange } from "../changes";
+import { without } from "./maps";
 
 /** A cleaned file that was written and given out, and what it was written from. */
 export interface OutputPart {
@@ -10,16 +12,19 @@ export interface OutputPart {
   readonly bytes: Uint8Array<ArrayBuffer>;
   /** What the state shows of it while it is the open document's valid output. */
   readonly shown: DocumentHandle;
+  /** The marks it was written from, the document's ticked findings among them. */
+  readonly marks: readonly Mark[];
   /** The stand-ins it holds. */
   readonly written: readonly WrittenStandIn[];
   /** For a document made from an image file, the cleaned file in its format, which is downloaded; `bytes` is the PDF it was drawn from, which is shown. */
   readonly image?: Uint8Array<ArrayBuffer>;
 }
 
-const partOf = ({ tag, bytes, shown, written, image }: Extract<SessionChange, { readonly type: "applied" | "keptShown" }>): OutputPart => ({
+const partOf = ({ tag, bytes, shown, marks, written, image }: Extract<SessionChange, { readonly type: "applied" | "keptShown" }>): OutputPart => ({
   tag,
   bytes,
   shown,
+  marks,
   written,
   ...(image !== undefined && { image }),
 });
@@ -117,6 +122,32 @@ export function kept(part: KeptPart, change: SessionChange): KeptPart {
       return part.has(change.document) ? keptWith(part, change.document, undefined) : part;
     case "updateStarted":
       return part.size === 0 ? part : new Map();
+    default:
+      return part;
+  }
+}
+
+/**
+ * For each document, how often its findings changed what a file made from it hides
+ * (docs/designs/phased-workbench.md, section 6): a tick, a type, an edge or a merge, or the undo of
+ * one, and a stage of a run that ended. Not a page read: a long run would have its file made again
+ * at each. None yet is 0.
+ */
+export type ReviewedPart = ReadonlyMap<DocumentId, number>;
+
+export const firstReviewed: ReviewedPart = new Map();
+
+export function reviewed(part: ReviewedPart, change: SessionChange): ReviewedPart {
+  switch (change.type) {
+    case "findingChanged":
+    case "reviewUndo":
+    case "reviewRedo":
+    case "findingsClosed":
+      return new Map(part).set(change.document, (part.get(change.document) ?? 0) + 1);
+    case "findingsOpened":
+      return change.ended === undefined ? part : new Map(part).set(change.document, (part.get(change.document) ?? 0) + 1);
+    case "documentRemoved":
+      return without(part, change.document);
     default:
       return part;
   }

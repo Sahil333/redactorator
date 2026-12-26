@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
@@ -214,8 +214,7 @@ export function Workspace(props: WorkspaceProps) {
 }
 
 /**
- * Once the document's findings panel has gone, confirmed or closed, its button that held focus has
- * gone with it: focus moves to the marks panel, which then stands alone. Opening a document moves none.
+ * Once the document's findings panel has gone, with whatever in it held focus, focus moves to the marks panel, which then stands alone. Opening a document moves none.
  */
 function useFocusAfterFindings(open: boolean) {
   const wasOpen = useRef(open);
@@ -264,13 +263,12 @@ function MarksPanelHead({ cleaned, review, marks, pageImages, pages, step }: {
   );
 }
 
-/** The findings panel and the two tabs, Findings and Marks, while a findings review is open or a run with a model stage goes. */
-function FindingsSide({ panel, tabs, marks, cleaned, onAccept, reading }: {
+/** The findings panel and the two tabs, Findings and Marks, while there is a finding or a notice to show, or a run with a model stage goes. */
+function FindingsSide({ panel, tabs, marks, cleaned, reading }: {
   readonly panel: NonNullable<WorkspaceProps["panel"]>;
   readonly tabs: WorkspaceProps["tabs"];
   readonly marks: WorkspaceProps["marks"];
   readonly cleaned: boolean;
-  readonly onAccept: () => void;
   readonly reading: PageTexts;
 }) {
   return (
@@ -288,7 +286,6 @@ function FindingsSide({ panel, tabs, marks, cleaned, onAccept, reading }: {
         behind={tabs.front !== "findings"}
         panel={panel}
         typeOptions={marks.typeOptions}
-        onAccept={onAccept}
         {...(cleaned && { locked: "Findings can be changed on the original pages." })}
       />
     </>
@@ -329,8 +326,8 @@ function MarksSide({ marks, review, images, labelling, approved, editable, clean
 }
 
 /**
- * The marks panel at the right, and the splitter that resizes it. While a findings review is open,
- * or a run that has a model stage goes, the findings panel is there too, each under its tab: both
+ * The marks panel at the right, and the splitter that resizes it. While there is a finding or a
+ * notice to show, or a run that has a model stage goes, the findings panel is there too, each under its tab: both
  * stay in the page, so what is folded, picked or open in one is kept while the other is in front.
  * Neither changes anything while the cleaned pages show.
  */
@@ -360,17 +357,14 @@ function SidePanel({
 }) {
   useFocusAfterFindings(panel !== undefined);
   useFocusInFront(tabs.front);
-  // Counts the presses of Accept, each of which starts the marks panel afresh, behind the findings,
-  // so the marks accepted show, whatever fold was chosen before.
-  const [accepts, setAccepts] = useState(0);
   const cleaned = output !== undefined;
   const { label, front } = sideOf(panel, tabs);
   return (
     <>
       <Splitter label={label} panel={SIDE_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
       <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.marks }}>
-        {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} reading={reading} onAccept={() => setAccepts((count) => count + 1)} />}
-        <MarksSide key={accepts} {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, reading }} front={front} pages={handle.pages} />
+        {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} reading={reading} />}
+        <MarksSide {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, reading }} front={front} pages={handle.pages} />
       </div>
     </>
   );

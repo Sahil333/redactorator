@@ -365,15 +365,16 @@ describe("Auto mode", () => {
     ]);
   });
 
-  test("a hit of a rejected value is offered unticked; ticking it at the Accept marks it and takes it out of the rejected values", async () => {
+  test("a hit of a rejected value is offered unticked; ticked, the next run marks it and takes it out of the rejected values", async () => {
     const { session, id, parts, ended } = await autoSession({ rejected: ["123456789", "987654321"], answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
     expect(parts().findings.present.get(id)?.patterns?.findings.map(({ key, ticked }) => [key, ticked])).toEqual([["123456789", false]]);
 
     expect(session.findings.setTicked(id, "patterns", "123456789", true)).toEqual({ ok: true, value: undefined });
-    expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 1, marks: 1 } });
-    expect(parts().record.present.project.documents[0]?.rejected).toEqual(["987654321"]);
+    await session.detection.run(id);
+    await ended();
+    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [{ target: { text: "123-45-6789" } }], rejected: ["987654321"] });
   });
 
   test("a lost mark does not count as a mark of its value", async () => {
@@ -450,18 +451,23 @@ describe("Auto mode", () => {
     expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "original-missing", data: { file: "a.pdf" } } });
   });
 
-  test("approving the document is refused while its findings review is open, and taken once the review is closed", async () => {
+  /** The first document's marks and visible places, as [id, text]. */
+  const listsOf = (parts: () => OpenSession["parts"]) => {
+    const { marks = [], visible = [] } = parts().record.present.project.documents[0] ?? {};
+    const said = (list: readonly Mark[]) => list.map(({ id, target }) => [id, target.kind === "text" ? target.text : ""]);
+    return { marks: said(marks), visible: said(visible) };
+  };
+
+  test("approving the document is not held back by its open findings", async () => {
     const { session, id, parts, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
     expect(parts().findings.present.get(id)?.patterns?.findings).toHaveLength(1);
-    expect(await session.approval.plan(id)).toEqual({ ok: false, error: { code: "findings-open" } });
-    expect(await session.findings.close(id)).toEqual({ ok: true, value: undefined });
-    // Closed, the approval is refused only because the document is not open in the PDF worker here.
+    // Refused only because the document is not open in the PDF worker here.
     expect(await session.approval.plan(id)).toEqual({ ok: false, error: { code: "stale-handle" } });
   });
 
-  test("confirming a finding with the same letters as a lost mark takes its place, so apply is then allowed", async () => {
+  test("a ticked finding with the letters of a lost mark takes its place: the preview hides it, and the next run marks it", async () => {
     const written: Parameters<PdfClient["apply"]>[0][] = [];
     const pdf: PdfClient = {
       ...client,
@@ -472,59 +478,142 @@ describe("Auto mode", () => {
     };
     const { session, id, parts, land, ended } = await autoSession({ marks: [textMark(1, "123-45-6789", 4)], answer: () => [hit("123-45-6789", 4)], pdf });
     land({ type: "documentPrepared", document: id, removed: [], lost: [1] });
-    const handle: DocumentHandle = { document: id, pages: [page] };
-    land({ type: "opened", handle });
+    land({ type: "opened", handle: { document: id, pages: [page] } });
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "mark-lost" } });
     await session.detection.run(id);
     await ended();
-
-    expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 1, marks: 1 } });
-
-    const marks = parts().record.present.project.documents.find((document) => document.id === id)?.marks ?? [];
-    expect(marks.map(({ id: markId, type, target }) => [markId, type, target.kind === "text" ? target.text : ""])).toEqual([[2, "us-ssn", "123-45-6789"]]);
-    expect(parts().findings.present.has(id)).toBe(false);
     expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
     expect(written.at(-1)).toMatchObject([{ kind: "text", start: 4, end: 15, text: "123-45-6789", label: "SSN" }]);
-  });
+    expect(listsOf(parts).marks).toEqual([[1, "123-45-6789"]]);
+    // Unticked, it no longer stands for the lost mark.
+    session.findings.setTicked(id, "patterns", "123456789", false);
+    expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "mark-lost" } });
+    session.findings.setTicked(id, "patterns", "123456789", true);
 
-  test("a second confirm while the first marks is refused", async () => {
-    const { session, id, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
-
-    const first = session.findings.confirm(id);
-    expect(await session.findings.confirm(id)).toEqual({ ok: false, error: { code: "busy-marking" } });
-    expect(await session.findings.close(id)).toEqual({ ok: false, error: { code: "busy-marking" } });
-    expect(await first).toEqual({ ok: true, value: { values: 1, marks: 1 } });
+    expect(listsOf(parts).marks).toEqual([[2, "123-45-6789"]]);
   });
 
-  test("a confirm whose found value no longer reads in the stored text marks nothing and drops the findings review with a notice", async () => {
-    const { session, id, parts, stored, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
+  test("a second run whose document's text changed drops the findings that no longer read, with a notice, and does not start; pressed again it runs", async () => {
+    const { session, id, parts, stored, asked, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
     await savePrepared(stored, "Letters", READER_TAG, id, { preparedBytes: new Uint8Array(0), reading: { texts: [textOf("SSN 987-65-4321")], images: [] }, removed: [] });
 
-    expect(await session.findings.confirm(id)).toEqual({ ok: false, error: { code: "findings-dropped" } });
-
-    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], rejected: [] });
+    expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "findings-dropped" } });
+    expect(listsOf(parts)).toEqual({ marks: [], visible: [] });
     expect(parts().findings.present.has(id)).toBe(false);
     expect(parts().detection.get(id)?.notices.patterns).toEqual({ kind: "dropped", reason: "text-changed" });
-    expect(parts().operation.operation).toBe("idle");
+    expect(asked).toHaveLength(1);
+    expect(await session.detection.run(id)).toEqual({ ok: true, value: undefined });
+    await ended();
+    expect(asked).toHaveLength(2);
   });
 
-  test("a confirm with nothing ticked leaves the value visible, as one step whose undo takes it back; nothing is rejected", async () => {
-    const { session, id, parts, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
+  test("a second run settles the first one's findings before it starts: ticked ones are marks, unticked ones visible places, and undo ends", async () => {
+    const { session, id, parts, ended } = await autoSession({ lines: ["SSN 123-45-6789 or 987-65-4321"], answer: () => [hit("123-45-6789", 4), hit("987-65-4321", 19)] });
     await session.detection.run(id);
     await ended();
     expect(session.findings.setTicked(id, "patterns", "123456789", false)).toEqual({ ok: true, value: undefined });
     expect(session.findings.setTicked(id, "patterns", "000000000", false)).toEqual({ ok: false, error: { code: "unknown-finding" } });
-
-    expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 0, marks: 0 } });
-
-    const visible = [{ id: 1, target: { text: "123-45-6789" }, source: "pattern" }];
-    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], visible, rejected: [], draft: { runs: [{ stage: "patterns" }] } });
+    await session.detection.run(id);
+    await ended();
+    expect(listsOf(parts)).toEqual({ marks: [[1, "987-65-4321"]], visible: [[2, "123-45-6789"]] });
+    expect(parts().record.present.project.documents[0]).toMatchObject({ rejected: [], draft: { runs: [{ stage: "patterns" }, { stage: "patterns" }] } });
+    // What the first run found is not offered again, and nothing takes it back.
+    expect(parts().findings.present.get(id)?.patterns?.findings).toEqual([]);
     expect(session.history.undo(id)).toEqual({ ok: true, value: undefined });
-    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], visible: [] });
+    expect(listsOf(parts)).toEqual({ marks: [[1, "987-65-4321"]], visible: [[2, "123-45-6789"]] });
+  });
+
+  test("a second run with no findings open leaves undo as it was", async () => {
+    const { session, id, parts, ended } = await autoSession({ marks: [textMark(1, "SSN", 0)] });
+    expect(session.marks.remove(id, 1)).toEqual({ ok: true, value: undefined });
+    await session.detection.run(id);
+    await ended();
+    await session.detection.run(id);
+    await ended();
+    session.history.undo(id);
+    expect(listsOf(parts).marks).toEqual([[1, "SSN"]]);
+  });
+
+  test("a second run whose settled findings can't be saved does not start, and deletes no findings file", async () => {
+    const { session, id, parts, stored, asked, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
+    await session.detection.run(id);
+    await ended();
+    expect(await session.flush()).toBe(true);
+    const findingsFiles = () => [...stored.paths.keys()].filter((path) => /findings-4\/.*\.(hits|state)\.json$/.test(path));
+    expect(findingsFiles()).toHaveLength(2);
+    const { write } = stored;
+    stored.write = (path, data) => (path.endsWith("/project-4.json") ? Promise.reject(new Error("disk full")) : write(path, data));
+    expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "save-failed" } });
+    expect(asked).toHaveLength(1);
+    expect(findingsFiles()).toHaveLength(2);
+    expect(listsOf(parts).marks).toEqual([[1, "123-45-6789"]]);
+    // Nor does the next press, until a save lands.
+    expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "save-failed" } });
+    stored.write = write;
+    expect(await session.detection.run(id)).toEqual({ ok: true, value: undefined });
+    await ended();
+    expect(asked).toHaveLength(2);
+  });
+
+  test("findings that no longer read stop the preview once, and are dropped with the notice; asked again it is made without them", async () => {
+    const written: Parameters<PdfClient["apply"]>[0][] = [];
+    const pdf: PdfClient = {
+      ...client,
+      apply(edits) {
+        written.push(edits);
+        return Promise.resolve({ bytes: new Uint8Array(0), model: { pages: [page] }, written: [], warnings: noFindings });
+      },
+    };
+    const { session, id, parts, land, stored, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)], pdf });
+    land({ type: "opened", handle: { document: id, pages: [page] } });
+    await session.detection.run(id);
+    await ended();
+    await savePrepared(stored, "Letters", READER_TAG, id, { preparedBytes: new Uint8Array(0), reading: { texts: [textOf("SSN 987-65-4321")], images: [] }, removed: [] });
+    expect(await session.output.apply()).toEqual({ ok: false, error: { code: "findings-dropped" } });
+    expect(written).toEqual([]);
+    expect(parts().detection.get(id)?.notices.patterns).toEqual({ kind: "dropped", reason: "text-changed" });
+    expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
+    expect(written).toEqual([[]]);
+  });
+
+  for (const { what, line, left } of [
+    { what: "stand on its new text, more places and all", line: "SSN 123-45-6789 and 123-45-6789", left: true },
+    { what: "are dropped with the notice where they no longer read", line: "Tax 987-65-4321", left: false },
+  ]) {
+    test(`a document prepared again while the project is open: its open findings ${what}`, async () => {
+      const pdf: PdfClient = { ...client, prepare: () => Promise.resolve({ preparedBytes: new Uint8Array(0), reading: { texts: [textOf(line)], images: [] }, removed: [] }) };
+      const { session, id, parts, stored, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)], pdf });
+      await session.detection.run(id);
+      await ended();
+      // Its stored text goes, so the next run asks for the update, which prepares it again.
+      without(stored, (path) => path.includes("/text/"));
+      expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "busy-updating" } });
+      await vi.waitFor(() => expect(parts().operation.operation).toBe("idle"));
+      expect(parts().findings.present.get(id)?.patterns?.findings.map(({ places, more }) => [places.length, more.length])).toEqual(left ? [[1, 1]] : undefined);
+      expect(parts().detection.get(id)?.notices.patterns).toEqual(left ? undefined : { kind: "dropped", reason: "text-changed" });
+      // What settles is what the rows showed.
+      await session.detection.run(id);
+      await ended();
+      expect(listsOf(parts).marks).toEqual(left ? [[1, "123-45-6789"], [2, "123-45-6789"]] : []);
+    });
+  }
+
+  test("two presses of Auto start one run", async () => {
+    let again = false;
+    const { session, id, asked, ended } = await autoSession({ answer: () => (again ? "hang" : [hit("123-45-6789", 4)]) });
+    await session.detection.run(id);
+    await ended();
+    again = true;
+    const pressed = await Promise.all([session.detection.run(id), session.detection.run(id)]);
+    expect(pressed.filter(({ ok }) => ok)).toHaveLength(1);
+    expect(pressed).toContainEqual({ ok: false, error: { code: "busy-detecting" } });
+    expect(asked).toHaveLength(2);
+    session.detection.stop(id);
+    await ended();
   });
 
   test("closing the Session stops a run and ends the worker; the run's hits are lost", async () => {

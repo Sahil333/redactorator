@@ -6,8 +6,8 @@
 import { expect, type Page } from "@playwright/test";
 import type { ModelStageErrorCode } from "../../engine/model/errors";
 import { modelSpec } from "../../engine/model/modelSpec";
-import { fixturePath, notifications, openApp, openPdf } from "./app";
-import { chooseProfile, findingsPanel, openWithModel, runButton, section, sectionHeader, sectionRows, statement, storedModel } from "./auto";
+import { approveButton, fixturePath, notifications, openApp, openPdf } from "./app";
+import { chooseProfile, openWithModel, runButton, section, sectionHeader, sectionRows, statement, storedModel } from "./auto";
 import { test } from "./coverage";
 import { countModelChecks, fakeModel, fakeModelFiles, type FakeModelStep } from "./fakes";
 
@@ -44,7 +44,7 @@ for (const [code, load, sentence] of loadFailures) {
     await expect(section(page, "Model")).toContainText(sentence);
     await expect(notifications(page)).not.toContainText(sentence);
     await expect(sectionRows(page, "Patterns")).toHaveText([/4111 1111 1111 1111/]);
-    await expect(findingsPanel(page).getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
+    await expect(approveButton(page)).toBeEnabled();
   });
 }
 
@@ -109,12 +109,11 @@ test("once a check has found every stored piece right, a later failed self-test 
   await openWithModel(page, { load: { failed: "self-test-failed" } });
   await runOnCard(page);
   await expect.poll(checks).toBe(1);
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
   await expect(runButton(page)).toBeEnabled();
 
   await runButton(page).click();
 
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
   await expect(section(page, "Model")).toContainText(couldNotBeUsed);
   expect(checks()).toBe(1);
 });

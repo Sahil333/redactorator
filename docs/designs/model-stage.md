@@ -10,6 +10,11 @@
     are on by default too (T30)
 *   **Date:** 2026-12-08
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 5 (sections 6 and 7).** Appendix C's one Accept
+> and one Close are gone (C2, C3, C5): an approval, or the next run, settles both stages' findings together. Only a
+> run going holds back an approval or another run. The panel goes once the run has ended and it has no row and
+> no notice, and the document list says only that Auto is running, not that findings wait.
+
 This is the design for phase 6 of the Implementation Plan
 (`docs/Implementation-Plan.md`). It needs one other document to be read:
 the phase 4 design, `docs/designs/auto-mode.md`, for the terms it shares with

@@ -3,23 +3,20 @@
 import type { ModelRunRecord } from "../../model/detection";
 import type { DocumentId } from "../../model/project";
 import type { Store } from "../../storage/store";
-import { parseState, type FindingsState } from "../formats/findings";
+import type { FindingsState } from "../formats/findings";
 import { parseModelHits, parseModelRun, type ModelHits } from "../formats/modelFindings";
-import { modelFindingsFiles, readParsed, type FindingsFormat } from "./findings";
+import { modelFindingsFiles, readParsed, readReview } from "./findings";
 
-/** A document's model stage files as this build reads them; each is undefined when it is missing, or this build can't read it. */
+/** A document's model stage files as this build reads them, as `StoredFindings` has the pattern stage's. */
 export interface StoredModelFindings {
+  readonly isUnreadable: boolean;
   readonly hits: ModelHits | undefined;
   readonly state: FindingsState | undefined;
   readonly record: ModelRunRecord | undefined;
 }
 
-/** The model stage's hits file of `document` in `readerFolder`, when this build can read it. */
-export const readModelHits = (store: Store, readerFolder: string, document: DocumentId, format: FindingsFormat = "4"): Promise<ModelHits | undefined> =>
-  readParsed(store, modelFindingsFiles(readerFolder, document, format).hits, parseModelHits);
-
 export async function readModelFindings(store: Store, readerFolder: string, document: DocumentId): Promise<StoredModelFindings> {
   const files = modelFindingsFiles(readerFolder, document);
-  const [hits, state, record] = await Promise.all([readModelHits(store, readerFolder, document), readParsed(store, files.state, parseState), readParsed(store, files.run, parseModelRun)]);
-  return { hits, state, record };
+  const [review, record] = await Promise.all([readReview(store, files, parseModelHits), readParsed(store, files.run, parseModelRun)]);
+  return { ...review, record };
 }

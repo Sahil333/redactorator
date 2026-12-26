@@ -9,12 +9,14 @@ import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
 import type { RowReach } from "../../model/places";
 import type { MarkType } from "../../model/markTypes";
+import type { Settled } from "../../model/settle";
 import type { DocumentId, DraftStart, HeldFile, HiddenValue, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
 import type { ProposalAnswer, Standing } from "../../model/proposals";
 import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 import type { PagesNotRead } from "../stored/ocr";
+import type { SearchedText } from "./slices/findings";
 
 /** What the user changes in a document, and undo and redo take back: its marks, its visible places and its kept-visible keys. */
 export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown">;
@@ -26,13 +28,14 @@ export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown">;
 export type ReviewEdits = Readonly<Partial<Record<Stage, ReadonlyMap<string, FindingChange>>>>;
 
 /**
- * What a cleaned file was written from: its document, that document's edit count then, the
- * appearance, the mode, and in Pseudonymise the table of stand-ins' revision (0 in Redact, whose
+ * What a cleaned file was written from: its document, that document's edit count and its findings'
+ * count (`slices/output.ts:reviewed`) then, the appearance, the mode, and in Pseudonymise the table of stand-ins' revision (0 in Redact, whose
  * file does not depend on the table).
  */
 export interface OutputTag {
   readonly document: DocumentId;
   readonly edits: number;
+  readonly reviewed: number;
   readonly appearance: Appearance;
   readonly mode: Mode;
   readonly revision: number;
@@ -88,8 +91,9 @@ export type SessionChange =
   /** The approval's project record is being written, from when Cancel no longer works; or it failed, and the dialog stays open. */
   | { readonly type: "approvalCommitting"; readonly planId: number; readonly committing: boolean }
   /**
-   * An approval landed: `planned`, the document as its plan made it, now with `version` and no
-   * draft, and the plan's hidden values, applied to the record as it is (`withVersion`).
+   * An approval landed: `planned`, the document as its plan made it, its findings settled, now with
+   * `version` and no draft, and the plan's hidden values, applied to the record as it is
+   * (`withVersion`). Its findings reviews end.
    */
   | { readonly type: "approved"; readonly document: DocumentId; readonly from: Project; readonly planned: ProjectDocument; readonly hidden: readonly HiddenValue[]; readonly version: Version }
   /** Nothing was approved: the readings could not be had or searched, or the record changed since the plan. */
@@ -128,9 +132,10 @@ export type SessionChange =
   | { readonly type: "opened"; readonly handle: DocumentHandle }
   | { readonly type: "pageTextLoaded"; readonly handle: DocumentHandle; readonly page: PageIndex; readonly text: PageText }
   | { readonly type: "applyStarted" }
-  /** A cleaned file was written and given out: `written`, the stand-ins it holds; `warnings`, what its check found. */
+  /** A cleaned file was written and given out: `marks`, those it was written from; `written`, the stand-ins it holds; `warnings`, what its check found. */
   | {
       readonly type: "applied";
+      readonly marks: readonly Mark[];
       readonly tag: OutputTag;
       readonly bytes: Uint8Array<ArrayBuffer>;
       readonly shown: DocumentHandle;
@@ -139,7 +144,7 @@ export type SessionChange =
       readonly image?: Uint8Array<ArrayBuffer>;
     }
   /** A file made earlier for the open document, which still matches its tag, is shown again; nothing was written. */
-  | { readonly type: "keptShown"; readonly tag: OutputTag; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[]; readonly image?: Uint8Array<ArrayBuffer> }
+  | { readonly type: "keptShown"; readonly tag: OutputTag; readonly marks: readonly Mark[]; readonly bytes: Uint8Array<ArrayBuffer>; readonly shown: DocumentHandle; readonly written: readonly WrittenStandIn[]; readonly image?: Uint8Array<ArrayBuffer> }
   /** The output's mode: not stored, not undone, and nothing else in the project changes. */
   | { readonly type: "modeSet"; readonly mode: Mode }
   | { readonly type: "applyFailed" }
@@ -219,6 +224,7 @@ export type SessionChange =
       readonly run: string;
       readonly hits: readonly Hit[];
       readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
+      readonly text: SearchedText;
       /** Absent while the model stage still reads: its review opens on the pages read so far, and grows. */
       readonly ended?: RunRecord["ended"];
       readonly notSearched: readonly PageIndex[];
@@ -247,29 +253,14 @@ export type SessionChange =
   | { readonly type: "reviewRestored"; readonly document: DocumentId; readonly edits: ReviewEdits }
   /** The resolver's findings for a stage's open findings review. */
   | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[] }
-  /** Confirming the document's findings reviews began: the operation `marking`. */
-  | { readonly type: "findingsApplying"; readonly document: DocumentId }
   /**
-   * The confirmed findings reviews of `stages`, which it ends: the marks and visible places they
-   * settled to (docs/designs/phased-workbench.md, section 6), the lost marks the marks take the place
-   * of, and the keys of the values the user ticked and of those unticked whole that wait at the
-   * gate; `run`, the id of the run the reviews came from. With marks or visible places it is one
-   * edit, and one undo step.
+   * The document's findings settled as a new run starts, which ends every stage's review and the
+   * document's undo: the marks and visible places they became, the lost marks the marks take the
+   * place of, and the keys of the values the user ticked and of those unticked whole that wait at
+   * the gate (docs/designs/phased-workbench.md, section 6).
    */
-  | {
-      readonly type: "findingsApplied";
-      readonly document: DocumentId;
-      readonly stages: readonly Stage[];
-      readonly run: string;
-      readonly marks: readonly Mark[];
-      readonly visible: readonly Mark[];
-      readonly replaces: readonly Mark["id"][];
-      readonly accepted: readonly string[];
-      readonly rejected: readonly string[];
-    }
-  /** Confirming the document's findings reviews ended with nothing marked or rejected. */
-  | { readonly type: "findingsNotApplied"; readonly document: DocumentId }
-  /** The findings reviews of `stages` ended without marking: closed or dropped. */
+  | ({ readonly type: "findingsSettled"; readonly document: DocumentId } & Omit<Settled, "unreadable">)
+  /** The findings reviews of `stages` ended with nothing settled: with the draft, or dropped. */
   | { readonly type: "findingsClosed"; readonly document: DocumentId; readonly stages: readonly Stage[] }
   | { readonly type: "noticeSet"; readonly document: DocumentId; readonly stage: Stage; readonly notice: RunNotice }
   | { readonly type: "noticeDismissed"; readonly document: DocumentId; readonly stage: Stage }

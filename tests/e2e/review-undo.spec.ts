@@ -2,9 +2,9 @@
 // step, from the panel or the page; Tick all is one step over both sections; an edge moved letter
 // by letter from the keyboard is one step. The top bar's buttons and the keys act on the review's
 // steps while it is open, say what they take back, and a screen reader hears each; the row a step
-// changed is selected and brought into view. At the bottom of the review's steps undo does nothing,
-// and the marks from before the run wait for its end. Accept and Close end the review's steps, and
-// undoing an Accept asks as before. A reload keeps the review and loses its steps. The review's
+// changed is selected and brought into view. Once the run is over, undo goes on past the review's
+// steps to those from before the run. A second run ends them all (docs/designs/phased-workbench.md,
+// section 6). A reload keeps the review and loses its steps. The review's
 // steps and the marks' have one order (docs/designs/mark-during-review.md, section 3): approving
 // another document leaves the review's steps in reach, a tick clears the redo of an older mark, and
 // a step in another document ends a run of presses on an edge.
@@ -12,10 +12,9 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox, asks, newVersion } from "./app";
+import { approvalDialog, approve, approveButton, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox, asks, newVersion } from "./app";
 import { keyOf } from "../../engine/model/match";
 import {
-  accept,
   announced,
   checked,
   chooseProfile,
@@ -29,6 +28,7 @@ import {
   runButton,
   sectionHeader,
   sectionRows,
+  settle,
   statement,
   throughSurface,
   type Prepared,
@@ -51,9 +51,6 @@ const acct: PointBox = [72, 79.1, 95.3, 95.6];
 const ref: PointBox = [72, 139.1, 90.7, 155.6];
 const memberWord: PointBox = [72, 169.1, 116, 185.6];
 
-// What Undo says at the start of the run, with steps from before it left (model-lock.spec.ts).
-const earlierSteps = "Earlier steps can be undone once the findings are accepted or closed.";
-
 const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
 const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
@@ -70,13 +67,6 @@ async function saysStep(button: Locator, label: "Undo" | "Redo", step: string): 
   await expect(button).toBeEnabled();
   await expect(button).toHaveAttribute("title", `${label}: ${step}`);
   await expect(button).toHaveAccessibleDescription(step);
-}
-
-/** Closes the findings review from its panel. */
-async function closeReview(page: Page): Promise<void> {
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
 }
 
 /** Opens auto-edges.pdf, on show, and a copy of it, "edges-copy.pdf", with the detection worker finding `accountAndMember`. */
@@ -224,7 +214,7 @@ test("an edge moved letter by letter from the keyboard is one step; a drag, or a
   await expect(handle(page, "Start", 1, 1)).toHaveAttribute("aria-valuetext", "4471-2290");
 });
 
-test("at the bottom of the review's steps undo does nothing: the hand mark from before the run waits for Close, and Close ends the review's steps", async ({ page }) => {
+test("once the run is over, undo goes on past the review's steps to the hand mark from before the run, and redo puts each back", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -233,49 +223,51 @@ test("at the bottom of the review's steps undo does nothing: the hand mark from 
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(1);
 
-  await expect(undoButton(page)).toBeDisabled();
-  await expect(undoButton(page)).toHaveAccessibleDescription(earlierSteps);
+  await saysStep(undoButton(page), "Undo", "mark 4111 1111");
   await tickOf(page, card).uncheck();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(tickOf(page, card)).toBeChecked();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(undoButton(page)).toBeDisabled();
+  await expect(undoButton(page)).not.toHaveAttribute("aria-description");
+  await saved(page);
+  expect(await marksStored(page)).toBe(0);
+  // The finding stays as it was.
+  await expect(tickOf(page, card)).toBeChecked();
+
+  await saysStep(redoButton(page), "Redo", "mark 4111 1111");
+  await redoButton(page).click();
+  await saysStep(redoButton(page), "Redo", `untick ${card}`);
+  await redoButton(page).click();
+  await expect(tickOf(page, card)).not.toBeChecked();
   await saved(page);
   expect(await marksStored(page)).toBe(1);
-
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(redoButton(page)).toBeDisabled();
-  await undoButton(page).click();
-  await expect(marks(page)).toHaveCount(0);
 });
 
-test("Accept ends the review's steps; the undo after it is the Accept's, which asks first", async ({ page }) => {
+test("a second run ends the review's steps, and the marks it makes of the findings are no step", async ({ page }) => {
   await edgesReview(page, accountAndMember, 2);
   await tickOf(page, member).uncheck();
   await undoButton(page).click();
   await tickOf(page, member).uncheck();
-  await accept(page, 1);
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(redoButton(page)).toBeDisabled();
-  await expect(undoButton(page)).not.toHaveAttribute("title", /:/);
-
-  await undoButton(page).click();
-  const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
-  await expect(asking.locator("p")).toHaveText(["3 marks for 1 value. The findings do not come back."]);
-  await asking.getByRole("button", { name: "Remove marks" }).click();
-  await expect(marks(page)).toHaveCount(0);
-});
-
-test("while the Accept dialog asks, the undo keys change nothing behind it", async ({ page }) => {
-  await edgesReview(page, accountAndMember, 2);
-  await tickOf(page, member).uncheck();
-  await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
-  const asking = page.getByRole("dialog", { name: "Accept 1 finding?" });
-  await expect(asking).toBeVisible();
+  await settle(page);
+  // The value ticked, and the one left visible.
+  await expect(marks(page)).toHaveCount(2);
+  for (const button of [undoButton(page), redoButton(page)]) {
+    await expect(button).toBeDisabled();
+    await expect(button).not.toHaveAttribute("title", /:/);
+  }
   await page.keyboard.press("ControlOrMeta+z");
-  await asking.getByRole("button", { name: "Cancel" }).click();
+  await expect(marks(page)).toHaveCount(2);
+});
+
+test("while the approval's dialog asks, the undo keys change nothing behind it, and Cancel leaves the review's steps", async ({ page }) => {
+  await edgesReview(page, accountAndMember, 2);
+  await tickOf(page, member).uncheck();
+  await approveButton(page).click();
+  await expect(approvalDialog(page)).toContainText("1 value hidden");
+  await page.keyboard.press("ControlOrMeta+z");
+  await approvalDialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(approvalDialog(page)).toHaveCount(0);
   await expect(tickOf(page, member)).not.toBeChecked();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(tickOf(page, member)).toBeChecked();
@@ -299,7 +291,7 @@ test("a reload keeps the review as the last undo left it, and loses its steps", 
 
 test("approving another document during a review leaves the review's steps in reach, those made before it and after it", async ({ page }) => {
   await edgesAndCopy(page);
-  // A step from before the run, which the open review keeps out of reach.
+  // A step from before the run, which undo reaches last.
   await markText(page, 1, acct, "Redacted");
   await expect(marks(page)).toHaveCount(1);
   await runButton(page).click();
@@ -326,10 +318,10 @@ test("approving another document during a review leaves the review's steps in re
   await expect(tickOf(page, member)).toBeChecked();
   await undoButton(page).click();
   await expect(tickOf(page, account)).toBeChecked();
-  await expect(undoButton(page)).toBeDisabled();
+  await saysStep(undoButton(page), "Undo", "mark Acct");
 });
 
-test("the redo of a mark undone before the run waits for the review's end, and a tick clears it", async ({ page }) => {
+test("the redo of a mark undone before the run is there again once the run is over, and a tick clears it", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -338,17 +330,17 @@ test("the redo of a mark undone before the run waits for the review's end, and a
   await expect(marks(page)).toHaveCount(0);
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(1);
-  await expect(redoButton(page)).toBeDisabled();
-  await closeReview(page);
+  await saysStep(redoButton(page), "Redo", "mark 4111 1111");
   await redoButton(page).click();
   await expect(marks(page)).toHaveCount(1);
 
   await undoButton(page).click();
-  await runButton(page).click();
+  await page.getByRole("tab", { name: /^Findings \d+$/ }).click();
   await tickOf(page, card).uncheck();
-  await closeReview(page);
-  await expect(undoButton(page)).toBeDisabled();
   await expect(redoButton(page)).toBeDisabled();
+  await undoButton(page).click();
+  await expect(undoButton(page)).toBeDisabled();
+  await saysStep(redoButton(page), "Redo", `untick ${card}`);
 });
 
 test("presses on an edge with a mark in another document between them are two steps", async ({ page }) => {

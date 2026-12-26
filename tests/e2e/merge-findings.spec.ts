@@ -2,13 +2,13 @@
 // found value or a row's value, or with Enter on a row's value, picks it; Merge joins the picked
 // findings into one row over the whole stretch between them, at the place picked and wherever the
 // same text runs from a place of the first to one of the last, taking in a finding between them.
-// A merge is one step of the review's undo and survives a reload. Accept makes one mark value of
-// it, and a later run does not offer a part inside the mark of its own type. The model worker is a
+// A merge is one step of the review's undo and survives a reload. Approving, or the next run, makes one
+// mark value of it, and a later run does not offer a part inside the mark of its own type. The model worker is a
 // fake (fakes.ts, fakeModel), which finds each value where it first appears on a page.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
-import { applyAndDownload, fixturePath, marks, openPdf, saved, showOriginal, newVersion } from "./app";
-import { accept, announced, chooseProfile, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, throughSurface } from "./auto";
+import { applyAndDownload, fixturePath, marks, notifications, openPdf, saved, showOriginal, newVersion } from "./app";
+import { announced, chooseProfile, everythingMarked, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, settle, throughSurface } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 import { judge } from "./oracle";
@@ -206,15 +206,13 @@ test("undo takes a merge back as one step and selects its first part; redo puts 
   await expect(rowOf(page, "Shams Hasan Rizvi").getByRole("checkbox")).toBeChecked();
 });
 
-test("Accept makes one mark value of the merged name at both its places, removed from the file; a later run offers neither part", async ({ page }) => {
+test("approving makes one mark value of the merged name at both its places, removed from the file; a later run offers neither part", async ({ page }) => {
   await reviewOf(page);
   await mergeName(page);
   await rowOf(page, "Shams").getByRole("checkbox").uncheck();
   await rowOf(page, "Hasan Rizvi").getByRole("checkbox").uncheck();
-  await accept(page, 3);
-  await expect(marks(page).filter({ hasText: "Shams Hasan Rizvi" })).toHaveText([/^Shams Hasan Rizvi.*2 places/]);
-
   const output = await applyAndDownload(page);
+  await expect(marks(page).filter({ hasText: "Shams Hasan Rizvi" })).toHaveText([/^Shams Hasan Rizvi.*2 places/]);
   await judge(namesPdf, output, [
     { check: "absent", values: ["Shams Hasan Rizvi", "by Shams", "Hasan Rizvi in", "Priya Natarajan", card] },
     { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called"] },
@@ -226,8 +224,8 @@ test("Accept makes one mark value of the merged name at both its places, removed
   await newVersion(page);
   await runButton(page).click();
   // The parts' places on page 3 were left visible.
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
-  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
+  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(findingsPanel(page)).toHaveCount(0);
 });
 
 test("a part inside a mark of another type is listed with its value's other places, and a later run does not offer it", async ({ page }) => {
@@ -239,10 +237,10 @@ test("a part inside a mark of another type is listed with its value's other plac
   await page.getByRole("combobox", { name: "Type for Shams Hasan Rizvi" }).fill("Redacted");
   await page.keyboard.press("Enter");
   await expect(row).toHaveAttribute("data-identifier", "other");
-  await accept(page, 5);
+  await settle(page);
 
   // Each part stands inside the merged name on pages 1 and 2, and alone on page 3.
   await expect(marks(page).filter({ hasText: /^Shams(?! Hasan)/ })).toContainText("3 places");
-  await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
+  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(findingsPanel(page)).toHaveCount(0);
 });

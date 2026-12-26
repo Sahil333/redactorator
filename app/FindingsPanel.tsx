@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { isAll } from "../engine/model/findings";
 import type { MarkTypeOption } from "../engine/model/markTypes";
-import { CloseFindingsDialog } from "./CloseFindingsDialog";
-import { ConfirmFindingsDialog } from "./ConfirmFindingsDialog";
 import type { PageTexts } from "./FindingPlaces";
 import { FindingRow } from "./FindingRow";
 import { headingFocus } from "./PanelTabs";
@@ -18,8 +16,6 @@ interface FindingsPanelProps extends PageTexts {
   readonly panel: ReviewPanel;
   /** Every type a mark can have, for a finding's type picker. */
   readonly typeOptions: readonly MarkTypeOption[];
-  /** Accept was pressed, and agreed to in its dialog: the ticked findings are about to be marks. */
-  readonly onAccept: () => void;
   /** Why no finding can be changed now, such as while the cleaned pages show: said under the heading, with every control of the review disabled. */
   readonly locked?: string;
 }
@@ -60,12 +56,13 @@ function MergeBar({ review, onCleared }: { readonly review: OpenReview; readonly
 
 /**
  * A document's findings panel, under the Findings tab: the rows of every stage's findings
- * review in one list, a section per stage under a header that says where the stage is, and one
- * Close and one Accept for them all (docs/designs/model-stage.md, appendix C). A run of the
+ * review in one list, a section per stage under a header that says where the stage is
+ * (docs/designs/model-stage.md, appendix C), with one box over them that ticks or unticks them all.
+ * Approving takes the ticked ones with it (docs/designs/phased-workbench.md, slice 5). A run of the
  * pattern stage alone has one section and no header, as in phase 4. The tab names it, so its
  * heading is for screen readers.
  */
-export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked, texts, onNeedText }: FindingsPanelProps) {
+export function FindingsPanel({ id, behind, panel, typeOptions, locked, texts, onNeedText }: FindingsPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -102,7 +99,7 @@ export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked
         </p>
         <div
           onKeyDown={(event) => {
-            // The type picker takes its own Escape; Accept's and Close's dialogs sit outside the list.
+            // The type picker takes its own Escape.
             if (event.key === "Escape" && !event.defaultPrevented && review.picks.length > 0) review.clearPicks();
           }}
           className="min-h-0 flex-1 overflow-y-auto border-t border-rule"
@@ -116,7 +113,6 @@ export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked
           )}
         </div>
       </fieldset>
-      <ReviewActions review={review} onAccept={onAccept} locked={locked} />
     </aside>
   );
 }
@@ -196,66 +192,5 @@ function Section({ section, ...rows }: { readonly section: PanelSection } & Omit
       {section.notice !== undefined && <PanelNotice line={section.notice} />}
       <Rows findings={section.findings} {...rows} heading="h4" />
     </div>
-  );
-}
-
-/** The panel's Close and Accept, each after a dialog unless there is no row, for every section's rows; while the run is going both wait, and say why. */
-function ReviewActions({ review, onAccept, locked }: Pick<FindingsPanelProps, "onAccept"> & { readonly review: OpenReview; readonly locked: string | undefined }) {
-  const [asking, setAsking] = useState<"confirm" | "close" | undefined>(undefined);
-  const { findings, waiting } = review;
-  const act = {
-    confirm: () => {
-      setAsking(undefined);
-      onAccept();
-      review.confirm();
-    },
-    close: () => {
-      setAsking(undefined);
-      review.close();
-    },
-  };
-  const press = (action: "confirm" | "close") => (findings.length === 0 ? act[action]() : setAsking(action));
-  const why = { title: waiting, "aria-description": waiting };
-  return (
-    <>
-      <fieldset disabled={locked !== undefined} className="contents">
-        <div className="flex shrink-0 justify-end gap-2 border-t border-rule px-4 py-3">
-          <button
-            type="button"
-            disabled={!review.canClose}
-            onClick={() => press("close")}
-            {...why}
-            className="shrink-0 rounded-md border border-rule px-3 py-1.5 whitespace-nowrap enabled:hover:bg-paper-sunk disabled:opacity-40"
-          >
-            Close
-          </button>
-          <button
-            type="button"
-            disabled={!review.canConfirm}
-            onClick={() => press("confirm")}
-            {...why}
-            data-tour="accept"
-            className="shrink-0 rounded-md bg-ink px-3.5 py-1.5 whitespace-nowrap text-paper enabled:hover:bg-ink/85 disabled:opacity-40"
-          >
-            Accept
-          </button>
-        </div>
-      </fieldset>
-      {asking === "confirm" && (
-        <ConfirmFindingsDialog
-          ticked={findings.filter((finding) => finding.ticked).length}
-          all={findings.length}
-          onConfirm={act.confirm}
-          onCancel={() => setAsking(undefined)}
-        />
-      )}
-      {asking === "close" && (
-        <CloseFindingsDialog
-          findings={findings.length}
-          onClose={act.close}
-          onCancel={() => setAsking(undefined)}
-        />
-      )}
-    </>
   );
 }

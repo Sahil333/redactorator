@@ -4,7 +4,7 @@
 // section 11).
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fixturePath, letterA, markText, openApp, openPdf, type PointBox } from "./app";
-import { accept, announced, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
+import { announced, checked, chooseProfile, findingRows, preparedHits, runButton, settle } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 
@@ -66,7 +66,7 @@ test("a finding's arrows are in the tab order and show with keyboard focus; Ente
 
 test("a mark's arrows step through the places of its value, drawing the one shown stronger on its page", async ({ page }) => {
   await statements(page);
-  await accept(page, 1);
+  await settle(page);
   const row = page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
   const { previous, next } = arrows(row);
   await expect(row).toContainText("Company · 12 places");
@@ -124,7 +124,7 @@ test("after stepping through one mark's places, a click on another row's value, 
   await chooseProfile(page, []);
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(2);
-  await accept(page, 2);
+  await settle(page);
   const rows = page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
   const statement = rows.filter({ has: page.getByRole("link", { name: "Statement", exact: true }) });
   const word = rows.filter({ has: page.getByRole("link", { name: "page", exact: true }) });

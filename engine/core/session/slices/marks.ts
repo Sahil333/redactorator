@@ -102,7 +102,7 @@ function removed({ marks, visible }: Places, markId: number): Places | undefined
 /** The edit that `places` make, keeping the document's kept-visible list; none when they are undefined. */
 const asEdit = (places: Places | undefined, shown: readonly string[], kind: EditKind = "edit"): Edited | undefined => places && { edits: { ...places, shown }, kind };
 
-/** A document's marks, visible places and kept-visible list after a mark command or a confirmed findings review. */
+/** A document's marks, visible places and kept-visible list after a mark command, or once its findings settled. */
 function edited(document: ProjectDocument, change: SessionChange): Edited | undefined {
   const { marks, visible, shown } = document;
   switch (change.type) {
@@ -124,11 +124,10 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
       return answered(document, change);
     case "linked":
       return asEdit(onItem(document, change.markId, (each) => ({ ...each, linkId: change.linkId })), shown, "note");
-    case "findingsApplied": {
+    case "findingsSettled": {
+      // The settled marks reach every place, so a row that reached only here reaches every place again.
       const settled = withSettled(document, change);
-      // Accept's marks reach every place, so a row that reached only here reaches every place again.
-      const kind = change.marks.length > 0 || change.visible.length > 0 ? "edit" : "note";
-      return { edits: settled, kind, rejected: settled.rejected };
+      return { edits: settled, kind: "edit", rejected: settled.rejected };
     }
     default:
       return undefined;
@@ -219,7 +218,7 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
     case "markRemoved":
     case "proposalsAnswered":
     case "linked":
-    case "findingsApplied":
+    case "findingsSettled":
       return markCommand(part, change);
     case "restored":
       return { project: restored(part.project, change.document, change), edits: counted(part.edits, [change.document]) };

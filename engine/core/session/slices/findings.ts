@@ -1,12 +1,20 @@
 import { stages, type RunRecord, type Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
 import { agreed, type Finding, type FindingChange, type Hit } from "../../../model/findings";
+import type { PageText } from "../../../model/document";
 import type { PageIndex } from "../../../model/geometry";
+import type { KeyPlaces } from "../../../model/match";
 import type { Owned } from "../../../model/resolver";
 import type { ReviewStep } from "../../../api/state";
 import type { ReviewEdits, SessionChange } from "../changes";
 import type { Keeping } from "./history";
 import { without } from "./maps";
+
+/** The stored page texts a document's findings stand in, and where each value stands in them, searched as it is first asked for. */
+export interface SearchedText {
+  readonly pages: readonly PageText[];
+  readonly others: KeyPlaces;
+}
 
 /**
  * A stage's open findings review: its run's hits, the characters of the pages that hold them,
@@ -16,6 +24,7 @@ export interface OpenFindings {
   readonly run: string;
   readonly hits: readonly Hit[];
   readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
+  readonly text: SearchedText;
   /** Absent while the model stage still reads. */
   readonly ended?: RunRecord["ended"];
   readonly notSearched: readonly PageIndex[];
@@ -67,15 +76,15 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
 
 /**
  * Findings reviews, one per document and stage: opened on a stage's hits, changed by the user,
- * and by undo and redo in the review, resolved again as the document's marks change, and ended
- * when confirmed or closed, every stage's together, when its text has changed, or when the
- * document is removed.
+ * and by undo and redo in the review, resolved again as the document's marks change, and ended,
+ * every stage's together, when they settle, as a new run starts or an approval lands, and when the
+ * draft is discarded or the document removed; or one stage's, when its text has changed.
  */
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
     case "findingsOpened": {
-      const { run, hits, pages, ended, notSearched, changes, findings: resolved, owned } = change;
-      const open = { run, hits, pages, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
+      const { run, hits, pages, text, ended, notSearched, changes, findings: resolved, owned } = change;
+      const open = { run, hits, pages, text, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
       return withReview(part, change.document, change.stage, open);
     }
     case "findingChanged":
@@ -96,9 +105,10 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
       const open = part.get(change.document)?.[change.stage];
       return open === undefined ? part : withReview(part, change.document, change.stage, { ...open, findings: change.findings });
     }
-    case "findingsApplied":
     case "findingsClosed":
       return change.stages.reduce((ended, stage) => (ended.get(change.document)?.[stage] === undefined ? ended : withReview(ended, change.document, stage, undefined)), part);
+    case "findingsSettled":
+    case "approved":
     case "documentRemoved":
       return without(part, change.document);
     default:
@@ -121,7 +131,7 @@ function editsOf(part: FindingsPart, document: DocumentId): ReviewEdits {
  * How a document's findings review keeps its undo and redo (docs/designs/review-undo.md): each
  * `findingChanged` is a step, unless it joins the newest one; a step keeps every open stage's
  * changes, so a stage restored is one that was open then; the history ends with the last review
- * of the document, whether it was confirmed, closed or dropped.
+ * of the document, whether its findings settled, ended with the draft or were dropped.
  */
 export const reviewKeeping: Keeping<FindingsPart, ReviewEdits, ReviewStep> = {
   stepping(change) {

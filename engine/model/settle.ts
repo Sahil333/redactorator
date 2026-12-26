@@ -1,6 +1,7 @@
 // Settling: a document's findings turned into the marks and visible places they stand for
-// (docs/designs/phased-workbench.md, section 6). Accept settles, and so does an update to a new
-// reader tag, on the older stored text. Pure: the same input always gives the same output.
+// (docs/designs/phased-workbench.md, section 6). An approval, the preview and a new run settle, and
+// so does an update to a new reader tag, on the older stored text. Pure: the same input always gives
+// the same output.
 import type { Stage } from "./detection";
 import type { PageText } from "./document";
 import { edgePagesOf } from "./edges";
@@ -32,6 +33,8 @@ export interface SettleInput extends Pick<ProjectDocument, "marks" | "visible" |
   readonly lost: ReadonlySet<Mark["id"]>;
   /** The keys of values hidden in another document (`askedHere`). */
   readonly asked: ReadonlySet<string>;
+  /** Where each value stands in `texts`, kept by a caller that settles on the same texts again. */
+  readonly others?: KeyPlaces;
 }
 
 export interface Settled {
@@ -108,6 +111,30 @@ function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly
   return isBuilt ? { hidden, shown } : undefined;
 }
 
+/** Marks listed by the value each reads as, since only a mark of the same value holds a place of text: a long document has thousands. */
+function byValue(marks: readonly Mark[] = []) {
+  const all: Mark[] = [];
+  const byKey = new Map<string | undefined, Mark[]>();
+  const add = (mark: Mark) => {
+    all.push(mark);
+    const key = markKey(mark);
+    const same = byKey.get(key) ?? [];
+    byKey.set(key, same);
+    same.push(mark);
+  };
+  marks.forEach(add);
+  return { all, add, holds: (target: TextTarget): boolean => holds(byKey.get(markKey({ target })) ?? [], target) };
+}
+
+/** The places that `shown` leaves visible, asked by value: whether one of them shares a character with a place of the same value. */
+function untickedAmong(shown: readonly Unticked[]): (place: Settling) => boolean {
+  const byKey = Map.groupBy(
+    shown.flatMap((each) => (each.now === undefined ? [each] : [each, each.now])),
+    ({ key }) => key,
+  );
+  return ({ key, place }) => byKey.get(key)?.some((each) => overlaps(each.place, place)) ?? false;
+}
+
 /**
  * The findings of `input` settled, in one go for every stage:
  *
@@ -124,7 +151,7 @@ function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly
 export function settle(input: SettleInput): Settled {
   const { texts, marks, visible, lost, asked } = input;
   const pages = textsByPage(texts);
-  const others = placesFinder(texts, searchChars);
+  const others = input.others ?? placesFinder(texts, searchChars);
   const standing = resolvedAgainst(input, lost);
   const settled: StagePlaces[] = [];
   const unreadable: Stage[] = [];
@@ -135,26 +162,26 @@ export function settle(input: SettleInput): Settled {
     else settled.push(places);
   }
   const shown = settled.flatMap((stage) => stage.shown);
-  const isUnticked = ({ key, place }: Settling) => shown.some((each) => [each, each.now].some((at) => at?.key === key && at !== undefined && overlaps(at.place, place)));
+  const isUnticked = untickedAmong(shown);
   const ticked = settled.flatMap((stage) => stage.hidden);
   const hidden = ticked.filter((each) => !isUnticked(each));
 
   let id = nextPlaceId({ marks, visible });
-  const made: Mark[] = [];
-  const left: Mark[] = [];
+  const [made, left] = [byValue(), byValue()];
+  const [hiding, leaving] = [byValue(standing.marks), byValue(standing.visible)];
   const markOf = ({ target, finding, source }: Settling): Mark => ({ id: id++, type: finding.type, linkId: "", target, isNew: false, source });
-  for (const each of hidden) if (!holds(standing.marks, each.target) && !holds(made, each.target)) made.push(markOf(each));
+  for (const each of hidden) if (!hiding.holds(each.target) && !made.holds(each.target)) made.add(markOf(each));
 
   // The values an approval hides at every place: those marked here before in a row that reaches every place, and those just made.
   const every = reachingEvery({ marks, visible });
-  const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...made.map(itemKey)]);
+  const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...made.all.map(itemKey)]);
   const isWaiting = ({ key }: Settling) => key !== undefined && asked.has(key) && !spreading.has(key);
   // An untick doesn't widen a row that reaches only here.
   const onlyHere = new Set([...marks, ...visible].map(itemKey).filter((key) => !every.has(key) && !spreading.has(key)));
   const leave = (each: Settling, isJoining = false) => {
     // A hand mark of the value may hold the place as found, though not as its moved edges make it.
-    const isHidden = holds(standing.marks, each.target) || holds(made, each.target);
-    if (!isHidden && !holds(standing.visible, each.target) && !holds(left, each.target)) left.push({ ...markOf(each), ...((isJoining || (each.key !== undefined && onlyHere.has(each.key))) && { reach: "here" }) });
+    const isHidden = hiding.holds(each.target) || made.holds(each.target);
+    if (!isHidden && !leaving.holds(each.target) && !left.holds(each.target)) left.add({ ...markOf(each), ...((isJoining || (each.key !== undefined && onlyHere.has(each.key))) && { reach: "here" }) });
   };
   // Of the values another row ticks, an unticked place is listed too, though nothing of them is hidden in the end.
   const wanted = new Set([...spreading, ...ticked.flatMap(({ key }) => key ?? [])]);
@@ -169,22 +196,24 @@ export function settle(input: SettleInput): Settled {
     // `joinUnticked` reads this: a place that joins the row later joins it unticked too.
     settleShown(each, each.moreOff && each.key !== undefined && spreading.has(each.key));
   }
+  // Worked out once: the places a value gains below are its own, so no other value's answer changes.
+  const joiningUnticked = joinUnticked({ marks: [...marks, ...made.all], visible: [...visible, ...left.all] }, lost);
   for (const [key, one] of new Map(hidden.map((each) => [each.key, each]))) {
     if (key === undefined || !spreading.has(key)) continue;
-    const joinsUnticked = joinUnticked({ marks: [...marks, ...made], visible: [...visible, ...left] }, lost).has(key);
+    const joinsUnticked = joiningUnticked.has(key);
     for (const { page, start, end } of others(key)) {
       const target = isPageIndex(page) ? textTarget(pages, [{ page, start, end }]) : undefined;
-      if (target === undefined || typeof target === "string" || [...standing.visible, ...left].some((place) => holds([place], target))) continue;
-      if (holds(standing.marks, target) || holds(made, target)) continue;
-      if (joinsUnticked) left.push({ ...markOf({ ...one, target }), reach: "here" });
-      else made.push(markOf({ ...one, target }));
+      if (target === undefined || typeof target === "string" || leaving.holds(target) || left.holds(target)) continue;
+      if (hiding.holds(target) || made.holds(target)) continue;
+      if (joinsUnticked) left.add({ ...markOf({ ...one, target }), reach: "here" });
+      else made.add(markOf({ ...one, target }));
     }
   }
   const lostMarks = marks.filter((mark) => lost.has(mark.id));
   return {
-    marks: made,
-    visible: left,
-    replaces: [...new Set(made.flatMap(({ target }) => markedAgain(lostMarks, target)))],
+    marks: made.all,
+    visible: left.all,
+    replaces: [...new Set(made.all.flatMap(({ target }) => markedAgain(lostMarks, target)))],
     accepted: [...new Set(hidden.map(({ finding }) => finding.key))],
     rejected: [...waiting],
     unreadable,
@@ -195,7 +224,7 @@ const findingsOf = ({ hits, changes, owned }: StageFindings, texts: readonly Pag
   resolve({ hits, changes, ...against, pages: edgePagesOf(hits, texts), others, ...(owned && { owned }) });
 
 /**
- * What a document's findings are resolved against, in its review as at its Accept: its marks and
+ * What a document's findings are resolved against, in its review as when they settle: its marks and
  * visible places that still match their pages, and the values whose rows start unticked, rejected
  * or joining unticked (`joinUnticked`).
  */

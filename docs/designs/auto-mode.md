@@ -12,7 +12,10 @@
 > left visible, not rejected, and a run does not offer it again; it is rejected, and offered again
 > unticked, only while it waits at the gate. D13: the undo of an Accept takes back what was left visible
 > too, so a later run may offer those values ticked. Section 5: an update settles open findings with their
-> ticks; it drops them, with the notice, only where the older text can't be read.
+> ticks; it drops them, with the notice, only where the older text can't be read. **And slice 5 (sections 6
+> and 7).** Accept and Close are gone (section 4, D13): an approval takes the findings with it, the preview hides
+> the ticked ones, and a new run settles what the last one left open. A review stored on disk that can't be
+> read is said to be dropped, where it was ignored before.
 
 *   **Author:** Sahil Chaddha
 *   **Status:** Built. Revised twice on 2026-11-28, after each of two

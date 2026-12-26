@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from "react";
-import type { DocumentDetection, DocumentProposals, SessionState } from "../engine/api/state";
+import type { DocumentDetection, DocumentProposals, SessionState, ToApprove } from "../engine/api/state";
 import { restoreIcon } from "./RestoreTab";
 import type { Tab } from "./useTabs";
-import { itemKey } from "../engine/model/marks";
 import { shownPhaseOf, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
 import { plural } from "./marks";
@@ -20,29 +19,27 @@ interface Step {
 /** What a screen reader hears after a step's name: its state is never told by colour alone. */
 const stateWords: Record<StepState, string> = { done: "done", current: "current step", later: "not yet", skipped: "skipped" };
 
-/** What the document's band knows of it beyond its record: its run of Auto, its proposals, and how many of its marks are lost. */
+/** What the document's band knows of it beyond its record: its run of Auto, its proposals, and what approving it would come to. */
 export interface BandFacts {
   readonly detection: DocumentDetection | undefined;
   readonly proposals: DocumentProposals | undefined;
-  readonly lost: number;
+  readonly toApprove: ToApprove;
 }
 
 const findingsOf = (detection: DocumentDetection | undefined) => Object.values(detection?.reviews ?? {}).reduce((sum, review) => sum + review.findings.length, 0);
 
-/** The words beside In review: what holds the document there, or which version its draft is. */
-function reviewDetail(document: ProjectDocument, { detection, proposals, lost }: BandFacts): string {
+/** The words beside In review: what holds the document there, which version its draft is, or how many values it would hide, in marks and ticked findings together. */
+function reviewDetail(document: ProjectDocument, { detection, proposals, toApprove: { values, lost } }: BandFacts): string {
   const run = detection?.run;
   if (run?.state === "running") return `Auto: page ${run.page} of ${run.pages}`;
-  const findings = findingsOf(detection);
-  if (findings > 0) return `${plural(findings, "finding")} to accept or close`;
   if (proposals?.search === "searching") return "Checking";
   if (proposals?.search === "failed") return "Couldn't check";
   const asking = proposals?.values.filter(({ hideOnly }) => !hideOnly).length ?? 0;
   if (asking > 0) return `${asking} to answer`;
   if (lost > 0) return plural(lost, "lost place");
   if (document.draft?.from !== undefined) return `Draft of version ${nextNumber(document)}`;
-  const values = new Set(document.marks.map(itemKey)).size;
-  return values === 0 ? "Nothing listed" : plural(values, "value");
+  const isListed = values > 0 || document.visible.length > 0 || findingsOf(detection) > 0;
+  return isListed ? plural(values, "value") : "Nothing listed";
 }
 
 /**

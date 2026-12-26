@@ -1,17 +1,15 @@
 // One review for a run (docs/designs/model-stage.md, appendix C; CUJ 9): one findings panel with a
 // section per stage, "Patterns" then "Model", each under a header that says where its stage is.
 // The pattern rows appear when their stage ends and the model rows as each page is read, and rows
-// of both can be worked on while the model reads. One Accept and one Close, which wait for the end
-// of the run, act on both sections, and one Accept makes the marks two Accepts made. A value both
+// of both can be worked on while the model reads. Approving, which waits for the end of the run,
+// takes both sections with it, and so does a second run (docs/designs/phased-workbench.md, slice 5). A value both
 // stages find is the pattern stage's alone; a model row says "strong match" when it is, and its
 // type can be changed. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
-import { documentId, firstProject, fixturePath, marks, notifications, oneWordPdf, openPdf, projectFile, saved, storedText } from "./app";
+import { approve, approveButton, documentId, firstProject, fixturePath, marks, notifications, oneWordPdf, openPdf, projectFile, saved, storedText } from "./app";
 import {
-  accept,
   chooseProfile,
-  endEmptyReview,
   everythingMarked,
   field,
   findingRows,
@@ -26,6 +24,7 @@ import {
   sectionHeader,
   sectionHeaders,
   sectionRows,
+  settle,
   statement,
   stopButton,
 } from "./auto";
@@ -42,9 +41,6 @@ const reference: FakeModelHit = { text: "Reference", identifier: "person", label
 const pageThree: FakeModelHit = { text: "page 3", identifier: "person", label: "last_name" };
 
 const waits = "Auto is still running. Wait for it to finish, or press Stop.";
-
-const acceptButton = (page: Page) => findingsPanel(page).getByRole("button", { name: "Accept", exact: true });
-const closeButton = (page: Page) => findingsPanel(page).getByRole("button", { name: "Close", exact: true });
 
 /** Opens `file` in a new project with a profile of no country or industry. */
 async function openWithProfile(page: Page, file: string): Promise<void> {
@@ -65,7 +61,7 @@ async function marksOfFirst(page: Page): Promise<unknown[]> {
   return Array.isArray(marks) ? marks.map((mark) => [field(mark, "id"), field(mark, "type"), field(field(mark, "target"), "text")]) : [];
 }
 
-test("while the model reads, the pattern rows can be worked on and the model rows are added as each page is read, in the order of the document; Accept and Close wait and say why; after the run one Accept marks the ticked rows of both sections", async ({ page }) => {
+test("while the model reads, the pattern rows can be worked on and the model rows are added as each page is read, in the order of the document; Approve waits and says why; after the run it hides the ticked rows of both sections", async ({ page }) => {
   // The strong match on page 3 comes after the row of page 1, which is no strong match.
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [{ ...statement, strong: false }], 2: [{ ...pageThree, strong: true }] } });
   await openWithProfile(page, pagesPdf);
@@ -76,11 +72,9 @@ test("while the model reads, the pattern rows can be worked on and the model row
   // Under their types, Person before Company (docs/designs/panels-and-page.md, section 1); within a type, in the order of the document.
   await expect(sectionRows(page, "Model")).toHaveText([/page 3/, /Statement/]);
   await expect(findingsPanel(page)).toContainText("5 so far");
-  for (const button of [acceptButton(page), closeButton(page)]) {
-    await expect(button).toBeDisabled();
-    await expect(button).toHaveAccessibleDescription(waits);
-    await expect(button).toHaveAttribute("title", waits);
-  }
+  await expect(approveButton(page)).toBeDisabled();
+  await expect(approveButton(page)).toHaveAccessibleDescription(waits);
+  await expect(approveButton(page)).toHaveAttribute("title", waits);
   const firstCard = (await sectionRows(page, "Patterns").first().getAttribute("data-text")) ?? "";
   await sectionRows(page, "Patterns").first().getByRole("checkbox").uncheck();
   await sectionRows(page, "Model").filter({ hasText: "page 3" }).getByRole("checkbox").uncheck();
@@ -90,11 +84,11 @@ test("while the model reads, the pattern rows can be worked on and the model row
 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 2");
   await expect(findingsPanel(page)).toContainText("5 findings");
-  await expect(acceptButton(page)).toBeEnabled();
-  await expect(acceptButton(page)).toHaveAccessibleDescription("");
-  await expect(acceptButton(page)).not.toHaveAttribute("title");
+  await expect(approveButton(page)).toBeEnabled();
+  await expect(approveButton(page)).toHaveAccessibleDescription("");
+  await expect(approveButton(page)).not.toHaveAttribute("title");
   await expect(sectionRows(page, "Patterns").first().getByRole("checkbox")).not.toBeChecked();
-  await accept(page, 3);
+  await approve(page, /3 values hidden/);
 
   await expect(findingsPanel(page)).toHaveCount(0);
   // "Statement" stands on each of the 12 pages.
@@ -103,24 +97,21 @@ test("while the model reads, the pattern rows can be worked on and the model row
   expect((Array.isArray(visible) ? visible : []).map((place) => field(field(place, "target"), "text"))).toEqual([firstCard, "page 3"]);
 });
 
-test("the values unticked at the Accept, of both sections, are left visible, and a later run offers neither", async ({ page }) => {
+test("the values unticked in both sections are left visible by a second run, which offers neither", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement, reference] } });
   await openWithProfile(page, cardPdf);
   await runButton(page).click();
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 2");
   await sectionRows(page, "Patterns").getByRole("checkbox").uncheck();
   await sectionRows(page, "Model").filter({ hasText: "Reference" }).getByRole("checkbox").uncheck();
-  await accept(page, 1);
+  await settle(page);
+  await expect(notifications(page)).toContainText(everythingMarked);
   await expect.poll(() => marksStored(page)).toBe(1);
   await expect(marks(page).filter({ hasText: "left visible" })).toHaveCount(2);
   expect(await storedOfFirst(page, "rejected")).toEqual([]);
-
-  await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
-  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
 });
 
-test("one Accept makes the marks the two Accepts of each stage made: a model row that partly covers a pattern row is marked beside it, after it", async ({ page }) => {
+test("both stages' rows settle together, the pattern stage's first: a model row that partly covers a pattern row is marked beside it, after it", async ({ page }) => {
   // "number 4111" starts before the card number and ends inside it: neither the same place nor inside, so the model stage keeps it.
   await openWithModel(page, { hits: { 0: [{ text: "number 4111", identifier: "person", label: "last_name" }] } });
   await openWithProfile(page, cardPdf);
@@ -128,9 +119,8 @@ test("one Accept makes the marks the two Accepts of each stage made: a model row
   await expect(sectionRows(page, "Patterns")).toHaveText([new RegExp(card)]);
   await expect(sectionRows(page, "Model")).toHaveText([/number 4111/]);
 
-  await accept(page, 2);
+  await settle(page);
 
-  // The pattern stage's Accept marked the card number first, as mark 1; the model stage's Accept then marked its row as mark 2.
   await expect.poll(() => marksOfFirst(page)).toEqual([
     [1, "payment-card", card],
     [2, "person", "number 4111"],
@@ -156,14 +146,14 @@ test("a value both stages find is the pattern stage's alone; a model row says �
   await expect(findingsPanel(page)).toContainText("3 findings");
 });
 
-test("a second run on a finished document opens an empty review with both sections, which says so once the model has read every page", async ({ page }) => {
+test("a second run that finds the same shows both sections empty while it goes, and once the model has read every page the empty panel goes and the message area says why", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
   await openWithProfile(page, pagesPdf);
   await runButton(page).click();
   await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
   await model.release();
-  await accept(page, 4);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(4);
+  await expect(runButton(page)).toBeVisible();
   const said = await recordAnnouncements(page);
 
   await runButton(page).click();
@@ -173,12 +163,10 @@ test("a second run on a finished document opens an empty review with both sectio
   await expect(findingsPanel(page)).not.toContainText(everythingMarked);
   await model.release();
 
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · 0", "Model · 0"]);
-  await expect(notifications(page)).toHaveText("");
-  // The region still says how the first run ended until the second starts.
-  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is already in Marks."]);
-  await endEmptyReview(page, "Accept");
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(notifications(page).getByRole("listitem")).toHaveText([everythingMarked]);
+  // The message area reads out how the run ended, so the region does not say it too.
+  expect((await said()).at(-1)).toBe("Auto is running on this document.");
   expect(await marksStored(page)).toBe(15);
 });
 
@@ -187,17 +175,13 @@ test("a model that finds only what the patterns found has no review of its own, 
   await openWithProfile(page, cardPdf);
   await runButton(page).click();
   await expect(sectionHeaders(page)).toHaveText(["Patterns · 1", "Model · nothing found"]);
-  await accept(page, 1);
 
-  await runButton(page).click();
+  await settle(page);
 
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · 0", "Model · nothing found"]);
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(notifications(page).getByRole("listitem")).toHaveText([everythingMarked]);
   await saved(page);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeUndefined();
-  await endEmptyReview(page, "Close");
-  await expect(notifications(page)).toHaveText("");
 });
 
 test("a model row's type can be changed in place of unticking it, and its type control says so", async ({ page }) => {
@@ -234,22 +218,21 @@ test("the box that ticks every row acts on both sections", async ({ page }) => {
   for (const box of await findingRows(page).getByRole("checkbox").all()) await expect(box).toBeChecked();
 });
 
-test("Close ends both sections: nothing is marked, every stage's hits and state files go and its run file stays", async ({ page }) => {
+test("with every row of both sections unticked an approval hides nothing, lists the values as left visible, and deletes every stage's findings files", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement] } });
   await openWithProfile(page, cardPdf);
   await runButton(page).click();
   await expect(section(page, "Model")).toContainText("Statement");
   const document = await documentId(page, firstProject, "auto-card.pdf");
 
-  await closeButton(page).click();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByText("2 findings stay in the file.").waitFor();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
+  await findingsPanel(page).getByRole("checkbox", { name: "All findings" }).uncheck();
+  await approve(page, /Nothing is hidden\./);
 
   await expect(findingsPanel(page)).toHaveCount(0);
   await saved(page);
   expect(await marksStored(page)).toBe(0);
-  for (const file of ["hits", "state", "model.hits", "model.state"]) expect(await storedText(page, await findingsFile(page, document, file))).toBeUndefined();
-  for (const file of ["run", "model.run"]) expect(await storedText(page, await findingsFile(page, document, file))).toBeDefined();
+  await expect(marks(page).filter({ hasText: "left visible" })).toHaveCount(2);
+  for (const file of ["hits", "state", "run", "model.hits", "model.state", "model.run"]) expect(await storedText(page, await findingsFile(page, document, file))).toBeUndefined();
 });
 
 // What the message area says once the review has ended (owner, 11 December 2026, after testing
@@ -263,29 +246,23 @@ const janeRoe: FakeModelHit = { text: "Jane Roe", identifier: "person", label: "
 /** Whether the message area said `text` at any moment since `seen` began recording. */
 const everSaid = async (seen: () => Promise<string[]>, text: string) => (await seen()).some((said) => said.includes(text));
 
-for (const ending of ["Accept", "Close"] as const) {
-  test(`when the patterns find nothing and the model finds something, “${nothingNew}” is not shown, during the run or after ${ending}`, async ({ page }) => {
-    await openWithModel(page, { hits: { 0: [janeRoe] } });
-    await openWithProfile(page, oneWordPdf);
-    const seen = await recordNotifications(page);
-    await runButton(page).click();
-    await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · nothing found");
-    await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
+test(`when the patterns find nothing and the model finds something, “${nothingNew}” is not shown, during the run or after an approval`, async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [janeRoe] } });
+  await openWithProfile(page, oneWordPdf);
+  const seen = await recordNotifications(page);
+  await runButton(page).click();
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · nothing found");
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
 
-    if (ending === "Accept") await accept(page, 1);
-    else {
-      await closeButton(page).click();
-      await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
-    }
+  await approve(page, /1 value hidden/);
 
-    await expect(findingsPanel(page)).toHaveCount(0);
-    await saved(page);
-    expect(await everSaid(seen, nothingNew)).toBe(false);
-    await expect(notifications(page)).not.toContainText(nothingNew);
-  });
-}
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await saved(page);
+  expect(await everSaid(seen, nothingNew)).toBe(false);
+  await expect(notifications(page)).not.toContainText(nothingNew);
+});
 
-test(`when the patterns find nothing and the model finds something, “${nothingNew}” is not shown after a reload, nor after the Accept that follows it`, async ({ page }) => {
+test(`when the patterns find nothing and the model finds something, “${nothingNew}” is not shown after a reload, nor after the approval that follows it`, async ({ page }) => {
   await openWithModel(page, { hits: { 0: [janeRoe] } });
   await openWithProfile(page, oneWordPdf);
   await runButton(page).click();
@@ -295,7 +272,7 @@ test(`when the patterns find nothing and the model finds something, “${nothing
   await page.reload();
   await expect(sectionRows(page, "Model")).toHaveText([/Jane Roe/]);
   const seen = await recordNotifications(page);
-  await accept(page, 1);
+  await approve(page, /1 value hidden/);
 
   await expect(findingsPanel(page)).toHaveCount(0);
   await saved(page);
@@ -304,14 +281,14 @@ test(`when the patterns find nothing and the model finds something, “${nothing
 });
 
 // The mirror case is the planning session's reading of the owner's, not the owner's words (11 December 2026).
-test(`when the patterns find something and the model finds nothing, “${nothingMore}” is not left in the message area after Accept`, async ({ page }) => {
+test(`when the patterns find something and the model finds nothing, “${nothingMore}” is not left in the message area after an approval`, async ({ page }) => {
   await openWithModel(page);
   await openWithProfile(page, cardPdf);
   const seen = await recordNotifications(page);
   await runButton(page).click();
   await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
 
-  await accept(page, 1);
+  await approve(page, /1 value hidden/);
 
   await expect(findingsPanel(page)).toHaveCount(0);
   await saved(page);
@@ -329,7 +306,7 @@ test("when neither stage finds anything, the message area says so in one line", 
   await expect(findingsPanel(page)).toHaveCount(0);
 });
 
-test("the model's line about the pages it did not read stays in the message area after Accept", async ({ page }) => {
+test("the model's line about the pages it did not read stays in the message area after an approval", async ({ page }) => {
   await openWithModel(page, { pages: { 4: "hold" } });
   await openWithProfile(page, pagesPdf);
   await runButton(page).click();
@@ -337,7 +314,7 @@ test("the model's line about the pages it did not read stays in the message area
   await stopButton(page).click();
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
 
-  await accept(page, 3);
+  await approve(page, /3 values hidden/);
 
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(notifications(page)).toContainText("The model did not read pages 5 to 12.");

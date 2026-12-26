@@ -52,6 +52,14 @@ parts into the published `SessionState`.
     with now, or `undefined`.
   - `SessionView`: `worker`, `settings`, `model` (the model's state) and
     `parts`, as the gate and selectors read them.
+- `settled.ts` (docs/designs/phased-workbench.md, section 6)
+  - `settledDocument(parts, document, project?)`: the document as it would be if
+    its open findings were settled now, itself with none open. Worked out once
+    for its record, its reviews, its lost marks and the hidden values.
+  - `settledIn(parts, id)`: the same for a document's id.
+  - `settledOn(parts, document, texts, options?)`: what the findings settle to
+    on page texts just read, with the stages that no longer read there: for an
+    approval, the preview and a new run.
 - `selectors.ts`
   - `sessionState(view, folder)`: the Session's part of the published state,
     including `can`, `proposals` (per joined document, from its
@@ -78,13 +86,13 @@ parts into the published `SessionState`.
 - The gate checks in order: closing (`session-closed`), an unknown document
   (`unknown-document`), found among every document; for `documents.remove`,
   then only whether an operation runs, the document's prepared files are not
-  read yet, or a run of Auto or a findings review is on it
+  read yet, or a run of Auto is on it
   (`remove-while-busy`, `gate.ts:removing`); for every other command, a document still being read
   (`still-reading`) for `add`, `mark`, `history`, `open`, `apply`, `approve`,
   `run`, the findings commands and `proposals.search` (docs/designs/ocr-and-images.md, T3 and T4), an update or prepared files not read yet
   (`busy-updating`), a run on a document that could not be prepared (its
-  reader error code), approval, another running operation, Auto mode (a run or
-  a findings review), for `approve` a search of the document still running
+  reader error code), approval, another running operation, Auto mode (a run, or
+  no findings review), for `approve` a search of the document still running
   (`search-running`) or a proposal it must answer (`proposals-open`,
   `gate.ts:answering`), an unreadable table of stand-ins for an apply in
   Pseudonymise, for `restore.text` and `restore.pdf`, and for `standIns.link`
@@ -128,27 +136,18 @@ parts into the published `SessionState`.
   no document open; its pseudonymised file is made the first time it is shown or downloaded, for
   the open document, from the version's marks placed again on the current
   text, kept, read back and recorded before it is handed over.
-- `history`, `open`, `apply`, `approve`, `findings.confirm`, `profile.set`
-  and `project.rename` are refused while an apply runs, documents are added or findings are
-  confirmed (`gate.ts:oneOperation`, `busy`); `documents.add` has its own codes
-  (`gate.ts:addRefused`). `findings.close` is refused only while findings are
-  confirmed (`gate.ts:running`), and with `findings.confirm` while a run is
-  going on its document (below).
+- `history`, `open`, `apply`, `approve`, `profile.set`
+  and `project.rename` are refused while an apply runs or documents are added
+  (`gate.ts:oneOperation`, `busy`); `documents.add` has its own codes
+  (`gate.ts:addRefused`).
 - One run at a time in a project: a second run is refused with
-  `busy-detecting`. Approving a document a run is going on is refused with
-  `busy-detecting`; on one with any stage's
-  findings review open, approving it and a new run are refused with
-  `findings-open` (`gate.ts:lockedByRun`). Its marks are changed at any time,
+  `busy-detecting`, and so is approving a document a run is going on
+  (`gate.ts:detecting`). Its marks are changed at any time,
   and a changed mark resolves the review's rows again (below); undo and redo
-  stop at the start of the run (`selectors.ts:nextStep`,
-  docs/designs/mark-during-review.md).
+  stop at the start of the run while it goes (`selectors.ts:nextStep`).
   Undo and redo of the review's own steps have a command of their own
   (`reviewHistory`, docs/designs/review-undo.md): taken during a run, refused
-  with `no-findings` when no review is open and with `busy-marking` while an
-  Accept is being marked (`gate.ts:running`).
-  `findings.confirm` and `findings.close`, which act on every stage's review of
-  the document, are refused with `busy-detecting` while a run is going on it,
-  and with `no-findings` when no review is open; `setTicked`, `setPlaces`, `setAllTicked`,
+  with `no-findings` when no review is open; `setTicked`, `setPlaces`, `setAllTicked`,
   `choose` and `setEdges` with `no-findings` when no review of their stage is
   open, and are taken during the run (`gate.ts:detecting`,
   docs/designs/model-stage.md, Technical Plan, section 8, and appendix C).
@@ -196,21 +195,27 @@ parts into the published `SessionState`.
 - Closing waits for the update, then ends the reading in order, taking the
   mark off the page in hand before it ends the OCR worker (T13).
 - Closing stops a run and ends the detection worker first; the run's hits are
-  lost. It ends the restore worker too, and every restored PDF it held. A confirm under way lands before the last save (`facade.ts:close`).
-- `findings.confirm` begins the operation `marking` with `findingsApplying`
-  before its first wait, then reads the stored page texts and tests every hit
-  of every open review against them with `textAnchor.ts:readsAt`. Each way out
-  ends the operation: one `findingsApplied` with the marks and visible places of every stage
-  whose hits still read (`model/settle.ts`), the lost marks they
-  replace and the rejected values, which ends every review; a review whose
-  hits no longer read is dropped with the notice `text-changed`, and when no
-  review's hits read, `findingsNotApplied` and `findingsClosed` end them all.
-  Missing stored texts start the update and leave every review open
-  (`effects/findings.ts:marking`). A fault while the marks are built ends the
-  operation too, with every review left open, and the confirm resolves with
-  `confirm-failed`; it never rejects (`effects/findings.ts:confirm`). The
-  reviews' stored files are deleted only once the project holding the marks
-  is saved.
+  lost. It ends the restore worker too, and every restored PDF it held (`facade.ts:close`).
+- An open findings review holds nothing back (docs/designs/phased-workbench.md,
+  slice 5). The gate judges approving, its lost marks and the proposals on what
+  the document would settle to (`gate.ts:versioning`, `answering`,
+  `selectors.ts:proposalsState`, `settled.ts`): a ticked finding answers a
+  proposal at the places it hides and stands for a lost mark whose text it marks
+  again; an unticked one does neither. `toApprove` counts the values and lost
+  places the same way, but while a run goes on the document, of its marks alone.
+- An approval settles the findings in its plan alone, on the page texts it just
+  read, and `approved` lands them and ends their reviews
+  (`effects/plan.ts:work`); a cancelled one leaves ticks, edges, merges and undo
+  as they were. The preview is written from the same (`effects/apply.ts`), also
+  while a run goes. Findings that no longer read in the texts are dropped with
+  the notice `text-changed`, and the approval, preview or run is refused with
+  `findings-dropped`; asked again it goes on without them.
+- A new run settles what an earlier one left open (`effects/detect.ts:run`,
+  `effects/findings.ts:settleBefore`), in this order: every refusal of a run;
+  one `findingsSettled`, which ends the reviews and the document's undo; the
+  save, whose failure refuses the run with `save-failed`; the gate once more;
+  both stages' hits and state files deleted; the start. With nothing to settle,
+  undo stays. So a run cut short never brings an earlier run's findings back.
 - While documents are prepared again for this build, `add`, `mark`, `history`,
   `open`, `apply`, `approve`, `confirm` and `addDocuments`
   and Auto mode's commands are refused with `busy-updating`
@@ -223,7 +228,8 @@ parts into the published `SessionState`.
   starts the update when the project was just migrated or any document's
   files are missing or damaged (`facade.ts:begin`). Closing waits for the
   update. It also starts reading every document's findings files at once, and
-  opens a document's stored findings review, or shows its stored notice, as
+  opens a document's stored findings review, or shows its stored notice (an
+  approved document's files are deleted instead), as
   its marks are placed, with its files already read, so no run can start on
   it before; a document the update prepares again, whichever command started
   the update, opens its review once that is done (`facade.ts:prepared`). No
@@ -235,14 +241,14 @@ parts into the published `SessionState`.
 - `history.undo` and `redo` act on the step `selectors.ts:nextStep` names, of
   the document's marks or of its open findings review
   (`effects/findings.ts:step`): undo takes the newest of the two histories'
-  steps, redo the one undone last. While a run goes on the document or a review
-  is open on it, they stop at the counter kept as the run started
+  steps, redo the one undone last. While a run goes on the document they stop at
+  the counter kept as the run started
   (`slices/undoOrder.ts`), and `DocumentDetection.earlierSteps` says whether
   steps to undo lie behind it. With no step to take they still ask the gate for
   `history` and return its refusal, or success, and change nothing
   (`facade.ts:openSession`, `step`).
-- An output is valid only while the open document, its edit count, the
-  appearance (by identity), the mode and, in Pseudonymise, the table's revision
+- An output is valid only while the open document, its edit count, its findings'
+  count (`slices/output.ts:reviewed`), the appearance (by identity), the mode and, in Pseudonymise, the table's revision
   match its tag, and the PDF worker has not stopped
   (`selectors.ts:validOutput`). `output.bytes` returns `stale-handle` otherwise
   (`facade.ts`, `output.bytes`). For a document made from an image file it
@@ -260,7 +266,9 @@ parts into the published `SessionState`.
   whose tag no longer matches is never shown or downloaded, and the file is
   made again (`effects/apply.ts:applyOutput`).
 - The Stand-ins tab's rows are worked out in Pseudonymise only, from each
-  document's marks without its lost ones (`model/stretches.ts:markedValues`).
+  document's marks without its lost ones (`model/stretches.ts:markedValues`),
+  its ticked findings' among them; while a run goes on it, from the values its
+  last file was made from.
   A stretch of marks that partly overlap takes the value `standIns.found` holds
   for it, by its place in the document's stretches, only while the document
   has as many stretches as then; otherwise it is left out
@@ -282,7 +290,7 @@ parts into the published `SessionState`.
   succeeds; a failed save dispatches `closeFailed` and keeps the Session open
   (`facade.ts:close`).
 - Each mark made from now on records its `source`: `manual` for a hand mark,
-  `pattern` or `model` for an Accept, `project` for Hide at the gate.
+  `pattern` or `model` for a finding that settled, `project` for Hide at the gate.
 - `marks.remove` takes a row away, every place of it, hidden or left visible; from slice 3 it adds no
   key to `shown`, so a value hidden in another document is proposed again. Keys already in `shown`
   still count as answers, and marking the value again takes the key off (`slices/marks.ts:withEdits`).

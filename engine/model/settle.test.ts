@@ -152,7 +152,7 @@ describe("settle", () => {
     expect(approvedText(texts, marks, [markOf(texts, 1, "Dana Whitlock")])).toEqual(["Dana ████████ signed.", "Ask ████████."]);
   });
 
-  test("after an Accept an approval of the same text adds nothing, also for a place no row held", () => {
+  test("after findings settle an approval of the same text adds nothing, also for a place no row held", () => {
     const texts = [line("Will Harper and Will met Hasan Rizvi Will.")];
     const hits = [hitOf(texts, "Will", 1)];
     const inside = [markOf(texts, 1, "Will Harper"), markOf(texts, 2, "Hasan Rizvi Will")];

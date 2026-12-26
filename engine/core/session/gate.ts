@@ -6,6 +6,7 @@ import { modelSpec } from "../../model/modelSpec";
 import { everyDocument, phaseOf, type DocumentId, type Settings } from "../../model/project";
 import { holdsApproval } from "../../model/proposals";
 import type { SessionParts } from "./slices";
+import { settledIn } from "./settled";
 import { proposalsIn } from "./slices/proposals";
 
 /** What the Session's gate and selectors read: the PDF worker's status, the settings, the model's state and the open Session's state. */
@@ -22,8 +23,7 @@ export interface SessionView {
  * a findings review is open on the document, when they act on its steps; `approve` is `approval.plan`, and
  * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries.
  * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`, `setAllTicked`,
- * `choose`, `setEdges` and `merge`, which act on one stage's review, and `confirmFindings`, `closeFindings`
- * and `dismissNotice` the other three: the first two act on every stage's review of a document.
+ * `choose`, `setEdges` and `merge`, which act on one stage's review, and `dismissNotice` the other.
  * `profile` is `profile.set` and `project.rename`, which change the project record alone.
  * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
@@ -49,8 +49,6 @@ type SessionCommand =
   | "run"
   | "stop"
   | "findings"
-  | "confirmFindings"
-  | "closeFindings"
   | "dismissNotice"
   | "profile"
   | "restore"
@@ -79,8 +77,6 @@ const waitsForUpdate = new Set<SessionCommand>([
   "run",
   "findings",
   "reviewHistory",
-  "confirmFindings",
-  "closeFindings",
   "dismissNotice",
   "profile",
   "search",
@@ -90,7 +86,7 @@ const waitsForUpdate = new Set<SessionCommand>([
   ...versionFiles,
 ]);
 /** Refused until the document's prepared files are read: approving lists what preparing it removed, and Auto mode reads its page texts. */
-const waitsForPrepared = new Set<SessionCommand>(["approve", "run", "findings", "reviewHistory", "confirmFindings", "closeFindings", "dismissNotice"]);
+const waitsForPrepared = new Set<SessionCommand>(["approve", "run", "findings", "reviewHistory", "dismissNotice"]);
 
 /**
  * Refused on a document still being read: it takes no part in the project's work until it joins
@@ -106,8 +102,6 @@ const needsJoined = new Set<SessionCommand>([
   "run",
   "findings",
   "reviewHistory",
-  "confirmFindings",
-  "closeFindings",
   "dismissNotice",
   "search",
   "answer",
@@ -119,15 +113,14 @@ const needsJoined = new Set<SessionCommand>([
 /** Refused while the PDF worker is starting or stopped. */
 const needsWorker = new Set<SessionCommand>(["history", "apply", "approve", ...versionFiles]);
 /** Refused while another operation runs, with the code each gives; `documents.add` has its own codes. */
-const oneOperation = new Set<SessionCommand>(["history", "open", "apply", "approve", "confirmFindings", "profile", "version", "discard", ...versionFiles]);
-const busy: Partial<Record<SessionState["operation"], ErrorCode>> = { applying: "busy-applying", adding: "busy-adding", marking: "busy-marking", joining: "busy-joining" };
+const oneOperation = new Set<SessionCommand>(["history", "open", "apply", "approve", "profile", "version", "discard", ...versionFiles]);
+const busy: Partial<Record<SessionState["operation"], ErrorCode>> = { applying: "busy-applying", adding: "busy-adding", joining: "busy-joining" };
 /** Why `documents.add` is refused while another operation runs; the app tells the user each of them. */
 const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
   planning: "add-while-approving",
   confirming: "add-while-approving",
   applying: "add-while-applying",
   adding: "busy-adding",
-  marking: "busy-marking",
   joining: "busy-joining",
 };
 /**
@@ -135,17 +128,9 @@ const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
  * command that changes the project or its findings, every other operation (`documents.add` with its
  * own code), and every write or showing of a file in the PDF worker, which writes the approval's.
  */
-const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "apply", "approve", "run", "confirmFindings", "closeFindings", "profile", "answer", "version", "discard", "findings", "reviewHistory", "dismissNotice", ...versionFiles]);
+const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "apply", "approve", "run", "profile", "answer", "version", "discard", "findings", "reviewHistory", "dismissNotice", ...versionFiles]);
 /** Refused on a document that has a version and no draft: its marks, ticks and runs wait for New version. */
-const waitsForDraft = new Set<SessionCommand>(["add", "mark", "history", "approve", "run", "findings", "reviewHistory", "confirmFindings", "closeFindings"]);
-/**
- * Refused on a document while a run is going on it, or while any stage's findings review is open
- * on it: a new run, and approval (docs/designs/mark-during-review.md, section 1). Undo and redo
- * stop at the start of the run instead (`selectors.ts:nextStep`).
- */
-const lockedByRun = new Set<SessionCommand>(["run", "approve"]);
-/** Refused on a document while a run is going on it: Accept and Close wait for the end of the run (docs/designs/model-stage.md, appendix C, C-2 and C-3). */
-const waitsForRun = new Set<SessionCommand>(["confirmFindings", "closeFindings"]);
+const waitsForDraft = new Set<SessionCommand>(["add", "mark", "history", "approve", "run", "findings", "reviewHistory"]);
 
 /** Why `command` is refused during an approval's hold. */
 function approving({ operation: { operation }, approval }: SessionView["parts"], command: SessionCommand): ErrorCode | undefined {
@@ -166,20 +151,22 @@ function approvedAlready({ record }: SessionView["parts"], command: SessionComma
 }
 
 /** Why approving needs more, or Discard waits: the document open, since the PDF worker writes its file, and no lost mark; Discard waits for a run on it. */
-function versioning({ documents, viewer, detection, record }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+function versioning(parts: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+  const { documents, viewer, detection } = parts;
   if (document === undefined) return undefined;
   if (command === "discard") return detection.get(document)?.run.state === "running" ? "busy-detecting" : undefined;
   if (command !== "approve") return undefined;
-  // A lost mark holds approving only while the document still has it: marked again, it is gone.
-  const marks = everyDocument(record.present.project).find(({ id }) => id === document)?.marks ?? [];
+  // A lost mark holds approving only while the document still has it: marked again, by hand or by a ticked finding, it is gone.
+  const marks = settledIn(parts, document)?.marks ?? [];
   if (documents.get(document)?.lost.some((lost) => marks.some(({ id }) => id === lost))) return "mark-lost";
   return viewer.handle?.document === document ? undefined : "stale-handle";
 }
 
 /**
- * Why `command` on `document` is refused by a run of Auto mode or by its findings reviews, open or
- * not: `findings` needs the review of `stage`; `reviewHistory`, Accept and Close need any stage's,
- * and only Accept and Close wait for the end of a run.
+ * Why `command` on `document` is refused by a run of Auto mode, or for want of a findings review:
+ * one run goes in a project at a time, and approving a document waits for the end of its own;
+ * `findings` needs the review of `stage`, and `reviewHistory` any stage's. Undo and redo stop at the
+ * start of the run instead (`selectors.ts:nextStep`).
  */
 function detecting(
   { detection, findings }: SessionView["parts"],
@@ -191,10 +178,9 @@ function detecting(
   if (command === "run" && [...detection.keys()].some(isRunning)) return "busy-detecting";
   if (document === undefined) return undefined;
   const reviews = findings.present.get(document);
-  if ((lockedByRun.has(command) || waitsForRun.has(command)) && isRunning(document)) return "busy-detecting";
-  if (lockedByRun.has(command) && reviews !== undefined) return "findings-open";
+  if (command === "approve" && isRunning(document)) return "busy-detecting";
   if (command === "findings") return stage !== undefined && reviews?.[stage] !== undefined ? undefined : "no-findings";
-  return (command === "reviewHistory" || waitsForRun.has(command)) && reviews === undefined ? "no-findings" : undefined;
+  return command === "reviewHistory" && reviews === undefined ? "no-findings" : undefined;
 }
 
 /** Why a run is refused for the model's state, when the settings ask for the model with at least one kind on (docs/designs/model-stage.md, Technical Plan, section 13). */
@@ -222,9 +208,6 @@ function preparing({ documents }: SessionView["parts"], command: SessionCommand,
 /** Why `command` is refused while another operation runs. */
 function running(command: SessionCommand, operation: SessionState["operation"]): ErrorCode | undefined {
   if (command === "addDocuments") return addRefused[operation];
-  // Closing a findings review is no operation, but it would end the one being confirmed, and an
-  // undo or redo in it would change what is being marked.
-  if (command === "closeFindings" || command === "reviewHistory") return operation === "marking" ? "busy-marking" : undefined;
   return oneOperation.has(command) ? busy[operation] : undefined;
 }
 
@@ -250,24 +233,24 @@ function needsTable({ mode, standIns }: SessionView["parts"], command: SessionCo
 
 /**
  * Why `document` is not removed now: an operation runs, its prepared files are not read yet, or a
- * run of Auto or a findings review is on it (docs/designs/ocr-and-images.md, T40). A reading is not
+ * run of Auto is on it (docs/designs/ocr-and-images.md, T40). A reading is not
  * an operation: a document being read is taken out of the queue.
  */
-function removing({ operation, documents, detection, findings }: SessionView["parts"], document: DocumentId | undefined): ErrorCode | undefined {
+function removing({ operation, documents, detection }: SessionView["parts"], document: DocumentId | undefined): ErrorCode | undefined {
   if (document === undefined) return undefined;
-  const busy = operation.operation !== "idle" || !documents.has(document) || detection.get(document)?.run.state === "running" || findings.present.has(document);
+  const busy = operation.operation !== "idle" || !documents.has(document) || detection.get(document)?.run.state === "running";
   return busy ? "remove-while-busy" : undefined;
 }
 
 /**
  * Why approving `document` is refused for its proposals: it is still being checked for the
  * project's hidden values, or one waits for an answer (docs/designs/phased-workbench.md, section 2).
+ * A ticked finding answers at the places it hides, an unticked one does not.
  */
-function answering({ record, proposals }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+function answering(parts: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
   if (command !== "approve" || document === undefined) return undefined;
-  const { project } = record.present;
-  const found = everyDocument(project).find(({ id }) => id === document);
-  const checked = found && proposalsIn(project, found, proposals);
+  const found = settledIn(parts, document);
+  const checked = found && proposalsIn(parts.record.present.project, found, parts.proposals);
   if (checked?.search === "searching") return "search-running";
   return checked !== undefined && holdsApproval(checked.values) ? "proposals-open" : undefined;
 }

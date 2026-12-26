@@ -108,20 +108,25 @@ downloaded meanwhile, and an approved one's download asks first in one line
 
 Marking by hand works all the while (docs/designs/mark-during-review.md): a
 found value whose places marks cover leaves Findings, and is back once they do
-not. Undo takes back the latest step, mark or review change, and stops at the
-start of the run; with earlier steps left it is disabled with
-`errors.ts:earlierStepsText` as its description and hover text.
+not. Undo takes back the latest step, mark or review change. While a run goes it
+stops at the start of the run; with earlier steps left it is disabled with
+`errors.ts:earlierStepsText` as its description and hover text. Once the run is
+over it reaches them again.
+
+There is one confirmation (docs/designs/phased-workbench.md, slice 5): Approve
+takes what Auto found with it, and the preview hides what is ticked. Findings
+stay open, to tick and change, until an approval or the next run settles them;
+the box above the list unticks them all. The band counts the values that will
+be hidden, in marks and ticked findings together (`SessionState.toApprove`).
 
 The model stage (docs/designs/model-stage.md, Technical Plan, section 13, and
-appendix C, "One review for a run"): the findings panel shows while any stage's
-review is open, or while a run that has a model stage goes on the document; a
-run of the pattern stage alone shows it only once its review opens. A review
-with no row stays until Accept or Close, which then ask nothing, and says
-"Everything Auto found is marked." once the run has ended
-(docs/designs/mark-during-review.md, section 2). A run has
+appendix C, "One review for a run"): the findings panel shows while a run that
+has a model stage goes on the document, and else while its reviews have a row
+or a section has a notice (`useFindings.ts:showsPanel`). A run that ends with
+nothing but values already listed shows no panel, and the message area says
+"Everything Auto found is already in Marks." (`Findings.nothingNew`). A run has
 one review: the panel lists the rows of every stage's review, a section per
-stage ("Patterns", then "Model") under a header that says where the stage is,
-with one Close and one Accept for them all, which wait for the end of the run.
+stage ("Patterns", then "Model") under a header that says where the stage is.
 The model's rows are added as each page is read, in the order of the document,
 and rows of both sections can be worked on during the run. A run of the
 pattern stage alone has no section headers. The message area shows no progress
@@ -130,8 +135,9 @@ stage's notice sits in its section while the panel shows. A screen reader is
 told, by a visually hidden live region in `ProjectView`
 (`Findings.announcement`), that a run started ("Auto is running on this
 document.") and that it ended ("Auto has finished: 23 findings to review.";
-"Auto has finished. Everything Auto found is marked." for an empty review,
-with the panel's lines, such as the pages not searched, between the two;
+"Auto has finished. Everything Auto found is already in Marks." for a panel with
+a notice and no row, with its lines, such as the pages not searched, between the
+two;
 "Auto has finished." when nothing waits, and nothing when the end left a line
 in the message area, which is read out). Each is said once: the region stays
 put as documents are opened. The words are `errors.ts:runAnnouncements`.
@@ -448,10 +454,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   in front can't be shown (its original is missing), "Making
   and checking the cleaned file…" (in Pseudonymise "the pseudonymised file")
   while an apply runs, the checked file's
-  line, how many findings of its open review are not accepted yet, ticked or
-  not ("23 findings are not accepted yet.", with each cleaned file made, each
-  time its pages come to the front and each Download, also of a kept file or
-  one with warnings; `useNotAccepted`, docs/designs/mark-during-review.md, section 5), a download that saved nothing, a failed save, a problem outside the
+  line, whose counts are of the marks the file was made from, the ticked
+  findings among them (`SessionState.writtenMarks`), a download that saved nothing, a failed save, a problem outside the
   project, the open document's marks still flagged new, after an approval that
   it landed ("Lease.pdf is approved."), the warnings of the check on its
   last file (`useWarnings`), and the reading's: each joined
@@ -472,13 +476,13 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   handles the pages show, with the place gone to last: `select` puts focus on
   its first handle, as the row's link does, `show` leaves focus where it
   is, for a click on the page, a step through its places or its cross taking
-  focus, and `deselect` selects none, for its cross pressed; `findings.confirm` and `close` for the document. For a
+  focus, and `deselect` selects none, for its cross pressed. For a
   dropped findings review's notice `findings.dismissNotice` (`DroppedNotice`).
   `messageLines` decides which lines about a stage's last run the message area
-  shows (none while the panel shows; one, the pattern stage's, when neither
+  shows (none while a review is open or the panel shows; one, the pattern stage's, when neither
   stage found anything), for both the message area and the end of a run's
-  announcement. It keeps the sentence for a refused Run, Confirm or
-  Close, and whether the popover must ask for a profile first.
+  announcement. It keeps the sentence for a refused Run or
+  merge, but for a save that failed, which has a message of its own, and whether the popover must ask for a profile first.
 - `useSelected`, `Selecting`, `SelectedFinding` (useSelected.ts): the mark or
   the finding selected, one state that `useFindings` and `useMarks` share, so
   selecting either lets go of the other. A click on neither, on a page or
@@ -496,8 +500,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   tab of what the step left selected comes forward, and with nothing selected
   the tab stays (`showSelected`). Making a mark leaves it too. `Workspace.tsx:SidePanel`
   keeps both panels in the page, the one behind `hidden`, and moves focus left
-  in that one to the heading of the one in front; a press of Accept
-  starts the marks panel afresh, so the marks accepted show.
+  in that one to the heading of the one in front.
 - `FindingsPanel` (FindingsPanel.tsx): the findings panel, under the Findings
   tab, its heading for screen readers only: a checkbox that ticks or unticks every row of every section,
   "Findings" and its count, then each section: its header (a heading, naming a
@@ -509,12 +512,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   bar over the rows says how many, with Merge, disabled with the reason as
   its description and hover text, and Clear, which puts focus on the heading;
   Escape in the panel clears the pick too, and a visually hidden live region
-  says each pick and the merge (docs/designs/merge-findings.md). Then Close and Accept, which never change their words or
-  size. While the run is going both are disabled, with "Auto is still running.
-  Wait for it to finish, or press Stop." as their description and hover text.
-  Each opens its dialog first, which counts the rows of every section, unless
-  there is no row; the
-  state's `can.confirm` and `can.close` enable them.
+  says each pick and the merge (docs/designs/merge-findings.md).
 - `FindingRow` (FindingRow.tsx): one finding: its tick, the value as found,
   a link that selects it and shows its edge handles, its type: with more than
   one candidate a picker (the candidates, nearest label first, then
@@ -539,22 +537,16 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   clears the pick. The pick is `useFindings`' own state, never the engine's.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
   asks one question, with Cancel focused, and another answer at the left end
-  of the buttons' row when it has one. `ConfirmFindingsDialog`,
-  `CloseFindingsDialog` and `UndoFindingsDialog` ask before a findings review
-  with rows is accepted or closed, or its marks undone, in the design's wording.
+  of the buttons' row when it has one.
   `RemoveDocumentDialog` (RemoveDocumentDialog.tsx) asks "Remove scan.pdf from
   this project?" with "Its marks go with it. This cannot be undone." and
-  Remove (docs/designs/ocr-and-images.md, section 16). The undo
-  dialog, "Undo Auto's marks?", has one line: the counts of the run's Accept,
-  such as "43 marks for 23 values.", and that the findings do not come back; for an Accept that made no mark it is "Undo Accept?". `ProjectView` opens it in place of
-  undoing when the state's `nextUndo` is a run's Accept, from the Undo button
-  and from the keys.
-- `namedStepOf`, `NamedStep`, `stepText`, `steppedText`, `showStepped`
+  Remove (docs/designs/ocr-and-images.md, section 16).
+- `stepText`, `steppedText`, `showStepped`
   (undoSteps.ts): the words of undo and redo, for steps on marks
   (docs/designs/mark-during-review.md, section 3), for answers to proposals
   ("hide Dana Whitlock", "keep Dana Whitlock visible", "hide 3 values"), and
   inside a findings
-  review (docs/designs/review-undo.md); a run's Accept has none. The Undo and
+  review (docs/designs/review-undo.md). The Undo and
   Redo buttons' hover text and description name the next step ("Undo: mark
   Jane Roe", "Undo: untick 7788 2211"); after each, a visually hidden live
   region in `ProjectView` says it ("Undone: mark Jane Roe"). The pages are brought to
@@ -662,8 +654,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   OCR worker ended (T17), or "Not read yet" while the queue is stopped; the words are
   part of its name. Tabs open joined documents only, and an add opens none of
   those still to be read (T4). The list marks a document with a run
-  going, "Auto is running" with a spinner, or else with a review that has
-  rows, "Findings to review" with a dot; the words are in the document's
+  going, "Auto is running" with a spinner; the words are in the document's
   button, so they are part of its name. Beside a document's state a label
   says how it stands against the values hidden in the other documents: "3 to
   check", or "Couldn't check" with a Try again button
@@ -981,7 +972,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   moves to it. Dismissing a message moves focus to the next message's first
   button, or else to the heading of the side panel in front
   (`Workspace.tsx:focusSidePanel`).
-  Once Confirm or Close takes the findings panel away, focus left with nowhere
+  Once the findings panel goes, as after an approval or a second run, focus left with nowhere
   to go moves to the marks panel's heading, so a screen reader names the
   panel now alone there; opening a document moves no focus
   (`Workspace.tsx:useFocusAfterFindings`).
@@ -1157,7 +1148,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - Local reads of the user's files: `File.arrayBuffer()` (incomingFiles.ts), and
   `webkitGetAsEntry` with `readEntries` (DropZone.tsx).
 - Labelling mode downloads `<name>.truth.json` through `download`
-  (`ProjectView.tsx:saveLabels`).
+  (`ProjectView.tsx:saveLabels`). It reads marks only: a value Auto found gets
+  a link id once it is a mark, after Approve and New version.
 - DOM: canvas drawing, IntersectionObserver, ResizeObserver, pointer capture,
   global keydown listeners (`useZoom.ts`, `useUndoKeys.ts`), a non-passive
   wheel listener on the pages pane (`useZoom.ts`), a `requestAnimationFrame` loop that

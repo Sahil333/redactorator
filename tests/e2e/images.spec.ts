@@ -33,7 +33,7 @@ import {
   storedPages,
   approveAndDownload,
 } from "./app";
-import { accept, chooseProfile, findingRows, openWithModel, runButton } from "./auto";
+import { chooseProfile, findingRows, openWithModel, runButton } from "./auto";
 import { test } from "./coverage";
 import { alterDecodedPixels, fakeOcrEngine, holdOcrLayer } from "./fakes";
 import { vectors, wordsOf } from "./leakVectors";
@@ -72,9 +72,8 @@ for (const journey of journeys) {
     await chooseProfile(page, []);
     await runButton(page).click();
     await expect(findingRows(page)).toHaveCount(1);
-    await accept(page, 1);
-    await expect(marks(page)).toContainText(entry.value);
     await approve(page, undefined);
+    await expect(marks(page)).toContainText(entry.value);
     await showCleaned(page);
     const output = await approveAndDownload(page);
 

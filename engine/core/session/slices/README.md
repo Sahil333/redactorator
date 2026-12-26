@@ -54,8 +54,7 @@ and the facade do that.
   first mark, a new mark's from the record and the others' from the marks
   before it (`editStep`); a `ProposalStep`, an answer to proposals: its
   answer, how many values, the value's text when it is one value with text,
-  and the first mark Hide made (`answerStep`); or `{ kind: "findings", run,
-  values, marks }`, the run's id and its Accept's counts.
+  and the first mark Hide made (`answerStep`).
 - `findings.ts`: `reviewKeeping`, the history of a document's findings
   reviews (docs/designs/review-undo.md): a snapshot is each open stage's
   `changes` (`ReviewEdits`), its tag the record's `ReviewStep`; `reviewUndo`
@@ -146,13 +145,13 @@ and the facade do that.
     page; `runEnded` sets it idle, unless it names the model stage as `next`,
     which then runs, on page 0 until `modelLoaded` moves it to page 1;
     `noticeSet` sets a stage's notice, which the next `runStarted` or
-    that stage's `noticeDismissed` clears. `findingsApplied` and
+    that stage's `noticeDismissed` clears. `findingsSettled`, `approved` and
     `findingsClosed` clear every notice of the document that says only that a
     stage read every page and found nothing: the run found something.
 - `findings.ts`
   - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold
-    them, how it ended and pages not searched, the user's changes by finding
+    them, the page texts they stand in with where each value stands (`SearchedText`), how it ended and pages not searched, the user's changes by finding
     key, the resolver's findings, and for the model stage what the pattern
     stage of its run owns (`owned`), which resolving it again leaves out.
   - `firstFindings`, `findings(part, change)`: `findingsOpened` opens a
@@ -160,8 +159,10 @@ and the facade do that.
     the pages read so far (`ended` absent until the stage ends);
     `findingChanged` merges each stage's change into the changes of each of
     its keys, `reviewRestored` sets each open stage's changes to those of an
-    undo or redo's snapshot, `findingsResolved` replaces its findings, and `findingsApplied` and
-    `findingsClosed` end the reviews of the stages they name, in one change.
+    undo or redo's snapshot, `findingsResolved` replaces its findings, `findingsClosed` ends the
+    reviews of the stages it names, and `findingsSettled` and `approved` every review of the document.
+  - `agreedReviews(reviews)`: the reviews as the user sees them, one tick for each place whichever
+    rows of either stage list it (`model/findings.ts:agreed`).
 - `standIns.ts` (docs/designs/pseudonyms-and-restore.md, Technical Plan,
   section 3)
   - `StandInsPart`: the project's `table` of stand-ins, or `"unreadable"`; its
@@ -185,19 +186,17 @@ and the facade do that.
   nor ends a history that has steps: an undoable change always returns a new
   part, even when the wrapped slice changed nothing, and so does one that ends
   a document's steps.
-- `markAdded` and `findingsApplied` also drop the lost marks they `replace`,
+- `markAdded` and `findingsSettled` also drop the lost marks they `replace`,
   which the facade and the findings effect work out: the document's lost marks
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
   CUJ 7). One `markAdded` carries every mark of a search's Mark all.
 - Only `markAdded`, `markRetyped`, `markRemoved`, `placesHidden` and `reachSet`, tagged `edit`,
-  `proposalsAnswered`, tagged `proposal`, and `findingsApplied` with marks or visible places,
-  tagged `findings` with its run's id and its counts, are undoable on the
+  and `proposalsAnswered`, tagged `proposal`, are undoable on the
   marks (`index.ts:marksKeeping`). `proposalsAnswered` with `"keep"` is
   undoable only in a document in review (`index.ts:answerStep`, by
   `marks.ts:answerKind`, which `marks.ts:answered` keeps it by too). `linked` is labelling data,
-  `findingsApplied` with neither only adds rejected values, and Keep visible
-  in a document not in review changes nothing a file is written from: none of
-  them is undone, counts as an edit or starts a draft
+  and Keep visible in a document not in review changes nothing a file is written
+  from: neither is undone, counts as an edit or starts a draft
   (`marks.ts:edited`, `marks.ts:answered`, `marks.ts:withEdits` with
   `kind: "note"`). So Keep visible leaves an approved document approved. Every
   edit of a document with no draft starts one, which begins with what the
@@ -219,10 +218,10 @@ and the facade do that.
   version's file is made or shown, and is an operation (`"applying"`) until
   `versionWritten`, which ends only that one. `approved` and
   `draftDiscarded` drop the document's kept preview file.
-- `findingsApplied` adds its marks and visible places. The marks reach every place, so a row that reached only here
-  reaches every place again (`model/places.ts:reachesHere`), and its `rejected` keys not yet in the
-  document's `rejected` list. An undo restores marks, visible places and `shown` only, so
-  rejected values stay rejected (`marks.ts:withEdits`).
+- `findingsSettled` adds its marks and visible places, and its `rejected` keys to the document's
+  list. The marks reach every place, so a row that reached only here reaches every place again
+  (`model/places.ts:reachesHere`). It ends the document's undo in both histories: an older step would
+  bring back marks without the settled ones.
 - An undoable change records a snapshot of the document's `marks`, `visible` and `shown`
   before it, or of its open reviews' changes, clears that document's redo in
   both histories, and keeps at most `HISTORY_LIMIT` (100) steps per document in
@@ -232,9 +231,7 @@ and the facade do that.
   keeps that step's snapshot and number: an edge moved letter by letter from
   the keyboard is one step. A
   `markSpread` amends every snapshot that holds its marks, so a mark and the
-  places it spread to are one step (`index.ts:marksKeeping`). A run's one Accept is
-  one `findingsApplied` for every stage's review, so one undo takes back the
-  marks of both stages (docs/designs/model-stage.md, appendix C, C-5).
+  places it spread to are one step (`index.ts:marksKeeping`).
 - Undo and redo reach the wrapped slice only as a `restored` change, or in a
   review a `reviewRestored` one, which sets the changes of each stage still
   open (`history.ts:step`). Restoring keeps each mark's current `linkId`
@@ -293,16 +290,17 @@ and the facade do that.
   `saveFailed` set `"saved"` and `"failed"`. `filing`, a findings file
   waiting to be written, sets `"saving"` too.
 - `operation` moves only on the changes listed in `operation.ts:operationAfter`
-  (for example `planned` to `"confirming"`, `applyStarted` to `"applying"`,
-  `findingsApplying` to `"marking"`, `findingsApplied` and
-  `findingsNotApplied` back to `"idle"`).
+  (for example `planned` to `"confirming"`, `applyStarted` to `"applying"`).
 - `profileSet` sets the project's profile, and `projectRenamed` its name.
   Neither is an edit: neither is undone, raises an edit counter or changes a
-  review state. They and `findingsApplied` change the project record, so they
+  review state. They and `findingsSettled` change the project record, so they
   are saved
   (`marks.ts:marks`, `operation.ts:changesRecord`).
   `closeStarted` sets `closing`; `closeFailed` clears it
   (`operation.ts:closingAfter`).
+- `reviewed` (`output.ts`) counts, per document, what its findings changed of a
+  file made from it: a tick, a type, an edge or a merge, the undo of one, a
+  review dropped, and a stage that ended; not a page read.
 - The output is dropped on `opening`, `applyStarted` and `updateStarted`,
   and on `reanchored` for its document (`output.ts:output`). A kept file
   outlasts `opening`, and goes on `updateStarted`, or `reanchored` for its

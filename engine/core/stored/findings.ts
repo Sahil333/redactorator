@@ -40,8 +40,13 @@ export const everyFindingsFile = (readerFolder: string, document: DocumentId, fo
   ...Object.values(modelFindingsFiles(readerFolder, document, format)),
 ];
 
-/** A document's findings files as this build reads them; each is undefined when it is missing, or this build can't read it. */
+/**
+ * A document's findings files as this build reads them; each is undefined when it is missing, or this
+ * build can't read it. `isUnreadable`: a review is stored whose hits, or whose ticks, can't be read,
+ * so it is not opened: its unticked values would come back ticked.
+ */
 export interface StoredFindings {
+  readonly isUnreadable: boolean;
   readonly hits: StoredHits | undefined;
   readonly state: FindingsState | undefined;
   readonly record: RunRecord | undefined;
@@ -57,12 +62,32 @@ export async function readParsed<T>(store: Store, path: string, parse: (text: st
   }
 }
 
-/** The hits file of `document` in `readerFolder`, when this build can read it. */
-export const readHits = (store: Store, readerFolder: string, document: DocumentId, format: FindingsFormat = "4"): Promise<StoredHits | undefined> =>
-  readParsed(store, findingsFiles(readerFolder, document, format).hits, parseHits);
+/** A stored file parsed: undefined when it is missing, "unreadable" when it is there and can't be read or doesn't parse. */
+type Stored<T> = T | "unreadable" | undefined;
+
+async function readStored<T>(store: Store, path: string, parse: (text: string) => T | undefined): Promise<Stored<T>> {
+  try {
+    const file = await store.read(path);
+    return file === undefined ? undefined : (parse(decoder.decode(file)) ?? "unreadable");
+  } catch {
+    return "unreadable";
+  }
+}
+
+/** The review of one stage's `files`: its hits as `parse` reads them, and its state. */
+export async function readReview<T extends object>(
+  store: Store,
+  files: { readonly hits: string; readonly state: string },
+  parse: (text: string) => T | undefined,
+): Promise<{ readonly hits: T | undefined; readonly state: FindingsState | undefined; readonly isUnreadable: boolean }> {
+  const [hits, state] = await Promise.all([readStored(store, files.hits, parse), readStored(store, files.state, parseState)]);
+  const isDropped = typeof state === "object" && state.kind === "dropped";
+  const isUnreadable = (hits === "unreadable" && !isDropped) || (hits !== undefined && state === "unreadable");
+  return { hits: hits === "unreadable" ? undefined : hits, state: state === "unreadable" ? undefined : state, isUnreadable };
+}
 
 export async function readFindings(store: Store, readerFolder: string, document: DocumentId): Promise<StoredFindings> {
   const files = findingsFiles(readerFolder, document);
-  const [hits, state, record] = await Promise.all([readHits(store, readerFolder, document), readParsed(store, files.state, parseState), readParsed(store, files.run, parseRun)]);
-  return { hits, state, record };
+  const [review, record] = await Promise.all([readReview(store, files, parseHits), readParsed(store, files.run, parseRun)]);
+  return { ...review, record };
 }

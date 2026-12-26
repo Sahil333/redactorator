@@ -220,16 +220,16 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   - `findingsFiles(readerFolder, document)`: the paths of a document's three
     findings files.
   - `readFindings(store, readerFolder, document)`: `StoredFindings`, each file
-    parsed, or undefined when it is missing, can't be read or doesn't parse;
-    `readHits` reads the hits file alone. Writes and removals go through the
+    parsed, or undefined when it is missing, can't be read or doesn't parse, and
+    `isUnreadable`: a review is stored whose hits or ticks can't be read
+    (`readReview`). Writes and removals go through the
     Session's save queue (`../session/effects/save.ts`).
   - `modelFindingsFiles(readerFolder, document)`: the paths of the model
     stage's three files; `everyFindingsFile(readerFolder, document)`: all six,
     which removing a document deletes.
 - `modelFindings.ts`
   - `readModelFindings(store, readerFolder, document)`: the model stage's
-    three files, read as `StoredModelFindings`, when a Session begins;
-    `readModelHits` reads the hits file alone.
+    three files, read as `StoredModelFindings`, when a Session begins.
 
 ## Invariants
 

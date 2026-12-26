@@ -5,7 +5,7 @@
 import { expect, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
-import { documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson } from "./app";
+import { approveButton, documentId, firstProject, fixturePath, inExplorer, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, show, storedJson } from "./app";
 import {
   chooseProfile,
   field,
@@ -105,7 +105,7 @@ test("while the model reads, its section's header says which page and the messag
   await expect(stopButton(page)).toBeVisible();
 });
 
-test("Stop while the model reads ends the run: the model's section keeps the rows of the pages read, with the notice for the rest, and Accept can be pressed", async ({ page }) => {
+test("Stop while the model reads ends the run: the model's section keeps the rows of the pages read, with the notice for the rest, and the document can be approved", async ({ page }) => {
   await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
@@ -122,7 +122,7 @@ test("Stop while the model reads ends the run: the model's section keeps the row
   await expect(sectionRows(page, "Model")).toHaveCount(1);
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
   await expect(section(page, "Patterns")).not.toContainText("did not read");
-  await expect(findingsPanel(page).getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
+  await expect(approveButton(page)).toBeEnabled();
   await expect.poll(() => modelWorkerRunning(page)).toBe(false);
 });
 
@@ -153,7 +153,7 @@ test("Stop during the pattern stage ends the run: no model stage starts", async 
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
 
-test("the run goes on while another document is open: there Auto is dimmed and names the document, marking by hand works, the documents list marks the run and then its review, and a screen reader is told each step once", async ({ page }) => {
+test("the run goes on while another document is open: there Auto is dimmed and names the document, marking by hand works, the documents list marks the run while it goes, and a screen reader is told each step once", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, pagesPdf, oneWordPdf);
   await chooseProfile(page, []);
@@ -171,12 +171,11 @@ test("the run goes on while another document is open: there Auto is dimmed and n
   await expect(notifications(page)).not.toContainText(why);
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(inExplorer(page, "auto-pages.pdf")).toHaveAccessibleName(/Auto is running$/);
-  await expect(inExplorer(page, "one-word.pdf")).not.toContainText(/Auto is running|Findings to review/);
+  await expect(inExplorer(page, "one-word.pdf")).not.toContainText("Auto is running");
   await markText(page, 1, janeRoe, "Person");
   await expect(marks(page)).toHaveCount(1);
   await model.release();
 
-  await expect(inExplorer(page, "auto-pages.pdf")).toHaveAccessibleName(/Findings to review$/);
   await expect(inExplorer(page, "auto-pages.pdf")).not.toContainText("Auto is running");
   await show(page, "auto-pages.pdf");
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
@@ -199,6 +198,5 @@ test("with “patterns only”, a run has the pattern stage alone: no model work
   await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeVisible();
   await expect(sectionHeaders(page)).toHaveCount(0);
   await expect(findingsPanel(page)).toContainText("1 finding");
-  await expect(inExplorer(page, "auto-card.pdf")).toHaveAccessibleName(/Findings to review$/);
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });

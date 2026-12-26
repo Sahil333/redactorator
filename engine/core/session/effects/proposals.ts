@@ -11,6 +11,7 @@ import { hiddenTextKeys, type TextPlace } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
+import { settledDocument } from "../settled";
 import { proposalsIn } from "../slices/proposals";
 import { documentReadings, findPlaces, type ReadingSource } from "./readings";
 
@@ -127,7 +128,7 @@ export function searcherOf({ source, view, allowed, dispatch, change }: Proposal
         const { record, proposals } = at.value.parts;
         const { project } = record.present;
         const found = everyDocument(project).find(({ id }) => id === document);
-        const open = found && proposalsIn(project, found, proposals);
+        const open = found && proposalsIn(project, settledDocument(at.value.parts, found), proposals);
         const values = new Map(open?.values.map((proposal) => [proposal.key, proposal]));
         const unique = [...new Set(keys)];
         const answered = unique.flatMap((key) => values.get(key) ?? []);

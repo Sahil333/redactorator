@@ -148,7 +148,7 @@ interface FoundValuesProps {
 
 /**
  * The open findings review's values on one page, drawn apart from the marks: the ticked places are
- * removed only once accepted. Those are outlined in dashes, the unticked ones thinly, and the place
+ * hidden in the preview and once approved. Those are outlined in dashes, the unticked ones thinly, and the place
  * last gone to is filled. They only draw: the page's surface takes the pointer for them
  * (usePointerMarking), and the keyboard reaches each cross by Tab.
  */

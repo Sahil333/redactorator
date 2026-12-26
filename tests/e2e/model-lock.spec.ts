@@ -1,10 +1,9 @@
-// Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and 13): a new run is
-// refused on a document while a run is going on it or a findings review is open on it, and so is
-// approving it. Marking by hand is not (docs/designs/mark-during-review.md), and undo stops at the
+// Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and 13): while a run is
+// going on a document, a new run and approving it are refused. Marking by hand is not
+// (docs/designs/mark-during-review.md), nor working on the rows found so far, and undo stops at the
 // start of the run, saying so when earlier steps are left. Each control the lock disables says why, as its description
 // and its hover text, and the message area says nothing of it (owner, 11 December 2026); nothing in
-// the top bar moves. Accept and Close wait for the end of the run, and say why, while the rows can
-// be worked on (appendix C, C-2 and C-3).
+// the top bar moves. Once the run is over its findings lock nothing (docs/designs/phased-workbench.md, slice 5).
 import { expect, type Locator, type Page } from "@playwright/test";
 import { approve, approveButton, fixturePath, janeRoe, markText, marks, notifications, oneWordPdf, openApp, openPdf, saved, show } from "./app";
 import { chooseProfile, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, statement, stopButton } from "./auto";
@@ -14,15 +13,9 @@ import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
 // Undo's description and hover text at the start of the run, with steps from before it left.
-const earlierSteps = "Earlier steps can be undone once the findings are accepted or closed.";
-// The other controls' description and hover text.
-const duringRun = {
-  approve: "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.",
-};
-const withReview = {
-  approve: "Accept or close this document's findings before you approve.",
-  auto: "Accept or close the findings first.",
-};
+const earlierSteps = "Earlier steps can be undone once Auto has finished.";
+// Approve's description and hover text.
+const duringRun = "Auto is still running. Wait for it to finish, or press Stop.";
 
 /** That `control`, named `name`, says `why` as its description and in its hover text, after its name when it has one there. */
 async function saysWhy(control: Locator, why: string, name?: string): Promise<void> {
@@ -32,7 +25,7 @@ async function saysWhy(control: Locator, why: string, name?: string): Promise<vo
 
 /** That the message area says none of the lock's sentences. */
 async function noLockLine(page: Page): Promise<void> {
-  await expect(notifications(page)).not.toContainText(/Auto is running|findings waiting|Accept or close/);
+  await expect(notifications(page)).not.toContainText(/Auto is (still )?running/);
 }
 
 /** A detection worker that loads any packs and never answers a page. */
@@ -55,6 +48,13 @@ async function toolsWork(page: Page): Promise<void> {
 }
 
 const undoButton = (page: Page) => banner(page).getByRole("button", { name: "Undo", exact: true });
+
+/** That Approve can be pressed, and gives no reason. */
+async function canApprove(page: Page): Promise<void> {
+  await expect(approveButton(page)).toBeEnabled();
+  await expect(approveButton(page)).toHaveAccessibleDescription("");
+  await expect(approveButton(page)).not.toHaveAttribute("title");
+}
 
 /** Where every control of the top bar is. */
 const placesOf = (page: Page) =>
@@ -84,7 +84,7 @@ test("during a run on the document, the marking tools work, undo stops before th
   await expect(undoButton(page)).toBeDisabled();
   await saysWhy(undoButton(page), earlierSteps, "Undo");
   await expect(approveButton(page)).toBeDisabled();
-  await saysWhy(approveButton(page), duringRun.approve);
+  await saysWhy(approveButton(page), duringRun);
   await noLockLine(page);
   expect(await placesOf(page)).toEqual(idle);
 
@@ -95,13 +95,11 @@ test("during a run on the document, the marking tools work, undo stops before th
   await expect(undoButton(page)).toBeEnabled();
   await expect(undoButton(page)).toHaveAccessibleDescription("mark Jane Roe");
   await expect(undoButton(page)).toHaveAttribute("title", "Undo: mark Jane Roe");
-  await expect(approveButton(page)).toBeEnabled();
-  await expect(approveButton(page)).toHaveAccessibleDescription("");
-  await expect(approveButton(page)).not.toHaveAttribute("title");
+  await canApprove(page);
   expect(await placesOf(page)).toEqual(idle);
 });
 
-test("with a findings review open, the marking tools work, Auto and Approve are disabled and say why, and undo, with no step at all, says nothing; closing it lifts the lock", async ({ page }) => {
+test("with findings open, the marking tools, Auto and Approve can all be used and give no reason, and undo, with no step at all, says nothing", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -110,28 +108,17 @@ test("with a findings review open, the marking tools work, Auto and Approve are 
 
   await runButton(page).click();
 
-  const panel = findingsPanel(page);
-  await expect(panel.getByRole("listitem")).toHaveCount(1);
+  await expect(findingsPanel(page).getByRole("listitem")).toHaveCount(1);
   await toolsWork(page);
   await expect(undoButton(page)).toBeDisabled();
   await expect(undoButton(page)).not.toHaveAttribute("aria-description");
   await expect(undoButton(page)).toHaveAttribute("title", "Undo");
-  await expect(runButton(page)).toBeDisabled();
-  await saysWhy(runButton(page), withReview.auto);
-  await expect(approveButton(page)).toBeDisabled();
-  await saysWhy(approveButton(page), withReview.approve);
-  await noLockLine(page);
-  expect(await placesOf(page)).toEqual(idle);
-
-  await panel.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
-
-  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(runButton(page)).toBeEnabled();
   await expect(runButton(page)).toHaveAccessibleDescription("");
   await expect(runButton(page)).not.toHaveAttribute("title");
-  await toolsWork(page);
-  await expect(approveButton(page)).toBeEnabled();
+  await canApprove(page);
+  await noLockLine(page);
+  expect(await placesOf(page)).toEqual(idle);
 });
 
 test("during a run on another document, Auto is disabled here and names that document as its description and hover text, not in the message area, and this document can still be marked and approved", async ({ page }) => {
@@ -156,22 +143,15 @@ test("during a run on another document, Auto is disabled here and names that doc
   await approve(page, undefined);
 });
 
-test("while the model reads, Accept and Close are refused and say why, the rows can still be ticked and the marking tools work, and Approve says why it waits, with nothing in the message area", async ({ page }) => {
+test("while the model reads, the rows can still be ticked and the marking tools work, and Approve says why it waits, with nothing in the message area", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 0: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await saved(page);
   const idle = await placesOf(page);
   await runButton(page).click();
-  const panel = findingsPanel(page);
   await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 1 of 1");
 
-  const waits = "Auto is still running. Wait for it to finish, or press Stop.";
-  for (const name of ["Close", "Accept"]) {
-    const button = panel.getByRole("button", { name, exact: true });
-    await expect(button).toBeDisabled();
-    await saysWhy(button, waits);
-  }
   const row = sectionRows(page, "Patterns").getByRole("checkbox");
   await row.uncheck();
   await expect(row).not.toBeChecked();
@@ -185,7 +165,7 @@ test("while the model reads, Accept and Close are refused and say why, the rows 
   await expect(undoButton(page)).toBeDisabled();
   await expect(undoButton(page)).not.toHaveAttribute("aria-description");
   await expect(approveButton(page)).toBeDisabled();
-  await saysWhy(approveButton(page), duringRun.approve);
+  await saysWhy(approveButton(page), duringRun);
   await noLockLine(page);
   await expect(notifications(page)).not.toContainText(/The model is reading|still running/);
   expect(await placesOf(page)).toEqual(idle);
@@ -193,10 +173,8 @@ test("while the model reads, Accept and Close are refused and say why, the rows 
   await model.release();
 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
-  await expect(panel.getByRole("button", { name: "Accept", exact: true })).toBeEnabled();
-  await expect(panel.getByRole("button", { name: "Close", exact: true })).toHaveAccessibleDescription("");
   await toolsWork(page);
-  await saysWhy(approveButton(page), withReview.approve);
+  await canApprove(page);
   await noLockLine(page);
   expect(await placesOf(page)).toEqual(idle);
 });
