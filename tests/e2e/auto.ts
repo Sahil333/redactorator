@@ -224,7 +224,7 @@ export async function accept(page: Page, findings: number): Promise<void> {
 }
 
 /** What the findings panel says while its review has no row. */
-export const everythingMarked = "Everything Auto found is marked.";
+export const everythingMarked = "Everything Auto found is already in Marks.";
 
 /** Ends an empty findings review with `button`, which asks nothing. */
 export async function endEmptyReview(page: Page, button: "Accept" | "Close"): Promise<void> {

@@ -1,14 +1,15 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { profilePacks, stages, type ModelRunRecord, type Profile, type RunRecord, type Stage } from "../../../model/detection";
+import { searchedPages } from "../../../model/edges";
 import type { DetectionErrorCode } from "../../../model/errors";
 import type { Hit } from "../../../model/findings";
-import { isPageIndex, type PageIndex } from "../../../model/geometry";
+import type { PageIndex } from "../../../model/geometry";
 import { modelKinds } from "../../../model/kinds";
 import { keyOf } from "../../../model/match";
 import { modelSpec, type KindId } from "../../../model/modelSpec";
 import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
-import type { Picture } from "../../../model/document";
+import type { PageText, Picture } from "../../../model/document";
 import type { DetectionClient } from "../../detect-client/client";
 import type { ModelClient } from "../../detect-client/modelClient";
 import { modelRunOf, type EndedModel, type ModelHits } from "../../formats/modelFindings";
@@ -16,7 +17,7 @@ import { pagesWithPictures, readOcrPages, unreadOf, type PagesNotRead } from "..
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { FindingsReview } from "./findings";
-import { storedReading, workerChars, type ReadingSource } from "./readings";
+import { storedReading, type ReadingSource } from "./readings";
 
 /**
  * What a run of Auto mode uses: the Session's gate, its project's stored page texts, how changes
@@ -59,11 +60,11 @@ const checkedAfter = new Set<DetectionErrorCode>(["model-missing", "model-damage
  * `document`'s page texts as this build stored them, each page as the characters the client
  * sends, and its pictures. Missing or damaged texts start the update that prepares the document again.
  */
-async function storedPages(source: ReadingSource, document: ProjectDocument): Promise<Result<{ readonly pages: Pages; readonly pictures: readonly (readonly Picture[])[] }>> {
+async function storedPages(source: ReadingSource, document: ProjectDocument): Promise<Result<{ readonly texts: readonly PageText[]; readonly pages: Pages; readonly pictures: readonly (readonly Picture[])[] }>> {
   const read = await storedReading(source, document);
   if (read.ok) {
-    const pages = read.value.pages.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : []));
-    return { ok: true, value: { pages, pictures: read.value.pictures ?? [] } };
+    const { pages: texts, pictures = [] } = read.value;
+    return { ok: true, value: { texts, pages: searchedPages(texts), pictures } };
   }
   if (read.error.code === "busy-updating") source.unavailable();
   return read;
@@ -205,12 +206,12 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
   }
 
   /** One run: the pattern stage, then the model stage when `kinds` is given and the pattern stage finished. */
-  async function search(document: DocumentId, profile: Profile, pages: Pages, kinds: readonly KindId[] | undefined, unread: PagesNotRead): Promise<void> {
+  async function search(document: DocumentId, profile: Profile, { texts, pages }: { readonly texts: readonly PageText[]; readonly pages: Pages }, kinds: readonly KindId[] | undefined, unread: PagesNotRead): Promise<void> {
     const run: Going = { document, run: crypto.randomUUID(), unread, stopping: Promise.withResolvers(), stage: "patterns", stopped: false };
     going = run;
     const has: readonly Stage[] = kinds === undefined ? ["patterns"] : stages;
     dispatch({ type: "runStarted", document, stage: "patterns", run: run.run, pages: pages.length, stages: has });
-    findings.started(document);
+    findings.started(document, texts);
     const { record, hits } = await patterns(document, run.run, profile, pages);
     const next = kinds !== undefined && record.ended === "finished" && !run.stopped ? "model" : undefined;
     dispatch(next === undefined ? { type: "runEnded", document, stage: "patterns", record, unread } : { type: "runEnded", document, stage: "patterns", record, next });
@@ -245,7 +246,7 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
       // The settings are read once, at the press: a change during the run does not affect it.
       const { settings } = again.value;
       const kinds = alone === undefined ? modelKinds(modelSpec, settings) : undefined;
-      underWay = search(document, chosen, stored.value.pages, kinds, unread);
+      underWay = search(document, chosen, stored.value, kinds, unread);
       return done;
     },
     stop(document) {

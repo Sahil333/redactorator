@@ -57,7 +57,7 @@ const earlierSteps = "Earlier steps can be undone once the findings are accepted
 const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
 const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
-const tickOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("checkbox");
+const tickOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("checkbox").first();
 const linkOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("link", { name: text, exact: true });
 const tickAll = (page: Page): Locator => findingsPanel(page).getByRole("checkbox", { name: "All findings", exact: true });
 
@@ -144,7 +144,7 @@ test("the cross on the page is a step too; its undo selects the row at its first
   await found.hover(throughSurface);
   await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click(throughSurface);
   await expect(tickOf(page, account)).not.toBeChecked();
-  await expect(found).toHaveCount(0);
+  await expect(found).not.toHaveAttribute("data-finding");
   await linkOf(page, member).click();
   await expect(linkOf(page, member)).toHaveAttribute("aria-current", "true");
 
@@ -152,7 +152,7 @@ test("the cross on the page is a step too; its undo selects the row at its first
   await expect(tickOf(page, account)).toBeChecked();
   await expect(linkOf(page, account)).toHaveAttribute("aria-current", "true");
   await expect(rowOf(page, account)).toContainText("Place 1 of 3");
-  await expect(found).toHaveCount(1);
+  await expect(found).toHaveAttribute("data-finding");
   await expect(undoButton(page)).toBeDisabled();
 });
 

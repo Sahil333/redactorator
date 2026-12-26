@@ -1,7 +1,7 @@
 // Pure functions over a page's text model, shared by the UI and the worker so a
 // text mark is boxed the same way on screen and in the file.
 import type { PageText } from "./document";
-import type { Box } from "./geometry";
+import { isPageIndex, type Box, type PageIndex } from "./geometry";
 
 const min = <T extends number>(a: T, b: T): T => (a < b ? a : b);
 const max = <T extends number>(a: T, b: T): T => (a > b ? a : b);
@@ -93,3 +93,18 @@ export function wordAt(text: PageText, offset: number): readonly [number, number
   while (isWordChar(text, end)) end++;
   return [start, end];
 }
+
+/** A document's page texts by page. */
+export const textsByPage = (texts: readonly PageText[]): ReadonlyMap<PageIndex, PageText> =>
+  new Map(texts.flatMap((text, index) => (isPageIndex(index) ? [[index, text] as const] : [])));
+
+/**
+ * A page's characters as the detection worker takes them: one per `PageText.chars` entry, in
+ * order, so a hit's indexes are the page's own; "\n" where the character has no box, else its
+ * `c`. The worker reads a hit's `text` with `rangeText`, which reads a boxless character as a
+ * space, so it equals `rangeText` over the stored page, the test a stored hit must pass later.
+ */
+export const workerChars = ({ chars }: PageText): string[] => chars.map(({ c, box }) => (box === undefined ? "\n" : c));
+
+/** A page's characters as the approval's search reads them: each character's own `c`, one per `PageText.chars` entry. */
+export const searchChars = ({ chars }: PageText): string[] => chars.map(({ c }) => c);

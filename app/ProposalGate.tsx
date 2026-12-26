@@ -7,7 +7,7 @@ import { markTypeLabel } from "../engine/model/markTypes";
 import type { Proposal, ProposalAnswer } from "../engine/model/proposals";
 import { plural } from "./marks";
 import { pageFrameId } from "./pageGeometry";
-import { PlacesCount, PlaceSteps } from "./PlaceSteps";
+import { PlaceArrows } from "./PlaceTicks";
 import { samePlace, type ProposedStep } from "./ProposedPlaces";
 import { groupByType, TypeGroups, useFolded } from "./TypeGroups";
 
@@ -94,11 +94,11 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
         {first?.kind === "box" && page !== undefined ? <ImagePart image={pageImages.get(page)} box={first.box} pageWidth={pages[page]?.width ?? 1} /> : name}
       </button>
       <div className="flex items-center text-xs text-ink-muted">
-        <span className="min-h-6 leading-6">
-          {type} · <PlacesCount count={proposal.places.length} at={at} />
+        <span className="min-h-6 min-w-0 truncate leading-6">
+          {type} · {plural(proposal.places.length, "place")}
           {proposal.hideOnly && ` · ${words.partly}`}
         </span>
-        <PlaceSteps name={name} count={proposal.places.length} at={at} page={shownPlace && firstPage(shownPlace)} onStep={onStep} />
+        <PlaceArrows name={name} count={proposal.places.length} at={at} page={shownPlace && firstPage(shownPlace)} onStep={onStep} />
       </div>
       <div className="mt-1 flex items-center gap-1.5">
         <button

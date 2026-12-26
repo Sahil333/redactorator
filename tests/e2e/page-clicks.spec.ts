@@ -343,7 +343,7 @@ test("a click on a found value on the page selects its row at that place, withou
   await expect(page.locator("[role=slider]:focus")).toHaveCount(0);
 });
 
-test("the cross above a found value unticks its row, every place of it, and the value leaves the page until its row ticks it again", async ({ page }) => {
+test("the cross above a found value unticks its row, every place of it, and leaves its places outlined thinly, each with a tick", async ({ page }) => {
   await accountReview(page);
   const tick = findingRows(page).getByRole("checkbox");
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
@@ -356,11 +356,12 @@ test("the cross above a found value unticks its row, every place of it, and the 
   await expectAtEnd(untick.first(), foundAt(page, 0));
   await untick.first().click(throughSurface);
   await expect(tick).not.toBeChecked();
-  // No outline, no cross and nothing to click: an unticked value is not on the page.
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
-  await expect(page.locator("#page-1 [data-place-cross]")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: `Tick ${account}`, exact: true })).toHaveCount(0);
+  await expect(page.locator("#page-1 [data-unticked]")).toHaveCount(3);
+  await expect(untick).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Tick ${account}`, exact: true })).toHaveCount(3);
 
+  await page.mouse.move(0, 0);
   await tick.check();
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(3);
   await expect(untick).toHaveCount(3);
@@ -446,14 +447,15 @@ test("a selected found value's cross hides while an edge moves by the keyboard, 
   await expect(untick).toHaveCSS("opacity", "1", { timeout: 1000 });
 });
 
-test("an unticked finding's row, selected, shows its edge handles on the page, and nothing else of it", async ({ page }) => {
+test("an unticked finding's row, selected, shows its edge handles on the page, and a tick at each place", async ({ page }) => {
   await accountReview(page);
   await findingRows(page).getByRole("checkbox").uncheck();
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
   await findingRows(page).getByRole("link", { name: account, exact: true }).click();
   await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toBeVisible();
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(0);
-  await expect(page.locator("#page-1 [data-place-cross]")).toHaveCount(0);
+  await expect(page.locator("#page-1 [data-place-cross]")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: `Tick ${account}`, exact: true }).first()).toHaveCSS("opacity", "1");
 });
 
 test("a found value unticked from its row under the pointer, which then moves away, comes back ticked with its crosses hidden", async ({ page }) => {
@@ -750,7 +752,7 @@ test("with Draw box, a box can start on a found value and on its cross, and a cl
   await expect(findingRows(page).getByRole("link", { name: account, exact: true })).toHaveAttribute("aria-current", "true");
 });
 
-test("with Select text, a drag that starts on a found value's cross selects text; a click that moves a pixel or two presses it, and a double-click presses it once", async ({ page }) => {
+test("with Select text, a drag that starts on a found value's cross selects text; a click that moves a pixel or two presses it, and a double-click unticks and ticks it again", async ({ page }) => {
   await accountReview(page);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true });
   const tick = findingRows(page).getByRole("checkbox");
@@ -780,7 +782,7 @@ test("with Select text, a drag that starts on a found value's cross selects text
 
   await tick.check();
   await page.mouse.dblclick(...(await overCross()));
-  await expect(tick).not.toBeChecked();
+  await expect(tick).toBeChecked();
   await expect(picker(page)).toHaveCount(0);
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
@@ -18,6 +18,7 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, DocumentProposals } from "../engine/api/state";
 import { useProposed, type ProposedStep } from "./ProposedPlaces";
 import { ProposalGate } from "./ProposalGate";
+import type { PageTexts } from "./FindingPlaces";
 import { FindingsPanel } from "./FindingsPanel";
 import { PanelTabs } from "./PanelTabs";
 import { NewMarksStrip } from "./NewMarks";
@@ -264,12 +265,13 @@ function MarksPanelHead({ cleaned, review, marks, pageImages, pages, step }: {
 }
 
 /** The findings panel and the two tabs, Findings and Marks, while a findings review is open or a run with a model stage goes. */
-function FindingsSide({ panel, tabs, marks, cleaned, onAccept }: {
+function FindingsSide({ panel, tabs, marks, cleaned, onAccept, reading }: {
   readonly panel: NonNullable<WorkspaceProps["panel"]>;
   readonly tabs: WorkspaceProps["tabs"];
   readonly marks: WorkspaceProps["marks"];
   readonly cleaned: boolean;
   readonly onAccept: () => void;
+  readonly reading: PageTexts;
 }) {
   return (
     <>
@@ -282,6 +284,7 @@ function FindingsSide({ panel, tabs, marks, cleaned, onAccept }: {
       />
       <FindingsPanel
         id={FINDINGS_PANEL_ID}
+        {...reading}
         behind={tabs.front !== "findings"}
         panel={panel}
         typeOptions={marks.typeOptions}
@@ -291,9 +294,6 @@ function FindingsSide({ panel, tabs, marks, cleaned, onAccept }: {
     </>
   );
 }
-
-/** The text of the pages read so far, and what asks for another's. */
-type PageTexts = Pick<ComponentProps<typeof MarksPanel>, "texts" | "onNeedText">;
 
 /** The marks panel, with the gate and the new marks strip under its heading. */
 function MarksSide({ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, front, pages, reading }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling" | "approved"> & {
@@ -369,7 +369,7 @@ function SidePanel({
     <>
       <Splitter label={label} panel={SIDE_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
       <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.marks }}>
-        {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} onAccept={() => setAccepts((count) => count + 1)} />}
+        {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} reading={reading} onAccept={() => setAccepts((count) => count + 1)} />}
         <MarksSide key={accepts} {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, reading }} front={front} pages={handle.pages} />
       </div>
     </>

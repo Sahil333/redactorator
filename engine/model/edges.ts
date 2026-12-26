@@ -3,9 +3,11 @@
 // places of one value can be written with different separators. Each place's span is its place as
 // found with the row's moves applied in order, each where its text lies just beyond (adds) or just
 // inside (removes) that edge of the span; a place a move does not fit keeps its span.
+import type { PageText } from "./document";
 import type { EdgeMove, FindingPlace, Hit } from "./findings";
-import type { PageIndex } from "./geometry";
+import { isPageIndex, type PageIndex } from "./geometry";
 import { isJoiner, letterOrDigit, normalise } from "./match";
+import { workerChars } from "./pageText";
 import type { TextView } from "./textView";
 
 /** The page's characters, as the detection worker read them, their normalised view, and where each character's part of the view starts. */
@@ -100,6 +102,13 @@ export function pagesHolding(hits: readonly Hit[], pages: readonly { readonly in
   const holding = new Set(hits.map(({ page }) => page));
   return new Map(pages.flatMap(({ index, chars }) => (holding.has(index) ? [[index, chars] as const] : [])));
 }
+
+/** A document's pages as the detection worker read them, one page each. */
+export const searchedPages = (texts: readonly PageText[]): { readonly index: PageIndex; readonly chars: readonly string[] }[] =>
+  texts.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : []));
+
+/** `pagesHolding` over a document's page texts. */
+export const edgePagesOf = (hits: readonly Hit[], texts: readonly PageText[]): ReadonlyMap<PageIndex, readonly string[]> => pagesHolding(hits, searchedPages(texts));
 
 /**
  * The moves of one edge from `from` to `to`, two when it crosses `pivot`, the edge of the value

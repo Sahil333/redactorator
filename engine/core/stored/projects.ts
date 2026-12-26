@@ -6,11 +6,13 @@
 // still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3), but for a
 // removed document's, which go from this build's tag folder (docs/designs/ocr-and-images.md, T40).
 import { imageFiles, isReaderTag, type ImageFormat, type PageText, type PlacedImage, type Reading, type ReaderTag, type RemovalKind } from "../../model/document";
-import type { PageIndex } from "../../model/geometry";
-import { isPageIndex } from "../../model/geometry";
 import type { Mark } from "../../model/marks";
 import { modelsFolder } from "../../model/modelFiles";
-import { migratePieces } from "../../model/textAnchor";
+import type { Stage } from "../../model/detection";
+import type { DroppedReason, FindingChange } from "../../model/findings";
+import { textsByPage } from "../../model/pageText";
+import { askedHere, settle, withSettled, type StageFindings } from "../../model/settle";
+import { lostPieces, migratePieces } from "../../model/textAnchor";
 import {
   imagesJson,
   parseImages,
@@ -28,6 +30,7 @@ import {
 import {
   defaultSettings,
   everyDocument,
+  phaseOf,
   RECORDS_FOLDER,
   withDraft,
   type DocumentId,
@@ -40,9 +43,9 @@ import type { Refusal } from "../../api/errors";
 import type { LockPort } from "../ports";
 import { sha256 } from "../hash";
 import type { Store } from "../../storage/store";
-import { parseState, stateJson } from "../formats/findings";
-import { everyFindingsFile, findingsFiles, modelFindingsFiles, readHits, readParsed, type FindingsFormat } from "./findings";
-import { readModelHits } from "./modelFindings";
+import { parseHits, parseState, stateJson, type FindingsState } from "../formats/findings";
+import { everyFindingsFile, findingsFiles, modelFindingsFiles, readParsed, type FindingsFormat } from "./findings";
+import { modelHitsJson, parseModelHits } from "../formats/modelFindings";
 
 const SETTINGS_FILE = `${RECORDS_FOLDER}/settings.json`;
 /**
@@ -201,24 +204,71 @@ export async function storedRecord(store: Store, folder: string): Promise<Projec
 /** Writes the project's record, `project-4.json`, as last written by this build; no `project.json` is written again. */
 export const saveProject = (store: Store, { folder, project }: StoredProject, tag: ReaderTag): Promise<void> => store.write(record4File(folder), project4Json(project, tag));
 
-/** Each page's text a document's record at `source` holds, by page; undefined when it is missing or damaged. */
-async function oldTexts(store: Store, folder: string, source: ProjectSource, document: ProjectDocument): Promise<ReadonlyMap<PageIndex, PageText> | undefined> {
+/** Each page's text a document's record at `source` holds; undefined when it is missing or damaged. */
+async function oldTexts(store: Store, folder: string, source: ProjectSource, document: ProjectDocument): Promise<readonly PageText[] | undefined> {
   const file = await store.read(textFile(folder, source, document.id));
   const stored = file === undefined ? undefined : parseTexts(decoder.decode(file), document.pages);
-  if (stored === undefined || typeof stored === "string") return undefined;
-  return new Map(stored.pages.flatMap((text, index) => (isPageIndex(index) ? [[index, text] as const] : [])));
+  return stored === undefined || typeof stored === "string" ? undefined : stored.pages;
 }
 
-const dropped = stateJson({ kind: "dropped", reason: "reader-changed" });
+/** The file at `path` parsed: undefined when there is none, "damaged" when it doesn't parse. A read that fails throws, so the update stops, to be tried again. */
+async function readWhole<T>(store: Store, path: string, parse: (text: string) => T | undefined): Promise<T | "damaged" | undefined> {
+  const file = await store.read(path);
+  return file === undefined ? undefined : (parse(decoder.decode(file)) ?? "damaged");
+}
+
+/** The user's changes in a stored review: none of another run's, so unticks never carry into a run the user didn't review. */
+const changesOf = (state: FindingsState | "damaged" | undefined, run: string): ReadonlyMap<string, FindingChange> => (typeof state === "object" && state.kind === "open" && state.run === run ? state.changes : new Map());
 
 /**
- * Leaves in `own`, a reader folder, only the notice that a reader change dropped `document`'s
- * findings, for each stage whose hits `other` holds in `format`: its positions belong to another reader.
+ * `document` with its open findings settled, as an update to this build's reader takes the project
+ * over (docs/designs/phased-workbench.md, section 6): those the reader folder `other` holds in
+ * `format`, on the text that reader stored, which `texts` reads only when there are some. A document
+ * that settles anything gets a draft. A stage whose findings, ticks or text can't be read leaves its notice in `own`, this build's folder,
+ * which keeps no other findings file of the document; a model stage the update cut off leaves its
+ * record of the pages it read, so its own notice still says which it did not. `other`'s files stay,
+ * so an update cut short, as by a read that fails, settles again.
  */
-async function droppedFindings(store: Store, other: string, own: string, document: DocumentId, format: FindingsFormat): Promise<void> {
-  await Promise.all(everyFindingsFile(own, document).map((path) => store.remove(path)));
-  if ((await readHits(store, other, document, format)) !== undefined) await store.write(findingsFiles(own, document).state, dropped);
-  if ((await readModelHits(store, other, document, format)) !== undefined) await store.write(modelFindingsFiles(own, document).state, dropped);
+async function withFindingsSettled(
+  store: Store,
+  project: Project,
+  document: ProjectDocument,
+  { other, own, format, texts: read }: { readonly other: string; readonly own: string; readonly format: FindingsFormat; readonly texts: () => Promise<readonly PageText[] | undefined> },
+): Promise<ProjectDocument> {
+  await Promise.all(everyFindingsFile(own, document.id).map((path) => store.remove(path)));
+  // An approved document's were left behind by a tab that closed after the approval: settling them would change it. A first
+  // run's draft may not be stored yet, so a document with no draft and no version settles.
+  if (phaseOf(document) === "approved") return document;
+  const from = { patterns: findingsFiles(other, document.id, format), model: modelFindingsFiles(other, document.id, format) };
+  const [hits, state, modelHits, modelState] = await Promise.all([
+    readWhole(store, from.patterns.hits, parseHits),
+    readWhole(store, from.patterns.state, parseState),
+    readWhole(store, from.model.hits, parseModelHits),
+    readWhole(store, from.model.state, parseState),
+  ]);
+  if (hits === undefined && modelHits === undefined) return document;
+  const into = { patterns: findingsFiles(own, document.id), model: modelFindingsFiles(own, document.id) };
+  const dropped = (stage: Stage, reason: DroppedReason) => store.write(into[stage].state, stateJson({ kind: "dropped", reason }));
+  // A review whose ticks can't be read is not settled: its unticked values would be hidden.
+  const open: StageFindings[] = [];
+  if (hits === "damaged" || (hits !== undefined && state === "damaged")) await dropped("patterns", "reader-changed");
+  else if (hits !== undefined) open.push({ stage: "patterns", hits: hits.hits, changes: changesOf(state, hits.run) });
+  if (modelHits === "damaged" || (modelHits !== undefined && modelState === "damaged")) await dropped("model", "reader-changed");
+  else if (modelHits !== undefined) open.push({ stage: "model", hits: modelHits.hits, changes: changesOf(modelState, modelHits.run), owned: modelHits.owned });
+  if (open.length === 0) return document;
+  const texts = await read();
+  if (texts === undefined) {
+    for (const { stage } of open) await dropped(stage, "reader-changed");
+    return document;
+  }
+  const pages = textsByPage(texts);
+  const isLost = ({ target }: Mark) => target.kind === "text" && lostPieces(target, pages).length > 0;
+  const lost = new Set([...document.marks, ...document.visible].filter(isLost).map(({ id }) => id));
+  const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, rejected: document.rejected, lost, asked: askedHere(project, document) });
+  for (const stage of settled.unreadable) await dropped(stage, "text-changed");
+  if (typeof modelHits === "object" && modelHits.ended === undefined && open.some(({ stage }) => stage === "model") && !settled.unreadable.includes("model")) await store.write(into.model.hits, modelHitsJson({ ...modelHits, hits: [] }));
+  if (settled.marks.length + settled.visible.length + settled.rejected.length === 0) return document;
+  return withSettled(withDraft(document), settled);
 }
 
 /** Copies `document`'s format-3 findings files in `readerFolder` to format 4's names, each missing one removed there; whether a review is open among them. */
@@ -238,7 +288,7 @@ async function copiedFindings(store: Store, readerFolder: string, document: Docu
 /**
  * Takes a format-3 project over to format 4 (docs/designs/phased-workbench.md, section 10), before
  * any other write: fills in the letters its marks lack from the older stored text, copies its open
- * findings to format 4's names, or, from another reader, leaves the notice that they were dropped,
+ * findings to format 4's names, or, from another reader, settles them on that text,
  * and writes `project-4.json` last. A document with findings open is a first draft too. A copy
  * made earlier, while that file was absent, is made afresh.
  */
@@ -247,9 +297,10 @@ async function takeOver(store: Store, { folder, project }: ReadProject, source: 
   const documents = await Promise.all(
     everyDocument(project).map(async (document): Promise<ProjectDocument> => {
       if (source !== tag) {
-        await droppedFindings(store, recordsIn(folder, source), own, document.id, "3");
         const texts = await oldTexts(store, folder, source, document);
-        return { ...document, marks: document.marks.map((mark): Mark => (mark.target.kind === "text" ? { ...mark, target: migratePieces(mark.target, texts) } : mark)) };
+        const pages = texts && textsByPage(texts);
+        const migrated = { ...document, marks: document.marks.map((mark): Mark => (mark.target.kind === "text" ? { ...mark, target: migratePieces(mark.target, pages) } : mark)) };
+        return withFindingsSettled(store, project, migrated, { other: recordsIn(folder, source), own, format: "3", texts: () => Promise.resolve(texts) });
       }
       // A document with findings open is a first draft too.
       return (await copiedFindings(store, own, document.id)) ? withDraft(document) : document;
@@ -258,6 +309,16 @@ async function takeOver(store: Store, { folder, project }: ReadProject, source: 
   const taken = { ...project, documents, takenFrom: from };
   await saveProject(store, { folder, project: taken }, tag);
   return taken;
+}
+
+/** `project`, last written by a build of the reader `reader`, with every document's findings settled on that reader's text (`withFindingsSettled`). */
+async function settledAll(store: Store, folder: string, project: Project, reader: ReaderTag, tag: ReaderTag): Promise<Project> {
+  const documents: ProjectDocument[] = [];
+  for (const document of everyDocument(project)) {
+    const texts = () => oldTexts(store, folder, reader, document);
+    documents.push(await withFindingsSettled(store, project, document, { other: recordsIn(folder, reader), own: recordsIn(folder, tag), format: "4", texts }));
+  }
+  return { ...project, documents };
 }
 
 /** A project as format 4 keeps it for this build, and what opening it should say. */
@@ -273,8 +334,8 @@ export interface Kept {
 
 /**
  * The project as format 4 keeps it for this build, written first when need be: taken over when it
- * was read from format 3; and, when another reader's build wrote it last, with this build's
- * findings files left there dropped, that build's dropped with a notice, and this build's tag.
+ * was read from format 3; and, when another reader's build wrote it last, with the findings that
+ * build left open settled on its text, and this build's tag.
  * With `noticing`, as a project opens, a `project.json` an earlier release changed since is noted,
  * so the notice is said once.
  */
@@ -285,11 +346,9 @@ export async function inRecord(store: Store, read: ReadProject, tag: ReaderTag, 
   const was = project.takenFrom;
   const earlier = noticing && current !== undefined && was !== undefined && (current.path !== was.path || current.sha256 !== was.sha256);
   const kept = earlier ? { ...project, takenFrom: current } : project;
-  if (reader !== tag) {
-    for (const { id } of everyDocument(kept)) await droppedFindings(store, recordsIn(folder, reader), recordsIn(folder, tag), id, "4");
-  }
-  if (earlier || reader !== tag) await saveProject(store, { folder, project: kept }, tag);
-  return { project: kept, migrated: reader !== tag, earlier, again: false };
+  const settled = reader === tag ? kept : await settledAll(store, folder, kept, reader, tag);
+  if (earlier || reader !== tag) await saveProject(store, { folder, project: settled }, tag);
+  return { project: settled, migrated: reader !== tag, earlier, again: false };
 }
 
 /** The paths a document's prepared files take in the tag folder: its working copy, text and images. */

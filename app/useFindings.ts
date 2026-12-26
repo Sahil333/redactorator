@@ -7,6 +7,7 @@ import type { DroppedReason, Finding, FindingPlace } from "../engine/model/findi
 import { mergeEnds, type Unmergeable } from "../engine/model/merges";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
+import { numberedPlaces } from "./foundPlaces";
 import { errorText, everythingMarked, reviewWaits, runAnnouncements, type Lock } from "./errors";
 import { plural } from "./marks";
 import { reviewLine, runLine, type Line } from "./RunNotices";
@@ -25,13 +26,15 @@ export interface OpenReview {
   /** Why Accept and Close wait, while the run is going: their description and hover text. */
   readonly waiting: string | undefined;
   readonly setTicked: (key: string, ticked: boolean) => void;
+  /** Ticks or unticks some of the finding's places, or its more places. */
+  readonly setPlaces: (key: string, places: readonly FindingPlace[] | "more", ticked: boolean) => void;
   /** Ticks every row of the panel, or unticks them all. */
   readonly setAllTicked: (ticked: boolean) => void;
   /** The finding whose edges the pages show handles for; undefined while none is selected. */
   readonly selected: Finding | undefined;
   /** Selects nothing: the finding's edge handles go. */
   readonly deselect: () => void;
-  /** Which of the selected finding's places was gone to last. */
+  /** Which of the selected finding's places was gone to last, by its number (foundPlaces.ts). */
   readonly selectedPlace: number;
   /** Whether that place is the one gone to, not one that stands in for it since a mark or an edge took it off the finding. */
   readonly isAtPlace: boolean;
@@ -41,7 +44,7 @@ export interface OpenReview {
   readonly focused: () => void;
   /** Selects the finding and puts focus on its first handle, as its row's link does. */
   readonly select: (key: string) => void;
-  /** Selects the finding at its `place`th place and leaves focus where it is: a click on the page, a step through its places, or its cross on the page taking focus. */
+  /** Selects the finding at its place numbered `place` and leaves focus where it is: a click on the page, a step through its places, or its cross on the page taking focus. */
   readonly show: (key: string, place: number) => void;
   /** Types the finding's marks as `type`. */
   readonly choose: (key: string, type: MarkType) => void;
@@ -58,7 +61,7 @@ export interface OpenReview {
   readonly merge: () => void;
   /** What a screen reader was last told of the pick or the merge. */
   readonly pickSaid: string;
-  /** Marks the ticked values of every section and rejects the others; the panel has asked first, unless there is no row. */
+  /** Marks the ticked places of every section and leaves the others visible; the panel has asked first, unless there is no row. */
   readonly confirm: () => void;
   /** Ends every section's findings review, keeping nothing; the panel has asked first, unless there is no row. */
   readonly close: () => void;
@@ -211,8 +214,9 @@ function rowsIn(stage: Stage, here: DocumentDetection): readonly Finding[] {
   return findings.toSorted(byFirstPlace);
 }
 
-/** Rows by their first place in the document; a row with none last. */
-function byFirstPlace({ places: [a] }: Finding, { places: [b] }: Finding): number {
+/** Rows by the first place Auto found in the document, or by their first other place. */
+function byFirstPlace(one: Finding, other: Finding): number {
+  const [a, b] = [one, other].map(({ places, more }) => places[0] ?? more[0]);
   if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
   return a.page - b.page || a.start - b.start || a.end - b.end;
 }
@@ -301,13 +305,13 @@ function mergeRefusalOf(picks: readonly Pick[], placeOf: (pick: Pick) => { reado
 }
 
 /** The number `found` has now among `finding`'s places; -1 when it is not known or is gone. */
-const numberOf = (found: FindingPlace | undefined, { places }: Finding): number =>
-  places.findIndex(({ page, start, end }) => page === found?.page && start === found.start && end === found.end);
+const numberOf = (found: FindingPlace | undefined, finding: Finding): number =>
+  numberedPlaces(finding).findIndex(({ place: { page, start, end } }) => page === found?.page && start === found.start && end === found.end);
 
 /** Which of `finding`'s places `selection` names now; where its place is not known or is gone, the number it had, or the last there is. */
 function selectedNow({ place, found }: SelectedFinding, finding: Finding): number {
   const at = numberOf(found, finding);
-  return at === -1 ? Math.min(place, finding.places.length - 1) : at;
+  return at === -1 ? Math.min(place, finding.places.length + finding.more.length - 1) : at;
 }
 
 /** Reads Auto mode's state for the open document `active` of `documents`, and wraps the Session's commands; `selected` holds the finding selected. */
@@ -389,6 +393,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       canClose: shown.can.close,
       waiting: shown.run.state === "running" ? reviewWaits : undefined,
       setTicked: (key, ticked) => onRow(key, (stage) => session.findings.setTicked(document, stage, key, ticked)),
+      setPlaces: (key, places, ticked) => onRow(key, (stage) => session.findings.setPlaces(document, stage, key, places, ticked)),
       setAllTicked: (ticked) => session.findings.setAllTicked(document, ticked),
       selected,
       selectedPlace,
@@ -404,8 +409,11 @@ export function useFindings(session: Session, detection: SessionState["detection
       choose: (key, type) => onRow(key, (stage) => session.findings.choose(document, stage, key, type)),
       setEdges: (key, place, start, end, nudged) => onRow(key, (stage) => session.findings.setEdges(document, stage, key, place, start, end, nudged)),
       picks,
-      pick: (key, place = selectedKey === key ? selectedPlace : 0) => {
+      pick: (key, at) => {
         const finding = byKey.get(key);
+        // Only a place Auto found can be merged: one of the more places picks the finding at its first.
+        const asked = at ?? (selectedKey === key ? selectedPlace : 0);
+        const place = asked < (finding?.places.length ?? 0) ? asked : 0;
         const found = finding?.places[place];
         if (run === undefined || finding === undefined || found === undefined) return;
         const { text } = finding;
@@ -452,7 +460,7 @@ export function useFindings(session: Session, detection: SessionState["detection
   const panel = active !== undefined && here !== undefined && showsPanel(here) ? panelOf(active, here) : undefined;
 
   // Known from the rows as next drawn, since an undo or a merge selects before its step has changed them.
-  const selectedAt = panel?.review.selected?.places[panel.review.selectedPlace];
+  const selectedAt = panel?.review.selected && numberedPlaces(panel.review.selected)[panel.review.selectedPlace]?.place;
   if (selection !== undefined && selection.found === undefined && selectedAt !== undefined) setSelected({ ...selection, found: selectedAt });
 
   const dropped = stages.flatMap((stage): DroppedNotice[] => {

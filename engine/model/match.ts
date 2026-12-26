@@ -174,6 +174,27 @@ export function findAll(pages: readonly (readonly string[])[], keys: readonly st
   });
 }
 
+/** Where one key sits in a document, by `findAll`'s rules: each place's page, and [start, end) of its characters. */
+export type KeyPlaces = (key: string) => readonly Omit<Found, "key">[];
+
+/**
+ * `findAll` for one key at a time over a document that stays the same: `charsOf` a page is read
+ * into its normalised form once, when first searched, and each key is searched for once
+ * (docs/designs/phased-workbench.md, section 3, "The places Auto did not find").
+ */
+export function placesFinder<T>(pages: readonly T[], charsOf: (page: T) => readonly string[]): KeyPlaces {
+  let views: readonly TextView[] | undefined;
+  const found = new Map<string, readonly Omit<Found, "key">[]>();
+  return (key) => {
+    const known = found.get(key);
+    if (known !== undefined || key === "") return known ?? [];
+    views ??= pages.map((page) => normalise(charsOf(page)));
+    const places = views.flatMap((view, page) => placesOf(view, key, true).map((range) => ({ page, ...range })));
+    found.set(key, places);
+    return places;
+  };
+}
+
 /**
  * Every place `key` sits in a document, inside words too, by the same rules otherwise: what a
  * search finds (docs/designs/search-and-mark.md). Spreading keeps to whole words (`findAll`).

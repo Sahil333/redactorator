@@ -464,33 +464,25 @@ test("a document removed and added again is asked about its own old values, and 
 });
 
 for (const order of ["before", "after"] as const) {
-  test(`Auto's finding accepted at 1 of 2 places ${order} the other document's approval is still asked about, and holds no approval`, async ({ page }) => {
+  test(`Auto's finding accepted ${order} the other document's approval hides the place Auto did not find too, and answers for the value`, async ({ page }) => {
     await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
     await openLetters(page);
     const acceptInB = async () => {
       await show(page, "letter-b.pdf");
       await chooseProfile(page, []);
       await runButton(page).click();
-      await expect(findingRows(page)).toHaveCount(1);
+      await expect(findingRows(page)).toContainText("1 more place");
       await accept(page, 1);
     };
     if (order === "before") await acceptInB();
     await show(page, "letter-a.pdf");
     await markText(page, 1, aAccount, "Financial account");
-    await approve(page, asks());
+    await approve(page, order === "after" ? asks() : undefined);
     if (order === "after") await acceptInB();
 
     await show(page, "letter-b.pdf");
-    const row = gateRow(page, "1234 5678");
-    await expect(row).toContainText("1 place · partly hidden here");
-    // Its row does not hold the other place, so the place is still asked about (docs/designs/phased-workbench.md, section 9, until slice 4).
-    await expect(row.getByRole("button", { name: /^Keep/ })).toHaveCount(1);
-    // Found here as a US bank account, hidden in letter-a.pdf as a financial account: Hide keeps this document's type.
-    await expect(row).not.toContainText("Financial account");
-
-    // The approval hides the other place itself; then nothing is shown that another document hides.
-    await approve(page, /1 value hidden/);
     await expect(proposalGate(page)).toHaveCount(0);
+    await approve(page, /1 value hidden/);
     await showCleaned(page);
     const output = await approveAndDownload(page);
     await judge(letterB, output, [{ check: "absent", values: ["1234-5678", "1234.5678"] }, { check: "present", text: "Monroe Street" }]);

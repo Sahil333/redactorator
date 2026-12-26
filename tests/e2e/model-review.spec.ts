@@ -7,7 +7,7 @@
 // type can be changed. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
-import { documentId, firstProject, fixturePath, notifications, oneWordPdf, openPdf, projectFile, saved, storedText } from "./app";
+import { documentId, firstProject, fixturePath, marks, notifications, oneWordPdf, openPdf, projectFile, saved, storedText } from "./app";
 import {
   accept,
   chooseProfile,
@@ -97,11 +97,13 @@ test("while the model reads, the pattern rows can be worked on and the model row
   await accept(page, 3);
 
   await expect(findingsPanel(page)).toHaveCount(0);
-  await expect.poll(() => marksStored(page)).toBe(3);
-  expect(await storedOfFirst(page, "rejected")).toEqual([keyOf(firstCard), keyOf("page 3")]);
+  // "Statement" stands on each of the 12 pages.
+  await expect.poll(() => marksStored(page)).toBe(14);
+  const visible = await storedOfFirst(page, "visible");
+  expect((Array.isArray(visible) ? visible : []).map((place) => field(field(place, "target"), "text"))).toEqual([firstCard, "page 3"]);
 });
 
-test("a later run offers the values unticked at the Accept again, unticked, in both sections; one ticked then is marked and no longer rejected", async ({ page }) => {
+test("the values unticked at the Accept, of both sections, are left visible, and a later run offers neither", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement, reference] } });
   await openWithProfile(page, cardPdf);
   await runButton(page).click();
@@ -110,19 +112,12 @@ test("a later run offers the values unticked at the Accept again, unticked, in b
   await sectionRows(page, "Model").filter({ hasText: "Reference" }).getByRole("checkbox").uncheck();
   await accept(page, 1);
   await expect.poll(() => marksStored(page)).toBe(1);
-  expect(await storedOfFirst(page, "rejected")).toEqual([keyOf(card), keyOf("Reference")]);
+  await expect(marks(page).filter({ hasText: "left visible" })).toHaveCount(2);
+  expect(await storedOfFirst(page, "rejected")).toEqual([]);
 
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
-  await expect(sectionRows(page, "Patterns")).toHaveText([new RegExp(card)]);
-  await expect(sectionRows(page, "Model")).toHaveText([/Reference/]);
-  await expect(findingRows(page).getByRole("checkbox")).toHaveCount(2);
-  for (const tick of await findingRows(page).getByRole("checkbox").all()) await expect(tick).not.toBeChecked();
-  await sectionRows(page, "Model").getByRole("checkbox").check();
-  await accept(page, 1);
-
-  await expect.poll(() => marksStored(page)).toBe(2);
-  expect(await storedOfFirst(page, "rejected")).toEqual([keyOf(card)]);
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
+  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
 });
 
 test("one Accept makes the marks the two Accepts of each stage made: a model row that partly covers a pattern row is marked beside it, after it", async ({ page }) => {
@@ -182,9 +177,9 @@ test("a second run on a finished document opens an empty review with both sectio
   await expect(sectionHeaders(page)).toHaveText(["Patterns · 0", "Model · 0"]);
   await expect(notifications(page)).toHaveText("");
   // The region still says how the first run ended until the second starts.
-  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is marked."]);
+  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is already in Marks."]);
   await endEmptyReview(page, "Accept");
-  expect(await marksStored(page)).toBe(4);
+  expect(await marksStored(page)).toBe(15);
 });
 
 test("a model that finds only what the patterns found has no review of its own, also when marks cover all of it", async ({ page }) => {

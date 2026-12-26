@@ -114,7 +114,7 @@ test("ticking or closing findings, with no other change, writes only format 4's 
   const written = await todaysProject(page);
   await page.reload();
   await show(page, "letter-b.pdf");
-  await findingRows(page).first().getByRole("checkbox").click();
+  await findingRows(page).first().getByRole("checkbox").first().click();
   await saved(page);
   await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
   const asking = page.getByRole("dialog");

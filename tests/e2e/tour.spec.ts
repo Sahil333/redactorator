@@ -74,7 +74,7 @@ const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
   },
   7: async (page) => acted(page.getByRole("slider", { name: /^End / })).toHaveAttribute("aria-valuetext", /ext\. 214$/),
   8: async (page) => {
-    await acted(marks(page)).toHaveCount(4);
+    await acted(marks(page)).toHaveCount(6);
     await acted(marks(page)).toContainText(["Amara Okafor", "amara.okafor@example.com", "+44 20 7946 0123 ext. 214", "CE 29 48 61 B"]);
   },
   9: async (page) => {

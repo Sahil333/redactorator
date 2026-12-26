@@ -73,7 +73,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
     started, or with its refusal, after the document's stored page texts are
     read
-  - `findings`: `setTicked`, `choose`, `setEdges` and
+  - `findings`: `setTicked`, `setPlaces` (some of its places, or its more places), `choose`, `setEdges` and
     `dismissNotice`, per document, stage (`"patterns"` or `"model"`) and
     finding key: that stage's findings review, each change one undo step of
     the review (`setEdges` with `nudged` joins the press before it on the same

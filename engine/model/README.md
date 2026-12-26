@@ -129,14 +129,16 @@ docs/designs/warn-never-refuse.md.
   three and `save-failed`, why the reading queue stopped (`ocrStopCodes`;
   docs/designs/ocr-and-images.md, "Shapes decided here").
 
-### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `edges.ts`, `resolver.ts`, `findingMarks.ts`)
+### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `edges.ts`, `resolver.ts`, `settle.ts`)
 
 The contracts of docs/designs/auto-mode.md, Technical Plan, section 3, and the
 resolver.
 
 - `findings.ts`: `EvidenceKind`, `EvidenceLevel`, `Evidence`, `Hit`,
   `FindingPlace`, `Candidate`, `Finding`, and `FindingChange`, what the user
-  changed in an open findings review. `droppedReasons`: why a review was
+  changed in an open findings review: `unticked` lists each place unticked, found or more, by where
+  it stands. A `Finding` has the places Auto found, its more places (`more`), and a tick for each.
+  `overlaps(a, b)` is how two places are compared. `droppedReasons`: why a review was
   dropped with a notice in its place, `reader-changed`, `text-changed`, or
   `interrupted` for a model stage cut off before it read a page. `parseHit(value: unknown): Hit | undefined`
   reads a hit, with its evidence, from a worker's reply or a stored file; both
@@ -171,9 +173,9 @@ resolver.
   span to a range, two for an edge that crosses the value as found; undefined
   for a range out of the page, that changes nothing, is off the span, or holds
   no letter or digit. `pagesHolding` keeps the characters of the pages that
-  hold hits.
-- `resolver.ts`: `resolve({ hits, marks, rejected, changes, pages, owned })`, the
-  findings of one ended run. A hit whose key is rejected is left out. `owned`
+  hold hits; `searchedPages` and `edgePagesOf` give them from page texts.
+- `resolver.ts`: `resolve({ hits, marks, visible, rejected, changes, pages, owned, others })`, the
+  findings of one ended run. A row whose key is rejected starts unticked. `owned`
   (`Owned`: keys and places) is what the pattern stage found in the run, given
   when the model stage's hits are resolved: a hit whose key is owned, or that
   lies at or inside an owned place (same page, both ends within its range), is
@@ -188,14 +190,23 @@ resolver.
   no candidate has), and the moves, which give each place its span
   (`Finding.spans`), worked out from `pages`, the characters of the pages that
   hold hits. A place where a text mark of its own key, or of its span's key,
-  overlaps it is left out. Rows never join. The caller passes the marks
-  without the lost ones.
-- `findingMarks.ts`: `findingMarks(texts, findings, marks, source)`, the marks a
-  confirmed findings review makes: one per place of each ticked finding, over
-  its span there (`Finding.spans`), typed with `Finding.type`, its target built by
-  `textTarget` as a hand mark's is, with ids after `marks`, each with the
-  `source` of the stage that found it (`pattern` or `model`). Undefined when a
-  place can't be built. Marks may overlap: each finding gets its own.
+  overlaps it is left out, and one the user left visible for its value. The caller passes the marks
+  and visible places without the lost ones.
+  With `others` (`match.ts:placesFinder`), a row also has its more places: where its value, as its
+  places read now, stands in the text, but for a place a row has, a mark of it hides, the user left
+  visible or a merge took in (docs/designs/phased-workbench.md, section 3). A row stays while one is
+  left, so a hand mark or a merge over its found places never drops it (`resolver.ts:rowsOf`).
+- `settle.ts`: `settle(input)`, the marks and visible places a findings review stands for, used by
+  Accept and by an update to a new reader tag (docs/designs/phased-workbench.md, section 6). A ticked
+  place becomes a mark over its span, its target built by `textTarget` as a hand mark's is; an
+  unticked one a visible place as it was found, a merged one its parts, and for the longer text too
+  where that is hidden elsewhere in the document. Ids follow the highest of both lists, and `source`
+  is the stage's. An unticked value in `asked`, and hidden nowhere here, adds no visible place and is
+  `rejected`. Every place of a value it hides ends in one of the two lists, also one inside a mark of
+  another value, and an untick holds there too. A stage whose hits no longer read is `unreadable` and settles nothing. A lost mark or
+  place holds nothing. `askedHere(project, document)`: the values the document's gate asks about. `resolvedAgainst`: what a
+  document's findings are resolved against, in the review as at Accept. `withSettled`: the document with
+  what they settled to, for Accept and for an update.
 
 ### Parsers (`parse.ts`)
 
@@ -208,7 +219,10 @@ resolver.
 ### Page text helpers (`pageText.ts`)
 
 - `bounds`, `sharesColumns`, `readingOrder`, `rangeBoxes`, `rangeText`,
-  `contains`, `charAt`, `wordAt`.
+  `contains`, `charAt`, `wordAt`, `textsByPage`.
+- A page's characters in two forms: `workerChars`, as the detection worker takes them, with a line end
+  for a character with no box, and `searchChars`, as the approval's search reads them. They can find a
+  number at a line's end in different places, so a value's other places are searched in the second.
 
 ### Selection (`selection.ts`)
 
@@ -354,6 +368,9 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 
 ### Value matching (`match.ts`)
 
+- `placesFinder(pages, charsOf)`: `findAll` for one key at a time over one document, each page
+  normalised once and each key searched once.
+
 - `keyOf(value)` gives a value's normalised key. Case is folded, NFKC is
   applied, spacing is collapsed, joiners between the digit groups of a number
   are dropped, and punctuation is trimmed from both ends: every character
@@ -472,6 +489,10 @@ two lists; `RowReach` is `"every"` or `"here"`.
 - `withReach(places, key, reach)`: rules 3 and 5; "every" ticks every place, "here" changes no tick.
 - `withMarked(places, made, reach)`: a new mark by a type's name (every place ticked, the visible ones
   too) or by "Only here" (its one place ticked, nothing unticked).
+- `reachingEvery(places)`: the keys of the rows that reach every place.
+- `joinUnticked(places, lost)`: rule 10, the keys of the values a later place joins unticked: none of
+  its places is ticked, one left visible is lost, or its more places were unticked at Accept, which
+  `reach: "here"` on those places says. The approval and a run's findings both follow it.
 - `partlyHiddenBy(marks, place)`: rule 8, the mark of another value that hides part of a visible place.
 
 ### Spreading hidden values (`spread.ts`)
@@ -602,7 +623,8 @@ the API, the Session's changes and the app share.
   - Each of its own values whose row reaches every place, and each part of an image its boxes are
     anchored to, is marked at every place of it in the document that no mark there holds yet and that
     is not left visible, in the type of the document's mark. A value whose row reaches only here keeps
-    its marks and nothing more. No mark is removed (`spread.ts:withPlaces`).
+    its marks and nothing more. No mark is removed (`spread.ts:withPlaces`). A place of a value in
+    `places.ts:joinUnticked` joins left visible.
   - The document joins the list of each value it marks whose row reaches every place, whose entry
     takes the type it marks it with, and leaves the list of every other value. An entry
     leaves `project.hidden` only when this approval takes the last document

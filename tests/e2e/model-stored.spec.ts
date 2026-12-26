@@ -4,7 +4,7 @@
 // any page leaves its notice once; the run file holds no text of the document and outlives
 // Accept. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, writeStored, asks, hideAll, type PointBox } from "./app";
+import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, damageOlderText, writeStored, asks, hideAll, type PointBox } from "./app";
 import {
   accept,
   chooseProfile,
@@ -87,7 +87,8 @@ test("a reload during the model stage ends it as stopped: the review opens with 
   expect(field(await storedJson(page, await findingsFile(page, document, "model.hits")), "ended")).toBe("stopped");
   await accept(page, 4);
   await expect(findingsPanel(page)).toHaveCount(0);
-  await expect.poll(() => marksStored(page)).toBe(4);
+  // "Statement" stands on each of the 12 pages.
+  await expect.poll(() => marksStored(page)).toBe(15);
 });
 
 test("both stages' reviews survive a reload, with their sections", async ({ page }) => {
@@ -170,7 +171,7 @@ test("closing the project while the model reads ends the model stage as a reload
   expect(model.started()).toBe(1);
 });
 
-test("a reader change drops a stored model review as it drops the pattern stage's, with one notice whose Dismiss removes both", async ({ page }) => {
+test("a reader change whose older text can't be read drops a stored model review as it drops the pattern stage's, with one notice whose Dismiss removes both", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -180,6 +181,7 @@ test("a reader change drops a stored model review as it drops the pattern stage'
   const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
   await storeUnderOlderReader(page, firstProject);
+  await damageOlderText(page, firstProject, document);
 
   await openProject(page);
 

@@ -148,7 +148,7 @@ parts into the published `SessionState`.
   Accept is being marked (`gate.ts:running`).
   `findings.confirm` and `findings.close`, which act on every stage's review of
   the document, are refused with `busy-detecting` while a run is going on it,
-  and with `no-findings` when no review is open; `setTicked`, `setAllTicked`,
+  and with `no-findings` when no review is open; `setTicked`, `setPlaces`, `setAllTicked`,
   `choose` and `setEdges` with `no-findings` when no review of their stage is
   open, and are taken during the run (`gate.ts:detecting`,
   docs/designs/model-stage.md, Technical Plan, section 8, and appendix C).
@@ -200,8 +200,8 @@ parts into the published `SessionState`.
 - `findings.confirm` begins the operation `marking` with `findingsApplying`
   before its first wait, then reads the stored page texts and tests every hit
   of every open review against them with `textAnchor.ts:readsAt`. Each way out
-  ends the operation: one `findingsApplied` with the marks of every stage
-  whose hits still read, the pattern stage's first, the lost marks they
+  ends the operation: one `findingsApplied` with the marks and visible places of every stage
+  whose hits still read (`model/settle.ts`), the lost marks they
   replace and the rejected values, which ends every review; a review whose
   hits no longer read is dropped with the notice `text-changed`, and when no
   review's hits read, `findingsNotApplied` and `findingsClosed` end them all.

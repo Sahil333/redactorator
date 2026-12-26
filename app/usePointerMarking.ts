@@ -25,8 +25,15 @@ const toBox = ([ax, ay]: Point, [bx, by]: Point) =>
 
 const isMarkable = ({ x0, y0, x1, y1 }: Box) => x1 - x0 >= MIN_BOX_POINTS && y1 - y0 >= MIN_BOX_POINTS;
 
-/** Whether `under` is a found value itself, from which Select text selects no text. */
-const onFoundValue = (under: Under | undefined) => under?.target.kind === "found" && !under.cross;
+/**
+ * Whether `under` is a ticked place Auto found, from which Select text selects no text. From an
+ * unticked place, or one of the more places, which can be any word of the text, it does, as from a mark.
+ */
+function onFoundValue(under: Under | undefined): boolean {
+  if (under?.target.kind !== "found" || under.cross) return false;
+  const { finding, place, ticked } = under.target;
+  return ticked && place < finding.places.length;
+}
 
 interface PointerMarkingOptions {
   readonly page: PageModel;

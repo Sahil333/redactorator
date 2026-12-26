@@ -18,6 +18,7 @@ import {
   storedJson,
   storedText,
   storeUnderOlderReader,
+  damageOlderText,
   writeStored,
   READER,
 } from "./app";
@@ -117,12 +118,12 @@ test("a reload brings back the same findings and unticks, and runs nothing; the 
   expect(await storedRun(page, firstProject, document)).toEqual(run);
 });
 
-test("after a confirm and a reload, a later run offers none of the marked values and the rejected one unticked; the run record stays and holds no value", async ({ page }) => {
+test("after a confirm and a reload, a later run offers neither the marked values nor the one left visible; the run record stays and holds no value", async ({ page }) => {
   await reviewWithOneUntick(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
   await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
   await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
-  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page)).toHaveCount(3);
   await saved(page);
   expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeUndefined();
   expect(await storedText(page, await findingsFile(page, firstProject, document, "state"))).toBeUndefined();
@@ -136,9 +137,9 @@ test("after a confirm and a reload, a later run offers none of the marked values
   expect(record).not.toContain("Statement");
 
   await page.reload();
-  await expect(marks(page)).toHaveCount(2);
-  await runAuto(page, 1);
-  await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();
+  await expect(marks(page)).toHaveCount(3);
+  await runButton(page).click();
+  await endEmptyReview(page, "Accept");
 });
 
 test("an Accept cut short after its marks were saved opens again as an empty review, ended with one press", async ({ page }) => {
@@ -180,12 +181,12 @@ test("a project whose saved document holds rejected values, as earlier builds wr
   for (const card of pageCards) await expect(rowOf(page, card).getByRole("checkbox")).toBeChecked({ checked: card !== middleCard });
   await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
   await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
-  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page)).toHaveCount(3);
   await saved(page);
   expect(await rejectedOf(page)).toEqual(rejected);
 });
 
-test("a reader change drops each findings review with a notice: its Run starts a run, Dismiss removes it, and neither comes back after a reload", async ({ page }) => {
+test("a reader change whose older text can't be read drops each findings review with a notice: its Run starts a run, Dismiss removes it, and neither comes back after a reload", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf, cardPdf);
   await chooseProfile(page, []);
@@ -195,8 +196,10 @@ test("a reader change drops each findings review with a notice: its Run starts a
   await runAuto(page, 1);
   await saved(page);
   const pages = await documentId(page, firstProject, "auto-pages.pdf");
+  const card = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
   await storeUnderOlderReader(page, firstProject);
+  for (const document of [pages, card]) await damageOlderText(page, firstProject, document);
 
   await openProject(page, firstProject);
   await show(page, "auto-pages.pdf");
@@ -223,7 +226,19 @@ test("a reader change drops each findings review with a notice: its Run starts a
   await expect(droppedNotice(page)).toHaveCount(0);
 });
 
-test("a project renamed after a reader change still shows the notice when its document is opened, and no run has started", async ({ page }) => {
+test("a reader change keeps no finding whose ticks can't be read: the review is dropped with its notice, and marks nothing", async ({ page }) => {
+  await reviewWithOneUntick(page);
+  const document = await documentId(page, firstProject, "auto-pages.pdf");
+  await goHome(page);
+  await writeStored(page, await findingsFile(page, firstProject, document, "state"), "{ damaged");
+  await storeUnderOlderReader(page, firstProject);
+  await openProject(page, firstProject);
+  await show(page, "auto-pages.pdf");
+  await expect(droppedNotice(page)).toContainText(readerChanged);
+  await expect(marks(page)).toHaveCount(0);
+});
+
+test("a project renamed after a reader change whose older text can't be read still shows the notice when its document is opened, and no run has started", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -232,6 +247,7 @@ test("a project renamed after a reader change still shows the notice when its do
   const document = await documentId(page, firstProject, "auto-card.pdf");
   await goHome(page);
   await storeUnderOlderReader(page, firstProject);
+  await damageOlderText(page, firstProject, document);
 
   await rowAction(page, firstProject, "Rename");
   await page.getByRole("textbox", { name: "Project name" }).fill("Statements");

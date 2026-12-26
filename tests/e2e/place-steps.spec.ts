@@ -1,6 +1,6 @@
-// A row of the findings panel or the marks panel with several places has up and down arrows that
-// step through them, hidden until the row is hovered or holds focus; its line says "12 places", or
-// "Place 2 of 12" while one is shown (owner's feedback of 2026-12-19, item 11; docs/designs/panels-and-page.md,
+// A row of the findings panel or the marks panel with several places has arrows at its line's end,
+// "‹ 2 / 12 ›", that go through them, hidden until the row is hovered or holds focus (docs/designs/
+// phased-workbench.md, slices 3 and 4;owner's feedback of 2026-12-19, item 11; docs/designs/panels-and-page.md,
 // section 11).
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fixturePath, letterA, markText, openApp, openPdf, type PointBox } from "./app";
@@ -28,12 +28,12 @@ test("a finding's arrows step through its places, round from either end, and its
   const row = findingRows(page);
   const { previous, next } = arrows(row);
   await expect(row).toContainText("· 12 places");
-  await expect(next).toHaveCSS("opacity", "0");
+  await expect(next.locator("..")).toHaveCSS("opacity", "0");
   await row.hover();
-  await expect(next).toHaveCSS("opacity", "1");
+  await expect(next.locator("..")).toHaveCSS("opacity", "1");
 
   await next.click();
-  await expect(row).toContainText("· Place 1 of 12");
+  await expect(row).toContainText("1 / 12");
   await next.click();
   await expect(row).toContainText("Place 2 of 12");
   await expect(page.locator("#page-2 [data-finding]")).toBeInViewport();
@@ -53,11 +53,10 @@ test("a finding's arrows are in the tab order and show with keyboard focus; Ente
   const { next } = arrows(row);
   await row.getByRole("link", { name: "Statement", exact: true }).focus();
   await page.mouse.move(0, 0);
-  // From the value, Tab goes to Previous, then Next; the type's pencil comes after them.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // From the value, Tab goes to its places, the type's pencil, Previous, then Next.
+  for (let stop = 0; stop < 4; stop++) await page.keyboard.press("Tab");
   await expect(next).toBeFocused();
-  await expect(next).toHaveCSS("opacity", "1");
+  await expect(next.locator("..")).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(row).toContainText("Place 1 of 12");
   await page.keyboard.press("Enter");

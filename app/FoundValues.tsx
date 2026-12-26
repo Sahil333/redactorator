@@ -15,9 +15,11 @@ export interface ReviewOnPage {
   readonly onShown: () => void;
 }
 
-// A found value is outlined red, or blue while picked to merge; its cross takes the same colour.
+// A found value is outlined red in dashes, or blue while picked to merge; a place of it left
+// unticked thinly, as a mark's is. Its cross takes the same colour.
 const colours = {
   found: { outline: "outline-[1.5px] outline-mark outline-dashed", solid: "bg-mark" },
+  unticked: { outline: "outline-1 outline-field", solid: "bg-ink-muted" },
   picked: { outline: "bg-accent/15 outline-2 outline-accent", solid: "bg-accent" },
 } as const;
 
@@ -25,7 +27,7 @@ const colours = {
 export function useFound(page: PageModel, text: PageText | undefined, shown: ReviewOnPage | undefined) {
   const found = shown === undefined || text === undefined ? [] : foundOn(page.index, text, shown.review.findings);
   const [hovered, setHovered] = useState<string>();
-  // An unticked value leaves the page under the pointer, and comes back pointed at by nothing.
+  // A value a mark takes over leaves the page under the pointer, and comes back pointed at by nothing.
   if (hovered !== undefined && !found.some(({ finding }) => finding.key === hovered)) setHovered(undefined);
   const pointed = useLinger(hovered);
   const selected = shown?.review.selected?.key;
@@ -43,17 +45,25 @@ function selectDrawn({ review, onShown }: ReviewOnPage, { finding, place }: Foun
   });
 }
 
-/** Unticks a found value, every place of it, and lets go of it, so that no edge handles are left. */
-function untick({ review }: ReviewOnPage, { finding }: FoundPlace) {
-  review.setTicked(finding.key, false);
-  review.deselect();
+/**
+ * Presses the cross of a found value, which unticks every place of it and lets go of it, so that no
+ * edge handles are left; or the tick of an unticked place, which ticks them all while none is
+ * ticked, else that place alone, as on the marks (useMarks.ts, `toggle`).
+ */
+function toggle({ review }: ReviewOnPage, { finding, at, ticked }: FoundPlace) {
+  if (!ticked && finding.ticked) {
+    review.setPlaces(finding.key, [at], true);
+    return;
+  }
+  review.setTicked(finding.key, !ticked);
+  if (ticked) review.deselect();
 }
 
-/** What a press on a found value does: on its cross, unticks it; with Cmd or Ctrl (`picks`), picks it to merge at that place, or takes it out; otherwise selects it there, with its row at the top of the findings panel. */
+/** What a press on a found value does: on its cross or its tick, presses it; with Cmd or Ctrl (`picks`), picks it to merge at that place, or takes it out; otherwise selects it there, with its row at the top of the findings panel. */
 export function pressFound(shown: ReviewOnPage, value: FoundPlace, { cross, picks }: { readonly cross: boolean; readonly picks: boolean }) {
   const { review, onShown } = shown;
   const { key } = value.finding;
-  if (cross) untick(shown, value);
+  if (cross) toggle(shown, value);
   else if (picks) {
     // Drawn first, so that its live region is there to say the pick.
     flushSync(onShown);
@@ -80,7 +90,7 @@ interface FoundValueProps {
  */
 function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
   const { review, onShown } = shown;
-  const { finding, place, boxes } = value;
+  const { finding, place, ticked, boxes } = value;
   const firstRef = useRef<HTMLDivElement>(null);
   const current = review.selected?.key === finding.key && review.selectedPlace === place;
   const isGoneTo = current && review.isAtPlace;
@@ -90,7 +100,7 @@ function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
   const [first] = boxes;
   if (first === undefined) return null;
   const picked = review.picks.some((pick) => pick.key === finding.key && pick.place === place);
-  const colour = colours[picked ? "picked" : "found"];
+  const colour = colours[picked ? "picked" : ticked ? "found" : "unticked"];
   return (
     <>
       {boxes.map((box, index) => (
@@ -98,7 +108,7 @@ function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
           key={index}
           {...(index === 0 && { id: findingPlaceId(finding.key, place), ref: firstRef })}
           aria-hidden="true"
-          data-finding=""
+          {...{ [ticked ? "data-finding" : "data-unticked"]: "" }}
           {...(picked && { "data-picked": "" })}
           className={`pointer-events-none absolute rounded-[1px] ${colour.outline} ${current && !picked ? "bg-mark-wash" : ""}`}
           style={boxStyle(page, box)}
@@ -107,8 +117,9 @@ function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
       <PlaceCross
         page={page}
         box={first}
-        label={`Untick ${finding.text}`}
-        where={`place ${place + 1} of ${finding.places.length}, page ${page.index + 1}`}
+        label={`${ticked ? "Untick" : "Tick"} ${finding.text}`}
+        icon={ticked ? "cross" : "tick"}
+        where={`place ${place + 1} of ${finding.places.length + finding.more.length}, page ${page.index + 1}`}
         colour={colour.solid}
         shown={crossed}
         onPress={(byKeyboard) => {
@@ -116,7 +127,7 @@ function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
             selectDrawn(shown, value);
             document.getElementById(findingTickId(finding.key))?.focus();
           }
-          untick(shown, value);
+          toggle(shown, value);
         }}
         onFocus={() => {
           onShown();
@@ -136,15 +147,15 @@ interface FoundValuesProps {
 }
 
 /**
- * The open findings review's ticked values on one page, drawn apart from the marks: they are removed
- * only once accepted. Each place is outlined in dashes, and filled while it is the place last gone
- * to. They only draw: the page's surface takes the pointer for them (usePointerMarking), and the
- * keyboard reaches each cross by Tab.
+ * The open findings review's values on one page, drawn apart from the marks: the ticked places are
+ * removed only once accepted. Those are outlined in dashes, the unticked ones thinly, and the place
+ * last gone to is filled. They only draw: the page's surface takes the pointer for them
+ * (usePointerMarking), and the keyboard reaches each cross by Tab.
  */
 export function FoundValues({ page, found, shown, crosses }: FoundValuesProps) {
   // Keyed by the place as found, whose number changes as other places leave the finding or come back.
   return found.map((value) => {
-    const { finding, place } = value;
-    return <FoundValue key={`${finding.key}-${finding.places[place]?.start}-${finding.places[place]?.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} />;
+    const { finding, at } = value;
+    return <FoundValue key={`${finding.key}-${at.start}-${at.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} />;
   });
 }

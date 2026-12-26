@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import type { EditStep, ProposalStep, ReviewStep, UndoStep } from "../engine/api/state";
 import { plural } from "./marks";
+import { numberedPlaces } from "./foundPlaces";
 import { showFindingPlace, showMark } from "./pageGeometry";
 import type { OpenReview } from "./useFindings";
 import type { MarkFocus } from "./useMarks";
@@ -41,6 +42,10 @@ function reviewText(step: ReviewStep): string {
       return `tick ${step.text}`;
     case "unticked":
       return `untick ${step.text}`;
+    case "placesTicked":
+      return step.places > 1 ? `tick ${plural(step.places, "place")} of ${step.text}` : `tick a place of ${step.text}`;
+    case "placesUnticked":
+      return step.places > 1 ? `untick ${plural(step.places, "place")} of ${step.text}` : `untick a place of ${step.text}`;
     case "type":
       return `type of ${step.text}`;
     case "edges":
@@ -90,8 +95,9 @@ function showReviewStep(step: ReviewStep, direction: "undo" | "redo", { review, 
     return;
   }
   review.show(step.key, 0);
-  const place = review.findings.find((finding) => finding.key === step.key)?.places[0];
-  if (place !== undefined) showFindingPlace(step.key, 0, place.page);
+  const finding = review.findings.find(({ key }) => key === step.key);
+  const [first] = finding === undefined ? [] : numberedPlaces(finding);
+  if (first !== undefined) showFindingPlace(step.key, first.number, first.span.page);
 }
 
 /**

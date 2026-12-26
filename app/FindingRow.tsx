@@ -1,9 +1,11 @@
 import { useId, useState } from "react";
-import type { Evidence, Finding } from "../engine/model/findings";
+import { isAll, type Evidence, type Finding, type FindingPlace } from "../engine/model/findings";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
+import { FindingPlaces, type PageTexts } from "./FindingPlaces";
+import { numberedPlaces } from "./foundPlaces";
 import { PageLink } from "./PageLink";
-import { findingRowId, findingTickId, showFindingPlace } from "./pageGeometry";
-import { PlacesCount, PlaceSteps } from "./PlaceSteps";
+import { findingRowId, findingTickId } from "./pageGeometry";
+import { TickBox } from "./TickBox";
 import { TypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
 
@@ -77,7 +79,7 @@ function CandidatePicker({ id, finding, pickedByPointer, onChoose, onAnother }: 
         if (event.target.value === another) onAnother();
         else onChoose(event.target.value, byPointer);
       }}
-      className={`max-w-full rounded border border-rule bg-paper-raised text-xs text-ink-muted ${byPointer ? "focus-visible:outline-none" : ""}`}
+      className={`max-w-full min-w-0 rounded border border-rule bg-paper-raised text-xs text-ink-muted ${byPointer ? "focus-visible:outline-none" : ""}`}
     >
       {listed.map((type) => (
         <option key={type} value={type}>
@@ -119,21 +121,15 @@ interface FindingTitleProps {
   readonly onPick: () => void;
 }
 
-/** The value as found: a link that selects it at its first place, or with Cmd or Ctrl picks it; plain text for a value with no place. */
+/** The value as found: a link that selects it at its first place, or with Cmd or Ctrl picks it. */
 function FindingTitle({ id, finding, selected, picked, onSelect, onPick }: FindingTitleProps) {
-  const [first] = finding.places;
-  if (first === undefined) {
-    return (
-      <span id={id} className="block truncate leading-6">
-        {finding.text}
-      </span>
-    );
-  }
+  const [first] = numberedPlaces(finding);
+  if (first === undefined) return null;
   return (
     <div className="flex items-baseline gap-2">
       <PageLink
         id={id}
-        page={first.page}
+        page={first.span.page}
         onFollow={onSelect}
         aria-description={pickHelp}
         onClickCapture={(event) => {
@@ -157,24 +153,6 @@ function FindingTitle({ id, finding, selected, picked, onSelect, onPick }: Findi
   );
 }
 
-/** The arrows that step through the finding's places, each step selecting it there and bringing the place into view. */
-function FindingSteps({ finding, selectedPlace, onShow }: { readonly finding: Finding; readonly selectedPlace: number | undefined; readonly onShow: (place: number) => void }) {
-  const { key, text, places } = finding;
-  return (
-    <PlaceSteps
-      name={text}
-      count={places.length}
-      at={selectedPlace}
-      page={selectedPlace === undefined ? undefined : places[selectedPlace]?.page}
-      onStep={(place) => {
-        onShow(place);
-        const to = places[place];
-        if (to !== undefined) showFindingPlace(key, place, to.page);
-      }}
-    />
-  );
-}
-
 /** The pencil that opens the full type picker for a finding with one candidate; shown while its row is hovered or holds focus. */
 function PencilButton({ finding, onPress }: { readonly finding: Finding; readonly onPress: () => void }) {
   return (
@@ -185,23 +163,26 @@ function PencilButton({ finding, onPress }: { readonly finding: Finding; readonl
       title="Change the type"
       onClick={onPress}
       data-retype=""
-      className="inline-flex size-6 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
+      className="inline-flex size-6 shrink-0 items-center justify-center rounded opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-paper-sunk hover:text-ink focus-visible:opacity-100"
     >
       <PencilIcon />
     </button>
   );
 }
 
-interface FindingRowProps {
+interface FindingRowProps extends PageTexts {
   readonly finding: Finding;
   /** Every type a mark can have, for the type picker. */
   readonly typeOptions: readonly MarkTypeOption[];
-  /** While its edge handles are shown on the pages: which of its places was gone to last. */
+  /** While its edge handles are shown on the pages: which of its places was gone to last, by its number. */
   readonly selectedPlace: number | undefined;
+  /** Ticks or unticks every place of it. */
   readonly onTicked: (ticked: boolean) => void;
+  /** Ticks or unticks some of its places, or its more places. */
+  readonly onPlaces: (places: readonly FindingPlace[] | "more", ticked: boolean) => void;
   /** Shows the finding's edge handles on the pages. */
   readonly onSelect: () => void;
-  /** Shows the finding's edge handles, at its `place`th place, and leaves focus on the row. */
+  /** Shows the finding's edge handles, at its place of that number, and leaves focus on the row. */
   readonly onShow: (place: number) => void;
   /** Whether its type was last picked with the pointer in its candidates' picker. */
   readonly pickedByPointer: boolean;
@@ -213,11 +194,11 @@ interface FindingRowProps {
 }
 
 /**
- * One finding: its tick, the value as found, its type (a picker where Auto mode found several,
- * else the type with a pencil to change it), its places, why it was found, and where its edges
- * were moved.
+ * One finding: its tick, for every place of its value, the value as found, its type (a picker where
+ * Auto mode found several, else the type with a pencil to change it), its places, why it was found,
+ * and where its edges were moved.
  */
-export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointer, onTicked, onSelect, onShow, onChoose, picked, onPick }: FindingRowProps) {
+export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointer, onTicked, onPlaces, onSelect, onShow, onChoose, picked, onPick, texts, onNeedText }: FindingRowProps) {
   const nameId = useId();
   const textId = useId();
   const [picking, setPicking] = useState(false);
@@ -238,31 +219,44 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
       data-places={finding.places.length}
       className={`group relative flex items-start gap-2 border-b border-rule px-4 py-2 ${rowTint(picked, selected)}`}
     >
-      <input
-        type="checkbox"
+      <TickBox
         id={findingTickId(finding.key)}
-        checked={finding.ticked}
-        onChange={(event) => onTicked(event.target.checked)}
+        all={isAll(finding, true)}
+        some={finding.ticked}
+        onTick={onTicked}
         aria-labelledby={`${nameId} ${textId}`}
         className="mt-1 size-4 shrink-0 accent-accent"
       />
       <div className="min-w-0 flex-1">
-        <FindingTitle id={textId} finding={finding} selected={selected} picked={picked} onSelect={onSelect} onPick={onPick} />
-        <p className="flex items-center gap-1 text-xs text-ink-muted">
-          {several ? (
-            <CandidatePicker id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />
-          ) : (
-            <span id={nameId}>{name}</span>
-          )}
-          <span>
-            · <PlacesCount count={finding.places.length} at={selectedPlace} />
-          </span>
-          {/* The arrows and the pencil are last on the line, so the room they keep while hidden leaves no gap between the type and its places. */}
-          <FindingSteps finding={finding} selectedPlace={selectedPlace} onShow={onShow} />
+        <div className="flex items-start">
+          <div className="min-w-0 flex-1">
+            <FindingTitle id={textId} finding={finding} selected={selected} picked={picked} onSelect={onSelect} onPick={onPick} />
+          </div>
           {!several && <PencilButton finding={finding} onPress={() => setPicking(true)} />}
-        </p>
-        {reasons !== undefined && <p className="text-xs text-ink-muted">{reasons}</p>}
-        {moved === undefined ? null : <p className="text-xs text-warn">{moved}</p>}
+        </div>
+        <FindingPlaces
+          finding={finding}
+          selectedPlace={selectedPlace}
+          onShow={onShow}
+          onPlaces={onPlaces}
+          texts={texts}
+          onNeedText={onNeedText}
+          type={
+            <>
+              {several ? (
+                <CandidatePicker id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />
+              ) : (
+                <span id={nameId} title={name} className="min-w-0 truncate">
+                  {name}
+                </span>
+              )}
+              <span aria-hidden="true">·{" "}</span>
+            </>
+          }
+        >
+          {reasons !== undefined && <p className="text-xs text-ink-muted">{reasons}</p>}
+          {moved !== undefined && <p className="text-xs text-warn">{moved}</p>}
+        </FindingPlaces>
       </div>
       {picking && (
         <div className="absolute top-full right-4 z-10">

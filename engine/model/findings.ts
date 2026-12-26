@@ -98,7 +98,24 @@ export interface Finding {
   readonly type: MarkType;
   /** The evidence for `type`; empty when it is no candidate. */
   readonly reasons: readonly Evidence[];
+  /** Whether any place of it, found or more, is ticked. */
   readonly ticked: boolean;
+  /** Each found place's tick, in the order of `places`. */
+  readonly ticks: readonly boolean[];
+  /**
+   * For each found place, in the order of `places`, the places as found of the findings a merge
+   * took in there; empty where no merge made it. An unticked merge settles as these parts.
+   */
+  readonly parts: readonly (readonly FindingPlace[])[];
+  /**
+   * Its "more places": every other place where its value, as its places read now, stands in the
+   * document, by the rules of spreading, and that no row found, no mark of that value hides, the
+   * user left visible for it, or a merge took in (docs/designs/phased-workbench.md, section 3).
+   * In page order.
+   */
+  readonly more: readonly FindingPlace[];
+  /** Each more place's tick, in the order of `more`. */
+  readonly moreTicks: readonly boolean[];
 }
 
 export const edges = ["start", "end"] as const;
@@ -127,11 +144,37 @@ export interface FindingChange {
   /** The merges that make this value, in the order they were made. */
   readonly joins?: readonly Join[];
   /**
-   * Read and kept from slice 2 of docs/designs/phased-workbench.md, and filled from slice 4: the
-   * row reaches only here; the places found that are unticked; and "more places" unticked, absent
-   * when it is ticked.
+   * Read and kept from slice 2 of docs/designs/phased-workbench.md; nothing fills it yet: the row
+   * reaches only here.
    */
   readonly reach?: "here";
+  /**
+   * Filled from slice 4: the places unticked, found or more, each as found or as it stands, and
+   * compared by overlap, so a place stays unticked whichever line later lists it.
+   */
   readonly unticked?: readonly FindingPlace[];
+  /** Read and kept; nothing fills it, since `unticked` lists each more place (slice 4). */
   readonly more?: false;
 }
+
+/** One place of a finding: as the engine names it, a found one as found; what is hidden there while it is ticked; and its tick. */
+export interface TickedPlace {
+  readonly place: FindingPlace;
+  readonly span: FindingPlace;
+  readonly ticked: boolean;
+}
+
+/** Every place of a finding: those Auto found, in the order of `places`, then its more places. */
+export const everyPlace = ({ places, spans, ticks, more, moreTicks }: Finding): TickedPlace[] => [
+  ...places.map((place, at) => ({ place, span: spans[at] ?? place, ticked: ticks[at] === true })),
+  ...more.map((place, at) => ({ place, span: place, ticked: moreTicks[at] === true })),
+];
+
+/** Whether every place of a finding has the tick `ticked`. */
+export const isAll = (finding: Finding, ticked: boolean): boolean => everyPlace(finding).every((each) => each.ticked === ticked);
+
+/** Whether the user unticked "more places" of a finding that has a ticked place: a place that joins it later joins unticked too. */
+export const moreOff = ({ ticked, more, moreTicks }: Finding): boolean => ticked && more.length > 0 && !moreTicks.some(Boolean);
+
+/** Whether `a` and `b` share a character of one page. */
+export const overlaps = (a: FindingPlace, b: FindingPlace): boolean => a.page === b.page && a.start < b.end && b.start < a.end;

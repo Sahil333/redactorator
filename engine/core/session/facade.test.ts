@@ -512,7 +512,7 @@ describe("Auto mode", () => {
     expect(parts().operation.operation).toBe("idle");
   });
 
-  test("a confirm with nothing ticked only rejects: no mark, no undo step, and the review state stays", async () => {
+  test("a confirm with nothing ticked leaves the value visible, as one step whose undo takes it back; nothing is rejected", async () => {
     const { session, id, parts, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
     await session.detection.run(id);
     await ended();
@@ -521,8 +521,10 @@ describe("Auto mode", () => {
 
     expect(await session.findings.confirm(id)).toEqual({ ok: true, value: { values: 0, marks: 0 } });
 
-    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], rejected: ["123456789"], draft: { runs: [{ stage: "patterns" }] } });
-    expect(parts().record.steps.get(id)).toBeUndefined();
+    const visible = [{ id: 1, target: { text: "123-45-6789" }, source: "pattern" }];
+    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], visible, rejected: [], draft: { runs: [{ stage: "patterns" }] } });
+    expect(session.history.undo(id)).toEqual({ ok: true, value: undefined });
+    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [], visible: [] });
   });
 
   test("closing the Session stops a run and ends the worker; the run's hits are lost", async () => {

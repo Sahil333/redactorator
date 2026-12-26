@@ -8,7 +8,7 @@ import { markTypeLabel, type MarkTypeOption } from "../engine/model/markTypes";
 import { partlyHiddenBy, type RowReach } from "../engine/model/places";
 import { PageLink } from "./PageLink";
 import { headingFocus } from "./PanelTabs";
-import { PlaceList, PlacesLine, RowMenu, RowTick } from "./PlaceTicks";
+import { hiddenText, NotSpread, PlaceArrows, PlaceList, PlacesToggle, RowMenu, RowTick, type ListedPlace } from "./PlaceTicks";
 import { groupByType, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useKeptInView } from "./useKeptInView";
 import type { MarkFocus } from "./useMarks";
@@ -151,6 +151,16 @@ function ItemOptions({ mark, where, stays, canMark, onLink }: ItemOptionsProps) 
   );
 }
 
+/** A place of the row as its list shows it. */
+const listedMark = (place: Mark, ticked: boolean, lost: boolean): ListedPlace => ({
+  id: place.id,
+  page: firstPage(place.target),
+  text: markName(place),
+  pieces: place.target.kind === "text" && !lost ? place.target.pieces : undefined,
+  ticked,
+  lost,
+});
+
 function ItemRow(props: ItemRowProps) {
   const { item, highlighted, selected, stays, lost, canMark, approved, typeOptions, onHighlight, onRetype, onLink, onRemove, onSelect, visible } = props;
   const [retyping, setRetyping] = useState(false);
@@ -172,7 +182,10 @@ function ItemRow(props: ItemRowProps) {
     onSelect(to.id);
     onHighlight(to.id);
   };
-  const go = (to: Mark) => {
+  const at = selected && places.indexOf(selected);
+  const goTo = (index: number) => {
+    const to = places[index];
+    if (to === undefined) return;
     choose(to);
     showMark(to.id);
   };
@@ -204,29 +217,27 @@ function ItemRow(props: ItemRowProps) {
             </div>
           )}
         </div>
-        <PlacesLine
-          name={name}
-          type={markTypeLabel(mark.type)}
-          places={places}
-          hidden={hidden}
-          here={reach === "here" && !stays}
-          selected={selected}
-          list={approved || item.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) }}
-          onStep={go}
-        />
+        <div className="flex min-h-6 items-center gap-x-1 text-xs text-ink-muted">
+          <span className="sr-only">{markTypeLabel(mark.type)} · </span>
+          <PlacesToggle name={name} words={hiddenText(item.length, hidden)} list={approved || item.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) }} />
+          {reach === "here" && !stays && <NotSpread />}
+          <PlaceArrows name={name} count={places.length} at={at} page={selected && firstPage(selected.target)} onStep={goTo} />
+        </div>
         {props.partlyBy !== undefined && <p className="text-xs text-warn">Partly hidden by {markName(props.partlyBy)}</p>}
         {open && !approved && item.length > 1 && (
           <PlaceList
             name={name}
-            places={places}
-            visible={visible}
-            lost={props.lostPlaces}
-            selected={selected}
+            places={places.map((place) => listedMark(place, !visible.has(place.id), props.lostPlaces.has(place.id)))}
+            at={at}
             texts={props.texts}
             onNeedText={props.onNeedText}
             disabled={!canMark}
-            onToggle={props.onToggle}
-            onShow={go}
+            accent="accent-mark"
+            onToggle={(index) => {
+              const place = places[index];
+              if (place !== undefined) props.onToggle(place);
+            }}
+            onShow={goTo}
           />
         )}
         <ItemOptions mark={mark} where={where} stays={stays} canMark={canMark} onLink={onLink} />

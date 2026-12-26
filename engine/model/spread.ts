@@ -8,7 +8,7 @@ import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
 import { coveredBox, itemKey, markedText, markKey, markName, type Mark, type MarkSource, type MarkTarget, type TextTarget } from "./marks";
-import { nextPlaceId, reachesHere, type Places } from "./places";
+import { joinUnticked, nextPlaceId, reachesHere, type Places } from "./places";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 
 /** How far a stand-in reaches in the project: the places it is written, and the documents they are in. */
@@ -175,8 +175,8 @@ export interface Approval {
  * The other documents are asked about the values that spread, as proposals. `textPlaces` are where
  * the engine found the document's own text values in its text; `readings` hold its reading.
  * `removed` is what preparing it removed, which its approval lists from then on as seen. `lost`:
- * the document's places that no longer match the page; where a place left visible was lost, the
- * places its value gains join left visible (docs/designs/phased-workbench.md, section 3, rule 9).
+ * the document's places that no longer match the page; the places a value gains join left visible
+ * where one it left visible was lost, or its more places were unticked at Accept (`joinUnticked`).
  */
 export function approve(
   project: Project,
@@ -192,7 +192,7 @@ export function approve(
   const marks = anchored(found.marks, reading);
   const spreads = ownValues({ id, marks: marks.filter((mark) => !reachesHere({ marks, visible: found.visible }, itemKey(mark))) });
   const places: Place[] = [...textPlaces.filter((place) => place.document === id), ...imagePlaces(spreads.values(), new Map(reading && [[id, reading]]))];
-  const unticked = new Set(found.visible.filter((place) => lost.has(place.id)).map(itemKey));
+  const unticked = joinUnticked({ marks, visible: found.visible }, lost);
   const completed = withPlaces({ marks, visible: found.visible }, spreads, reading?.texts ?? [], places, unticked);
   const spread = completed.marks.map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
   const seen = new Set(found.removedSeen);

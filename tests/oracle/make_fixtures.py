@@ -1707,6 +1707,26 @@ def age_invoice() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AGE_INVOICE_LINES))])
 
 
+# will-lease.pdf and will-note.pdf: a name that is also a word, for the places Auto did not find
+# (docs/designs/phased-workbench.md, slice 4, CUJ 3). The person "Will" at 2 places and the word
+# "will" at 9; "Whitlock" and "Rizvi" alone and inside a full name; the note names Will too.
+WILL_LEASE_PAGES = [["Lease of Flat 2. Ask Will at the office.", "The tenant will pay rent on day one.",
+                     "The landlord will keep the roof dry.", "Each side will give notice in writing."],
+                    ["The deposit will be held for one year.", "It will be paid back, and will earn nothing.",
+                     "The tenant will report damage, and will allow visits."],
+                    ["Dana Whitlock will sign for the tenant.", "Signed by Will for the landlord.",
+                     "Whitlock and Hasan Rizvi were there.", "Hasan Rizvi took the keys from Rizvi."]]
+WILL_NOTE_LINES = ["Note for the office.", "Ask Will for the keys."]
+
+
+def will_lease() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(lines)) for lines in WILL_LEASE_PAGES])
+
+
+def will_note() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(WILL_NOTE_LINES))])
+
+
 # auto-edges.pdf: values for moving a found value's edges (slice R3). "7788 2211" three times, after
 # "No." twice; "4471-2290-5531" twice, written two ways; and "4471.2290", the shorter value alone.
 AUTO_EDGES_LINES = ["Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "Ref 7788 2211 held",
@@ -3435,7 +3455,7 @@ if __name__ == "__main__":
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
-                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves), ("merge-names", merge_names), ("age-lease", age_lease), ("age-invoice", age_invoice),
+                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves), ("merge-names", merge_names), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
                         *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:

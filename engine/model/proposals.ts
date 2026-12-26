@@ -7,7 +7,7 @@ import type { ImageAnchor } from "./images";
 import { kept } from "./match";
 import { byPlace, coveredBox, firstPage, markedText, markKey, type Mark, type MarkTarget } from "./marks";
 import type { MarkType } from "./markTypes";
-import { type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
+import { hiddenElsewhere, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { nextPlaceId, reachesHere, type Places } from "./places";
 import { imagePlaces, textTargetAt, type TextPlace } from "./spread";
 
@@ -86,14 +86,6 @@ function readable(marks: readonly Mark[], { target, letters }: StandingPlace): b
   if (target.kind === "box") return !coveredBox(marks, target.page, target.box);
   const page = firstPage(target);
   return letters.some((letter) => !underMark(marks, page, letter));
-}
-
-/**
- * Whether a document other than `document` hides the value, or its list is empty, as an earlier
- * build can leave it; false when `document` alone hides it, so it is not proposed there.
- */
-function hiddenElsewhere(value: HiddenValue, document: DocumentId): boolean {
-  return value.hiddenBy.length === 0 || value.hiddenBy.some((id) => id !== document);
 }
 
 const proposalOrder = (a: Proposal, b: Proposal) => {

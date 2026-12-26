@@ -466,7 +466,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   the project's run in progress, and wraps `detection.run` and `detection.stop`.
   For the open document's panel: its sections, each with its header, its rows
   and its notice, and the count beside its heading ("5 so far" during the run,
-  "23 findings" after); for its rows `findings.setTicked`, `choose` and
+  "23 findings" after); for its rows `findings.setTicked`, `setPlaces`, `choose` and
   `setEdges`, sent to the review of the stage that holds the row,
   `setAllTicked` on every stage's review at once, and the selected finding whose edge
   handles the pages show, with the place gone to last: `select` puts focus on
@@ -518,10 +518,12 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `FindingRow` (FindingRow.tsx): one finding: its tick, the value as found,
   a link that selects it and shows its edge handles, its type: with more than
   one candidate a picker (the candidates, nearest label first, then
-  "Another type…"), else the type and a pencil, each opening the full
-  `TypePicker`. Then its places ("3 places", or "Place 2 of 3" while one is
-  shown) and, for a row with more than one, the arrows that step through
-  them (`PlaceSteps`), before the pencil. While it is selected the row is
+  "Another type…"), else the type, and a pencil at the end of the title's line, each opening the full
+  `TypePicker`. Its box (`TickBox`) stands for every place and shows a dash while some are ticked.
+  `FindingPlaces` (FindingPlaces.tsx) is its places: how many Auto found, which opens the list of them
+  all, each with a box and the words around it; the arrows through them, at the line's end; and
+  "9 more places", where the value stands and Auto did not find it, with one box. `foundPlaces.ts`
+  numbers them, the found first, for the rows, the pages and the selection. While it is selected the row is
   tinted, and brought into view when it is selected from the page. Then why it was found ("Chosen by user" for a type
   no candidate has), and "Edges moved in {a} of {b} places", or "Edges moved"
   for a value at one place. A model row says "strong match" when it is, and
@@ -544,7 +546,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   this project?" with "Its marks go with it. This cannot be undone." and
   Remove (docs/designs/ocr-and-images.md, section 16). The undo
   dialog, "Undo Auto's marks?", has one line: the counts of the run's Accept,
-  such as "43 marks for 23 values.", and that the findings do not come back. `ProjectView` opens it in place of
+  such as "43 marks for 23 values.", and that the findings do not come back; for an Accept that made no mark it is "Undo Accept?". `ProjectView` opens it in place of
   undoing when the state's `nextUndo` is a run's Accept, from the Undo button
   and from the keys.
 - `namedStepOf`, `NamedStep`, `stepText`, `steppedText`, `showStepped`
@@ -623,9 +625,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   values stand under a heading per type (`TypeGroups`), as the marks do. Each row shows the
   value, or for a part of an image its picture cut from the drawn page, its
   type (the one the document marks it with, when it marks it already) and
-  "2 places", or "Place 1 of 2" while one is shown, with "partly hidden here"
+  "2 places", with "partly hidden here"
   for a value already marked; a click on it goes to its first place. Its
-  arrows (`PlaceSteps`) step through its places in page order: each step
+  arrows (`PlaceArrows`) step through its places in page order: each step
   selects the row (`aria-current`), brings the place into view, and the page
   draws it stronger (`Workspace` holds the place shown). Hide, filled, and Keep
   visible, outlined alike beside it, but for a value the document already marks, call
@@ -745,9 +747,9 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   place of it, hidden or left visible (docs/designs/phased-workbench.md, slice 3), with
   link controls, its rows under a heading per
   type, in the order their values were marked; an approved document's rows have no box, menu or list. A row's parts are in
-  `PlaceTicks.tsx`: `RowTick`, its box; `PlacesLine`, "3 places", "1 of 3 places" while some are left
-  visible, or "3 places, left visible" while none is ticked, which opens the list, the "Not spread" mark, and
-  "‹ 2 / 3 ›", the arrows that go through the places, at the line's end; `PlaceList`, each place with a box and the
+  `PlaceTicks.tsx`, some shared with the findings' rows and the gate's: `RowTick`, its box; `PlacesToggle`, "3 places", "1 of 3 places" while some are left
+  visible, or "3 places, left visible" while none is ticked, which opens the list; `NotSpread`; `PlaceArrows`,
+  "‹ 2 / 3 ›", which go through the places, at the line's end; `PlaceList`, each place with a box and the
   words around it (`surroundings.ts`), or its page until its text is here; and `RowMenu`, with Spread, Change type and Remove.
   "Partly hidden by …" stands under the line when it holds. Pointing at or
   focusing a row draws one place strong on its page, the one selected or else
@@ -774,10 +776,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `groupByType`, `useFolded`, `TypeGroups`, `GroupToggle` (TypeGroups.tsx):
   rows in a group per type, in `typeOrder`, each under a button that folds
   it, "Person · 3".
-- `PlaceSteps`, `PlacesCount`, `stepFrom` (PlaceSteps.tsx): a row's up and
-  down arrows through its places, shown on hover and focus, and its "3
-  places" or "Place 2 of 3", in the room its longest form takes, so the
-  arrows after it stay under the pointer; the new marks strip uses the same arrows.
+- `stepFrom`, `StepArrow`, `stepArrows` (PlaceSteps.tsx): which place a step goes to, and the up and
+  down arrows of the search bar and the new marks strip.
 - `baseName`, `download`, `savePdf`, `saveCleaned`, `keptFileName`, `saveZip`, `restoredFile`, `saveRestored`
   (download.ts): `keptFileName` names a cleaned file as `saveCleaned` saves it,
   for a .zip's entries, and `saveZip` saves the .zip; strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
@@ -825,13 +825,14 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   (pageTargets.ts): what lies under a point of a page, in the order of
   docs/designs/mark-during-review.md, section 4: a mark's cross, a found
   value's, then the mark or found value whose box there is smallest.
-- `FoundValues` (FoundValues.tsx): the open findings review's ticked values
-  on a page, dashed, which only draw. `pressFound` is what the page's surface
+- `FoundValues` (FoundValues.tsx): the open findings review's values
+  on a page, every place of each, the ticked ones dashed and the unticked ones thin, which only draw. `pressFound` is what the page's surface
   does with a press on one: a click, or a drag with Select text, selects the
   finding at that place, brings the
   Findings tab forward and scrolls its row to the top of the panel; Cmd or Ctrl
-  with a click picks it to merge; and its cross unticks it, which takes
-  it off the page.
+  with a click picks it to merge; its cross unticks every place of it, and the tick on an unticked
+  place takes them all back while none is ticked, else that place alone. A drag that starts on an
+  unticked place, or on one Auto did not find, still selects text (`usePointerMarking.ts:onFoundValue`).
 - `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
   diagonally above a mark's or found value's end, in a 24-pixel click area
   whose corner is on that of its first box, or below it on a page's first line

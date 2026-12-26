@@ -80,12 +80,13 @@ test("in a review the findings and the marks are two tabs with their counts, Fin
   for (const name of ["Accept", "Close"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   // An unticked row is still listed, so it still counts.
   await findingsTab(page).click();
-  await rowOf(page, member).getByRole("checkbox").uncheck();
+  await rowOf(page, member).getByRole("checkbox").first().uncheck();
   await expect(findingsTab(page)).toHaveText("Findings 2");
 
   await accept(page, 1);
   await expect(tabs(page)).toHaveCount(0);
-  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(2);
+  // The hand mark, the value accepted, and the one left visible.
+  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(3);
   await expect(marksPanel(page).getByRole("heading", { name: "Marks", exact: true })).toBeFocused();
   await expect(page.getByRole("separator", { name: "Resize the marks panel" })).toHaveCount(1);
 });
@@ -235,7 +236,7 @@ test("a click on a found value on the page brings Findings forward with its row 
 
 test("by keyboard a found value's cross brings Findings forward, and unticking with it moves focus to the row's tick, also in a folded group", async ({ page }) => {
   await reviewed(page);
-  const tick = rowOf(page, account).getByRole("checkbox");
+  const tick = rowOf(page, account).getByRole("checkbox").first();
   await marksTab(page).click();
   await page.getByRole("separator", { name: "Resize the findings panel" }).focus();
   const focused = () => crosses(page).first().evaluate((cross) => cross === document.activeElement);
@@ -377,7 +378,7 @@ test("undo and redo of Hide at the gate bring Marks forward only as the marks co
 
 test("undo and redo of a review step bring Findings forward with its row selected; one of every row leaves the tab", async ({ page }) => {
   await reviewed(page);
-  await rowOf(page, member).getByRole("checkbox").uncheck();
+  await rowOf(page, member).getByRole("checkbox").first().uncheck();
   await steps(page, "Undo", `untick ${member}`, "Marks", "Findings", member);
   await steps(page, "Redo", `untick ${member}`, "Marks", "Findings", member);
 
@@ -425,7 +426,7 @@ test("an undo after Hide marked a value whose finding was unticked takes back Hi
   await approve(page, asks());
   await show(page, "auto-edges.pdf");
   await runButton(page).click();
-  await rowOf(page, account).getByRole("checkbox").uncheck();
+  await rowOf(page, account).getByRole("checkbox").first().uncheck();
   await marksTab(page).click();
   await hideAll(page);
   await findingsTab(page).click();
@@ -438,14 +439,14 @@ test("focus left in the panel behind by an undo goes to the heading of the panel
   await reviewed(page);
   await markText(page, 1, acct, "Redacted");
   await undoButton(page).click();
-  await rowOf(page, member).getByRole("checkbox").focus();
+  await rowOf(page, member).getByRole("checkbox").first().focus();
   await page.keyboard.press("ControlOrMeta+y");
   await expectInFront(page, "Marks");
   await expect(marksPanel(page).getByRole("heading", { name: "Marks", exact: true })).toBeFocused();
 
   await page.keyboard.press("ControlOrMeta+z");
   await findingsTab(page).click();
-  await rowOf(page, member).getByRole("checkbox").uncheck();
+  await rowOf(page, member).getByRole("checkbox").first().uncheck();
   await marksTab(page).click();
   await marksPanel(page).getByRole("link", { name: "Ref" }).focus();
   await page.keyboard.press("ControlOrMeta+z");

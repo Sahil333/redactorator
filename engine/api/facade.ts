@@ -1,5 +1,6 @@
 import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source, WrittenStandIn } from "../model/document";
 import type { Profile, Stage } from "../model/detection";
+import type { FindingPlace } from "../model/findings";
 import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
 import type { MarkType } from "../model/markTypes";
@@ -242,8 +243,15 @@ export interface Session {
    * stage's review. Accept and Close act on every stage's review together.
    */
   readonly findings: {
+    /** Ticks, or unticks, every place of the finding, its more places too, and clears what was unticked alone. */
     setTicked(document: DocumentId, stage: Stage, key: string, ticked: boolean): Result<void>;
-    /** Ticks, or unticks, every finding of every stage's review, as one undo step. */
+    /**
+     * Ticks, or unticks, the finding's `places` and no other, as one undo step: each named as it
+     * stands, a found one as found, never by index; or "more", its more places
+     * (docs/designs/phased-workbench.md, section 3).
+     */
+    setPlaces(document: DocumentId, stage: Stage, key: string, places: readonly FindingPlace[] | "more", ticked: boolean): Result<void>;
+    /** Ticks, or unticks, every place of every finding of every stage's review, as one undo step. */
     setAllTicked(document: DocumentId, ticked: boolean): Result<void>;
     /** Types the finding's marks as `type`: one of its candidates, or any type. */
     choose(document: DocumentId, stage: Stage, key: string, type: MarkType): Result<void>;
