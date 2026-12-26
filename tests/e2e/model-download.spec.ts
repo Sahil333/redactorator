@@ -3,21 +3,21 @@
 // downloads and after it failed, and what is stored. The real download worker fetches a fake
 // model's pieces.
 import { expect, type Page, type Route } from "@playwright/test";
-import { firstProject, fixturePath, inAccount, openApp, openPdf, openSettings, showCleaned, showOriginal, standInForFolderPicker, storedNamesIn, storedText } from "./app";
-import { chooseProfile, findingRows, findingsPanel, modelDownloaded, realModelStageEnded, runButton, storedModel } from "./auto";
+import { firstProject, fixturePath, inAccount, openApp, openPdf, showCleaned, showOriginal, standInForFolderPicker, storedNamesIn } from "./app";
+import { chooseProfile, findingRows, modelDownloaded, realModelStageEnded, runButton, storedModel, profileEntry, openProfileChooser } from "./auto";
 import { test } from "./coverage";
 import { fakeModelFiles, fillDiskForDownload, slowModelPieces, type FakeModel } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 
 const question = (page: Page) => page.getByRole("dialog", { name: "Download the model?" });
-const failedButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Download failed", exact: true });
+const failedButton = (page: Page) => page.getByRole("button", { name: "Download failed", exact: true });
 /** The download's popover, under the Auto button, named by its title. */
-const popover = (page: Page, title: string) => page.getByRole("banner").getByRole("dialog", { name: title });
+const popover = (page: Page, title: string) => page.getByRole("dialog", { name: title });
 const progress = (page: Page) => popover(page, "Downloading the model");
 const notDownloaded = (page: Page) => popover(page, "The model could not be downloaded.");
 /** The visually hidden live region that tells a screen reader of the download. */
-const said = (page: Page) => page.getByRole("banner").locator("p.sr-only[aria-live=polite]").filter({ hasText: /model/ });
+const said = (page: Page) => page.locator("p.sr-only[aria-live=polite]").filter({ hasText: /model/ });
 const downloadingNow = "The model is downloading.";
 
 /** Auto while the model downloads: enabled, as a press opens the popover, and saying so. */
@@ -59,7 +59,7 @@ async function countKeepStorage(page: Page): Promise<() => Promise<number>> {
   return () => page.evaluate(() => Number(Reflect.get(globalThis, "keepStorageCalls")));
 }
 
-test("the first press of Auto asks to download the model in two sentences, with its three answers in one row; Cancel runs nothing, and Run without the model sets Patterns only and runs the patterns", async ({ page }) => {
+test("the first press of Auto asks to download the model in two sentences, with its three answers in one row; Cancel runs nothing, and Run without the model switches the model off for the project, which has its own choice, and runs the patterns", async ({ page }) => {
   const model = await fakeModelFiles(page, [[1000, 1000], [1000]]);
   await cardProject(page);
 
@@ -77,14 +77,14 @@ test("the first press of Auto asks to download the model in two sentences, with 
   expect((cancel?.x ?? 0) - (without?.x ?? 0) - (without?.width ?? 0)).toBeGreaterThan(32);
   await question(page).getByRole("button", { name: "Cancel" }).click();
   await expect(question(page)).toHaveCount(0);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
 
   await runButton(page).click();
   await question(page).getByRole("button", { name: "Run without the model" }).click();
 
   await expect(question(page)).toHaveCount(0);
   await expect(findingRows(page)).toHaveCount(1);
-  expect(JSON.parse((await storedText(page, ".localguard/settings.json")) ?? "{}")).toMatchObject({ auto: "patterns" });
+  await expect(profileEntry(page)).toHaveText("Everywhere only · Model off");
   expect(model.requested()).toEqual([]);
   expect(await storedNamesIn(page, "")).not.toContain("models");
 });
@@ -118,7 +118,7 @@ test("Download keeps the site's storage and downloads in the background: its pop
   await modelDownloaded(page);
   await expect(runButton(page)).not.toHaveAccessibleDescription(downloadingNow);
   // Nothing ran on the document; the user presses Auto again.
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   expect(model.requested()).toEqual(addresses(model));
   const [first = "", second = ""] = fileFolders(model);
   expect(await storedNamesIn(page, "models")).toEqual([first, second, "agreed"].sort());
@@ -149,7 +149,7 @@ test("a piece with a wrong hash fails the download and is not stored; the popove
   await failedButton(page).click();
   await expect(notDownloaded(page).getByRole("paragraph")).toHaveText([
     "1 of 3 MB are kept; downloading again fetches the rest.",
-    "To run Auto without the model, choose “Patterns only” in Settings.",
+    "To run Auto without the model, switch the model off.",
   ]);
   model.serve(0, 1, "whole");
   await notDownloaded(page).getByRole("button", { name: "Download again" }).press("Enter");
@@ -251,7 +251,7 @@ test("with no document open, Auto opens the download's popover while the model d
   await expect(runButton(page)).toBeDisabled();
 });
 
-test("with no document open, a failed download still opens its popover from Auto, until the settings no longer ask for the model", async ({ page }) => {
+test("with no document open, a failed download still opens its popover from Auto, until the project no longer asks for the model", async ({ page }) => {
   const model = await fakeModelFiles(page, [[1_000_000, 1_000_000]]);
   model.serve(0, 1, "cut");
   await cardProject(page);
@@ -264,9 +264,9 @@ test("with no document open, a failed download still opens its popover from Auto
   await failedButton(page).click();
   await expect(notDownloaded(page).getByRole("button", { name: "Download again" })).toBeVisible();
   await page.keyboard.press("Escape");
-  const settings = await openSettings(page, "Auto");
-  await settings.getByRole("radio", { name: "Patterns only", exact: true }).check();
-  await page.keyboard.press("Escape");
+  const chooser = await openProfileChooser(page);
+  await chooser.getByRole("switch", { name: "Model" }).uncheck();
+  await chooser.getByRole("button", { name: "Save for this project" }).click();
   await expect(runButton(page)).toBeDisabled();
 });
 
@@ -305,7 +305,7 @@ test("a download the disk has no room for says how much room the model needs", a
 
   const full = popover(page, "There is not enough space to keep the model.");
   await expect(full).toContainText("It needs about 665 MB free. Free some space, then download again.");
-  await expect(full).toContainText("To run Auto without the model, choose “Patterns only” in Settings.");
+  await expect(full).toContainText("To run Auto without the model, switch the model off.");
 });
 
 test("after a reload during the download, it goes on by itself from the first piece not stored", async ({ page }) => {
@@ -340,7 +340,7 @@ test("a new list of the model's files downloads without asking, and the older mo
   expect(older.requested()).toEqual([]);
 });
 
-test("with Patterns only chosen, an agreed model that is not stored does not download by itself", async ({ page }) => {
+test("with the model switched off, an agreed model that is not stored does not download by itself", async ({ page }) => {
   const older = await fakeModelFiles(page, [[1000]], 1);
   const newer = await fakeModelFiles(page, [[1000]], 2);
   await storedModel(page, older);

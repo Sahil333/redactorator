@@ -47,7 +47,7 @@ test("after the PDF engine stops, a mark removed from the open document is still
   await addDocuments(page, twoPagePdf);
   await expect(notAdded(page, "1 file not added")).toBeVisible();
 
-  await removeMark(page, "Remove mark Dear on page 1");
+  await removeMark(page, "Remove Dear on page 1");
 
   await saved(page);
   expect(await storedProject(page)).toHaveProperty(markCount, 1);

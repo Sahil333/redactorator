@@ -2,15 +2,16 @@ import type { Result } from "../../api/errors";
 import type { AllowancePort, IncomingFile, Session, TargetInput } from "../../api/facade";
 import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
-import { itemKey, markedAgain, type Mark, type MarkTarget } from "../../model/marks";
-import { hiddenAt, listed, nextPlaceId, withHidden, withReach, type Places, type RowReach } from "../../model/places";
+import { itemKey, markedAgain, type Mark, type MarkSource, type MarkTarget } from "../../model/marks";
+import { hiddenAt, listed, nextPlaceId, rowSource, sectionOf, withHidden, type Places, type RowReach } from "../../model/places";
 import { keyOf } from "../../model/match";
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
-import type { Stage } from "../../model/detection";
+import { stages, type Stage } from "../../model/detection";
+import { stageSources } from "../../model/settle";
 import { everyDocument, pending, type DocumentId, type HeldFile, type Project, type Settings } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
-import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
+import { selectedTarget, textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
 import type { DetectionClient } from "../detect-client/client";
 import type { ModelClient } from "../detect-client/modelClient";
@@ -28,13 +29,14 @@ import { ocrQueueOf } from "./effects/ocrQueue";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
 import { versionsOf } from "./effects/versions";
-import { profileOf, projectOf } from "./effects/profile";
+import { choicesCommandsOf, projectOf } from "./effects/record";
 import { searcherOf } from "./effects/proposals";
 import { removerOf } from "./effects/remove";
 import { restoreOf } from "./effects/restore";
 import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
+import { rowsOf } from "./effects/rows";
 import { spreaderOf } from "./effects/spreadHere";
 import { readFindings, type StoredFindings } from "../stored/findings";
 import { readModelFindings, type StoredModelFindings } from "../stored/modelFindings";
@@ -96,9 +98,9 @@ function fits(texts: Texts, { page, start, end }: TextPieceRange): boolean {
   return text === undefined || (Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= text.chars.length);
 }
 
-/** A new mark's target on the open document: the text of the pieces, worked out from the page texts the Session holds, or a box. */
-function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput): MarkTarget | "page-text-missing" | "empty-target" | "empty-box" {
-  if (input.kind === "text") return input.pieces.every((piece) => fits(texts, piece)) ? textTarget(texts, input.pieces) : "empty-target";
+/** A new mark's target on the open document: the text of the pieces as `asText` works it out from the page texts the Session holds, or a box. */
+function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput, asText = selectedTarget): MarkTarget | "page-text-missing" | "empty-target" | "empty-box" {
+  if (input.kind === "text") return input.pieces.every((piece) => fits(texts, piece)) ? asText(texts, input.pieces) : "empty-target";
   const { page, box } = input;
   const onPage = handle.pages.some(({ index }) => index === page);
   return onPage && box.x1 > box.x0 && box.y1 > box.y0 ? { kind: "box", page, box } : "empty-box";
@@ -151,24 +153,6 @@ export function openSession(
     if (!at.ok) return at;
     const found = documentIn(at.value.parts.record.present.project, document);
     return found === undefined ? unknownMark : { ok: true, value: found };
-  }
-
-  /** A command on place `markId` of `document`, a mark or a visible place, once the gate allows it. */
-  function onMark(document: DocumentId, markId: number, act: () => void): Result<void> {
-    const found = placesToChange(document);
-    if (!found.ok) return found;
-    if (![...found.value.marks, ...found.value.visible].some(({ id }) => id === markId)) return unknownMark;
-    act();
-    return done;
-  }
-
-  /** A change to `document`'s places once the gate allows it; refused with `unknown-mark` when `places` say they change nothing. */
-  function onPlaces(document: DocumentId, places: (found: Places) => Places | undefined, record: SessionChange): Result<void> {
-    const found = placesToChange(document);
-    if (!found.ok) return found;
-    if (places(found.value) === undefined) return unknownMark;
-    change(record);
-    return done;
   }
 
   /** A type the user typed joins the settings, after the change that uses it. */
@@ -272,7 +256,7 @@ export function openSession(
       ended?.resolve();
     },
   };
-  const proposals = searcherOf({ source, view, allowed, dispatch, change });
+  const proposals = searcherOf({ source, view, allowed, dispatch, change, onKept: (document, keys) => findings.keptVisible(document, keys) });
   const approval = approvalOf({ source, codec: host.codec, view, allowed, dispatch, change, searched: proposals.record, unreadable: (document, stages) => findings.unreadable(document, stages), commit: saving.commit, file: saving.file, build: host.build });
   const versions = versionsOf({
     source,
@@ -287,9 +271,9 @@ export function openSession(
   const remover = removerOf({ store, folder, newer, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
   const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
   const viewer = viewerOf({ source, view, allowed, dispatch });
-  const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
+  const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush });
   const detection = detectionOf({ source, allowed, dispatch, change, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
-  const profile = profileOf({ allowed, change });
+  const recorded = { allowed, change };
 
   /**
    * Places each document's marks on the text its prepared files hold, and starts the update when
@@ -329,14 +313,14 @@ export function openSession(
    * left visible, and only when its value was not listed before. "Here" on a place a mark already
    * hides changes nothing, and gives that mark.
    */
-  function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[], reach: RowReach): Result<Mark["id"]> {
+  function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[], reach: RowReach, asText = selectedTarget): Result<Mark["id"]> {
     const at = allowed("add", handle.document);
     if (!at.ok) return at;
     const { viewer, record } = at.value.parts;
     if (viewer.handle !== handle) return staleHandle;
     const built: MarkTarget[] = [];
     for (const target of targets) {
-      const one = targetOf(viewer.texts, handle, target);
+      const one = targetOf(viewer.texts, handle, target, asText);
       if (typeof one === "string") return { ok: false, error: { code: one } };
       built.push(one);
     }
@@ -349,13 +333,19 @@ export function openSession(
     const already = reach === "here" ? built.map((target) => hiddenAt(live, target)) : [];
     if (already.length > 0 && already.every((mark) => mark !== undefined)) return { ok: true, value: already[0]?.id ?? 0 };
     const first = nextPlaceId(places);
-    const added = built.map((target, index): Mark => ({ id: first + index, type, linkId: "", target, isNew: false, source: "manual" }));
+    const inFindings = new Map(
+      stages.flatMap((stage) => (at.value.parts.findings.present.get(handle.document)?.[stage]?.findings ?? []).map(({ key }): [string, MarkSource] => [key, stageSources[stage]])),
+    );
+    /** What found the row the mark joins, so that the row keeps its section of the list; else the user's hand. */
+    const sourceOf = (key: string): MarkSource => sectionOf(inFindings.get(key) ?? rowSource(places, key));
+    const added = built.map((target, index): Mark => {
+      const mark = { id: first + index, type, linkId: "", target, isNew: false };
+      return { ...mark, source: sourceOf(itemKey(mark)) };
+    });
     const replaces = [...new Set(built.flatMap((target) => markedAgain(marks.filter((each) => lost.has(each.id)), target)))];
     if (added.length === 0) return { ok: true, value: first };
     // A value with an open finding counts as listed: its found places are the finding's, so "Only
     // here" leaves them as they are rather than listing them unticked.
-    const reviews = Object.values(at.value.parts.findings.present.get(handle.document) ?? {});
-    const inFindings = new Set(reviews.flatMap(({ findings }) => findings.map(({ key }) => key)));
     const spreads = added.filter((mark) => reach === "every" || !(listed(places, itemKey(mark)) || inFindings.has(itemKey(mark))));
     change({ type: "markAdded", document: handle.document, marks: added, replaces, reach });
     rememberType(type);
@@ -385,19 +375,11 @@ export function openSession(
     if (!at.ok) return at;
     if (next === undefined) return done;
     change({ type: direction, document });
-    const { tag } = next;
-    if (tag.kind === "edit" && tag.change === "removed" && tag.text !== undefined) findings.removed(document, keyOf(tag.text), direction === "redo");
+    const { tag, isBoth } = next;
+    if (isBoth === true) findings.step(document, direction);
+    else if (tag.kind === "edit" && tag.change === "removed" && tag.key !== undefined) findings.removalStepped(document, tag.key, direction);
     return done;
   };
-
-  /** Takes the row of `markId` off the document's list, and with it what Auto found of its value, until the next run. */
-  function removeRow(document: DocumentId, markId: number): Result<void> {
-    const found = placesToChange(document);
-    const row = found.ok ? [...found.value.marks, ...found.value.visible].find(({ id }) => id === markId) : undefined;
-    const removed = onMark(document, markId, () => change({ type: "markRemoved", document, markId }));
-    if (removed.ok && row !== undefined) findings.removed(document, itemKey(row), true);
-    return removed;
-  }
 
   const session: Session = {
     projectId: opening.project.id,
@@ -407,17 +389,17 @@ export function openSession(
         return added.ok ? { ok: true, value: { markId: added.value } } : added;
       },
       addAll({ handle, type, targets }) {
-        const added = addMarks(handle, type, targets, "every");
+        // What the search bar found, inside words too, is one value, however each place is cut.
+        const added = addMarks(handle, type, targets, "every", textTarget);
         return added.ok ? { ok: true, value: { marks: targets.length } } : added;
       },
-      retype: (document, markId, type) =>
-        onMark(document, markId, () => {
-          change({ type: "markRetyped", document, markId, markType: type });
-          rememberType(type);
-        }),
-      remove: removeRow,
-      setHidden: (document, places, hidden) => onPlaces(document, (found) => withHidden(found, places, hidden), { type: "placesHidden", document, places: [...places], hidden }),
-      setReach: (document, key, reach) => onPlaces(document, (found) => withReach(found, key, reach), { type: "reachSet", document, key, reach }),
+      setHidden(document, places, hidden) {
+        const found = placesToChange(document);
+        if (!found.ok) return found;
+        if (withHidden(found.value, places, hidden) === undefined) return unknownMark;
+        change({ type: "placesHidden", document, places: [...places], hidden });
+        return done;
+      },
       places: placesOf,
     },
     proposals: proposals.commands,
@@ -439,16 +421,14 @@ export function openSession(
     viewer,
     detection: { run: detection.run, stop: detection.stop },
     findings: {
-      setTicked: findings.setTicked,
       setPlaces: findings.setPlaces,
-      setAllTicked: findings.setAllTicked,
-      choose: findings.choose,
       setEdges: findings.setEdges,
       merge: findings.merge,
       dismissNotice: findings.dismissNotice,
     },
-    profile,
-    project: projectOf({ allowed, change }),
+    review: rowsOf({ allowed, change, findings, rememberType }),
+    choices: choicesCommandsOf(recorded),
+    project: projectOf(recorded),
     output: {
       setMode(mode) {
         const at = allowed("query");
@@ -474,7 +454,13 @@ export function openSession(
     restore: restoreOf(allowed, host.restore),
     standIns: linkingOf({ allowed, folder, file: saving.file, dispatch }),
     labelling: {
-      link: (document, markId, linkId) => onMark(document, markId, () => change({ type: "linked", document, markId, linkId })),
+      link(document, markId, linkId) {
+        const found = placesToChange(document);
+        if (!found.ok) return found;
+        if (![...found.value.marks, ...found.value.visible].some(({ id }) => id === markId)) return unknownMark;
+        change({ type: "linked", document, markId, linkId });
+        return done;
+      },
       exportGroundTruth(document, facts) {
         const at = allowed("query", document);
         if (!at.ok) return at;

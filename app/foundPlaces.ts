@@ -9,6 +9,3 @@ export interface NumberedPlace extends TickedPlace {
 
 /** Every place of `finding`, in the order of their numbers. */
 export const numberedPlaces = (finding: Finding): NumberedPlace[] => everyPlace(finding).map((each, number) => ({ number, ...each }));
-
-/** Every place of `finding`, in page order. */
-export const placesInOrder = (finding: Finding): NumberedPlace[] => numberedPlaces(finding).sort((a, b) => a.span.page - b.span.page || a.span.start - b.span.start);

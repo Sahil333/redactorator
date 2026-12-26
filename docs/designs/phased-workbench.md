@@ -5,6 +5,8 @@
     and 2 are built (pull requests 232 and 233), with the owner's decisions after their prototypes written in
     here. Slice 3 is built in one pull request; its rules and files below were checked against the code then.
     Slices 4 and 5 are built after a review of their own, whose points are settled in here (Order of decisions).
+    Slice 6 is built after the owner played its prototype; what they chose, and what the check against the code
+    changed, is written in here.
 *   **Date:** 2026-12-25
 
 --------------------------------------------------------------------------------
@@ -243,7 +245,7 @@ reads it today needs to change to stay safe. What the user leaves readable is a 
 |---|---|
 | `marks` | As today, the hidden places. A mark may also hold `source`: `pattern`, `model`, `manual`, or `project` for one made by an answer at the gate; absent means it was not recorded. `reach: "here"` when its row reaches only here; on a visible place of a row that reaches every place, that its "more places" were unticked at Accept, so a place that joins later joins unticked. `merged: true` for a merge (section 5). `isNew` keeps today's meaning, brought by an approval in an older build. Which rows are new in a version is worked out from `draft.start` and not stored |
 | `visible` | New. The visible places, each kept as a mark is, with the same fields. They are never written |
-| `draft` | New. Present while the document is in Review: the number of the version it began from, if any; `start`, the `marks`, `visible` and `shown` it began with; and `runs`, what Auto did in it, for the report |
+| `draft` | New. Present while the document is in Review: the number of the version it began from, if any; `start`, the `marks`, `visible` and `shown` it began with; `runs`, what Auto did in it, for the report; and `skipped`, from slice 6, once Skip or a first mark by hand took a first draft past its Auto phase |
 | `versions` | New. For each: its number, its folder, the time of approval, and each file's kind, name, size and SHA-256 |
 | `shown`, `rejected` | Today's lists of value keys. `shown` holds the values answered Keep visible at the gate with no row here; from slice 3 to 5 nothing was added to it. A key in `rejected` starts unticked in a run; from slice 4 only an unticked value that waits at the gate is added to it (section 6) |
 | `review` | Removed in slice 2, when the phase is worked out (section 2) |
@@ -262,6 +264,9 @@ hide it.
 *   **An approval removes an entry only when it takes the last document off,** never because the list was
     empty. So a value whose only documents were removed is asked about for good. Accepted: it errs towards
     asking.
+*   **What Auto looks for** (slice 6) is `profile`, the patterns, and `model`, whether the model runs and each of
+    its kinds, on or off. A project has both once its card was saved, one of them from before slice 6 at most
+    `profile`, and most have none (section 2).
 *   **An entry's type** is the one it was last approved with.
 *   **Approving never removes a mark,** here or in another document. Today's rule that stops hiding a value
     everywhere is removed.
@@ -272,8 +277,8 @@ The phase is worked out from the record, so it can't disagree with it.
 
 From slice 2 a band under the top bar shows the open document's phase (owner, 25 December 2026, after the
 prototype of slice 2): the file's name, then one line of three steps, Auto, In review and Approved, a few
-words on the current step only, and the phase's main button at the band's end. Until slice 6 the main
-button is Approve in the Auto phase and in Review, and Download in Approved. The steps are not buttons;
+words on the current step only, and the phase's buttons. From slice 6 these stand right after the three steps,
+the file's name at the left (owner, 26 December 2026). The steps are not buttons;
 each step's state is said in words as well as drawn, and each change of the current step is announced.
 The line into a step is thick, and takes the done colour once the step is reached, so the colour moves
 along as the steps do. While a tab that is not a document's is in front, Stand-ins or a restored reply, the
@@ -283,24 +288,46 @@ buttons, so nothing below moves (owner, 25 December 2026, after trying slice 2).
 
 | Step | Its words while current |
 |---|---|
-| Auto | "Not run yet"; during a first run, "Page 2 of 3". A draft no run has touched names this step "Marked by hand", drawn dashed |
+| Auto | "Not run yet"; during a first run, "Page 2 of 3". A draft no run has touched names this step "Marked by hand", drawn dashed, or "Auto skipped" while no mark made by hand is in it |
 | In review | The first that holds: a run going, "Auto: page 2 of 3"; the search running, "Checking"; failed, "Couldn't check"; proposals, "2 to answer"; lost marks, "1 lost place"; a draft of a later version, "Draft of version 2"; else "3 values", the values that will be hidden, in marks and ticked findings together, or "Nothing listed". Open findings are no reason to wait |
 | Approved | "Version 2", or with values hidden elsewhere readable in it, "2 to check": "Approved · 2 to check" |
 
 A control of the top bar that can't be used in the document's phase is not shown: an approved document
 shows no marking tools, undo, redo or Auto. One only off for the moment stays, greyed, with its reason on
 it: Approve while values wait or a check runs, Undo with nothing to undo in a draft. No phase has a
-preview download: a file is had by approving (owner, 25 December 2026). While a draft of a later version is open, the band shows Discard draft beside Approve, off with its
-reason while Auto runs; the earlier versions download from the Versions menu, and a later draft has no
+preview download: a file is had by approving (owner, 25 December 2026). While a draft of a later version is open, the band shows Discard draft beside Approve, and neither
+while Auto runs; the earlier versions download from the Versions menu, and a later draft has no
 preview download (owner, 25 December 2026, after trying slice 2, replacing "Download version 1" and the
-"⋯" menu). In Approved the marks panel shows no remove crosses, since none could be used.
+"⋯" menu). In Approved the list shows no boxes and no menus, since none could be used.
 
-| Phase | When | Main button | Also in the bar |
+| Phase | When | In the band | In the top bar |
 |---|---|---|---|
-| Auto | No draft and no version | Run Auto | Skip, patterns, model on or off, marking tools |
-| Review, a run going | A draft, and Auto runs on it | Stop | Marking tools, undo and redo, preview |
-| Review | A draft | Approve | The same; Run Auto again with its patterns and model; and once there is a version: Discard draft, and no preview download |
-| Approved | A version and no draft | Download | Report, New version, older versions |
+| Auto | No draft and no version | **Run Auto**, Skip | What Auto looks for, marking tools |
+| A run going | A draft, and Auto runs on it | **Stop** | Marking tools, undo and redo, the switch and the preview |
+| Review | A draft | **Approve**, and once there is a version Discard draft | The same; Run Auto again with what it looks for; Versions |
+| Approved | A version and no draft | **Download** | The switch and the preview, New version, Versions |
+
+The button says "Run Auto" until Auto has run once on the document, then "Run Auto again". While another kind
+of tab is in front, which has a line of its own in the band's place, or no document is open, the top bar holds
+Run Auto, or Stop. The band and the top bar each keep to one line at 1280 pixels, for a later draft too: the
+status and the project's name are cut short first, and Versions shows its icon alone.
+
+**What Auto looks for** (owner, 26 December 2026) is one button in the top bar, "India, Finance +1 · 7 kinds",
+which opens one card: the patterns on the left, the model with its switch and its kinds on the right. The
+card opens under the band while the band holds Run Auto. For the patterns and for the model alike, the first
+of these that exists counts:
+
+1.  "Run once with these", for one run, stored nowhere. Pressing Run Auto with a box changed in the open card
+    does the same.
+2.  The project's own, by "Save for this project", which saves every box. A project from before slice 6 may have
+    patterns alone, and takes the model's from the next.
+3.  The user's, for all projects, in Settings under Auto. A change counts at once. The switches a user set
+    before slice 6 are these.
+4.  What we ship: India, Finance and Legal, and the model's kinds that are on by default.
+
+There is no way back from a project's own choice to the user's. Closing the card drops what was changed in it.
+"Run without the model", in the question about its download, leaves the model out at the level in force. The
+names of the choices and their counts stay in the browser.
 
 Add documents, Restore and Settings stay in every phase. The Redact and Pseudonymise switch stands beside the
 preview and says which pages the eye shows. A version's Download never follows it: Download opens a short
@@ -313,7 +340,7 @@ next step; it is never shown as "Marked by hand" (owner, 25 December 2026). The 
 
 | Event | From | To |
 |---|---|---|
-| Run Auto, Skip, or a first mark by hand | Auto | Review |
+| Run Auto, Skip, or a first mark by hand | Auto | Review. Undoing that first mark leaves the draft |
 | A run ends, is stopped or fails | Review | Review |
 | Approve | Review | Approved |
 | New version, or "Hide" at the gate | Approved | Review |
@@ -331,27 +358,36 @@ next step; it is never shown as "Marked by hand" (owner, 25 December 2026). The 
     unticks what they don't want, or removes the document. Removing is refused only during a run, an approval
     or another operation.
 *   **A document still being read by OCR** has no phase until it joins.
-*   **Until slice 6 brings the Auto phase and Skip,** the gate shows whenever a document has proposals, in
-    every state. From slice 2, Approve and Hide on a document with no draft and no version start its first
-    draft themselves, with an empty `start`.
+*   **At Auto the gate does not show,** nor during a first run, and the document list does not say "to check".
+    It comes when the first run ends. It then comes into view, unless the user is typing or dragging just then,
+    and never takes the focus by itself. The Auto phase offers no Approve; the engine still takes one from a
+    script, which starts the first draft itself, with an empty `start`.
 
 ### 3. The list
 
-One panel takes the place of the findings panel and the marks panel. A row is one value. Its places come from
-`marks`, `visible` and the draft's findings, and are shown together.
+One panel, "Values" (owner, 26 December 2026), takes the place of the findings panel and the marks panel. A
+row is one value. Its places come from `marks`, `visible` and the draft's findings, and are shown together.
+The box beside the panel's name ticks or unticks every value; the sections' headings have none. The panel
+counts its values, and what is new among them: "14 values, 3 new". The headings scroll away with the rows, and
+one line at the top of the list says where it is, "Pattern › Phone · 15". Within a type the rows follow the
+document, so a tick, an approval or a second run moves none.
 
 **Rules for a row**
 
 1.  **Every place of a listed value is in the list,** ticked or not. No place of a value is in both `marks`
     and `visible`.
-2.  **Section.** Pattern if the patterns found it, else Model, else Manual. Under Manual, a value from the
-    gate says "From another document", and one with no source "Made before versions".
+2.  **Section.** By what found or made the value first: Manual, Pattern or Model, in that order
+    in the list (owner, 26 December 2026, after trying slice 6). A row never changes its
+    section: a value marked by hand stays under Manual when the model finds it later, and one Auto found stays
+    where it is when a place of it is marked by hand, whose mark takes the source of the finding. Under
+    Manual, a value from the gate says "From another document", and one with no source "Made before versions".
+    An approved document's list is grouped by type alone (owner, 26 December 2026).
 3.  **A type picked for all places, and Spread switched on,** tick every place, those left visible before too, and set the reach to
     every place.
 4.  **"Only this"** in the picker, "only here" in the rest of this design, ticks its one place and unticks nothing. If the value was not listed, its other places
     join unticked and the reach is only here. If the value already reaches every place, it stays so, and the
     picker says that the place is already hidden when it is.
-5.  **Spread switched off,** in the row's ⋯ menu, sets the reach to only here and changes no tick. A row that
+5.  **Spread switched off,** in any row's ⋯ menu, sets the reach to only here and changes no tick. A row that
     reaches only here has a mark for "Not spread", a crossed-out signal.
 6.  **Unticking** a place moves it to `visible`; ticking moves it back, each keeping its id: marks and visible
     places share one run of ids. The cross on the page ("Untick Jane Roe") unticks every place of its
@@ -359,9 +395,10 @@ One panel takes the place of the findings panel and the marks panel. A row is on
     ("Tick Jane Roe"): with no place hidden, in a row that reaches every place, it takes them all back; else
     that place alone. The row's box ticks or unticks all of them, and one place alone is unticked in the
     row's list of places. Ticking and unticking never move a row.
-7.  **Remove,** in the menu of a row with no finding, takes the row away with all its places. What an open run
-    found of that value goes with it: it is no finding again before the next run, and Undo brings the row back
-    (owner, 26 December 2026, after trying slice 5). A value hidden in another document is asked about again.
+7.  **Remove,** in every row's menu, also of a value Auto found and while a run goes, takes the row away with
+    all its places. It is not found again before the next run, and Undo brings the row back
+    (owner, 26 December 2026, after trying slice 5 and the prototype of slice 6). A row whose moved edges read as
+    another row's value leaves that value to the other row, which then lists the place too. A value hidden in another document is asked about again.
 8.  **Overlaps.** An unticked place holds back only its own value. Where a ticked value overlaps it, hiding
     wins, and the unticked row says "Partly hidden by Dana Whitlock".
 9.  **Lost places** are listed as lost. Unticking or removing a lost mark lifts the block on approval. A lost
@@ -374,12 +411,19 @@ One panel takes the place of the findings panel and the marks panel. A row is on
     finding.
 
 **What a run may offer is judged by place.** A finding's place that is already in `marks` or `visible` for its
-value is not offered again, nor is a value kept visible at the gate (`shown`). A place it finds that is in neither joins its row, ticked when the row reaches
+value is not offered again. A value kept visible at the gate (`shown`) is offered, unticked (section 9). A place it finds that is in neither joins its row, ticked when the row reaches
 every place and has a ticked place, and unticked otherwise, so a value unticked whole is never hidden again
-by itself. In both cases it is new.
+by itself.
 
-**New** rows and rows with new places come first in their section, in a group of that name. It does not show
-in a first draft, where everything would be in it.
+**New** (owner, 26 December 2026) is a label on the row of a value that a run found since the last version. A
+new row leads its type, and its type leads the section; there is no group of that name. A value the user
+marks, or takes at the gate, gets none, and a first draft shows none, where every row would have it.
+
+**One row, one step.** A row can have both marks and findings, as when "Only this" is picked at one place of a
+value Auto found. What the row's box, Spread, Change type and Remove do to it, and the box for every value,
+is one step of undo: a step on the marks and one in the findings review, of one number.
+
+**Why Auto found a value** ("strong match") shows on the selected row only.
 
 **The places Auto did not find.** Until slice 4 an approval hid them, and nothing listed them. A finding's row
 has one more line for them, "9 more places", with a tick of its own, ticked at first. The row's places open as
@@ -471,8 +515,7 @@ them end them without.
     notice is dismissed or the next run, since a read that failed once may work the next time.
 *   **"None of what Auto found"** is the box above the list, which unticks everything. Those values stay listed,
     unticked.
-*   **An empty Findings tab goes away.** Once the run has ended, the tab shows only while it has a row or a
-    notice. When a run found nothing but values already listed, the notification area says "Auto found
+*   **When a run found nothing but values already listed,** the notification area says "Auto found
     nothing new."
 *   **An update** settles while the project is taken over, with the older build's stored text, before anything
     is prepared again. The other places of each value are found in that text, which needs no worker. Then
@@ -624,7 +667,7 @@ hidden values" as the reason. When an approval's own search finds a proposal, th
 the focus.
 
 **The gate** is at the top of the panel once Review begins, and over an approved document that has proposals.
-From slice 6 it does not show in the Auto phase: what Auto finds answers many of them. Its heading says "These
+From slice 6 it does not show in the Auto phase or during a first run: what Auto finds answers many of them. Its heading says "These
 values are hidden in other documents", and nothing more. Each proposal shows the value, its type and its
 places, under a heading per type as the marks are; neither it nor the heading says which document hides it. Hide
 all stands beside the heading. Each row's
@@ -636,8 +679,9 @@ image shows its picture.
 
 *   **Hide** ticks every place, with the source `project`. In Approved it starts a draft.
 *   **Keep visible** makes no row (owner, 26 December 2026, after trying slice 5): the value's key joins
-    `shown`. An unticked finding of the value goes, and a later run does not offer it. Undo asks again, and
-    marking the value by hand hides it. A value that has a row here already gets its other places there,
+    `shown`. An unticked finding of the value goes with the answer. The next run lists the value again,
+    unticked, under Pattern or Model, and the gate does not ask again (owner, 26 December 2026, after trying
+    slice 6); ticking it hides it. Undo asks again, and marking the value by hand hides it. A value that has a row here already gets its other places there,
     unticked.
 *   **Hide all** answers all that are listed. Each answer is one step of undo in a draft.
 *   A value this document already marks in another type is listed in that type, and Hide hides its other
@@ -717,9 +761,10 @@ nothing. A field it does not know is dropped. One it knows and can't read makes 
 ```text
 project-4.json     today's fields, version 4, and
                    reader: ReaderTag;  takenFrom?: { path, sha256 }
+                   model?: { auto;  kinds }                  beside `profile` (slice 6)
   document         today's, without review and download, and
                    visible: Mark[];  versions: Version[];  lastVersion?: number
-                   draft?: { from?: number;  start: { marks, visible, shown };  runs: Run[] }
+                   draft?: { from?: number;  start: { marks, visible, shown };  runs: Run[];  skipped?: true }
   Mark             today's, and source?: "pattern" | "model" | "manual" | "project"
                    reach?: "here";  merged?: true
   Run              { stage: "patterns" | "model";  ended;  notSearched: PageIndex[] }
@@ -729,7 +774,9 @@ project-4.json     today's fields, version 4, and
   removed file     today's, and lastVersion?: number
 a finding's change today's, and unticked?: FindingPlace[]    places found, and more places
                    removed?: (FindingPlace and key)[]        taken away with a removed row (slice 5)
-                   reach?: "here";  more?: false             read and kept; nothing fills them
+                   reach?: "here"                            its Spread is off (slice 6)
+                   more?: false                              read and kept; nothing fills it
+settings.json      today's, and profile?                     the user's patterns for all projects (slice 6)
 version.json       number;  approved;  reader;  build;  appearance;  pages: { width, height }[]
                    marks;  visible;  shown;  removed: RemovalKind[];  warnings: CheckReport
                    runs: (Run and version: number)[];  notRead: PageIndex[]
@@ -740,6 +787,11 @@ A document's `lastVersion` is the number a removed file's entry handed back as t
 (section 8); it is dropped once the document has a version of its own. A pseudonymised file's hash is in the
 record and in its own facts; the record's counts. The report's counts
 are worked out from `marks`.
+
+**Going back from slice 6** to slices 2 to 5: that release drops `model`, `skipped` and the settings' `profile`
+as it next saves, and reads a finding's `reach` without following it. The project then follows the settings'
+model switches again, one skipped with nothing marked is at Auto again, and a project with no `profile` asks
+for its patterns at the first run. A test checks that every other field of both files is one that release knows; its own reader was tried on them by hand.
 
 **Two rules for originals,** in slice 1, so that every release that can be gone back to has them. A new
 original takes a name that is free in the folder itself, not only in the record
@@ -761,18 +813,18 @@ notice, when one it waits for is not there. So it changes in the same slice as e
 | 5 | Accept is gone. The step that runs Auto waited for its button | Its step goes: nine steps until slice 6. The step that runs Auto waits for the run to end and for the findings' rows |
 | 6 | The two panels go. It marks by hand first, which would leave the Auto phase before the tour shows it | The order below. The demo project is made in the step on patterns |
 
-**The order from slice 6.** The words are drafts: the owner words each step.
+**The order from slice 6.** The words are the prototype's: the owner words each step.
 
 | # | Step | Draft words |
 |---|---|---|
 | 1 | Projects | "A project groups related documents. Hide a name in one, and the others ask about it." |
-| 2 | Patterns | As today |
-| 3 | Run Auto | As today |
-| 4 | Untick two rows | As today |
+| 2 | Patterns, in the card | "Tell Auto which countries' ID numbers to look for." |
+| 3 | Run Auto | "Auto finds emails, phone and ID numbers. Download our AI model to find names too." |
+| 4 | Untick two rows | "Untick anything that should stay, like the firm's own email and phone." |
 | 5 | Drag an edge | "Drag the edges to adjust what Auto found." |
 | 6 | Mark the client's name by hand | "Auto missed a name? Drag across it, then choose what it is." |
 | 7 | The list | "Everything found or marked is in this list. Ticked values are hidden." |
-| 8 | Redact, Pseudonymise and the preview | As today |
+| 8 | Redact, Pseudonymise and the preview | "Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1." |
 | 9 | Approve | "Approve when you're done. It saves this version for good." |
 | 10 | Download, lit and not pressed | "Download the cleaned file. To change something later, start a new version." |
 
@@ -955,7 +1007,10 @@ Each returns a `Result`. "Busy" stands for the refusals the gate gives today whi
 | `findings.setPlaces(document, stage, key, places, ticked)` | 4 | Nothing. `places` are named by where they stand, never by index, or "more" | As `findings.setTicked` |
 | `findings.confirm`, `findings.close` | 5 | Removed, with the operation `marking` and the codes `findings-open`, `confirm-failed` and `busy-marking` | |
 | `detection.run(document)` | 5 | As today; it settles an earlier run's findings first | As today, but not for findings open; `save-failed` and `findings-dropped` |
-| `review.skip(document)` | 6 | Nothing | Busy; `has-draft` |
+| `review.skip(document)` | 6 | Nothing | Busy; `has-draft`, but for a draft still at Auto; `approved`; `busy-detecting` |
+| `review.setTicked(document, rows or "all", ticked)`, `retype`, `setReach`, `remove(document, row, …)` | 6 | Nothing. A row is named by its value's key, and each is one step of undo over its marks and its findings. They take the place of `marks.retype`, `remove` and `setReach`, and of `findings.setTicked`, `setAllTicked` and `choose` | As `marks.setHidden`; `unknown-row` |
+| `choices.save(choices)` | 6 | Nothing. In place of `profile.set` | Busy |
+| `detection.run(document, once, options)` | 6 | As before. `once`, the patterns and the model's kinds for this run only, takes the place of a profile; `no-profile` is gone | As before, for the model `once` asks for |
 | `marks.merge(document, picks)`, `marks.split(document, markId)` | 7 | The merged mark's id; nothing. A pick is a key and a place. `findings.merge` is removed | Busy; `approved`; `unknown-mark`; `unmergeable`, with why |
 | `versions.report(document, number, reference)` | 8 | The page's text | `version-file-changed` |
 
@@ -1144,20 +1199,26 @@ Close, most through the helper `auto.ts`, which has `runAuto` and `settle` in it
 
 | File | What changes, and why |
 |---|---|
-| `app/ReviewPanel.tsx`, `app/ReviewSection.tsx`, `app/ReviewRow.tsx`, `app/useReview.ts` | New. One row for each value from marks, visible places and findings; the sections; "New" first, in place of `app/NewMarks.tsx`. They take over the groups by type, the merge bar, the run's notices, the gate, lost marks, retyping, the place steps and the link field for labelling. The "Whole project" view went in slice 1; "Stays in this document" on a box stays |
-| `app/MarksPanel.tsx`, `app/FindingsPanel.tsx`, `app/FindingRow.tsx`, `app/PanelTabs.tsx`, `app/usePanelTab.ts`, `app/NewMarks.tsx` | Go |
-| `app/TopBar.tsx`, `app/AutoControls.tsx`, `app/SettingsPanel.tsx` | The bar of each phase. The model's switch beside the patterns, and in Settings as today |
-| `app/Workspace.tsx`, `app/ProjectView.tsx`, `app/PageList.tsx`, `app/PageView.tsx`, `app/FoundValues.tsx`, `app/usePointerMarking.ts`, `app/useFindings.ts`, `app/useMarks.ts` | One panel. A cross acts on one place, of a finding too, and on all with the row selected |
-| `engine/core/session/facade.ts`, `gate.ts`, `selectors.ts`, `engine/api/*.ts` | `review.skip` |
+| `engine/model/project.ts`, `kinds.ts`, `engine/core/formats/project.ts` | `choicesOf`, the four levels of what Auto looks for; the project's `model`, the settings' `profile` and a draft's `skipped`, stored so that earlier releases drop them |
+| `engine/model/findings.ts`, `resolver.ts`, `settle.ts`, `places.ts` | A finding's Spread switched off, and how it settles; `rowSource`, which keeps a row in its section |
+| `engine/core/session/effects/rows.ts` | New. The commands on a whole row, and Skip |
+| `engine/core/session/effects/record.ts` | `profile.ts`, renamed: saving the choices, and the project's name |
+| `engine/core/session/effects/findings.ts`, `detect.ts`, `facade.ts`, `gate.ts`, `selectors.ts`, `changes.ts`, `slices/*.ts`, `engine/api/*.ts` | The findings' half of a row's change, and undo of both halves together; a removed row not found again in the run going; a run's choices, and the model's state judged by them |
+| `engine/core/createEngine.ts`, `model-store/slice.ts` | The model's download starts by itself for the open project's own choice too |
+| `app/ReviewPanel.tsx`, `app/ReviewSection.tsx`, `app/ReviewRow.tsx`, `app/useReview.ts` | New. One row for each value from marks, visible places and findings; the sections; the line at the top. They take over the groups by type, the merge bar, the run's notices, the gate, lost marks, retyping, the place steps and the link field for labelling. "Stays in this document" on a box stays |
+| `app/MarksPanel.tsx`, `app/FindingsPanel.tsx`, `app/FindingRow.tsx`, `app/FindingPlaces.tsx`, `app/PanelTabs.tsx`, `app/usePanelTab.ts`, `app/NewMarks.tsx`, `app/Patterns.tsx` | Go. The strip that stepped through marks an earlier build's approval brought goes too: their rows say "From another document" |
+| `app/AutoChoices.tsx` | New. The button, the card, and the same boxes in Settings |
+| `app/TopBar.tsx`, `app/AutoControls.tsx`, `app/BandActions.tsx`, `app/PhaseBand.tsx`, `app/SettingsPanel.tsx`, `app/Explorer.tsx`, `app/VersionsMenu.tsx` | The bar and the band of each phase; the document list at Auto |
+| `app/Workspace.tsx`, `app/ProjectView.tsx`, `app/PageList.tsx`, `app/PageView.tsx`, `app/FoundValues.tsx`, `app/usePointerMarking.ts`, `app/useFindings.ts`, `app/useMarks.ts`, `app/undoSteps.ts` | One panel. A cross acts on every place of its value, as section 3, rule 6 says |
 | `app/tourSteps.ts` | The new order |
-| `app/useCleanedView.ts`, `app/download.ts` | The preview's download, as the owner decides |
 
-**Tests.** New: `review-list.spec.ts`: one main button in each phase; the rules of section 3; "New" first in a
-second version, and not shown in a first; the gate in Review and over an approved document.
-`panel-tabs.spec.ts` goes. **Existing:** `tests/e2e/app.ts` finds the panel named "Marks"; about 28 specs look
-for one of the two panels. If the preview's download goes, `applyAndDownload` and `downloadIn` in `app.ts`
-approve first, for `leak-suite` and the 15 other specs that download without approving, and slice 5's test of
-a preview reads its bytes from the page.
+**Tests.** New: `review-list.spec.ts`: one main button in each phase; Skip and the first mark; the levels of
+choices, with a project from before this slice; a run once from the open card; "New" in a second version and
+not in a first; Remove during a run, undone, and found again; the gate at the end of a run; the approved list.
+In `earlier-release.spec.ts`, a project and settings of this build, whose every other field the released build knows.
+`panel-tabs.spec.ts` goes. **Existing:** `tests/e2e/app.ts` and `auto.ts`, whose helpers find the one panel, and
+press Skip where a test approves, switches the output or previews a document at Auto; the specs that named
+either panel, a tab, or a patterns popover.
 
 ### Slice 7. Merge across sections
 
@@ -1226,6 +1287,10 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the owner tried slice 5 (26 December 2026) | Keep visible makes no row, and Auto does not offer the value again. Before, it made a row with every place unticked. "Everything Auto found is already in Marks." became "Auto found nothing new.", as a value kept visible is not in Marks |
 | After the owner tried slice 5 (26 December 2026) | Remove under Marks takes a value Auto found away too, until the next run. Before, it came back as a finding, ticked if it had been, and the Findings tab came to the front |
 | After the review of slice 5 (26 December 2026) | The gate knows about findings: a ticked one answers, an unticked one does not. A second run settles, saves, deletes and starts, in that order. Cancel in the approval's dialog changes nothing. The preview has a count of its own and can be used while Auto runs. An empty Findings tab goes away. The box above the list is how the user says "none of what Auto found". A lost mark whose text a ticked finding marks again holds nothing back. A notice for dropped findings names no value |
+
+| After the prototype of slice 6 (26 December 2026) | One panel, "Values". The line at the top of the list as it scrolls. "New" on the row, which leads its type and its section, and no group. Why Auto found a value on the selected row only. Remove in every row's menu. The approved list by type alone. The band's buttons right after the steps, and "Run Auto" until Auto has run. The gate as a first run ends. One button and one card for what Auto looks for, kept at four levels |
+| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. Manual is the first section of the list. Download on an approved document and "Save for this project" are Approve's green. The other dark buttons and Hide are blue, chosen from three options in the prototype (27 December 2026); one that deletes, Discard draft or Remove, is red, which the owner was told and did not object to |
+| Settled with slice 6, by its planning session, for the owner to object to | The gate comes into view unless the user types or drags. "14 values, 3 new". "Auto skipped". No "to check" at Auto. The cross on every place. "New" only for what a run found. A row keeps its section. One red for every box. One line at 1280 pixels |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
 once Accept is gone, a user must be able to untick what an approval would add.

@@ -32,6 +32,8 @@ import {
   storedPages,
   inAccount,
   hideAll,
+  valuesPanel,
+  review,
 } from "./app";
 import { fakeOcrEngine, readAs, type FakeOcrPicture } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -80,14 +82,14 @@ test("a scan is read, joins with its words as its page text, and is asked about 
   await joins(page, "ocr-scan.pdf");
 
   await expect(row(page, "ocr-scan.pdf")).toContainText("Not started");
-  await expect(row(page, "ocr-scan.pdf")).toContainText("1 to check");
   const pages = await storedPages(page, "ocr-scan.pdf");
   expect(pages[0]).toContain("Claimant: Marisol Quintero-Hale");
   expect(pages[1]).toContain("Witness: Jane Roe");
   expect(pages[2]).toContain("Payee: Ottilie Brannagh-Moss");
-  await show(page, "ocr-scan.pdf");
+  await review(page, "ocr-scan.pdf");
+  await expect(row(page, "ocr-scan.pdf")).toContainText("1 to check");
   await hideAll(page);
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("Jane Roe");
+  await expect(valuesPanel(page)).toContainText("Jane Roe");
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0"]);
   // The queue is empty, so no OCR worker is alive (T17).
   await expect.poll(() => ocrWorkers(page).length).toBe(0);

@@ -9,7 +9,7 @@ import { approval, type ApprovalPart } from "./approval";
 import { detection, firstDetection, type DetectionPart } from "./detection";
 import { documents, firstDocuments, type DocumentsPart } from "./documents";
 import { findings, firstFindings, reviewKeeping, type FindingsPart } from "./findings";
-import { history, withNoHistory, withoutRedo, type HistoryPart, type Keeping } from "./history";
+import { history, withNoHistory, withoutRedo, withWholeSteps, type HistoryPart, type Keeping } from "./history";
 import { answerKind, firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
@@ -69,7 +69,7 @@ type MarkStep = EditStep | ProposalStep;
 const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(project).find((each) => each.id === id);
 
 /** What a step on `mark`'s value says of it: the value, unless it is a box, and the mark. */
-const named = ({ id, target }: Mark): Pick<EditStep, "kind" | "text" | "mark"> => ({ kind: "edit", mark: id, ...(target.kind === "text" && { text: target.text }) });
+const named = (mark: Mark): Pick<EditStep, "kind" | "text" | "key" | "mark"> => ({ kind: "edit", mark: mark.id, ...(mark.target.kind === "text" && { text: mark.target.text, key: itemKey(mark) }) });
 
 /** The first place, in page order, hidden or left visible, of the item in `document` that `isOne` tells one of. */
 function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => boolean): Mark | undefined {
@@ -81,6 +81,14 @@ function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => b
 
 type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" | "placesHidden" | "reachSet" }>;
 
+/** The words of a tick's step: of one place, or of every row of the document. */
+function tickStep({ document, places: [id], hidden, isAll }: Extract<MarkEdit, { readonly type: "placesHidden" }>, before: MarksPart): EditStep | undefined {
+  const first = firstOf(before, document, (mark) => mark.id === id);
+  if (first === undefined) return undefined;
+  if (isAll === true) return { kind: "edit", mark: first.id, change: hidden ? "allTicked" : "allUnticked" };
+  return { ...named(first), mark: id ?? first.id, change: hidden ? "ticked" : "unticked" };
+}
+
 /** The words of the step a change of `document`'s marks makes: a new mark's come from the change, the others' from the places before it. */
 function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
   switch (change.type) {
@@ -88,11 +96,8 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
       const [first] = change.marks;
       return first && { ...named(first), change: "marked", marks: change.marks.length };
     }
-    case "placesHidden": {
-      const [id] = change.places;
-      const first = firstOf(before, change.document, (mark) => mark.id === id);
-      return first && { ...named(first), mark: id ?? first.id, change: change.hidden ? "ticked" : "unticked" };
-    }
+    case "placesHidden":
+      return tickStep(change, before);
     case "reachSet": {
       const first = firstOf(before, change.document, (mark) => itemKey(mark) === change.key);
       return first && { ...named(first), change: "reach", reach: change.reach };
@@ -160,14 +165,17 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
 const marksHistory = history(marks, marksKeeping);
 const reviewHistory = history(findings, reviewKeeping);
 
-/** The marks, the findings reviews and the order of their steps after `change`: a new step in either history clears what could be redone in both. */
+/** The marks, the findings reviews and the order of their steps after `change`: a new step in either history clears what could be redone in both, and no half of a step is left alone. */
 function histories({ record, findings, undoOrder: order }: SessionParts, change: SessionChange): Pick<SessionParts, "record" | "findings" | "undoOrder"> {
   const marked = marksHistory(record, change, order.counter);
   const reviewing = reviewHistory(findings, change, order.counter);
+  const marks = reviewing.step?.isNew ? withoutRedo(marked.part, reviewing.step.document) : marked.part;
+  const reviews = marked.step?.isNew ? withoutRedo(reviewing.part, marked.step.document) : reviewing.part;
+  const [wholeMarks, wholeReviews] = "document" in change ? withWholeSteps(marks, reviews, findings, change.document) : [marks, reviews];
   return {
-    record: reviewing.step?.isNew ? withoutRedo(marked.part, reviewing.step.document) : marked.part,
-    findings: marked.step?.isNew ? withoutRedo(reviewing.part, marked.step.document) : reviewing.part,
-    undoOrder: undoOrder(order, change, marked.step !== undefined || reviewing.step !== undefined),
+    record: wholeMarks,
+    findings: wholeReviews,
+    undoOrder: undoOrder(order, change, marked.step !== undefined || (reviewing.step !== undefined && reviewing.step.isHalf !== true)),
   };
 }
 

@@ -204,11 +204,12 @@ export type RunNotice =
 /**
  * A step of an open findings review (docs/designs/review-undo.md): the user ticked or unticked
  * the finding `key`, whose value reads `text`, or `places` of its places alone, changed its type
- * or moved its edges; merged findings into the value `key`, which reads `text`, its first part
+ * or how far its row reaches, moved its edges, or removed its row; merged findings into the value `key`, which reads `text`, its first part
  * `first` (docs/designs/merge-findings.md); or ticked or unticked every finding of every stage's review.
  */
 export type ReviewStep =
-  | { readonly kind: "review"; readonly change: "ticked" | "unticked" | "type" | "edges"; readonly key: string; readonly text: string }
+  | { readonly kind: "review"; readonly change: "ticked" | "unticked" | "type" | "edges" | "removed"; readonly key: string; readonly text: string }
+  | { readonly kind: "review"; readonly change: "reach"; readonly reach: RowReach; readonly key: string; readonly text: string }
   | { readonly kind: "review"; readonly change: "placesTicked" | "placesUnticked"; readonly key: string; readonly text: string; readonly places: number }
   | { readonly kind: "review"; readonly change: "merged"; readonly key: string; readonly text: string; readonly first: string }
   | { readonly kind: "review"; readonly change: "allTicked" | "allUnticked" };
@@ -216,15 +217,18 @@ export type ReviewStep =
 /**
  * A step on a document's marks: the user made `marks` marks, not counting the places a spread
  * added; removed a value's places, or changed their type; ticked or unticked places of it; or set
- * how far its row reaches, every place ticking them all. `text` is the value, absent
+ * how far its row reaches, every place ticking them all; or ticked or unticked every row of the list,
+ * open findings among them. `text` is the value, absent
  * for a box; `mark` the id of the first of the marks made, of the first place ticked or unticked,
- * or of the value's places in page order.
+ * or of the value's places in page order. `key` names the value's row, as `text` alone does not: part of a word
+ * selected by hand is another value than the same letters as a word.
  */
-export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly mark: number } & (
+export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly key?: string; readonly mark: number } & (
   | { readonly change: "marked"; readonly marks: number }
   | { readonly change: "removed" | "type" }
   | { readonly change: "ticked" | "unticked" }
   | { readonly change: "reach"; readonly reach: RowReach }
+  | { readonly change: "allTicked" | "allUnticked" }
 );
 
 /**

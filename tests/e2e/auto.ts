@@ -6,7 +6,7 @@ import { isRecord, isText, parseAll } from "../../engine/model/guards";
 import { keyOf } from "../../engine/model/match";
 import { modelSpec } from "../../engine/model/modelSpec";
 import type { Settings } from "../../engine/model/project";
-import { firstProject, fixturePath, openApp, projectFile, projectFolder, READER } from "./app";
+import { firstProject, fixturePath, openApp, projectFile, projectFolder, READER, valuesPanel } from "./app";
 import { fakeModel, fakeModelFiles, type DetectionWorkerScope, type FakeModel, type FakeModelHit, type FakeModelPlan, type ModelFake } from "./fakes";
 
 /** The choice in the chooser that adds `pack`; none for the pack every run uses. */
@@ -21,13 +21,13 @@ export function plantedKeys(name: string): Set<string> {
   return new Set(values.map(keyOf));
 }
 
-/** The chip beside the Auto button that names the project's patterns and opens their popover. */
-export const profileEntry = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Patterns: / });
+/** The top bar's button that names what Auto looks for and opens its card. */
+export const profileEntry = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^What Auto looks for: / });
 
-/** The patterns popover the chip opens. */
-export const profileChooser = (page: Page): Locator => page.getByRole("dialog", { name: "Patterns" });
+/** The card that button opens. */
+export const profileChooser = (page: Page): Locator => page.getByRole("dialog", { name: "What Auto looks for" });
 
-/** Opens the patterns popover from the chip. */
+/** Opens the card of what Auto looks for. */
 export async function openProfileChooser(page: Page): Promise<Locator> {
   await profileEntry(page).click();
   const chooser = profileChooser(page);
@@ -35,35 +35,39 @@ export async function openProfileChooser(page: Page): Promise<Locator> {
   return chooser;
 }
 
-/** Chooses the project's profile: exactly the countries and industries `choices` names, none when it is empty. */
+/** Saves the patterns for the project: exactly the countries and industries `choices` names, none when it is empty; the model's switch and kinds as they are. */
 export async function chooseProfile(page: Page, choices: readonly string[]): Promise<void> {
   const chooser = await openProfileChooser(page);
-  for (const box of await chooser.getByRole("checkbox").all()) await box.uncheck();
+  for (const box of await chooser.getByRole("region", { name: "Patterns" }).getByRole("checkbox").all()) await box.uncheck();
   for (const name of choices) await chooser.getByRole("checkbox", { name, exact: true }).check();
-  await chooser.getByRole("button", { name: "Save" }).click();
+  await chooser.getByRole("button", { name: "Save for this project" }).click();
   await expect(chooser).toHaveCount(0);
 }
 
-/** The Auto button, which reads "Stop" during a run. */
-export const runButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Auto", exact: true });
+/** Run Auto, in the band at Auto and in the top bar after it, where it says "Run Auto again" once Auto has run. */
+export const runButton = (page: Page): Locator => page.getByRole("button", { name: /^Run Auto( again)?$/ });
 
 /** Waits for the model's download to end with the model stored, which the notification area says. */
 export async function modelDownloaded(page: Page): Promise<void> {
   await expect(page.getByRole("list", { name: "Notifications" }).getByText("The model is ready.", { exact: true })).toBeVisible();
 }
 
-export const stopButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Stop", exact: true });
+export const stopButton = (page: Page): Locator => page.getByRole("button", { name: "Stop", exact: true });
 
-/** The findings panel, there while a findings review is open; it is not found while the Marks tab is in front of it. */
-export const findingsPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Findings" });
+/** The rows of the list that an open findings review has a place of: none once its findings have settled. */
+export const findingRows = (page: Page): Locator => valuesPanel(page).locator("li[data-found]");
 
-/** The rows of the findings panel, one per finding. */
-export const findingRows = (page: Page): Locator => findingsPanel(page).getByRole("listitem");
+/** Selects the row of the found value `text`, as only the selected row says why it was found, and expects it to say `reason`. */
+export async function saysReason(page: Page, text: string, reason: string | RegExp): Promise<void> {
+  const row = findingRows(page).filter({ hasText: text });
+  await row.getByRole("link").click();
+  await expect(row).toContainText(reason);
+}
 
 /** How a test points at or clicks a found value or its cross on the page, which only draw: the page's surface under them takes the pointer, so nothing waits for them to. */
 export const throughSurface = { force: true } as const;
 
-/** What a row of the findings panel gives tests: its value's text, its identifier's id and its number of places. */
+/** What such a row gives tests: its value's text, its identifier's id and its number of places. */
 export async function findingOf(row: Locator): Promise<{ readonly text: string | null; readonly identifier: string | null; readonly places: number }> {
   return { text: await row.getAttribute("data-text"), identifier: await row.getAttribute("data-identifier"), places: Number(await row.getAttribute("data-places")) };
 }
@@ -118,8 +122,8 @@ export async function recordAnnouncements(page: Page): Promise<() => Promise<str
   };
 }
 
-/** The line along the Stop button's bottom edge, which grows with the pages the stage running has read; as a selector of the page. */
-const progressLine = 'header button > span[aria-hidden="true"][style]:last-child';
+/** The line along Stop's bottom edge, which grows with the pages the stage running has read; as a selector of the page. */
+const progressLine = '[data-tour="auto"] > span[aria-hidden="true"][style]:last-child';
 
 /** How far the Stop button's line has grown, as a share of the button's width. */
 export const runProgress = (page: Page): Promise<number> => page.locator(progressLine).evaluate((line) => Number.parseFloat(line.style.width) / 100);
@@ -190,17 +194,20 @@ export async function realModelStageEnded(page: Page): Promise<void> {
   await expect.poll(() => page.workers().filter((worker) => /modelWorker|ort-wasm/.test(worker.url())).length).toBe(0);
 }
 
-/** The findings panel's section of `stage`, named by its header, such as "Model · reading page 5 of 12" (docs/designs/model-stage.md, appendix C, C5). */
-export const section = (page: Page, stage: "Patterns" | "Model"): Locator => findingsPanel(page).getByRole("group", { name: new RegExp(`^${stage} · `) });
+/** The list's section of `stage`, there once it has a row or the stage ran. */
+export const section = (page: Page, stage: "Pattern" | "Model" | "Manual"): Locator => valuesPanel(page).getByRole("group", { name: new RegExp(`^${stage} `) });
 
-/** The header of `stage`'s section, which says where the stage is. */
-export const sectionHeader = (page: Page, stage: "Patterns" | "Model"): Locator => findingsPanel(page).getByRole("heading", { level: 3, name: new RegExp(`^${stage} · `) });
+/** The heading of `stage`'s section, which says how many values it has and where the stage is: "Model 5 · reading page 5 of 12". */
+export const sectionHeader = (page: Page, stage: "Pattern" | "Model" | "Manual"): Locator => section(page, stage).getByRole("heading", { level: 3 });
 
-/** The headers of the findings panel's sections; none for a run of the pattern stage alone. */
-export const sectionHeaders = (page: Page): Locator => findingsPanel(page).getByRole("heading", { level: 3, name: /^(Patterns|Model) · / });
+/** What a section's heading says after its name: how many values it has, and where its stage is while it runs. */
+export const stageText = (page: Page, stage: "Pattern" | "Model" | "Manual"): Locator => sectionHeader(page, stage).locator("> span");
+
+/** The headings of the list's sections. */
+export const sectionHeaders = (page: Page): Locator => valuesPanel(page).locator('[data-list-heading="section"]');
 
 /** The rows of `stage`'s section. */
-export const sectionRows = (page: Page, stage: "Patterns" | "Model"): Locator => section(page, stage).getByRole("listitem");
+export const sectionRows = (page: Page, stage: "Pattern" | "Model" | "Manual"): Locator => section(page, stage).locator("li[data-row]");
 
 /** A fake model's hit on "Statement", a word of auto-card.pdf and of each page of auto-pages.pdf. */
 export const statement: FakeModelHit = { text: "Statement", identifier: "company", label: "company", strong: true };
@@ -217,11 +224,11 @@ export async function marksStored(page: Page): Promise<number> {
   return Array.isArray(marks) ? marks.length : -1;
 }
 
-/** What the notification area says of a run that found only values already in Marks, and the findings panel while it then has a notice and no row. */
+/** What the notification area says of a run that found only values already listed. */
 export const nothingNewText = "Auto found nothing new.";
 
 /**
- * Presses Auto and waits until that run is over: a run can be so short that Stop is never seen, so
+ * Presses Run Auto and waits until that run is over: a run can be so short that Stop is never seen, so
  * the live region that says it started, and then says something else, tells.
  */
 export async function runAuto(page: Page): Promise<void> {
@@ -243,13 +250,13 @@ export async function runAuto(page: Page): Promise<void> {
 }
 
 /**
- * Settles the open findings as a user does without approving: presses Auto again, which turns what
+ * Settles the open findings as a user does without approving: presses Run Auto again, which turns what
  * the last run found into marks and places left visible before it starts (docs/designs/phased-workbench.md,
  * section 6), and waits until that run is over. A run that finds the same values offers none.
  */
 export async function settle(page: Page): Promise<void> {
   await runAuto(page);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
 }
 
 type Evidence = { readonly kind: "checksum" | "format"; readonly level: "checked" | "format" } | { readonly kind: "label"; readonly level: "labelled"; readonly label: string };

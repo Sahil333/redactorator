@@ -2,13 +2,14 @@ import type { ReactNode } from "react";
 import type { DocumentDetection, DocumentProposals, OcrState, SessionState } from "../engine/api/state";
 import { shownPhaseOf, type DocumentId, type Phase, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
+import { isAtAuto } from "./PhaseBand";
 import { Spinner } from "./Spinner";
 import type { PanelWidth } from "./Splitter";
 
 // With the splitter beside it, 224 pixels.
 export const explorerWidth: PanelWidth = { initial: 223, min: 160, max: 480 };
 
-// The phases by the document list's words until slice 6 names Auto (docs/designs/phased-workbench.md, section 2).
+// The phases by the document list's words (docs/designs/phased-workbench.md, section 2).
 const phaseLabel: Record<Phase, string> = { auto: "Not started", review: "In review", approved: "Approved" };
 
 const phaseChip: Record<Phase, string> = {
@@ -34,7 +35,7 @@ function AutoMark({ detection }: { readonly detection: DocumentDetection | undef
 /**
  * How a document stands against the values hidden in the project's other documents, as a small
  * label beside its state (docs/designs/phased-workbench.md, section 9): how many it shows, or that
- * it could not be checked. Nothing while it is checked, or once it shows none.
+ * it could not be checked. Nothing while it is checked, once it shows none, or at Auto, where its list asks nothing yet.
  */
 function ProposalsLabel({ proposals }: { readonly proposals: DocumentProposals | undefined }) {
   if (proposals?.search === "failed") return <span className="text-[11px] leading-4 text-mark">Couldn't check</span>;
@@ -123,7 +124,7 @@ function ReadingRow({
   );
 }
 
-interface ExplorerProps {
+export interface ExplorerProps {
   readonly id: string;
   readonly width: number;
   /** Every document, joined or still being read. */
@@ -178,7 +179,7 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, pro
               </span>
               <span className="flex flex-wrap items-center gap-1">
                 <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[shownPhaseOf(document)]}`}>{chipText(document)}</span>
-                <ProposalsLabel proposals={proposals.get(document.id)} />
+                {!isAtAuto(document, detection.get(document.id)) && <ProposalsLabel proposals={proposals.get(document.id)} />}
               </span>
               <AutoMark detection={detection.get(document.id)} />
             </button>

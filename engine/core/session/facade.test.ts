@@ -4,7 +4,7 @@ import type { DocumentHandle } from "../../api/state";
 import { noFindings } from "../../model/check";
 import type { PackId, Profile } from "../../model/detection";
 import type { PageChar, PageModel, PageText } from "../../model/document";
-import type { Evidence, Hit } from "../../model/findings";
+import { everyPlace, type Evidence, type Hit } from "../../model/findings";
 import { isPageIndex, isPoints, pointBox, type Box, type PageIndex } from "../../model/geometry";
 import type { Mark } from "../../model/marks";
 import { keyOf } from "../../model/match";
@@ -23,6 +23,7 @@ import type { ClientError } from "../pdf-client/errors";
 import { savePrepared } from "../stored/projects";
 import type { SessionChange } from "./changes";
 import { openSession, type OpenSession, type SessionHost } from "./facade";
+import { settledDocument } from "./settled";
 import { firstParts, session as reduce } from "./slices";
 import { ocrClient } from "../ocr-client/client";
 
@@ -181,7 +182,7 @@ describe("approval", () => {
     const plan = { planId: 1, document: document.id, version: 1, changes: { first: true, hidden: 1, shown: 0 }, asks: [], removed: [], file: { state: "writing" }, committing: false } as const;
     land({ type: "planned", plan, from: project, project });
     const busy = { ok: false, error: { code: "busy-approving" } };
-    expect(session.marks.remove(document.id, jane.id)).toEqual(busy);
+    expect(session.review.remove(document.id, "jane")).toEqual(busy);
     expect(session.labelling.link(document.id, jane.id, "L1")).toEqual(busy);
     expect(session.history.undo(document.id)).toEqual(busy);
     expect(session.versions.start(document.id)).toEqual(busy);
@@ -191,16 +192,16 @@ describe("approval", () => {
   });
 });
 
-describe("profile.set", () => {
-  test("stores the profile in the project record, makes no undo step, and leaves an approved document approved", () => {
+describe("choices.save", () => {
+  test("stores what Auto looks for in the project record, makes no undo step, and leaves an approved document approved", () => {
     const jane: Mark = { id: 1, type: "person", linkId: "", isNew: false, target: { kind: "box", page: page.index, box } };
     const { project, document } = projectWith([jane]);
     const versions = [{ number: 1, folder: "v1", approved: "2026-12-25T00:00:00.000Z", files: [] }];
     const approved: Project = { ...project, documents: [{ ...document, versions }] };
     const { session, parts } = sessionOver(approved);
     const profile: Profile = { countries: ["us", "in"], industries: ["finance"] };
-    expect(session.profile.set(profile)).toEqual({ ok: true, value: undefined });
-    expect(parts().record.present.project.profile).toEqual(profile);
+    expect(session.choices.save({ profile, auto: "patterns", kinds: { person: false } })).toEqual({ ok: true, value: undefined });
+    expect(parts().record.present.project).toMatchObject({ profile, model: { auto: "patterns", kinds: { person: false } } });
     expect(parts().record.present.project.documents[0]).toMatchObject({ versions });
     expect(parts().record.present.project.documents[0]).not.toHaveProperty("draft");
     expect(parts().record.steps.size).toBe(0);
@@ -371,7 +372,7 @@ describe("Auto mode", () => {
     await ended();
     expect(parts().findings.present.get(id)?.patterns?.findings.map(({ key, ticked }) => [key, ticked])).toEqual([["123456789", false]]);
 
-    expect(session.findings.setTicked(id, "patterns", "123456789", true)).toEqual({ ok: true, value: undefined });
+    expect(session.review.setTicked(id, ["123456789"], true)).toEqual({ ok: true, value: undefined });
     await session.detection.run(id);
     await ended();
     expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [{ target: { text: "123-45-6789" } }], rejected: ["987654321"] });
@@ -393,20 +394,263 @@ describe("Auto mode", () => {
     expect(await session.detection.run(id)).toEqual(busy);
     expect(await session.approval.plan(id)).toEqual(busy);
     const done = { ok: true, value: undefined };
-    expect(session.marks.remove(id, 1)).toEqual(done);
+    expect(session.review.remove(id, "123456789")).toEqual(done);
     expect(parts().record.present.project.documents[0]?.marks).toEqual([]);
     expect(session.history.undo(id)).toEqual(done);
     expect(parts().record.present.project.documents[0]?.marks).toHaveLength(1);
   });
 
-  test("a run is refused when neither the project nor the call names a profile; a profile for this run only is used and not kept", async () => {
+  test("a run looks for the patterns we ship until the project has its own; choices for this run only are used and not kept", async () => {
     const { session, id, parts, asked, ended } = await autoSession({ withProfile: false });
-    expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "no-profile" } });
-    expect(asked).toEqual([]);
-    expect(await session.detection.run(id, { countries: ["in"], industries: ["finance"] })).toEqual({ ok: true, value: undefined });
+    expect(await session.detection.run(id)).toEqual({ ok: true, value: undefined });
     await ended();
-    expect(asked).toEqual([["universal", "in", "finance"]]);
-    expect(parts().record.present.project.profile).toBeUndefined();
+    expect(await session.detection.run(id, { profile: { countries: ["us"], industries: [] }, auto: "patterns", kinds: {} })).toEqual({ ok: true, value: undefined });
+    await ended();
+    expect(parts().record.present.project).not.toHaveProperty("profile");
+    session.choices.save({ profile: { countries: ["uk"], industries: [] }, auto: "patterns", kinds: {} });
+    expect(await session.detection.run(id)).toEqual({ ok: true, value: undefined });
+    await ended();
+    expect(asked).toEqual([
+      ["universal", "in", "finance", "legal"],
+      ["universal", "us"],
+      ["universal", "uk"],
+    ]);
+  });
+
+  test("a run once with the model waits for the model though the project's own choice leaves it out, and one without it does not", async () => {
+    const { session, id, ended } = await autoSession();
+    const once = { profile: { countries: [], industries: [] }, kinds: {} };
+    expect(await session.detection.run(id, { ...once, auto: "patterns-and-model" })).toEqual({ ok: false, error: { code: "model-absent" } });
+    session.choices.save({ ...once, auto: "patterns-and-model" });
+    expect(await session.detection.run(id)).toEqual({ ok: false, error: { code: "model-absent" } });
+    expect(await session.detection.run(id, { ...once, auto: "patterns" })).toEqual({ ok: true, value: undefined });
+    await ended();
+  });
+
+  test("Skip starts the first draft once, and a first mark by hand does too, which stays past Auto once it is undone", async () => {
+    const { session, id, land, parts } = await autoSession({ lines: ["Jane"] });
+    const document = () => parts().record.present.project.documents[0];
+    const handle: DocumentHandle = { document: id, pages: [page] };
+    land({ type: "opened", handle });
+    land({ type: "pageTextLoaded", handle, page: page.index, text: textOf("Jane") });
+    expect(session.marks.add({ handle, type: "person", target: { kind: "text", pieces: [{ page: page.index, start: 0, end: 4 }] } }).ok).toBe(true);
+    session.history.undo(id);
+    expect(document()).toMatchObject({ marks: [], draft: { skipped: true } });
+    expect(session.review.skip(id)).toEqual({ ok: false, error: { code: "has-draft" } });
+    const other = await autoSession();
+    expect(other.session.review.skip(other.id)).toEqual({ ok: true, value: undefined });
+    expect(other.parts().record.present.project.documents[0]).toMatchObject({ draft: { skipped: true, runs: [] } });
+    expect(other.session.review.skip(other.id)).toEqual({ ok: false, error: { code: "has-draft" } });
+  });
+
+  test("a row with a mark and findings is ticked, retyped and set not to spread as one step of undo", async () => {
+    const line = "123-45-6789 and 123-45-6789 for Jane";
+    const { session, id, land, parts, ended } = await autoSession({ lines: [line], answer: () => [hit("123-45-6789", 0), hit("123-45-6789", 16)] });
+    await session.detection.run(id);
+    await ended();
+    const handle: DocumentHandle = { document: id, pages: [page] };
+    land({ type: "opened", handle });
+    land({ type: "pageTextLoaded", handle, page: page.index, text: textOf(line) });
+    const mark = (start: number, end: number, reach: "every" | "here") => session.marks.add({ handle, type: "us-ssn", target: { kind: "text", pieces: [{ page: page.index, start, end }] }, reach });
+    expect(mark(0, 11, "here").ok).toBe(true);
+    const row = () => {
+      const finding = parts().findings.present.get(id)?.patterns?.findings[0];
+      const { marks = [], visible = [] } = parts().record.present.project.documents[0] ?? {};
+      return { marked: marks.length, visible: visible.length, sources: marks.map(({ source }) => source), types: marks.map(({ type }) => type), found: finding?.ticks, type: finding?.type, reach: finding?.reach };
+    };
+    const before = { marked: 1, visible: 0, sources: ["pattern"], types: ["us-ssn"], found: [true], type: "us-ssn", reach: undefined };
+    expect(row()).toEqual(before);
+    const once = (act: () => unknown, after: Partial<ReturnType<typeof row>>) => {
+      expect(act()).toEqual({ ok: true, value: undefined });
+      expect(row()).toMatchObject(after);
+      session.history.undo(id);
+      expect(row()).toEqual(before);
+      session.history.redo(id);
+      expect(row()).toMatchObject(after);
+      session.history.undo(id);
+      expect(row()).toEqual(before);
+    };
+    once(() => session.review.setTicked(id, ["123456789"], false), { marked: 0, visible: 1, found: [false] });
+    once(() => session.review.setTicked(id, "all", false), { marked: 0, visible: 1, found: [false] });
+    once(() => session.review.retype(id, "123456789", "other"), { types: ["other"], type: "other" });
+    once(() => session.review.setReach(id, "123456789", "here"), { reach: "here" });
+    expect(session.review.setTicked(id, ["nothing"], true)).toEqual({ ok: false, error: { code: "unknown-row" } });
+  });
+
+  test("a found row removed goes with all its places, comes back with undo, and is found again by the next run", async () => {
+    const { session, id, parts, ended } = await autoSession({ answer: () => [hit("123-45-6789", 4)] });
+    const rows = () => parts().findings.present.get(id)?.patterns?.findings.map(({ key }) => key) ?? [];
+    await session.detection.run(id);
+    await ended();
+    expect(session.review.remove(id, "123456789")).toEqual({ ok: true, value: undefined });
+    expect(rows()).toEqual([]);
+    session.history.undo(id);
+    expect(rows()).toEqual(["123456789"]);
+    session.history.redo(id);
+    expect(rows()).toEqual([]);
+    await session.detection.run(id);
+    await ended();
+    expect(rows()).toEqual(["123456789"]);
+  });
+
+  /** A review of `line`, open in the viewer, with `texts` found where each first stands from. */
+  async function reviewOf(line: string, ...found: readonly (readonly [text: string, start: number])[]) {
+    const opened = await autoSession({ lines: [line], answer: () => found.map(([text, start]) => hit(text, start)) });
+    await opened.session.detection.run(opened.id);
+    await opened.ended();
+    const handle: DocumentHandle = { document: opened.id, pages: [page] };
+    opened.land({ type: "opened", handle });
+    opened.land({ type: "pageTextLoaded", handle, page: page.index, text: textOf(line) });
+    const findings = () => opened.parts().findings.present.get(opened.id)?.patterns?.findings ?? [];
+    return {
+      ...opened,
+      handle,
+      findings,
+      /** Each row Auto found, as "text at starts of its places". */
+      listed: () => findings().map((finding) => [finding.key, everyPlace(finding).map(({ span }) => span.start)]),
+      /** What an approval would hide: where, and as what. */
+      hidden: () =>
+        opened
+          .parts()
+          .record.present.project.documents.flatMap((document) => settledDocument(opened.parts(), document).marks)
+          .flatMap(({ target, type }): [number, string][] => (target.kind === "text" ? [[target.pieces[0].start, type]] : []))
+          .toSorted(([a], [b]) => a - b),
+      mark: (start: number, end: number, type: string, reach: "every" | "here") => opened.session.marks.add({ handle, type, target: { kind: "text", pieces: [{ page: page.index, start, end }] }, reach }),
+    };
+  }
+
+  test("a row whose edges were moved is removed with every place its value reads at, and nothing of it is hidden", async () => {
+    const { session, id, listed, hidden } = await reviewOf("Mr Dana met Dana and Dana again", ["Mr Dana", 0]);
+    session.findings.setEdges(id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
+    expect(listed()).toEqual([["mr dana", [3, 12, 21]]]);
+    expect(session.review.remove(id, "mr dana").ok).toBe(true);
+    expect(listed()).toEqual([]);
+    expect(hidden()).toEqual([]);
+    session.history.undo(id);
+    expect(listed()).toEqual([["mr dana", [3, 12, 21]]]);
+    session.history.redo(id);
+    expect(hidden()).toEqual([]);
+  });
+
+  test("a value removed leaves the other rows that read as it too", async () => {
+    const { session, id, listed, hidden } = await reviewOf("Mr Dana met Dana again", ["Mr Dana", 0], ["Dana", 12]);
+    session.findings.setEdges(id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
+    expect(session.review.remove(id, "dana").ok).toBe(true);
+    expect(listed()).toEqual([]);
+    expect(hidden()).toEqual([]);
+  });
+
+  test("a row removed leaves another row's value to that row, also once the removed one reads as it", async () => {
+    const trimmed = await reviewOf("Mr Dana met Dana and Dana again", ["Mr Dana", 0], ["Dana", 12], ["Dana", 21]);
+    trimmed.session.findings.setEdges(trimmed.id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
+    expect(trimmed.session.review.remove(trimmed.id, "mr dana").ok).toBe(true);
+    // The value is still hidden, so the place it leaves is listed there, ticked.
+    expect(trimmed.listed()).toEqual([["dana", [12, 21, 3]]]);
+    expect(trimmed.hidden().map(([start]) => start)).toEqual([3, 12, 21]);
+
+    const widened = await reviewOf("Dana Whitlock met Dana, and Dana Whitlock", ["Dana", 18], ["Dana Whitlock", 28]);
+    widened.session.findings.setEdges(widened.id, "patterns", "dana", 0, 14, 22, false);
+    expect(widened.session.review.remove(widened.id, "dana").ok).toBe(true);
+    expect(widened.listed().map(([key]) => key)).toEqual(["dana whitlock"]);
+  });
+
+  /** The ranges a drag over "Kulkar" in the "Kulkarni" that starts at `start` selects. */
+  const partOf = (start: number) => [start, start + 6] as const;
+
+  test("part of a word marked by hand and the same letters as a word are two values: removing one, undone and redone, leaves the other", async () => {
+    const { session, id, mark, listed, hidden } = await reviewOf("Kulkarni met Kulkar and Kulkarni", ["Kulkar", 13]);
+    expect(mark(...partOf(0), "person", "here").ok).toBe(true);
+    expect(session.review.remove(id, "kulkar*")).toEqual({ ok: true, value: undefined });
+    session.history.undo(id);
+    expect(hidden().map(([start]) => start)).toEqual([0, 13]);
+    session.history.redo(id);
+    expect(listed()).toEqual([["kulkar", [13]]]);
+    expect(hidden().map(([start]) => start)).toEqual([13]);
+  });
+
+  test("a lost mark on part of a word still holds an approval back when the same letters are marked as a word", async () => {
+    const { session, id, mark, land, parts } = await reviewOf("Kulkarni met Kulkar and more", ["Kulkar", 13]);
+    mark(...partOf(0), "person", "here");
+    const [lost] = parts().record.present.project.documents[0]?.marks ?? [];
+    if (lost === undefined) throw new Error("No mark");
+    land({ type: "documentPrepared", document: id, removed: [], lost: [lost.id] });
+    expect(await session.approval.plan(id)).toMatchObject({ ok: false, error: { code: "mark-lost" } });
+  });
+
+  test("a value removed twice before its review opens stays removed until both are undone", async () => {
+    const { session, id, land, parts, ended } = await autoSession({ lines: ["Dana met Dana", "more"], answer: (at) => (at === 0 ? [hit("Dana", 0), hit("Dana", 9)] : "hang") });
+    const handle: DocumentHandle = { document: id, pages: [page] };
+    land({ type: "opened", handle });
+    land({ type: "pageTextLoaded", handle, page: page.index, text: textOf("Dana met Dana") });
+    await session.detection.run(id);
+    for (let times = 0; times < 2; times++) {
+      expect(session.marks.add({ handle, type: "person", target: { kind: "text", pieces: [{ page: page.index, start: 0, end: 4 }] }, reach: "here" }).ok).toBe(true);
+      expect(session.review.remove(id, "dana").ok).toBe(true);
+    }
+    session.detection.stop(id);
+    await ended();
+    const found = () => parts().findings.present.get(id)?.patterns?.findings.map((finding) => everyPlace(finding).length) ?? [];
+    expect(found()).toEqual([]);
+    session.history.undo(id);
+    session.history.undo(id);
+    expect(found()).toEqual([]);
+    // The first mark is back, over one of its two places.
+    session.history.undo(id);
+    expect(found()).toEqual([1]);
+  });
+
+  test("a found value marked at one place with another type is hidden everywhere as that type, which its row shows", async () => {
+    const { mark, hidden } = await reviewOf("Dana met Dana", ["Dana", 0], ["Dana", 9]);
+    expect(mark(0, 4, "company", "here").ok).toBe(true);
+    expect(hidden()).toEqual([
+      [0, "company"],
+      [9, "company"],
+    ]);
+  });
+
+  test("a row unticked whole stays unticked at its found places once one marked place is ticked again", async () => {
+    const line = "Dana met Dana and Dana";
+    const { session, id, findings, ended } = await autoSession({ lines: [line], marks: [textMark(1, "Dana", 0)], answer: () => [hit("Dana", 0), hit("Dana", 9), hit("Dana", 18)] }).then((opened) => ({
+      ...opened,
+      findings: () => opened.parts().findings.present.get(opened.id)?.patterns?.findings[0],
+    }));
+    await session.detection.run(id);
+    await ended();
+    expect(findings()?.ticks).toEqual([true, true]);
+    session.review.setTicked(id, ["dana"], false);
+    expect(findings()?.ticks).toEqual([false, false]);
+    session.marks.setHidden(id, [1], true);
+    expect(findings()?.ticks).toEqual([false, false]);
+  });
+
+  test("undoing a removal leaves the value as an earlier removal left it", async () => {
+    const { session, id, mark, listed } = await reviewOf("Dana met Dana", ["Dana", 0], ["Dana", 9]);
+    session.review.remove(id, "dana");
+    mark(0, 4, "person", "here");
+    session.review.remove(id, "dana");
+    session.history.undo(id);
+    session.history.undo(id);
+    expect(listed()).toEqual([]);
+    session.history.undo(id);
+    expect(listed()).toEqual([["dana", [0, 9]]]);
+  });
+
+  test("no half of a step is undone alone, past the hundred steps a document keeps or once its marks were placed again", async () => {
+    const { session, id, mark, land, parts, findings } = await reviewOf("Dana met Dana", ["Dana", 0], ["Dana", 9]);
+    mark(0, 4, "person", "here");
+    session.review.setTicked(id, ["dana"], false);
+    const unticked = () => [parts().record.present.project.documents[0]?.marks.length, findings()[0]?.ticks];
+    expect(unticked()).toEqual([0, [false]]);
+    for (let times = 0; times < 50; times++) for (const hidden of [true, false]) session.marks.setHidden(id, [1], hidden);
+    for (let times = 0; times < 120; times++) session.history.undo(id);
+    expect(unticked()).toEqual([0, [false]]);
+
+    session.review.setTicked(id, ["dana"], true);
+    session.review.setTicked(id, ["dana"], false);
+    const { marks = [], visible = [] } = parts().record.present.project.documents[0] ?? {};
+    land({ type: "reanchored", document: id, marks, visible, workingChanged: false });
+    session.history.undo(id);
+    expect(unticked()).toEqual([0, [false]]);
   });
 
   test("a stopped run keeps the hits of the pages searched, and lists the pages it did not search", async () => {
@@ -483,12 +727,14 @@ describe("Auto mode", () => {
     await session.detection.run(id);
     await ended();
     expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
-    expect(written.at(-1)).toMatchObject([{ kind: "text", start: 4, end: 15, text: "123-45-6789", label: "SSN" }]);
+    // Of the type its row shows, the lost mark's.
+    expect(written.at(-1)).toMatchObject([{ kind: "text", start: 4, end: 15, text: "123-45-6789", label: "Redacted" }]);
     expect(listsOf(parts).marks).toEqual([[1, "123-45-6789"]]);
     // Unticked, it no longer stands for the lost mark.
-    session.findings.setTicked(id, "patterns", "123456789", false);
+    const place = { page: page.index, start: 4, end: 15 };
+    session.findings.setPlaces(id, "patterns", "123456789", [place], false);
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "mark-lost" } });
-    session.findings.setTicked(id, "patterns", "123456789", true);
+    session.review.setTicked(id, ["123456789"], true);
 
     await session.detection.run(id);
     await ended();
@@ -515,8 +761,8 @@ describe("Auto mode", () => {
     const { session, id, parts, ended } = await autoSession({ lines: ["SSN 123-45-6789 or 987-65-4321"], answer: () => [hit("123-45-6789", 4), hit("987-65-4321", 19)] });
     await session.detection.run(id);
     await ended();
-    expect(session.findings.setTicked(id, "patterns", "123456789", false)).toEqual({ ok: true, value: undefined });
-    expect(session.findings.setTicked(id, "patterns", "000000000", false)).toEqual({ ok: false, error: { code: "unknown-finding" } });
+    expect(session.review.setTicked(id, ["123456789"], false)).toEqual({ ok: true, value: undefined });
+    expect(session.review.setTicked(id, ["000000000"], false)).toEqual({ ok: false, error: { code: "unknown-row" } });
     await session.detection.run(id);
     await ended();
     expect(listsOf(parts)).toEqual({ marks: [[1, "987-65-4321"]], visible: [[2, "123-45-6789"]] });
@@ -529,7 +775,7 @@ describe("Auto mode", () => {
 
   test("a second run with no findings open leaves undo as it was", async () => {
     const { session, id, parts, ended } = await autoSession({ marks: [textMark(1, "SSN", 0)] });
-    expect(session.marks.remove(id, 1)).toEqual({ ok: true, value: undefined });
+    expect(session.review.remove(id, "ssn")).toEqual({ ok: true, value: undefined });
     await session.detection.run(id);
     await ended();
     await session.detection.run(id);
@@ -613,7 +859,7 @@ describe("Auto mode", () => {
     land({ type: "pageTextLoaded", handle, page: page.index, text: textOf("SSN 123-45-6789 and 123-45-6789") });
     expect(session.marks.add({ handle, type: "us-ssn", target: { kind: "text", pieces: [{ page: page.index, start: 4, end: 15 }] } })).toEqual({ ok: true, value: { markId: 1 } });
     expect(rows()).toEqual([[0, 1]]);
-    expect(session.marks.remove(id, 1)).toEqual({ ok: true, value: undefined });
+    expect(session.review.remove(id, "123456789")).toEqual({ ok: true, value: undefined });
     expect(rows()).toEqual([]);
     session.history.undo(id);
     session.history.undo(id);
@@ -756,7 +1002,7 @@ describe("a pseudonymised file", () => {
     expect(sent).toHaveLength(1);
     // Nothing new to give, but the project record cannot be saved: no file either.
     failing = true;
-    expect(session.marks.remove(first.id, 1)).toEqual({ ok: true, value: undefined });
+    expect(session.review.remove(first.id, keyOf("Jane Roe"))).toEqual({ ok: true, value: undefined });
     expect(await session.output.apply()).toMatchObject({ ok: false, error: { code: "save-failed" } });
     expect(sent).toHaveLength(1);
   });

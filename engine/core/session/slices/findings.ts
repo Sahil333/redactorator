@@ -6,7 +6,7 @@ import type { PageIndex } from "../../../model/geometry";
 import type { KeyPlaces } from "../../../model/match";
 import type { Owned } from "../../../model/resolver";
 import type { ReviewStep } from "../../../api/state";
-import type { ReviewEdits, SessionChange } from "../changes";
+import type { FindingEdit, ReviewEdits, SessionChange } from "../changes";
 import type { Keeping } from "./history";
 import { without } from "./maps";
 
@@ -74,6 +74,13 @@ function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open
   return next;
 }
 
+/** What the user changed in a finding, `was` before, once they changed it as `made` says. */
+function withChange(was: FindingChange | undefined, { reach, ...made }: FindingEdit): FindingChange {
+  const { reach: before, ...kept } = was ?? {};
+  const now = reach ?? before;
+  return { ...kept, ...made, ...(now === "here" && { reach: now }) };
+}
+
 /**
  * Findings reviews, one per document and stage: opened on a stage's hits, changed by the user,
  * and by undo and redo in the review, resolved again as the document's marks change, and ended,
@@ -92,7 +99,7 @@ export function findings(part: FindingsPart, change: SessionChange): FindingsPar
         const open = changed.get(change.document)?.[stage];
         if (open === undefined) return changed;
         const changes = new Map(open.changes);
-        for (const key of keys) changes.set(key, { ...open.changes.get(key), ...made });
+        for (const key of keys) changes.set(key, withChange(open.changes.get(key), made));
         return withReview(changed, change.document, stage, { ...open, changes });
       }, part);
     case "reviewRestored":
@@ -138,7 +145,7 @@ export const reviewKeeping: Keeping<FindingsPart, ReviewEdits, ReviewStep> = {
     if (change.type === "reviewUndo") return { document: change.document, direction: "undo" };
     return change.type === "reviewRedo" ? { document: change.document, direction: "redo" } : undefined;
   },
-  undoable: (change) => (change.type === "findingChanged" ? { document: change.document, tag: change.step, ...(change.join !== undefined && { join: change.join }) } : undefined),
+  undoable: (change) => (change.type === "findingChanged" ? { document: change.document, tag: change.step, isHalf: change.isHalf === true, ...(change.join !== undefined && { join: change.join }) } : undefined),
   snapshot: editsOf,
   restored: (document, edits) => ({ type: "reviewRestored", document, edits }),
   ends: (change, present) => ("document" in change && !present.has(change.document) ? [change.document] : []),

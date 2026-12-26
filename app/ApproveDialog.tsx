@@ -162,7 +162,7 @@ function HeadsUp({ session, approval, documents, onApproved }: ApproveDialogProp
               onClick={() => {
                 if (ready) onApprove();
               }}
-              className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+              className="rounded-md bg-done px-3.5 py-1.5 text-white hover:bg-done/85 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
             >
               Approve
             </button>

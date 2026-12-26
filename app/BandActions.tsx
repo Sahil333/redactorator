@@ -1,11 +1,15 @@
+import { useId, type ReactNode } from "react";
 import type { Phase } from "../engine/model/project";
-import { useId } from "react";
 import { MenuItem, MenuPopover } from "./Menu";
 import type { DownloadChoice } from "./useCleanedView";
 
 /** What the band's buttons do for the open document, and why each is off while it is. */
 export interface Band {
+  /** Its phase as the band shows it. */
   readonly phase: Phase;
+  /** Auto runs on it. */
+  readonly isRunning: boolean;
+  readonly onSkip: () => void;
   /** The number of its last version, if it has one. */
   readonly last: number | undefined;
   /** It is a draft of a later version. */
@@ -13,8 +17,6 @@ export interface Band {
   readonly approve: { readonly off: boolean; readonly why?: string; readonly onApprove: () => void };
   /** The approved document's Download. */
   readonly download: { readonly saving: boolean; readonly making: boolean; readonly onDownload: (choice: DownloadChoice) => void };
-  /** Why Discard draft waits, while it does: a run going on the draft. */
-  readonly discardWhy: string | undefined;
   /** A later draft's Download of its last version, always usable. */
   readonly versionDownload: { readonly saving: boolean; readonly onDownload: (choice: DownloadChoice) => void };
 }
@@ -53,7 +55,7 @@ function ApprovedDownload({ download }: Pick<Band, "download">) {
         popoverTarget={menuId}
         aria-haspopup="menu"
         aria-disabled={download.saving || download.making || undefined}
-        className={`${button} border-ink bg-ink text-paper hover:bg-ink/85`}
+        className={`${button} border-done bg-done font-semibold text-white hover:bg-done/85`}
       >
         <DownloadIcon />
         Download
@@ -67,29 +69,30 @@ function ApprovedDownload({ download }: Pick<Band, "download">) {
 
 const button = "flex h-8 items-center gap-1.5 rounded-md border px-3 disabled:opacity-40 aria-disabled:cursor-progress";
 
+const quiet = `${button} border-rule enabled:hover:bg-paper-sunk`;
+
 /**
- * The band's end (docs/designs/phased-workbench.md, section 2, and the owner's decisions of 25
- * December 2026): in Approved, Download, always on; otherwise Approve, off with its reason while
- * values wait or a check runs; and in a later draft, Discard draft beside it, off with its reason
- * while Auto runs. A later draft's earlier versions download from the Versions menu.
+ * The buttons beside the band's steps (docs/designs/phased-workbench.md, section 2), of which one
+ * is the phase's main button: in Auto, `runAuto` with Skip; while a run goes, `runAuto` alone, which
+ * is Stop; in review Approve, off with its reason while values wait or a check runs, with Discard
+ * draft in a later draft; and in Approved, Download, always on.
  */
-export function BandActions({ band, onDiscard }: { readonly band: Band; readonly onDiscard: () => void }) {
+export function BandActions({ band, runAuto, onDiscard }: { readonly band: Band; readonly runAuto: ReactNode; readonly onDiscard: () => void }) {
   const { phase, last, download, approve } = band;
+  if (band.isRunning) return runAuto;
   if (phase === "approved") return <ApprovedDownload download={download} />;
+  if (phase === "auto") {
+    return (
+      <>
+        {runAuto}
+        <button type="button" onClick={band.onSkip} className={quiet}>
+          Skip
+        </button>
+      </>
+    );
+  }
   return (
     <>
-      {band.laterDraft && last !== undefined && (
-        <button
-          type="button"
-          aria-description={band.discardWhy}
-          title={band.discardWhy}
-          disabled={band.discardWhy !== undefined}
-          onClick={onDiscard}
-          className={`${button} border-rule enabled:hover:bg-paper-sunk`}
-        >
-          Discard draft
-        </button>
-      )}
       <button
         type="button"
         data-tour="approve"
@@ -97,10 +100,15 @@ export function BandActions({ band, onDiscard }: { readonly band: Band; readonly
         title={approve.why}
         disabled={approve.off}
         onClick={approve.onApprove}
-        className={`${button} border-ink bg-ink text-paper enabled:hover:bg-ink/85`}
+        className={`${button} border-done bg-done font-semibold text-white enabled:hover:bg-done/85`}
       >
         Approve
       </button>
+      {band.laterDraft && last !== undefined && (
+        <button type="button" onClick={onDiscard} className={quiet}>
+          Discard draft
+        </button>
+      )}
     </>
   );
 }

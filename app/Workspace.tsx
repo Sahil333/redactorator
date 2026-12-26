@@ -1,13 +1,14 @@
-import { useEffect, useRef } from "react";
 import type { PageModel, PlacedImage } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
-import { byPlace, markPages, type Mark } from "../engine/model/marks";
-import type { Tool } from "./marks";
+import { markPages, type Mark } from "../engine/model/marks";
+import type { Phase } from "../engine/model/project";
+import type { PageTool, Tool } from "./marks";
 import { explorerWidth } from "./Explorer";
-import { MarksPanel, marksPanelWidth } from "./MarksPanel";
-import { pageFrameId, PageScale, showMark } from "./pageGeometry";
+import { ReviewPanel, reviewPanelWidth } from "./ReviewPanel";
+import type { PageTexts } from "./ReviewRow";
+import { pageFrameId, PageScale } from "./pageGeometry";
 import type { CheckedPlace } from "./PageView";
 import { PageList, type StandInsShown } from "./PageList";
 import type { ProposalAnswer } from "../engine/model/proposals";
@@ -18,49 +19,35 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, DocumentProposals } from "../engine/api/state";
 import { useProposed, type ProposedStep } from "./ProposedPlaces";
 import { ProposalGate } from "./ProposalGate";
-import type { PageTexts } from "./FindingPlaces";
-import { FindingsPanel } from "./FindingsPanel";
-import { PanelTabs } from "./PanelTabs";
-import { NewMarksStrip } from "./NewMarks";
 import { usePageImages } from "./usePageImages";
 import { useZoom } from "./useZoom";
 import { ZoomControls } from "./ZoomControls";
 import { SearchBar, shownOf, useSearch } from "./SearchBar";
 import type { FindBar } from "./useFindBar";
-import type { OpenReview, ReviewPanel } from "./useFindings";
-import type { Marks } from "./useMarks";
-import type { PanelTabs as Tabs } from "./usePanelTab";
-import { marksOnOriginal } from "./errors";
+import type { OpenValues } from "./useReview";
 
 const THUMBNAILS_ID = "thumbnails";
 const SIDE_PANEL_ID = "side-panel";
-const FINDINGS_PANEL_ID = "findings-panel";
-const MARKS_PANEL_ID = "marks-panel";
 
-/** Moves focus to the heading of the panel shown at the right, so a screen reader names it. */
-export const focusSidePanel = () => document.querySelector<HTMLElement>(`#${SIDE_PANEL_ID} > aside:not([hidden]) h2`)?.focus();
+/** Moves focus to the heading of the panel at the right, so a screen reader names it. */
+export const focusSidePanel = () => document.querySelector<HTMLElement>(`#${SIDE_PANEL_ID} h2`)?.focus();
 
 /** The side panels' widths in CSS pixels. They outlast one document, so the app keeps them. */
 export interface PanelWidths {
   readonly explorer: number;
   readonly pages: number;
-  readonly marks: number;
+  readonly values: number;
 }
 
-export const initialWidths: PanelWidths = { explorer: explorerWidth.initial, pages: thumbnailsWidth.initial, marks: marksPanelWidth.initial };
+export const initialWidths: PanelWidths = { explorer: explorerWidth.initial, pages: thumbnailsWidth.initial, values: reviewPanelWidth.initial };
 
-/** The open document's place in the project's review. */
-export interface Review {
-  /** Its marks that no longer match the page, which the user marks again. */
-  readonly lost: ReadonlySet<Mark["id"]>;
-  /** The values hidden in other documents that it shows, for the gate. */
+/** The values hidden in other documents that the open one shows, and what answers them. */
+export interface Gate {
   readonly proposals: DocumentProposals | undefined;
   readonly onAnswer: (keys: readonly string[], answer: ProposalAnswer) => void;
   /** Whether the engine takes an answer now: an approved document's too, whose Hide starts a draft. */
   readonly canAnswer: boolean;
 }
-
-const newInOrder = (marks: readonly Mark[]) => marks.filter((mark) => mark.isNew).toSorted(byPlace);
 
 interface WorkspaceProps {
   readonly session: Session;
@@ -80,14 +67,10 @@ interface WorkspaceProps {
   readonly warned: readonly CheckedPlace[];
   /** Hears why a page could not be drawn or read. */
   readonly onFailure: (error: EngineError) => void;
-  readonly marks: Marks;
-  /** The document's findings panel, shown beside the marks panel, each under its tab, while it has one. */
-  readonly panel: ReviewPanel | undefined;
-  /** Which of those two tabs is in front. */
-  readonly tabs: Tabs;
-  /** That panel's findings review, whose findings the pages show. */
-  readonly findings: OpenReview | undefined;
-  readonly review: Review;
+  /** The document's values: its marks, its findings and the list they make. */
+  readonly values: OpenValues;
+  /** The gate; undefined while it does not show: in the Auto phase, and during a first run. */
+  readonly gate: Gate | undefined;
   /** The document's images a box can spread over; undefined until they are read. */
   readonly images: readonly PlacedImage[] | undefined;
   readonly tool: Tool;
@@ -100,10 +83,9 @@ interface WorkspaceProps {
   readonly widths: PanelWidths;
   readonly onWidths: (widths: PanelWidths) => void;
   readonly find: FindBar;
-  /** Why marks can't be changed now, while the cleaned pages show. */
+  /** Why values can't be changed now, while the cleaned pages show. */
   readonly locked: string | undefined;
-  /** The document is approved: its marks wait for New version, so the controls that change them are hidden. */
-  readonly approved: boolean;
+  readonly phase: Phase;
 }
 
 /** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
@@ -124,12 +106,19 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
 /** Whether a click on `target` is a page's to take, whose surface says what it selects, rather than beside the pages. */
 const onPage = (target: EventTarget) => target instanceof Element && target.closest(".page-sheet") !== null;
 
-/** The marks the cleaned pages show: none. */
-const noMarks: Pick<WorkspaceProps["marks"], "marks" | "places"> = { marks: [], places: [] };
+/** What the mouse does on the pages: nothing on the cleaned ones, and reads those that take no marks, as an approved document's. */
+function toolOn({ output, canMark, tool }: Pick<WorkspaceProps, "output" | "canMark" | "tool">): PageTool | undefined {
+  if (output !== undefined) return undefined;
+  return canMark ? tool : "read";
+}
 
-/** An open document: page list, pages, and marks, or its checked cleaned pages. */
+/** The marks the cleaned pages show: none. */
+const noMarks: Pick<OpenValues["marking"], "marks" | "places"> = { marks: [], places: [] };
+
+/** An open document: page list, pages, and values, or its checked cleaned pages. */
 export function Workspace(props: WorkspaceProps) {
-  const { session, handle, output, marks, widths, onWidths } = props;
+  const { session, handle, output, values, widths, onWidths } = props;
+  const marks = values.marking;
   const { pages } = output ?? handle;
   const viewer = usePageImages(session, handle, output, props.onFailure);
   const source = output === undefined ? "original" : "output";
@@ -138,12 +127,7 @@ export function Workspace(props: WorkspaceProps) {
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
   const search = useSearch(props.find, handle.pages, viewer, marks.marks);
-  const { proposed, step } = useProposed(props.review.proposals, output === undefined);
-  /** Selects a mark on its page, which brings the marks to the front of the side panel, or nothing. */
-  function selectOnPage(mark: Mark["id"] | undefined) {
-    if (mark !== undefined) props.tabs.show("marks");
-    marks.select(mark);
-  }
+  const { proposed, step } = useProposed(props.gate?.proposals, output === undefined);
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       {props.showPages && (
@@ -185,11 +169,10 @@ export function Workspace(props: WorkspaceProps) {
                 round={viewer.round}
                 texts={viewer.texts}
                 marks={shown.places}
-                review={output === undefined ? props.findings : undefined}
-                onFindingShown={() => props.tabs.show("findings")}
+                review={output === undefined ? values.findings.review : undefined}
                 pending={marks.pending}
-                focus={{ ...marks, select: selectOnPage }}
-                tool={editing ? props.tool : undefined}
+                focus={{ ...marks, toggle: values.review.toggle }}
+                tool={toolOn(props)}
                 typeOptions={marks.typeOptions}
                 lastType={marks.lastType}
                 onVisible={(page, detail) => viewer.show(source, page, detail)}
@@ -213,158 +196,33 @@ export function Workspace(props: WorkspaceProps) {
   );
 }
 
-/**
- * Once the document's findings panel has gone, with whatever in it held focus, focus moves to the marks panel, which then stands alone. Opening a document moves none.
- */
-function useFocusAfterFindings(open: boolean) {
-  const wasOpen = useRef(open);
-  useEffect(() => {
-    const closed = wasOpen.current && !open;
-    wasOpen.current = open;
-    if (closed && document.activeElement === document.body) focusSidePanel();
-  }, [open]);
-}
+/** Whether the gate has any value to ask about. */
+const asks = (gate: Gate): gate is Gate & { readonly proposals: DocumentProposals } => (gate.proposals?.values.length ?? 0) > 0;
 
-/** Focus left in the panel now behind the other goes to the heading of the one in front. */
-function useFocusInFront(front: Tabs["front"]) {
-  useEffect(() => {
-    if (document.activeElement?.closest(`#${SIDE_PANEL_ID} > [hidden]`)) focusSidePanel();
-  }, [front]);
-}
-
-/** The side panel's splitter name, and the tab in front, while there is a findings panel beside the marks. */
-const sideOf = (panel: ReviewPanel | undefined, tabs: Tabs) =>
-  panel === undefined ? { label: "Resize the marks panel", front: undefined } : { label: "Resize the findings panel", front: tabs.front };
-
-/**
- * What stands under the Marks panel's heading: why nothing can be changed while the cleaned pages
- * show, the gate of values hidden in other documents, and the strip through the new marks.
- */
-function MarksPanelHead({ cleaned, review, marks, pageImages, pages, step }: {
-  readonly cleaned: boolean;
-  readonly step: ProposedStep;
-  readonly review: Review;
-  readonly marks: Marks;
-  readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
-  readonly pages: DocumentHandle["pages"];
-}) {
-  return (
-    <>
-      {cleaned && <p className="px-4 pb-2 text-xs text-ink-muted">{marksOnOriginal}</p>}
-      <ProposalGate proposals={review.proposals} canAnswer={!cleaned && review.canAnswer} onAnswer={review.onAnswer} pageImages={pageImages} pages={pages} {...step} />
-      <NewMarksStrip
-        marks={newInOrder(marks.marks)}
-        onShow={(mark) => {
-          marks.highlight(mark.id);
-          showMark(mark.id);
-        }}
-      />
-    </>
-  );
-}
-
-/** The findings panel and the two tabs, Findings and Marks, while there is a finding or a notice to show, or a run with a model stage goes. */
-function FindingsSide({ panel, tabs, marks, cleaned, reading }: {
-  readonly panel: NonNullable<WorkspaceProps["panel"]>;
-  readonly tabs: WorkspaceProps["tabs"];
-  readonly marks: WorkspaceProps["marks"];
-  readonly cleaned: boolean;
+/** The document's values at the right, with the gate, and the splitter that resizes them. Nothing changes them while the cleaned pages show. */
+function SidePanel({ output, handle, values, gate, widths, onWidths, editable, images, labelling, phase, locked, pageImages, step, reading }: WorkspaceProps & {
   readonly reading: PageTexts;
-}) {
-  return (
-    <>
-      <PanelTabs
-        tabs={tabs}
-        items={[
-          { tab: "findings", name: "Findings", panel: FINDINGS_PANEL_ID, count: panel.review.findings.length },
-          { tab: "marks", name: "Marks", panel: MARKS_PANEL_ID, count: marks.marks.length },
-        ]}
-      />
-      <FindingsPanel
-        id={FINDINGS_PANEL_ID}
-        {...reading}
-        behind={tabs.front !== "findings"}
-        panel={panel}
-        typeOptions={marks.typeOptions}
-        {...(cleaned && { locked: "Findings can be changed on the original pages." })}
-      />
-    </>
-  );
-}
-
-/** The marks panel, with the gate and the new marks strip under its heading. */
-function MarksSide({ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, front, pages, reading }: Pick<WorkspaceProps, "marks" | "review" | "images" | "labelling" | "approved"> & {
-  readonly editable: boolean;
-  readonly cleaned: boolean;
-  readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
-  readonly step: ProposedStep;
-  readonly front: WorkspaceProps["tabs"]["front"] | undefined;
-  readonly pages: DocumentHandle["pages"];
-  readonly reading: PageTexts;
-}) {
-  return (
-    <MarksPanel
-      id={MARKS_PANEL_ID}
-      {...reading}
-      front={front}
-      marks={marks.places}
-      canMark={editable}
-      approved={approved}
-      images={images}
-      typeOptions={marks.typeOptions}
-      focus={marks}
-      onRetype={marks.retype}
-      onTickPlace={marks.tickPlace}
-      onTickRow={marks.tickRow}
-      onReach={marks.setReach}
-      lost={review.lost}
-      {...(labelling && { onLink: marks.link })}
-    >
-      <MarksPanelHead cleaned={cleaned && !approved} review={review} marks={marks} pageImages={pageImages} pages={pages} step={step} />
-    </MarksPanel>
-  );
-}
-
-/**
- * The marks panel at the right, and the splitter that resizes it. While there is a finding or a
- * notice to show, or a run that has a model stage goes, the findings panel is there too, each under its tab: both
- * stay in the page, so what is folded, picked or open in one is kept while the other is in front.
- * Neither changes anything while the cleaned pages show.
- */
-function SidePanel({
-  output,
-  handle,
-  marks,
-  review,
-  panel,
-  tabs,
-  widths,
-  onWidths,
-  editable,
-  images,
-  labelling,
-  approved,
-  pageImages,
-  step,
-  reading,
-}: WorkspaceProps & {
-  readonly reading: PageTexts;
-  /** Whether the marks, and the answers at the gate, can be changed now: on the original pages only. */
+  /** Whether the values, and the answers at the gate, can be changed now: on the original pages only. */
   readonly editable: boolean;
   readonly pageImages: ReadonlyMap<PageIndex, ImageData>;
   /** The proposed place stepped to from the gate. */
   readonly step: ProposedStep;
 }) {
-  useFocusAfterFindings(panel !== undefined);
-  useFocusInFront(tabs.front);
-  const cleaned = output !== undefined;
-  const { label, front } = sideOf(panel, tabs);
+  const isApproved = phase === "approved";
   return (
     <>
-      <Splitter label={label} panel={SIDE_PANEL_ID} width={widths.marks} limits={marksPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, marks: width })} />
-      <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.marks }}>
-        {panel !== undefined && <FindingsSide panel={panel} tabs={tabs} marks={marks} cleaned={cleaned} reading={reading} />}
-        <MarksSide {...{ marks, review, images, labelling, approved, editable, cleaned, pageImages, step, reading }} front={front} pages={handle.pages} />
+      <Splitter label="Resize the values" panel={SIDE_PANEL_ID} width={widths.values} limits={reviewPanelWidth} grows={-1} onResize={(width) => onWidths({ ...widths, values: width })} />
+      <div id={SIDE_PANEL_ID} className="flex min-h-0 shrink-0 flex-col bg-paper-raised" style={{ width: widths.values }}>
+        <ReviewPanel
+          {...values}
+          {...reading}
+          phase={phase}
+          canEdit={editable && !isApproved}
+          locked={isApproved ? undefined : locked}
+          images={images}
+          labelling={labelling}
+          gate={gate && asks(gate) ? <ProposalGate values={gate.proposals.values} canAnswer={output === undefined && gate.canAnswer} onAnswer={gate.onAnswer} pageImages={pageImages} pages={handle.pages} {...step} /> : undefined}
+        />
       </div>
     </>
   );

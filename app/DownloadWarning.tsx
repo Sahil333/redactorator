@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { DocumentProposals } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
 import { errorText } from "./errors";
@@ -44,7 +45,7 @@ function AskFirst({ asking, onAnyway, onOther, onClose }: { readonly asking: Ask
         <button type="button" onClick={onAnyway} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
           {words.anyway}
         </button>
-        <button ref={otherRef} type="button" onClick={onOther} className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85">
+        <button ref={otherRef} type="button" onClick={onOther} className="rounded-md bg-primary px-3.5 py-1.5 text-white hover:bg-primary/85">
           {asking.kind === "failed" ? words.retry : words.check}
         </button>
       </div>
@@ -98,7 +99,8 @@ export function useDownloadRules<T>({ document, approved, proposals, download, o
         download(asked.choice);
       }}
       onOther={() => {
-        setAsked(undefined);
+        // The gate takes no focus while the dialog is over it.
+        flushSync(() => setAsked(undefined));
         if (asked.asking.kind === "failed") onRetry();
         else onCheck();
       }}

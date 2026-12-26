@@ -1,5 +1,6 @@
 // Text selection over the whole document. A position is a caret place between two
 // characters of a page's text, so a selection can start on one page and end on another.
+import { cutAt } from "./match";
 import type { PageText } from "./document";
 import { isPageIndex, type Box, type PageIndex } from "./geometry";
 import type { TextPiece, TextTarget } from "./marks";
@@ -148,6 +149,16 @@ export function selectionPieces(texts: Texts, first: Position, last: Position): 
     if (start < end) pieces.push({ page, start, end });
   }
   return pieces;
+}
+
+/** The target of `pieces` as the user selected them: `textTarget`, with the ends that lie inside a word. */
+export function selectedTarget(texts: Texts, pieces: readonly TextPieceRange[]): ReturnType<typeof textTarget> {
+  const target = textTarget(texts, pieces);
+  if (typeof target === "string") return target;
+  const [first, last] = [target.pieces[0], target.pieces.at(-1) ?? target.pieces[0]];
+  const charsOf = (page: PageIndex) => texts.get(page)?.chars.map(({ c }) => c) ?? [];
+  const cut = cutAt(charsOf(first.page), first.start, charsOf(last.page), last.end);
+  return cut === undefined ? target : { ...target, cut };
 }
 
 /** A text mark's target over `pieces`: each piece's boxes, one per line, and the text, joined by a space. */

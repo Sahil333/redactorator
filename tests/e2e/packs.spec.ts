@@ -8,7 +8,7 @@ import { isName, isOffset, isRecord, isText, parseAll } from "../../engine/model
 import { identifierPacks } from "../../engine/model/identifiers";
 import { keyOf } from "../../engine/model/match";
 import { firstProject, fixturePath, openApp, openPdf, projectFile, saved } from "./app";
-import { chooseProfile, choiceOf, findingOf, findingRows, findingsPanel, openProfileChooser, runButton } from "./auto";
+import { chooseProfile, choiceOf, findingOf, findingRows, openProfileChooser, runButton, saysReason } from "./auto";
 import { test } from "./coverage";
 
 interface Truth {
@@ -35,9 +35,9 @@ function readTruth(name: string): Truth {
 const packTruths = new Set(packOrder.map((pack) => `${pack}.truth.json`));
 const truths = readdirSync(fixturePath("fixtures/packs")).filter((name) => packTruths.has(name)).toSorted().map(readTruth);
 
-/** Waits for the run to end: its findings panel opens, or the line says it found nothing. */
+/** Waits for the run to end: Auto can be run again. */
 async function runEnded(page: Page): Promise<void> {
-  await expect(findingsPanel(page).or(page.getByText("Auto mode found nothing new in this document."))).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run Auto again", exact: true })).toBeEnabled();
 }
 
 async function rows(page: Page) {
@@ -97,8 +97,8 @@ test("a run for this run only with India finds the IFSC, and the project's profi
 
   expect(await rows(page)).toContainEqual({ text: ifsc, identifier: "in-ifsc", places: 2 });
   // The reasons name the list, the label and the companion in the rule's own words.
-  await expect(findingRows(page).filter({ hasText: ifsc })).toContainText("is a known Indian bank code");
-  await expect(findingRows(page).filter({ hasText: "QWXZ0123456" })).toContainText(/next to the label IFS/);
-  await expect(findingRows(page).filter({ hasText: "001234567890123" })).toContainText("near a IFSC");
+  await saysReason(page, ifsc, "is a known Indian bank code");
+  await saysReason(page, "QWXZ0123456", /next to the label IFS/);
+  await saysReason(page, "001234567890123", "near a IFSC");
   expect(await storedProfile(page)).toEqual({ countries: ["us"], industries: [] });
 });

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
-import { announced, chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, settle, stopButton } from "./auto";
+import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show, valuesPanel } from "./app";
+import { announced, chooseProfile, nothingNewText, findingOf, findingRows, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, settle, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
@@ -22,39 +22,14 @@ function neverAnswers(scope: DetectionWorkerScope, acted: () => void) {
   });
 }
 
-test("the first run on a new project opens the patterns popover; Save stores the answer and runs", async ({ page }) => {
+test("the first run on a new project asks nothing: it looks for the patterns we ship, and stores no choice", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
-
   await runButton(page).click();
-  const chooser = profileChooser(page);
-  await expect(chooser).toBeVisible();
-  for (const box of await chooser.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
-  await chooser.getByRole("checkbox", { name: "India" }).check();
-  await chooser.getByRole("button", { name: "Save" }).click();
-
   await expect(findingRows(page)).toHaveCount(1);
-  expect(await storedProfile(page)).toEqual({ countries: ["in"], industries: [] });
-  await expect(profileEntry(page)).toHaveText("India");
-});
-
-test("on the first run, Run once with these runs with the choice and stores nothing, so the next run asks again", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, cardPdf);
-
-  await runButton(page).click();
-  const chooser = profileChooser(page);
-  await chooser.getByRole("checkbox", { name: "Finance" }).check();
-  await chooser.getByRole("button", { name: "Run once with these" }).click();
-
-  await expect(findingRows(page)).toHaveCount(1);
+  await expect(profileChooser(page)).toHaveCount(0);
   expect(await storedProfile(page)).toBeUndefined();
-  await expect(profileEntry(page)).toHaveText("Universal only");
-  await runButton(page).click();
-  await expect(profileChooser(page)).toBeVisible();
-  // No run has started, so what the first found is still open.
-  await expect(findingRows(page)).toHaveCount(1);
-  for (const box of await profileChooser(page).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
+  await expect(profileEntry(page)).toHaveText("India, Finance +1 · Model off");
 });
 
 test("a run is told to a screen reader as it starts and ends, with nothing in the message area, then lists the card number in the findings panel, ticked, and not the near-miss", async ({ page }) => {
@@ -66,28 +41,26 @@ test("a run is told to a screen reader as it starts and ends, with nothing in th
 
   await runButton(page).click();
 
-  const panel = findingsPanel(page);
+  const panel = valuesPanel(page);
   await expect(findingRows(page)).toHaveCount(1);
-  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished: 1 finding to review."]);
+  expect(await said()).toEqual(["Auto is running on this document.", "Auto has finished, 1 value found."]);
   expect((await shown()).filter((text) => text !== "")).toEqual([]);
-  // The marks panel is under its own tab, behind this one.
-  await expect(page.getByRole("complementary", { name: "Marks" })).toHaveCount(0);
-  await expect(panel.getByRole("heading", { name: "Findings" })).toBeVisible();
-  await expect(panel).toContainText("1 finding");
+  await expect(panel.getByRole("heading", { name: "Values" })).toBeVisible();
   await expect(panel).not.toContainText("removed only once");
   const row = findingRows(page).first();
   expect(await findingOf(row)).toEqual({ text: card, identifier: "payment-card", places: 1 });
   await expect(row).toContainText("Payment card");
   await expect(row).toContainText(card);
   await expect(row).toContainText("1 place");
+  await expect(row.getByRole("checkbox", { name: `Hide ${card} on page 1` })).toBeChecked();
+  await row.getByRole("link").click();
   await expect(row).toContainText("passed its check");
-  await expect(row.getByRole("checkbox", { name: `Payment card ${card}` })).toBeChecked();
   await expect(panel).not.toContainText(nearMiss);
   await expect(runButton(page)).toBeEnabled();
   await expect(approveButton(page)).toBeEnabled();
 });
 
-test("a run that finds only values already in Marks shows no findings panel, says so in the message area, and holds nothing back", async ({ page }) => {
+test("a run that finds only values already listed says so in the message area, and holds nothing back", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -103,14 +76,14 @@ test("a run that finds only values already in Marks shows no findings panel, say
   await expect(runButton(page)).toBeVisible();
 
   await expect(notifications(page).getByText(nothingNewText, { exact: true })).toHaveCount(1);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(1);
   // The message area is read out, so the end is not said again.
   expect((await said()).at(-1)).toBe("Auto is running on this document.");
   await expect(approveButton(page)).toBeEnabled();
 });
 
-test("a run started from the keyboard that opens the findings panel leaves focus on the button, which reads Auto again and can run again", async ({ page }) => {
+test("a run started from the keyboard has focus on Stop, and leaves it on the panel's heading as it ends", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -118,7 +91,7 @@ test("a run started from the keyboard that opens the findings panel leaves focus
   await page.keyboard.press("Enter");
 
   await expect(findingRows(page)).toHaveCount(1);
-  await expect(runButton(page)).toBeFocused();
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values" })).toBeFocused();
   await expect(runButton(page)).toBeEnabled();
 });
 
@@ -136,7 +109,7 @@ test("the finding is drawn on its page, and the document under review can be mar
   for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeEnabled();
 
   await show(page, "one-word.pdf");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await markText(page, 1, janeRoe, "Person");
   await expect(marks(page)).toHaveCount(1);
 
@@ -156,15 +129,14 @@ test("Stop ends a run whose page never answers, says which pages were not search
 
   await expect(announced(page, "Auto is running on this document.")).toHaveCount(1);
   await expect(stopButton(page)).toBeFocused();
-  await expect(approveButton(page)).toBeDisabled();
+  await expect(approveButton(page)).toHaveCount(0);
   await page.keyboard.press("Enter");
 
   await expect(notifications(page)).toContainText("Stopped. Pages 1 to 1 were not searched.");
   // That line is read out, so the end is not said again, and the region no longer says the run is going.
   await expect(announced(page, "Auto")).toHaveCount(0);
-  await expect(runButton(page)).toBeFocused();
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values" })).toBeFocused();
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(approveButton(page)).toBeEnabled();
 });
 
@@ -182,7 +154,7 @@ test("a run for this run only uses its own choices and leaves the project's prof
 
   await expect(findingRows(page)).toHaveCount(1);
   expect(await storedProfile(page)).toEqual({ countries: ["us"], industries: [] });
-  await expect(profileEntry(page)).toHaveText("US");
+  await expect(profileEntry(page)).toHaveText("US · Model off");
 });
 
 test("closing the project during a run stops it, and the project opens again with no run and no findings", async ({ page }) => {
@@ -196,8 +168,8 @@ test("closing the project during a run stops it, and the project opens again wit
   await page.getByRole("link", { name: "Projects" }).click();
   await page.getByRole("button", { name: firstProject, exact: true }).click();
 
-  await expect(page.getByRole("complementary", { name: "Marks" })).toBeVisible();
+  await expect(valuesPanel(page)).toBeVisible();
   await expect(runButton(page)).toBeEnabled();
   await expect(announced(page, "Auto is running")).toHaveCount(0);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
 });

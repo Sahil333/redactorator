@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef } from "react";
-import type { DocumentProposals } from "../engine/api/state";
 import type { PageModel } from "../engine/model/document";
 import type { Box, PageIndex } from "../engine/model/geometry";
 import { firstPage, type MarkTarget } from "../engine/model/marks";
@@ -59,7 +58,8 @@ function ImagePart({ image, box, pageWidth }: { readonly image: ImageData | unde
 
 /** With the place stepped to, which the page draws stronger, while one is. */
 interface ProposalGateProps extends ProposedStep {
-  readonly proposals: DocumentProposals | undefined;
+  /** The values it asks about, one at least. */
+  readonly values: readonly Proposal[];
   /** Whether answers are taken now. */
   readonly canAnswer: boolean;
   readonly onAnswer: (keys: readonly string[], answer: ProposalAnswer) => void;
@@ -76,7 +76,7 @@ interface ProposalRowProps extends Pick<ProposalGateProps, "canAnswer" | "onAnsw
   readonly onStep: (at: number) => void;
 }
 
-const buttonStyle = "rounded border border-ink px-2 py-0.5 text-xs disabled:opacity-40";
+const buttonStyle = "rounded border px-2 py-0.5 text-xs disabled:opacity-40";
 
 /** The type a value is shown with here: the one the document marks it with, when it does. */
 const typeOf = (proposal: Proposal) => proposal.typeHere ?? proposal.type;
@@ -95,7 +95,8 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
       </button>
       <div className="flex items-center text-xs text-ink-muted">
         <span className="min-h-6 min-w-0 truncate leading-6">
-          {type} · {plural(proposal.places.length, "place")}
+          <span className="sr-only">{type} · </span>
+          {plural(proposal.places.length, "place")}
           {proposal.hideOnly && ` · ${words.partly}`}
         </span>
         <PlaceArrows name={name} count={proposal.places.length} at={at} page={shownPlace && firstPage(shownPlace)} onStep={onStep} />
@@ -106,7 +107,7 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
           aria-label={`${words.hide} ${name}`}
           disabled={!canAnswer}
           onClick={() => onAnswer([proposal.key], "hide")}
-          className={`${buttonStyle} bg-ink text-paper enabled:hover:bg-ink/85`}
+          className={`${buttonStyle} border-primary bg-primary text-white enabled:hover:bg-primary/85`}
         >
           {words.hide}
         </button>
@@ -115,7 +116,7 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
           aria-label={`Keep ${name} visible`}
           disabled={!canAnswer}
           onClick={() => onAnswer([proposal.key], "keep")}
-          className={`${buttonStyle} enabled:hover:bg-paper-sunk`}
+          className={`${buttonStyle} border-field enabled:hover:bg-paper-sunk`}
         >
           {words.keep}
         </button>
@@ -125,19 +126,17 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
 }
 
 /**
- * The gate at the top of the Marks panel (docs/designs/phased-workbench.md, section 9): each value
+ * The gate at the top of the list (docs/designs/phased-workbench.md, section 9): each value
  * hidden in another document that stands readable here and is not answered, with Hide and Keep
  * visible, and Hide all, under a heading per type, as the marks are. An accent bar down its left
- * edge sets it apart from the marks. Each row's arrows step through its places, bringing each into view, where
+ * edge sets it apart from the rows. Each row's arrows step through its places, bringing each into view, where
  * the page draws it stronger. A value already marked here offers Hide alone, in the type it is
- * marked with here. Nothing while there are none.
+ * marked with here.
  */
-export function ProposalGate({ proposals, shown, onShow, pages, ...row }: ProposalGateProps) {
+export function ProposalGate({ values, shown, onShow, pages, ...row }: ProposalGateProps) {
   const headingId = useId();
-  const values = proposals?.values ?? [];
   // A folded group's rows can't be stepped to, so no step reopens one.
-  const folded = useFolded(undefined);
-  if (values.length === 0) return undefined;
+  const folded = useFolded();
   const step = (proposal: Proposal, to: number) => {
     const target = proposal.places[to];
     if (target === undefined) return;
@@ -155,7 +154,7 @@ export function ProposalGate({ proposals, shown, onShow, pages, ...row }: Propos
           aria-label={`${words.hideAll}, ${plural(values.length, "value")}`}
           disabled={!row.canAnswer}
           onClick={() => row.onAnswer(values.map(({ key }) => key), "hide")}
-          className={`${buttonStyle} shrink-0 enabled:hover:bg-paper-sunk`}
+          className={`${buttonStyle} shrink-0 border-field enabled:hover:bg-paper-sunk`}
         >
           {words.hideAll}
         </button>

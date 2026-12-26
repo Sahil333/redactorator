@@ -8,7 +8,7 @@ import type { PageIndex } from "../../../model/geometry";
 import { modelKinds } from "../../../model/kinds";
 import { keyOf } from "../../../model/match";
 import { modelSpec, type KindId } from "../../../model/modelSpec";
-import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
+import { choicesOf, joined, type DocumentId, type ProjectDocument } from "../../../model/project";
 import type { PageText, Picture } from "../../../model/document";
 import type { DetectionClient } from "../../detect-client/client";
 import type { ModelClient } from "../../detect-client/modelClient";
@@ -26,8 +26,8 @@ import { storedReading, type ReadingSource } from "./readings";
  */
 interface DetectionHost {
   readonly source: ReadingSource;
-  /** `stage` "patterns" asks for a run of the pattern stage alone, which the model's state does not refuse. */
-  allowed(command: "run" | "stop", document?: DocumentId, stage?: "patterns"): Result<SessionView>;
+  /** `stage`: a run's last stage; one of the pattern stage alone is not refused for the model's state. */
+  allowed(command: "run" | "stop" | "query", document?: DocumentId, stage?: Stage): Result<SessionView>;
   dispatch(change: SessionChange): void;
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
@@ -48,7 +48,6 @@ type Ended = Awaited<ReturnType<DetectionClient["run"]>>;
 type ModelEnded = Awaited<ReturnType<ModelClient["run"]>>;
 
 const done: Result<void> = { ok: true, value: undefined };
-const noProfile: Result<never> = { ok: false, error: { code: "no-profile" } };
 // The clients resolve every run; a rejection is a fault in one, and ends the stage as the worker failing would.
 const failed: Ended = { ended: "failed", code: "detector-failed", packs: [] };
 const modelFailed: ModelEnded = { ended: "detector-failed" };
@@ -117,8 +116,8 @@ function stopRun(run: Going): void {
 
 /**
  * Runs of Auto mode, behind the gate: one at a time in a project, each searching one document's
- * stored page texts page by page, first in the detection worker and then, when the settings ask
- * for the model, in a model worker of its own (docs/designs/model-stage.md, Technical Plan,
+ * stored page texts page by page, first in the detection worker and then, when the choices in
+ * force ask for the model, in a model worker of its own (docs/designs/model-stage.md, Technical Plan,
  * section 2). The pages that answered keep their hits however a stage ends. `end` stops a run and
  * ends its worker, as the Session closes, and resolves once that run has ended.
  */
@@ -231,30 +230,30 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
   }
 
   return {
-    async run(document, profile, options) {
-      const alone = options?.patternsOnly === true ? "patterns" : undefined;
-      const at = allowed("run", document, alone);
+    async run(document, once, options) {
+      const now = allowed("query", document);
+      if (!now.ok) return now;
+      const { project } = now.value.parts.record.present;
+      // Read once, at the press: a change during the run does not affect it.
+      const choices = once ?? choicesOf(project, now.value.settings);
+      const kinds = options?.patternsOnly === true ? undefined : modelKinds(modelSpec, choices);
+      const last = kinds === undefined ? "patterns" : "model";
+      const at = allowed("run", document, last);
       if (!at.ok) return at;
-      const { project } = at.value.parts.record.present;
-      const chosen = profile ?? project.profile;
       const record = joined(project).find(({ id }) => id === document);
-      if (chosen === undefined) return noProfile;
       if (record === undefined) return { ok: false, error: { code: "unknown-document" } };
       const stored = await storedPages(source, record);
       if (!stored.ok) return stored;
       const unread = await unreadIn(source, document, stored.value.pictures);
       // Another run, an approval or an update may have begun while the texts were read.
-      const again = allowed("run", document, alone);
+      const again = allowed("run", document, last);
       if (!again.ok) return again;
-      // The settings are read once, at the press: a change during the run does not affect it.
-      const { settings } = again.value;
-      const kinds = alone === undefined ? modelKinds(modelSpec, settings) : undefined;
       const settled = await findings.settleBefore(document, stored.value.texts);
       if (!settled.ok) return settled;
       // And while what the earlier run found was saved.
-      const still = allowed("run", document, alone);
+      const still = allowed("run", document, last);
       if (!still.ok) return still;
-      underWay = search(document, chosen, stored.value, kinds, unread);
+      underWay = search(document, choices.profile, stored.value, kinds, unread);
       return done;
     },
     stop(document) {

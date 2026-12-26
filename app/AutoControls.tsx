@@ -1,94 +1,37 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import type { Result } from "../engine/api/errors";
 import type { DocumentDetection, ModelState } from "../engine/api/state";
-import type { Profile } from "../engine/model/detection";
+import type { AutoChoices } from "../engine/model/project";
+import type { ChoicesCard } from "./AutoChoices";
 import { DownloadModelDialog } from "./DownloadModelDialog";
-import { downloadProgress, lockText } from "./errors";
-import { autoLine, DownloadAnnouncement, DownloadLine, DownloadPopover, type ProgressSource } from "./ModelDownload";
+import { autoLockText, downloadProgress } from "./errors";
+import { autoLine, DownloadLine, DownloadPopover, type ProgressSource } from "./ModelDownload";
 import { keepStorage } from "./useProjectsFolder";
-import { chipText, PatternsPopover } from "./Patterns";
 import type { Findings } from "./useFindings";
 
 /** The model of Auto mode's model stage, as the Auto button shows it, its download question acts on it and Settings removes it. */
 export interface ModelControls {
   readonly state: ModelState;
-  /** Whether the settings ask for the model: Auto runs the model, with at least one kind on. */
-  readonly asked: boolean;
   /** The download's bytes as they arrive, read only by what shows them. */
   readonly progress: ProgressSource;
   /** Agrees to the download and starts it. */
   readonly onDownload: () => void;
-  /** Sets Auto to run the pattern stage alone. */
-  readonly onPatternsOnly: () => void;
   /** Deletes the stored model and the agreement, from Settings. */
   readonly onRemove: () => void;
 }
 
-/** What the Auto mode controls need: the project's profile, how to set it, the runs, and the model. */
+/** What Run Auto, or Stop, needs: the runs, the model, and the card whose boxes a press may take. */
 export interface Auto {
-  /** Undefined until the user chooses. */
-  readonly profile: Profile | undefined;
-  readonly onSetProfile: (profile: Profile) => Result<void>;
   readonly findings: Findings;
   /** While the cleaned pages show, or another kind of tab is in front of the document, no run starts from here; Stop still ends one under way. */
   readonly off: boolean;
   readonly model: ModelControls;
-}
-
-/**
- * Auto mode's controls in the top bar: the Auto button, and the chip that names the patterns and
- * opens their popover. The first run on a project with no profile opens the popover, whose Save
- * then stores the choice and starts the run.
- */
-export function AutoControls({ profile, onSetProfile, findings, off, model }: Auto) {
-  const popoverId = useId();
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const chipRef = useRef<HTMLButtonElement>(null);
-  const { asking } = findings;
-  const text = chipText(profile);
-
-  useEffect(() => {
-    // With the chip as its source, the chip reads as expanded while the popover is open.
-    if (asking && chipRef.current !== null) popoverRef.current?.showPopover({ source: chipRef.current });
-  }, [asking]);
-
-  return (
-    <div className="flex items-center gap-2">
-      <RunButton findings={findings} off={off} model={model} />
-      <DownloadAnnouncement state={model.state} source={model.progress} />
-      <button
-        ref={chipRef}
-        type="button"
-        popoverTarget={popoverId}
-        aria-haspopup="dialog"
-        aria-label={`Patterns: ${text}`}
-        data-tour="patterns"
-        className="patterns-anchor flex items-center gap-1.5 rounded-md border border-rule bg-paper-raised py-1 pr-2 pl-2.5 text-xs text-ink-muted hover:bg-paper-sunk hover:text-ink"
-      >
-        {text}
-        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]">
-          <path d="m6 8 4 4 4-4" />
-        </svg>
-      </button>
-      <PatternsPopover
-        id={popoverId}
-        popoverRef={popoverRef}
-        chipRef={chipRef}
-        profile={profile}
-        onSave={(chosen) => {
-          const set = onSetProfile(chosen);
-          if (set.ok && asking) findings.run();
-          return set;
-        }}
-        canRun={!off && findings.here?.can.run === true}
-        onRunOnce={findings.run}
-        onClosed={() => {
-          if (asking) findings.onAsked();
-        }}
-      />
-    </div>
-  );
+  /** Whether the choices in force ask for the model: Auto runs the model, with at least one kind on. */
+  readonly asksForModel: boolean;
+  readonly card: ChoicesCard;
+  readonly starting: AutoStarting;
+  /** Whether Auto has run on the document: the button in the top bar then says "Run Auto again". */
+  readonly hasRun: boolean;
 }
 
 const icons = {
@@ -96,48 +39,57 @@ const icons = {
   stop: "M6.5 5h7A1.5 1.5 0 0 1 15 6.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 13.5v-7A1.5 1.5 0 0 1 6.5 5Z",
 } as const;
 
+export type AutoStarting = ReturnType<typeof useAutoStarting>;
+
 /**
- * The download question, once a press of Auto has opened it: Download starts the download and
- * opens its popover; "Run without the model" runs the pattern stage.
+ * Starting a run from Run Auto, wherever it stands, or from the card: the question whether to
+ * download the model, asked while the run needs one that is not stored. Download starts the
+ * download and opens its popover under the button; "Run without the model" runs the pattern stage,
+ * and leaves the model out of the choices in force from then on (`onPatternsOnly`), but for a run
+ * given choices of its own, which stores nothing.
  */
-function useDownloadQuestion(model: ModelControls, run: () => void, showProgress: () => void) {
-  const [asking, setAsking] = useState(false);
-  const dialog = asking && (
-    <DownloadModelDialog
-      onDownload={() => {
-        // The question, a modal dialog, goes first: a popover opened under it would be left behind it, and focus with it.
-        flushSync(() => setAsking(false));
-        model.onDownload();
-        showProgress();
-      }}
-      onPatternsOnly={() => {
-        model.onPatternsOnly();
-        run();
-      }}
-      onClose={() => setAsking(false)}
-    />
-  );
-  return { ask: () => setAsking(true), dialog };
+export function useAutoStarting({ findings, model, onPatternsOnly }: Pick<Auto, "findings" | "model"> & { readonly onPatternsOnly: () => void }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [asking, setAsking] = useState<{ readonly once: AutoChoices | undefined } | undefined>(undefined);
+  function showProgress() {
+    if (buttonRef.current === null) return;
+    popoverRef.current?.showPopover({ source: buttonRef.current });
+    buttonRef.current.focus();
+  }
+  return {
+    buttonRef,
+    popoverRef,
+    ask: () => setAsking({ once: undefined }),
+    /** Runs once with `once`, storing nothing. */
+    async runOnce(once: AutoChoices) {
+      const refused = await findings.run(once);
+      if (refused === "model-absent") setAsking({ once });
+      else if (refused === "model-downloading" || refused === "model-failed") showProgress();
+    },
+    dialog: asking && (
+      <DownloadModelDialog
+        onDownload={() => {
+          // The question, a modal dialog, goes first: a popover opened under it would be left behind it, and focus with it.
+          flushSync(() => setAsking(undefined));
+          model.onDownload();
+          showProgress();
+        }}
+        onPatternsOnly={() => {
+          if (asking.once === undefined) onPatternsOnly();
+          void findings.run(asking.once && { ...asking.once, auto: "patterns" });
+        }}
+        onClose={() => setAsking(undefined)}
+      />
+    ),
+  };
 }
 
-/** Auto, or Stop during a run, in one cell as wide as the wider of them. */
-function AutoOrStop({ idle }: { readonly idle: boolean }) {
-  return (
-    <span className="grid">
-      <span className={`[grid-area:1/1] ${idle ? "" : "invisible"}`}>Auto</span>
-      <span className={`[grid-area:1/1] ${idle ? "invisible" : ""}`}>Stop</span>
-    </span>
-  );
-}
-
-/** Where focus goes as the Auto button changes between Auto and Stop, and as it is disabled. */
+/** Where focus goes as Run Auto gives way to Stop, which can stand elsewhere, and as the button is disabled. */
 function useButtonFocus(ref: RefObject<HTMLButtonElement | null>, idle: boolean, disabled: boolean) {
-  // A run started or ended from elsewhere, such as a notification's Run, can leave focus nowhere when that button goes.
-  const wasIdle = useRef(idle);
+  // The button that started the run, in the top bar or a notification, goes with it, and focus with that button.
   useEffect(() => {
-    if (wasIdle.current === idle) return;
-    wasIdle.current = idle;
-    if (document.activeElement === document.body) ref.current?.focus();
+    if (!idle && document.activeElement === document.body) ref.current?.focus();
   }, [ref, idle]);
   // Disabled under focus, as when the model is found missing, the button lets focus go, so a panel's heading can take it.
   useEffect(() => {
@@ -149,10 +101,10 @@ type Run = DocumentDetection["can"]["run"] | undefined;
 
 /**
  * The download the Auto button shows: as the open document's run says; with no document open, as
- * the model's state says while the settings ask for the model, so the popover can still be opened
+ * the model's state says while the choices in force ask for the model, so the popover can still be opened
  * (owner, 19 December 2026).
  */
-function downloadOf(run: Run, { state, asked }: ModelControls): "downloading" | "failed" | undefined {
+function downloadOf(run: Run, { state }: ModelControls, asked: boolean): "downloading" | "failed" | undefined {
   if (run === "model-downloading") return "downloading";
   if (run === "model-failed") return "failed";
   if (run !== undefined || !asked) return undefined;
@@ -183,69 +135,78 @@ function Line({ findings, idle, model, download }: { readonly findings: Findings
   return download === "downloading" ? <DownloadLine source={model.progress} /> : null;
 }
 
+const looks = {
+  band: "border-pass bg-pass-wash text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)]",
+  bar: "border-rule enabled:hover:bg-paper-sunk",
+} as const;
+
 /**
- * Auto, or during a run on the document Stop, in one button of one size, so nothing beside it
- * moves. A line along its bottom edge grows with the pages the stage running has read; with the
- * model stage, the findings panel's dots say which stage, and which page. During a run on another
- * document it is Auto, disabled, and says where the run is, as its description and hover text.
- * While the settings ask for the model (docs/designs/model-stage.md, section 13 and appendix D):
+ * Run Auto, or during a run on the document Stop: in the band, the phase's main button; in the top
+ * bar, "Run Auto again" once Auto has run. A line along its bottom edge grows with the pages the
+ * stage running has read; the panel's sections say which stage, and which page. During a run on
+ * another document it is off, and says where the run is, as its description and hover text.
+ * While the choices ask for the model (docs/designs/model-stage.md, section 13 and appendix D):
  * while it is not stored a press asks whether to download it, and agreeing opens the download's
  * popover; while it downloads the line along the bottom edge grows with it and a press opens the
  * popover; after a download failed it says so, and a press opens the popover, which offers to
- * download again.
+ * download again. Pressed with boxes changed in the open card, it runs once with those.
  */
-function RunButton({ findings, off, model }: { readonly findings: Findings; readonly off: boolean; readonly model: ModelControls }) {
+export function RunButton({ place, auto }: { readonly place: keyof typeof looks; readonly auto: Auto }) {
+  const { findings, off, model, card, starting } = auto;
   const { here } = findings;
   const idle = findings.lock?.kind !== "running";
-  const ref = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const showProgress = () => {
-    if (ref.current === null) return;
-    popoverRef.current?.showPopover({ source: ref.current });
-    ref.current.focus();
-  };
-  const question = useDownloadQuestion(model, findings.run, showProgress);
-  const download = downloadOf(here?.can.run, model);
+  const download = downloadOf(here?.can.run, model, auto.asksForModel);
   const press = pressOf(idle, off, here?.can.run, download);
   // Why the lock disables Auto: its description and its hover text, not a line in the message area (owner, 11 December 2026).
-  const why = idle ? (lockText("auto", findings.lock) ?? (download === "downloading" ? downloadProgress.downloading : undefined)) : undefined;
-  const actions = { stop: findings.stop, progress: undefined, run: () => findings.run(), ask: question.ask, none: undefined };
+  const why = idle ? (autoLockText(findings.lock) ?? (download === "downloading" ? downloadProgress.downloading : undefined)) : undefined;
+  const actions = { stop: findings.stop, progress: undefined, run: () => void findings.run(), ask: starting.ask, none: undefined };
 
-  useButtonFocus(ref, idle, press === "none");
+  useButtonFocus(starting.buttonRef, idle, press === "none");
 
   return (
     <>
       <button
-        ref={ref}
+        ref={starting.buttonRef}
         type="button"
         aria-description={why}
         title={why}
         disabled={press === "none"}
         popoverTarget={press === "progress" ? popoverId : undefined}
-        onClick={actions[press]}
+        onPointerDown={card.onRunPressed}
+        onClick={(event) => {
+          // A click from the keyboard counts no presses.
+          const once = card.takeOnce(event.detail > 0);
+          card.close();
+          if (once === undefined || !idle) {
+            actions[press]?.();
+            return;
+          }
+          // Not the popover of the download that the saved choices wait for.
+          event.preventDefault();
+          void starting.runOnce(once);
+        }}
         data-tour="auto"
-        className="auto-anchor relative flex items-center gap-1.5 overflow-hidden rounded-md border border-pass bg-pass-wash px-2.5 py-1.5 font-semibold text-pass enabled:hover:shadow-[inset_0_0_0_1px_var(--color-pass)] disabled:opacity-40"
+        className={`auto-anchor relative flex h-8 items-center gap-1.5 overflow-hidden rounded-md border px-3 font-semibold whitespace-nowrap disabled:opacity-40 ${looks[place]}`}
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">
           <path d={icons[idle ? "auto" : "stop"]} />
         </svg>
-        {idle && download === "failed" ? <span>Download failed</span> : <AutoOrStop idle={idle} />}
+        {!idle ? "Stop" : download === "failed" ? "Download failed" : place === "bar" && auto.hasRun ? "Run Auto again" : "Run Auto"}
         <Line findings={findings} idle={idle} model={model} download={download} />
       </button>
       <DownloadPopover
         id={popoverId}
-        popoverRef={popoverRef}
+        popoverRef={starting.popoverRef}
         source={model.progress}
         state={model.state}
         onDownloadAgain={() => {
           keepStorage();
           model.onDownload();
-          // Download again goes with the failure it answered; the popover stays open, and focus goes back to Auto.
-          ref.current?.focus();
+          // Download again goes with the failure it answered; the popover stays open, and focus goes back to Run Auto.
+          starting.buttonRef.current?.focus();
         }}
       />
-      {question.dialog}
     </>
   );
 }

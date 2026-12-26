@@ -4,7 +4,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { holdReadFromStart } from "./fakes";
-import { addDocuments, approvalDialog, approvalLands, approveButton, asks, currentStep, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, newVersion, oneWordPdf, openApp, openPdf, projectFolder, saved, show, storedJson, writeStored } from "./app";
+import { addDocuments, approvalDialog, approvalLands, approveButton, asks, currentStep, dear, documentId, firstProject, fixturePath, inExplorer, janeRoe, letterA, letterB, markText, newVersion, oneWordPdf, openApp, openPdf, pastAuto, projectFolder, saved, show, storedJson, writeStored } from "./app";
 
 const dialog = approvalDialog;
 const removedList = (page: Page) => dialog(page).getByRole("region", { name: "Removed from this file" }).getByRole("listitem");
@@ -26,6 +26,7 @@ function withRemovedSeen(project: unknown, kinds: readonly string[]): unknown {
 test("the dialog lists every kind preparing removed, in the design's order, with Approve focused, and Enter approves", async ({ page }) => {
   await openApp(page);
   await openPdf(page, fixturePath("fixtures/carriers.pdf"));
+  await pastAuto(page);
   await approveButton(page).click();
 
   await expect(removedList(page)).toHaveText([
@@ -51,6 +52,7 @@ test("the dialog lists every kind preparing removed, in the design's order, with
 test("a form's and a signature's kinds are listed (CUJs 1 and 2)", async ({ page }) => {
   await openApp(page);
   await openPdf(page, fixturePath("fixtures/form.pdf"));
+  await pastAuto(page);
   await approveButton(page).click();
   await expect(removedList(page)).toHaveText(["Form data: made part of the page", "Digital signature: removed; the cleaned file is not signed"]);
 });
@@ -58,6 +60,7 @@ test("a form's and a signature's kinds are listed (CUJs 1 and 2)", async ({ page
 test("a document whose preparation removed nothing lists nothing removed", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA);
+  await pastAuto(page);
   await approveButton(page).click();
   await expect(dialog(page)).toContainText("Nothing is hidden.");
   await expect(dialog(page).getByRole("region", { name: "Removed from this file" })).toHaveCount(0);
@@ -67,11 +70,12 @@ test("a document whose preparation removed nothing lists nothing removed", async
 test("cancelling lists the kinds again next time; once approved, a later approval lists only kinds not listed before, across a reload", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
+  await pastAuto(page);
   await approveButton(page).click();
   await expect(removedList(page)).toHaveText(oneWordRemoved);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
-  await expect(inExplorer(page, "one-word.pdf")).toContainText("Not started");
+  await expect(inExplorer(page, "one-word.pdf")).toContainText("In review");
 
   await approveButton(page).click();
   await expect(removedList(page)).toHaveText(oneWordRemoved);
@@ -102,6 +106,7 @@ test("cancelling lists the kinds again next time; once approved, a later approva
 test("a document can't be approved until its prepared files are read, so the dialog always knows what was removed", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
+  await pastAuto(page);
   await saved(page);
   const release = await holdReadFromStart(page, `${await documentId(page, firstProject, "one-word.pdf")}.json`, 1);
   await page.reload();

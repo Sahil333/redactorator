@@ -1,5 +1,5 @@
 import { itemKey, markKey, type Mark } from "../../../model/marks";
-import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
+import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, withSkipped, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
 import { withVersion } from "../../../model/versions";
 import { holds, withHidden, withMarked, withReach, type Places } from "../../../model/places";
 import { withSettled } from "../../../model/settle";
@@ -142,8 +142,10 @@ function markCommand(part: MarksPart, change: Extract<SessionChange, { readonly 
   const document = everyDocument(part.project).find((each) => each.id === change.document);
   const result = document && edited(document, change);
   if (result === undefined) return part;
+  // A first mark made by hand goes on without Auto, and stays so once it is undone.
+  const { project } = change.type === "markAdded" ? onDocument(part, change.document, withSkipped) : part;
   return {
-    project: withEdits(part.project, change.document, result),
+    project: withEdits(project, change.document, result),
     edits: result.kind === "edit" ? counted(part.edits, [change.document]) : part.edits,
   };
 }
@@ -181,7 +183,7 @@ function joined(project: Project, { document: id }: Extract<SessionChange, { rea
   return { ...project, documents };
 }
 
-const versionChanges = ["approved", "draftStarted", "draftDiscarded", "runStarted", "runEnded", "versionFileKept"] as const;
+const versionChanges = ["approved", "draftStarted", "autoSkipped", "draftDiscarded", "runStarted", "runEnded", "versionFileKept"] as const;
 type VersionChange = Extract<SessionChange, { readonly type: (typeof versionChanges)[number] }>;
 const isVersionChange = (change: SessionChange): change is VersionChange => versionChanges.some((type) => type === change.type);
 
@@ -198,6 +200,8 @@ function versionChange(part: MarksPart, change: VersionChange): MarksPart {
     case "draftStarted":
     case "runStarted":
       return onDocument(part, change.document, withDraft);
+    case "autoSkipped":
+      return onDocument(part, change.document, withSkipped);
     case "runEnded":
       return onDocument(part, change.document, (document) =>
         document.draft === undefined ? document : { ...document, draft: { ...document.draft, runs: [...document.draft.runs, runOf(change)] } },
@@ -243,8 +247,10 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
       edits.delete(change.document);
       return { project: withoutDocument(part.project, change.held), edits };
     }
-    case "profileSet":
-      return { ...part, project: { ...part.project, profile: change.profile } };
+    case "choicesSaved": {
+      const { profile, ...model } = change.choices;
+      return { ...part, project: { ...part.project, profile, model } };
+    }
     case "projectRenamed":
       return { ...part, project: { ...part.project, name: change.name } };
     default:

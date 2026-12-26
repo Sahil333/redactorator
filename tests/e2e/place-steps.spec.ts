@@ -3,7 +3,7 @@
 // phased-workbench.md, slices 3 and 4;owner's feedback of 2026-12-19, item 11; docs/designs/panels-and-page.md,
 // section 11).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { fixturePath, letterA, markText, openApp, openPdf, type PointBox } from "./app";
+import { fixturePath, letterA, markText, openApp, openPdf, type PointBox, valuesPanel } from "./app";
 import { announced, checked, chooseProfile, findingRows, preparedHits, runButton, settle } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
@@ -67,7 +67,7 @@ test("a finding's arrows are in the tab order and show with keyboard focus; Ente
 test("a mark's arrows step through the places of its value, drawing the one shown stronger on its page", async ({ page }) => {
   await statements(page);
   await settle(page);
-  const row = page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
+  const row = valuesPanel(page).getByRole("listitem");
   const { previous, next } = arrows(row);
   await expect(row).toContainText("Company · 12 places");
   await row.hover();
@@ -125,7 +125,7 @@ test("after stepping through one mark's places, a click on another row's value, 
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(2);
   await settle(page);
-  const rows = page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
+  const rows = valuesPanel(page).getByRole("listitem");
   const statement = rows.filter({ has: page.getByRole("link", { name: "Statement", exact: true }) });
   const word = rows.filter({ has: page.getByRole("link", { name: "page", exact: true }) });
   const tinted = (row: Locator) => row.evaluate((each) => getComputedStyle(each).backgroundColor !== "rgba(0, 0, 0, 0)");
@@ -169,7 +169,7 @@ test("stepping through a mark's places draws only the place stepped to strong, w
   await openApp(page);
   await openPdf(page, letterA);
   await markText(page, 1, aRoe, "Person");
-  const row = page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
+  const row = valuesPanel(page).getByRole("listitem");
   await expect(row).toContainText("Person · 2 places");
   const roe = { previous: row.getByRole("button", { name: "Previous place of Roe", exact: true }), next: row.getByRole("button", { name: "Next place of Roe", exact: true }) };
   const one = { tags: 1, crosses: 1 };

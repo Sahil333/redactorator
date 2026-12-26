@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { markTypeLabel, typeOrder, type MarkType } from "../engine/model/markTypes";
 
 /** One type's rows. */
-interface TypeGroup<T> {
+export interface TypeGroup<T> {
   readonly type: MarkType;
   readonly rows: readonly T[];
 }
@@ -24,28 +24,29 @@ export function groupByType<T>(rows: readonly T[], typeOf: (row: T) => MarkType)
 
 export type Folded = ReturnType<typeof useFolded>;
 
-const without = (folded: ReadonlySet<MarkType>, type: MarkType) => new Set([...folded].filter((each) => each !== type));
+const without = (folded: ReadonlySet<string>, opened: readonly string[]) => new Set([...folded].filter((each) => !opened.includes(each)));
 
 /**
- * The types whose groups are folded; every group is open at first. A group opens again by itself
- * when `shown`, the type of the row the user went to, becomes its type, and when a row is retyped
- * into it (`open`).
+ * The groups that are folded, by name; every group is open at first. A group opens again by itself
+ * when `shown`, the names of the groups that hold the row the user went to, come to name it, and
+ * when a row is retyped into it (`open`).
  */
-export function useFolded(shown: MarkType | undefined) {
-  const [folded, setFolded] = useState<ReadonlySet<MarkType>>(new Set());
-  const [was, setWas] = useState(shown);
-  if (was !== shown) {
-    setWas(shown);
-    if (shown !== undefined && folded.has(shown)) setFolded(without(folded, shown));
+export function useFolded(shown: readonly string[] = []) {
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const name = shown.join("\n");
+  const [was, setWas] = useState(name);
+  if (was !== name) {
+    setWas(name);
+    if (shown.some((each) => folded.has(each))) setFolded(without(folded, shown));
   }
   return {
-    isOpen: (type: MarkType) => !folded.has(type),
-    toggle: (type: MarkType) => setFolded((current) => (current.has(type) ? without(current, type) : new Set([...current, type]))),
-    open: (type: MarkType) => setFolded((current) => without(current, type)),
+    isOpen: (group: string) => !folded.has(group),
+    toggle: (group: string) => setFolded((current) => (current.has(group) ? without(current, [group]) : new Set([...current, group]))),
+    open: (group: string) => setFolded((current) => without(current, [group])),
   };
 }
 
-function Chevron({ open }: { readonly open: boolean }) {
+export function Chevron({ open }: { readonly open: boolean }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-3.5 shrink-0 transition-transform ${open ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="m4 6 4 4 4-4" />
@@ -63,11 +64,13 @@ export function GroupToggle({ group, open, onToggle }: { readonly group: TypeGro
   );
 }
 
-export type GroupHeading = "h3" | "h4";
+type GroupHeading = "h3" | "h4";
 
 interface TypeGroupsProps<T> {
   readonly groups: readonly TypeGroup<T>[];
   readonly folded: Folded;
+  /** What names a type's group to `folded`; by default its type. */
+  readonly nameOf?: (type: MarkType) => string;
   /** The heading each group's button sits in. */
   readonly heading: GroupHeading;
   /** An open group's list of rows. */
@@ -75,13 +78,14 @@ interface TypeGroupsProps<T> {
 }
 
 /** A panel's rows under a heading per type, each group folding under its button. */
-export function TypeGroups<T>({ groups, folded, heading: Heading, children }: TypeGroupsProps<T>) {
+export function TypeGroups<T>({ groups, folded, nameOf = (type) => type, heading: Heading, children }: TypeGroupsProps<T>) {
   return groups.map((group) => {
-    const open = folded.isOpen(group.type);
+    const name = nameOf(group.type);
+    const open = folded.isOpen(name);
     return (
       <div key={group.type} data-type-group={group.type}>
-        <Heading className="px-3 pt-2 pb-1 text-xs font-semibold text-ink-muted">
-          <GroupToggle group={group} open={open} onToggle={() => folded.toggle(group.type)} />
+        <Heading data-list-heading="type" className="px-3 pt-2 pb-1 text-xs font-semibold text-ink-muted">
+          <GroupToggle group={group} open={open} onToggle={() => folded.toggle(name)} />
         </Heading>
         {open && children(group.rows)}
       </div>

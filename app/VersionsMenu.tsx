@@ -68,8 +68,9 @@ function VersionRow({ version, onDownload }: { readonly version: Version; readon
  * The top bar's menu of a document's versions, newest first: a row each, with its number, date and
  * size, whose files, redacted, pseudonymised or both, open in a menu beside it. It shows also for a
  * document that can't be opened, whose kept files can still be had (docs/designs/phased-workbench.md, section 8).
+ * `isTight`: a draft's bar, full of controls, shows its icon alone on a narrow window.
  */
-export function VersionsMenu({ document, onDownload }: { readonly document: Pick<ProjectDocument, "versions" | "file">; readonly onDownload: (version: number, choice: DownloadChoice) => void }) {
+export function VersionsMenu({ document, isTight, onDownload }: { readonly document: Pick<ProjectDocument, "versions" | "file">; readonly isTight: boolean; readonly onDownload: (version: number, choice: DownloadChoice) => void }) {
   const menuId = useId();
   if (document.versions.length === 0) return null;
   return (
@@ -78,12 +79,13 @@ export function VersionsMenu({ document, onDownload }: { readonly document: Pick
         type="button"
         popoverTarget={menuId}
         aria-haspopup="menu"
+        title={isTight ? "Versions" : undefined}
         className="flex h-8 items-center gap-1.5 rounded-md border border-rule px-2.5 text-ink hover:bg-paper-sunk"
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round]">
           <path d="M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z M10 6.5V10l2.5 1.5" />
         </svg>
-        Versions
+        <span className={isTight ? "max-[1400px]:sr-only" : undefined}>Versions</span>
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
           <path d="M6 8l4 4 4-4" />
         </svg>

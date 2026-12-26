@@ -3,12 +3,12 @@
 // and focus goes with it (owner's feedback of 2026-12-19, item 1; docs/designs/panels-and-page.md,
 // section 1).
 import { expect, type Locator, type Page } from "@playwright/test";
-import { dear, fixturePath, janeRoe, markText, oneWordPdf, openApp, openPdf, openStandIns, pickType, setMode, showCleaned, standInRows, toScreen, type PointBox, changeType } from "./app";
-import { checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
+import { dear, fixturePath, janeRoe, markText, oneWordPdf, openApp, openPdf, openStandIns, pickType, setMode, showCleaned, standInRows, toScreen, type PointBox, changeType, valuesPanel } from "./app";
+import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 
-const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
+const marksPanel = (page: Page) => valuesPanel(page);
 /** The buttons that fold or open each type's group, which name the type and count its rows. */
 const groupButtons = (panel: Locator) => panel.getByRole("button", { name: /^.+ · \d+$/ });
 
@@ -78,24 +78,24 @@ test("the findings panel lists its rows under a heading per type; a row retyped 
   await expect(findingRows(page)).toHaveCount(2);
 
   // Phone is a general type, which comes before the identifiers.
-  await expect(groupButtons(findingsPanel(page))).toHaveText(["Phone · 1", "Bank account number (US) · 1"]);
+  await expect(groupButtons(valuesPanel(page))).toHaveText(["Phone · 1", "Bank account number (US) · 1"]);
   await expect(findingRows(page)).toHaveText([new RegExp(`^${member}`), new RegExp(`^${account}`)]);
 
-  const phone = findingsPanel(page).getByRole("button", { name: "Phone · 1" });
+  const phone = valuesPanel(page).getByRole("button", { name: "Phone · 1" });
   await phone.click();
   await expect(findingRows(page)).toHaveText([new RegExp(`^${account}`)]);
   await phone.click();
 
   const memberRow = findingRows(page).filter({ hasText: member });
-  await memberRow.getByRole("button", { name: `Change the type of ${member}` }).click();
+  await changeType(memberRow, /^Change type of /);
   await page.getByRole("combobox", { name: `Type for ${member}` }).fill("Bank account number (US)");
   await page.keyboard.press("Enter");
 
-  await expect(groupButtons(findingsPanel(page))).toHaveText(["Bank account number (US) · 2"]);
-  await expect(findingRows(page).filter({ hasText: member }).getByRole("button", { name: `Change the type of ${member}` })).toBeFocused();
+  await expect(groupButtons(valuesPanel(page))).toHaveText(["Bank account number (US) · 2"]);
+  await expect(findingRows(page).filter({ hasText: member }).getByRole("button", { name: `More for ${member}` })).toBeFocused();
 });
 
-test("within a type's group the findings keep the review's order, strongest evidence first", async ({ page }) => {
+test("within a type's group the rows follow the document, whatever the evidence for each", async ({ page }) => {
   await fakeDetection(page, preparedHits, [
     [member, "us-bank-account", { kind: "format", level: "format" }],
     [account, "us-bank-account", checked],
@@ -106,7 +106,7 @@ test("within a type's group the findings keep the review's order, strongest evid
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(2);
 
-  await expect(groupButtons(findingsPanel(page))).toHaveText(["Bank account number (US) · 2"]);
+  await expect(groupButtons(valuesPanel(page))).toHaveText(["Bank account number (US) · 2"]);
   await expect(findingRows(page)).toHaveText([new RegExp(`^${account}`), new RegExp(`^${member}`)]);
 });
 

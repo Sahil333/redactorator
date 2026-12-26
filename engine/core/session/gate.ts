@@ -3,7 +3,7 @@ import type { EngineState, SessionState } from "../../api/state";
 import type { Stage } from "../../model/detection";
 import { modelKinds } from "../../model/kinds";
 import { modelSpec } from "../../model/modelSpec";
-import { everyDocument, phaseOf, type DocumentId, type Settings } from "../../model/project";
+import { choicesOf, everyDocument, phaseOf, shownPhaseOf, type DocumentId, type Settings } from "../../model/project";
 import { holdsApproval } from "../../model/proposals";
 import type { SessionParts } from "./slices";
 import { settledIn } from "./settled";
@@ -19,19 +19,19 @@ export interface SessionView {
 
 /**
  * The Session's commands, by what the gate asks of each. `add` is `marks.add`; `mark` is the other
- * mark commands and `labelling.link`; `history` is undo and redo, and `reviewHistory` the same while
+ * mark commands, `labelling.link` and `review`'s changes of a row; `history` is undo and redo, and `reviewHistory` the same while
  * a findings review is open on the document, when they act on its steps; `approve` is `approval.plan`, and
  * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries.
- * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`, `setAllTicked`,
- * `choose`, `setEdges` and `merge`, which act on one stage's review, and `dismissNotice` the other.
- * `profile` is `profile.set` and `project.rename`, which change the project record alone.
+ * `run` and `stop` are `detection`'s; `findings` is `findings.setPlaces`,
+ * `setEdges` and `merge`, which act on one stage's review, and `dismissNotice` the other.
+ * `record` is `choices.save` and `project.rename`, which change the project record alone.
  * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
  * `standIns` is `standIns.link` and `standIns.split`, which change the table alone and are taken
  * at any time, a file being made included: it gives stand-ins from the table as it is then.
  * `remove` is `documents.remove`, which has rules of its own (`removing`). `answer` is
  * `proposals.answer`, which an approved document takes too; `search` is `proposals.search`, which
- * reads the documents' stored text. `version` is `versions.start`, `discard` `versions.discard`,
+ * reads the documents' stored text. `skip` is `review.skip`; `version` is `versions.start`, `discard` `versions.discard`,
  * `versionMade` `versions.file` for a file made now, and `versionShow` `versions.show`.
  */
 type SessionCommand =
@@ -50,13 +50,14 @@ type SessionCommand =
   | "stop"
   | "findings"
   | "dismissNotice"
-  | "profile"
+  | "record"
   | "restore"
   | "standIns"
   | "search"
   | "remove"
   | "answer"
   | "version"
+  | "skip"
   | "discard"
   | "versionMade"
   | "versionShow";
@@ -78,10 +79,11 @@ const waitsForUpdate = new Set<SessionCommand>([
   "findings",
   "reviewHistory",
   "dismissNotice",
-  "profile",
+  "record",
   "search",
   "answer",
   "version",
+  "skip",
   "discard",
   ...versionFiles,
 ]);
@@ -106,6 +108,7 @@ const needsJoined = new Set<SessionCommand>([
   "search",
   "answer",
   "version",
+  "skip",
   "discard",
   ...versionFiles,
 ]);
@@ -113,7 +116,7 @@ const needsJoined = new Set<SessionCommand>([
 /** Refused while the PDF worker is starting or stopped. */
 const needsWorker = new Set<SessionCommand>(["history", "apply", "approve", ...versionFiles]);
 /** Refused while another operation runs, with the code each gives; `documents.add` has its own codes. */
-const oneOperation = new Set<SessionCommand>(["history", "open", "apply", "approve", "profile", "version", "discard", ...versionFiles]);
+const oneOperation = new Set<SessionCommand>(["history", "open", "apply", "approve", "record", "version", "skip", "discard", ...versionFiles]);
 const busy: Partial<Record<SessionState["operation"], ErrorCode>> = { applying: "busy-applying", adding: "busy-adding", joining: "busy-joining" };
 /** Why `documents.add` is refused while another operation runs; the app tells the user each of them. */
 const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
@@ -128,9 +131,9 @@ const addRefused: Partial<Record<SessionState["operation"], ErrorCode>> = {
  * command that changes the project or its findings, every other operation (`documents.add` with its
  * own code), and every write or showing of a file in the PDF worker, which writes the approval's.
  */
-const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "apply", "approve", "run", "profile", "answer", "version", "discard", "findings", "reviewHistory", "dismissNotice", ...versionFiles]);
+const waitsForApproval = new Set<SessionCommand>(["add", "mark", "history", "apply", "approve", "run", "record", "answer", "version", "skip", "discard", "findings", "reviewHistory", "dismissNotice", ...versionFiles]);
 /** Refused on a document that has a version and no draft: its marks, ticks and runs wait for New version. */
-const waitsForDraft = new Set<SessionCommand>(["add", "mark", "history", "approve", "run", "findings", "reviewHistory"]);
+const waitsForDraft = new Set<SessionCommand>(["add", "mark", "history", "approve", "run", "findings", "reviewHistory", "skip"]);
 
 /** Why `command` is refused during an approval's hold. */
 function approving({ operation: { operation }, approval }: SessionView["parts"], command: SessionCommand): ErrorCode | undefined {
@@ -148,6 +151,14 @@ function approving({ operation: { operation }, approval }: SessionView["parts"],
 function approvedAlready({ record }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
   const found = waitsForDraft.has(command) ? everyDocument(record.present.project).find(({ id }) => id === document) : undefined;
   return found !== undefined && phaseOf(found) === "approved" ? "approved" : undefined;
+}
+
+/** Why Skip is refused: the document is past its Auto phase, or in it with a run going, which has started its draft. */
+function skipping({ record, detection }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+  const found = command === "skip" ? everyDocument(record.present.project).find(({ id }) => id === document) : undefined;
+  if (found === undefined) return undefined;
+  if (detection.get(found.id)?.run.state === "running") return "busy-detecting";
+  return shownPhaseOf(found) === "auto" ? undefined : "has-draft";
 }
 
 /** Why approving needs more, or Discard waits: the document open, since the PDF worker writes its file, and no lost mark; Discard waits for a run on it. */
@@ -183,7 +194,7 @@ function detecting(
   return command === "reviewHistory" && reviews === undefined ? "no-findings" : undefined;
 }
 
-/** Why a run is refused for the model's state, when the settings ask for the model with at least one kind on (docs/designs/model-stage.md, Technical Plan, section 13). */
+/** Why a run is refused for the model's state, when the choices in force ask for the model with at least one kind on (docs/designs/model-stage.md, Technical Plan, section 13). */
 const modelRefusals: Readonly<Record<Exclude<EngineState["model"]["is"], "ready">, ErrorCode>> = {
   checking: "model-checking",
   absent: "model-absent",
@@ -191,9 +202,10 @@ const modelRefusals: Readonly<Record<Exclude<EngineState["model"]["is"], "ready"
   failed: "model-failed",
 };
 
-function needsModel({ settings, model }: SessionView, command: SessionCommand, stage: Stage | undefined): ErrorCode | undefined {
-  // A run of the pattern stage alone does not use the model.
-  return command === "run" && stage !== "patterns" && modelKinds(modelSpec, settings) !== undefined && model.is !== "ready" ? modelRefusals[model.is] : undefined;
+function needsModel({ settings, model, parts }: SessionView, command: SessionCommand, stage: Stage | undefined): ErrorCode | undefined {
+  if (command !== "run" || model.is === "ready") return undefined;
+  const isAsked = stage === undefined ? modelKinds(modelSpec, choicesOf(parts.record.present.project, settings)) !== undefined : stage === "model";
+  return isAsked ? modelRefusals[model.is] : undefined;
 }
 
 /** Why `command` on `document` is refused before its prepared files are read, or because preparing it failed. */
@@ -265,8 +277,8 @@ function documentRefusal(parts: SessionView["parts"], command: SessionCommand, d
 
 /**
  * Why `command` is refused now, or undefined when it may run. `document`: the document it acts on;
- * `stage`: the findings review a `findings` command acts on, or for `run` "patterns", a run of the
- * pattern stage alone.
+ * `stage`: the findings review a `findings` command acts on, or for `run` its last stage, "patterns"
+ * for one that does not use the model; without it, the one the choices in force ask for.
  */
 export function gate(view: SessionView, command: SessionCommand, document?: DocumentId, stage?: Stage): ErrorCode | undefined {
   const { worker, parts } = view;
@@ -285,6 +297,7 @@ export function gate(view: SessionView, command: SessionCommand, document?: Docu
     versioning(parts, command, document) ??
     needsTable(parts, command) ??
     needsModel(view, command, stage) ??
+    skipping(parts, command, document) ??
     (waitsForWorker(worker, command) ? "worker-not-ready" : undefined) ??
     (command === "apply" && parts.viewer.handle === undefined ? "stale-handle" : undefined)
   );

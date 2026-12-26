@@ -4,9 +4,10 @@ import type { ReviewStep, RunNotice } from "../../../api/state";
 import { stages, type ModelRunRecord, type RunRecord, type Stage } from "../../../model/detection";
 import type { PageText } from "../../../model/document";
 import type { DetectionErrorCode } from "../../../model/errors";
-import { everyPlace, isAll, keepingVisible, moreOff, type DroppedReason, type Finding, type FindingChange, type FindingPlace, type Hit, type Join, type KeyedPlace } from "../../../model/findings";
-import { isMarkType, type MarkType } from "../../../model/markTypes";
+import { everyPlace, isAll as hasTick, keepingVisible, moreOff, type DroppedReason, type Finding, type FindingChange, type FindingPlace, type Hit, type Join, type KeyedPlace } from "../../../model/findings";
+import type { MarkType } from "../../../model/markTypes";
 import { joined, phaseOf, type DocumentId } from "../../../model/project";
+import { isPageIndex } from "../../../model/geometry";
 import { edgePage, edgePagesOf, movesAt, pagesHolding } from "../../../model/edges";
 import { keyOf, placesFinder } from "../../../model/match";
 import { mergeEnds, stretchText } from "../../../model/merges";
@@ -20,10 +21,12 @@ import { modelHitsJson, modelRunJson, modelRunOf, type EndedModel, type ModelHit
 import { everyFindingsFile, findingsFiles, modelFindingsFiles, type StoredFindings } from "../../stored/findings";
 import type { StoredModelFindings } from "../../stored/modelFindings";
 import { recordsIn } from "../../stored/projects";
-import type { SessionChange } from "../changes";
+import { listed, type RowReach } from "../../../model/places";
+import type { FindingEdit, ReviewEdits, SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import { settledOn } from "../settled";
 import { agreedReviews, type OpenFindings, type SearchedText } from "../slices/findings";
+import { stepsOf } from "../slices/history";
 import type { ReadingSource } from "./readings";
 
 /** What a findings review uses: the Session's state, gate and project's stored page texts, how changes land, and how its files are written. */
@@ -38,8 +41,6 @@ interface FindingsHost {
   file(path: string, content: string | undefined): void;
   /** Saves now; resolves once every change so far is written: true if they all landed. */
   flush(): Promise<boolean>;
-  /** A type the user typed joins the settings. */
-  rememberType(type: MarkType): void;
 }
 
 /** The findings review's part that the Session's other effects call: runs that start and end, stored reviews, and records that changed a document's marks. */
@@ -92,17 +93,41 @@ export interface FindingsReview {
   /** The document was prepared again while the Session is open: its open findings stand on `texts` now, or are dropped where they no longer read. */
   prepared(document: DocumentId, texts: readonly PageText[]): void;
   /**
-   * The row of `key` was removed under Marks, or that removal redone: its places leave the open
-   * reviews too, so the value does not come back as a finding before the next run. With `isRemoved`
-   * false that removal was undone, and they are the reviews' again.
+   * The user changed the rows of `keys`, or every row: the findings' part of it, one step of undo,
+   * or with `isHalf` the other half of the step that change just made on the rows' marks. Whether
+   * there was any finding to change.
    */
-  removed(document: DocumentId, key: string, isRemoved: boolean): void;
+  changeRows(document: DocumentId, keys: readonly string[] | "all", change: RowChange, isHalf: boolean): boolean;
+  /**
+   * The user removed the row `key`: its places leave the open reviews, with every other place of
+   * its values, so none comes back before the next run. One step of undo, or with `isHalf` the
+   * other half of the step that removing its marks just made. Whether a review was open to change.
+   */
+  removeRow(document: DocumentId, key: string, isHalf: boolean): boolean;
+  /**
+   * The values `keys` were just kept visible at the gate, which makes no row: those the open reviews
+   * have leave them, in that same step of undo, and the next run lists them again, unticked.
+   */
+  keptVisible(document: DocumentId, keys: readonly string[]): void;
+  /** The removal of a row's marks alone, with no review open, was undone or redone: a review open since follows it. */
+  removalStepped(document: DocumentId, key: string, direction: "undo" | "redo"): void;
   /** Undoes, or redoes, the next step of the document's open findings reviews, which has to be there, then resolves and stores each of them again. */
   step(document: DocumentId, direction: "undo" | "redo"): Result<void>;
 }
 
-/** A step of a findings review that changed one finding. */
-type KeyStep = Extract<ReviewStep, { readonly change: "ticked" | "unticked" | "type" | "edges" | "placesTicked" | "placesUnticked" }>;
+/** What a step of a findings review that changed some places of one finding did to them. */
+type PlacesStep = "edges" | "placesTicked" | "placesUnticked";
+
+/** What the user does to a whole row, and to every row for a tick of them all. */
+export type RowChange = { readonly ticked: boolean } | { readonly type: MarkType } | { readonly reach: RowReach };
+
+/** The findings' part of `change` as undo and the announcement after it say it, on one row, or with `isAll` on all of them. */
+function rowStep(change: RowChange, { key, text }: Finding, isAll: boolean): ReviewStep {
+  if ("ticked" in change && isAll) return { kind: "review", change: change.ticked ? "allTicked" : "allUnticked" };
+  if ("ticked" in change) return { kind: "review", change: change.ticked ? "ticked" : "unticked", key, text };
+  if ("type" in change) return { kind: "review", change: "type", key, text };
+  return { kind: "review", change: "reach", reach: change.reach, key, text };
+}
 
 /** A page as the run searched it: its characters, as the detection worker read them. */
 type SearchedPage = Parameters<typeof pagesHolding>[1][number];
@@ -148,18 +173,58 @@ function placesChange(finding: Finding, isAsked: (place: FindingPlace) => boolea
   return { ticked: true, unticked: now.flatMap((each) => (each.ticked ? [] : [each.place])) };
 }
 
-/** The changes of `open` once every place its findings have of the value `key` is removed. */
-function withRemoved({ changes, findings }: Pick<OpenFindings, "changes" | "findings">, key: string): ReadonlyMap<string, FindingChange> {
-  const next = new Map(changes);
+/** Every place of the value `value` in `text`: once it is removed, what a run still going finds there later is not offered. */
+const removedIn = ({ others }: SearchedText, value: string): FindingPlace[] => [...others(value)].flatMap(({ page, start, end }) => (isPageIndex(page) ? [{ page, start, end }] : []));
+
+/**
+ * The values that go with the row `key` of `reviews`: its own, and those its places read as with
+ * their edges moved, but for one another row has too, whose places stay that row's; `isMarked`
+ * tells whether a value has a row of marks.
+ */
+function valuesOf(reviews: readonly Pick<OpenFindings, "findings">[], key: string, isMarked: (value: string) => boolean): ReadonlySet<string> {
+  const values = new Set([key]);
+  const others = new Set<string>();
+  for (const { findings } of reviews) for (const finding of findings) for (const { span } of everyPlace(finding)) (finding.key === key ? values : others).add(span.key);
+  return new Set([...values].filter((value) => value === key || !(others.has(value) || isMarked(value))));
+}
+
+/**
+ * What removing the row `key`, with the values `values`, changes in `open`: every place of the row,
+ * every place in another row that reads as one of those values, and every one the run may still find.
+ * Each is recorded under `key`, by which the removal is taken back.
+ */
+function removals({ changes, findings, text }: Pick<OpenFindings, "changes" | "findings" | "text">, key: string, values: ReadonlySet<string>): ReadonlyMap<string, FindingChange> {
+  const next = new Map<string, FindingChange>();
+  const remove = (of: string, places: readonly FindingPlace[]) => {
+    if (places.length === 0) return;
+    const was = next.get(of)?.removed ?? changes.get(of)?.removed ?? [];
+    next.set(of, { removed: [...was, ...places.map(({ page, start, end }) => ({ page, start, end, key }))] });
+  };
+  const inText = [...values].flatMap((value) => removedIn(text, value));
+  for (const value of values) remove(value, inText);
   for (const finding of findings) {
-    const gone = everyPlace(finding).flatMap(({ place, span }) => (span.key === key ? [{ ...place, key }] : []));
-    const was = changes.get(finding.key);
-    if (gone.length > 0) next.set(finding.key, { ...was, removed: [...(was?.removed ?? []), ...gone] });
+    const gone = everyPlace(finding).flatMap(({ place, span }) => (finding.key === key || values.has(span.key) ? [place] : []));
+    // A row that reads as one of the values would take the places the removed row leaves.
+    if (gone.length > 0) remove(finding.key, [...gone, ...inText]);
   }
   return next;
 }
 
-/** The changes of `open` once the removal of the value `key` is taken back. */
+/** The changes of `open` once the row `key` is removed (`removals`). */
+const withRemoved = (open: Parameters<typeof removals>[0], key: string, values: ReadonlySet<string>): ReadonlyMap<string, FindingChange> =>
+  new Map([...open.changes, ...[...removals(open, key, values)].map(([of, removed]): [string, FindingChange] => [of, { ...open.changes.get(of), ...removed }])]);
+
+/** A row removed, by its key, and the values that went with it. */
+interface Removal {
+  readonly key: string;
+  readonly values: ReadonlySet<string>;
+}
+
+/** The changes of `open` once every one of `removed` is, in their order. */
+const withEvery = (removed: readonly Removal[], open: Parameters<typeof removals>[0]): ReadonlyMap<string, FindingChange> =>
+  removed.reduce((changes, { key, values }) => withRemoved({ ...open, changes }, key, values), open.changes);
+
+/** The changes of `open` once the removal of the row `key` is taken back. */
 const withoutRemoved = ({ changes }: Pick<OpenFindings, "changes">, key: string): ReadonlyMap<string, FindingChange> =>
   new Map([...changes].map(([of, change]) => [of, change.removed === undefined ? change : { ...change, removed: change.removed.filter((place) => place.key !== key) }]));
 
@@ -181,11 +246,15 @@ function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable
  * (the model stage's after each page), the state on each change, and the run record of every
  * run; and deletes them in the orders of section 5.
  */
-export function findingsOf({ source, allowed, view, dispatch, change, file, flush, rememberType }: FindingsHost): Session["findings"] & FindingsReview {
+export function findingsOf({ source, allowed, view, dispatch, change, file, flush }: FindingsHost): Session["findings"] & FindingsReview {
   /** Each document's count of edits when `landed` last looked. */
   let counted: SessionView["parts"]["record"]["present"]["edits"] = new Map();
   /** The stored page texts of each document with a run or a findings review. */
   const texts = new Map<DocumentId, SearchedText>();
+  /** The rows removed since the last run on each document began, in order, each with its values: a stage whose review opens later leaves them out too. */
+  const removedInRun = new Map<DocumentId, readonly Removal[]>();
+  /** The changes a stage's review of `document` opens with, as its run goes. */
+  const firstChanges = (document: DocumentId, text: SearchedText) => withEvery(removedInRun.get(document) ?? [], { changes: new Map(), findings: [], text });
   const searched = (pages: readonly PageText[]): SearchedText => ({ pages, others: placesFinder(pages, searchChars) });
   const filesOf = (document: DocumentId, stage: Stage) => (stage === "patterns" ? findingsFiles : modelFindingsFiles)(recordsIn(source.folder, READER_TAG), document);
 
@@ -231,7 +300,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     stage: Stage,
     key: string,
     made: (at: { readonly finding: Finding; readonly open: OpenFindings }) =>
-      | { readonly change: FindingChange; readonly step: KeyStep["change"]; readonly join?: string; readonly places?: number; readonly ticks?: readonly KeyedPlace[] }
+      | { readonly change: FindingChange; readonly step: PlacesStep; readonly join?: string; readonly places?: number; readonly ticks?: readonly KeyedPlace[] }
       | "unchanged"
       | undefined,
   ): Result<void> {
@@ -243,10 +312,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const change = open && finding && made({ finding, open });
     if (finding === undefined || change === undefined) return unknownFinding;
     if (change === "unchanged") return done;
-    const step: KeyStep =
-      change.step === "placesTicked" || change.step === "placesUnticked"
-        ? { kind: "review", change: change.step, key, text: finding.text, places: change.places ?? 1 }
-        : { kind: "review", change: change.step, key, text: finding.text };
+    const step: ReviewStep =
+      change.step === "edges" ? { kind: "review", change: change.step, key, text: finding.text } : { kind: "review", change: change.step, key, text: finding.text, places: change.places ?? 1 };
     const also = tickedToo(at.value, document, finding, change.ticks ?? []);
     dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change: change.change }, ...also], step, ...(change.join !== undefined && { join: change.join }) });
     resolveAndStore(document, [...new Set([stage, ...also.map((each) => each.stage)])]);
@@ -263,6 +330,17 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         return [{ stage, keys: [other.key], change: placesChange(whole, (place) => places.some((each) => samePlace(each, place)), true) }];
       }),
     );
+  }
+
+  /** What `change` changes in the findings reviews for one finding of a row; nothing where it is as asked already, unless the change of its marks alone made it so (`isHalf`), which a later one could undo. `isAll`: every other finding is changed alike. */
+  function rowChanged(at: SessionView, document: DocumentId, { stage, finding }: { readonly stage: Stage; readonly finding: Finding }, change: RowChange, { isAll, isHalf }: { readonly isAll: boolean; readonly isHalf: boolean }): Extract<SessionChange, { readonly type: "findingChanged" }>["changed"] {
+    const { key } = finding;
+    const asked = (made: FindingEdit) => [{ stage, keys: [key], change: made }];
+    // Ticked, it is ticked in every other row that reads as the same value there too.
+    const tickedWhole = () => tickedToo(at, document, finding, everyPlace(finding).map(({ span }) => span));
+    if ("type" in change) return finding.type === change.type ? [] : asked({ type: change.type });
+    if ("ticked" in change) return hasTick(finding, change.ticked) && !isHalf ? [] : [...asked({ ticked: change.ticked, unticked: [] }), ...(change.ticked && !isAll ? tickedWhole() : [])];
+    return change.reach === "here" ? asked({ reach: "here" }) : [...asked({ reach: "every", ticked: true, unticked: [] }), ...tickedWhole()];
   }
 
   /** The finding `key` of `open` as it would be with no mark or visible place in the document: those a mark covers now come back once it goes. */
@@ -308,7 +386,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     // A page with no hits adds no finding.
     if (open !== undefined && open.hits.length === stored.hits.length) return;
     const { run } = stored;
-    const changes = open?.run === run ? open.changes : new Map<string, FindingChange>();
+    const changes = open?.run === run ? open.changes : firstChanges(document, text);
     const review = { hits: stored.hits, changes, pages: pagesHolding(stored.hits, pages), text, owned: stored.owned };
     if (open === undefined) {
       if (!foundOwn(review)) return;
@@ -406,10 +484,50 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     if (hits !== undefined) change({ type: "runEnded", document, stage: "model", record: modelRunOf({ ...hits, ended: hits.ended ?? "stopped" }) });
   }
 
+  /** The values that go with the row `key` of the document's open reviews (`valuesOf`). */
+  function valuesOfRow(document: DocumentId, key: string): ReadonlySet<string> {
+    const now = view();
+    const places = now && documentIn(now, document);
+    return valuesOf(Object.values(now?.parts.findings.present.get(document) ?? {}), key, (value) => places !== undefined && listed(places, value));
+  }
+
+  /** The removal of a row was undone, or redone: so are its places in each review that opened since, which `stepped`, the changes that step brought back, does not hold. */
+  function stepRemoval(document: DocumentId, removal: Removal, direction: "undo" | "redo", stepped: ReviewEdits) {
+    const { key, values } = removal;
+    const before = removedInRun.get(document) ?? [];
+    const last = before.findLastIndex((each) => each.key === key);
+    const standing = direction === "redo" ? [...before, removal] : before.filter((_, at) => at !== last);
+    removedInRun.set(document, standing);
+    const open = view()?.parts.findings.present.get(document);
+    const edits: Partial<Record<Stage, ReadonlyMap<string, FindingChange>>> = {};
+    for (const stage of stages) {
+      const review = open?.[stage];
+      if (review === undefined || stepped[stage] !== undefined) continue;
+      // An earlier removal of the same value still stands.
+      const undone = () => withEvery(standing.filter((each) => each.key === key), { ...review, changes: withoutRemoved(review, key) });
+      edits[stage] = direction === "undo" ? undone() : withRemoved(review, key, values);
+    }
+    if (Object.keys(edits).length === 0) return;
+    dispatch({ type: "reviewRestored", document, edits });
+    resolveAndStore(document, stages);
+  }
+
+  /** Removes the row `key` (`FindingsReview.removeRow`); `join` as in `SessionChange`. */
+  function removeRow(document: DocumentId, key: string, { isHalf, join }: { readonly isHalf: boolean; readonly join?: string }): boolean {
+    const now = view();
+    const open = now === undefined ? [] : openOn(now, document);
+    const row = open.flatMap(({ review }) => review.findings).find((finding) => finding.key === key);
+    if (!isHalf && row === undefined) return false;
+    const values = valuesOfRow(document, key);
+    removedInRun.set(document, [...(removedInRun.get(document) ?? []), { key, values }]);
+    if (open.length === 0) return false;
+    const changed = open.flatMap(({ stage, review }) => [...removals(review, key, values)].map(([of, made]) => ({ stage, keys: [of], change: made })));
+    dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: "removed", key, text: row?.text ?? key }, isHalf, ...(join !== undefined && { join }) });
+    resolveAndStore(document, stages);
+    return true;
+  }
+
   return {
-    setTicked(document, stage, key, ticked) {
-      return changing(document, stage, key, ({ finding }) => (isAll(finding, ticked) ? "unchanged" : { change: { ticked, unticked: [] }, step: ticked ? "ticked" : "unticked", ...(ticked && { ticks: everyPlace(finding).map(({ span }) => span) }) }));
-    },
     setPlaces(document, stage, key, places, ticked) {
       return changing(document, stage, key, ({ finding, open }) => {
         const asked = places === "more" ? finding.more : places;
@@ -421,28 +539,6 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         const change = placesChange(whole, (place) => all.some((each) => samePlace(each, place)), ticked);
         return { change, step: ticked ? "placesTicked" : "placesUnticked", places: asked.length, ...(ticked && { ticks: held.map(({ span }) => span) }) };
       });
-    },
-    setAllTicked(document, ticked) {
-      const now = view();
-      const at = allowed("findings", document, now && openOn(now, document)[0]?.stage);
-      if (!at.ok) return at;
-      const open = openOn(at.value, document);
-      if (open.every(({ review }) => review.findings.every((finding) => isAll(finding, ticked)))) return done;
-      const changed = open.map(({ stage, review }) => ({ stage, keys: review.findings.map(({ key }) => key), change: { ticked, unticked: [] } }));
-      dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: ticked ? "allTicked" : "allUnticked" } });
-      resolveAndStore(
-        document,
-        open.map(({ stage }) => stage),
-      );
-      return done;
-    },
-    choose(document, stage, key, type) {
-      const result = changing(document, stage, key, ({ finding }) => {
-        if (!isMarkType(type)) return undefined;
-        return finding.type === type ? "unchanged" : { change: { type }, step: "type" };
-      });
-      if (result.ok) rememberType(type);
-      return result;
     },
     setEdges(document, stage, key, place, start, end, nudged) {
       return changing(document, stage, key, ({ finding, open }) => {
@@ -486,26 +582,36 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       resolveAndStore(document, [stage]);
       return { ok: true, value: { key, text } };
     },
-    removed(document, key, isRemoved) {
-      const reviews = view()?.parts.findings.present.get(document);
-      if (reviews === undefined) return;
-      const edits: Partial<Record<Stage, ReadonlyMap<string, FindingChange>>> = {};
-      for (const stage of stages) {
-        const open = reviews[stage];
-        if (open !== undefined) edits[stage] = isRemoved ? withRemoved(open, key) : withoutRemoved(open, key);
-      }
-      // No step of its own: it is undone and redone with the step on the marks.
-      dispatch({ type: "reviewRestored", document, edits });
-      resolveAndStore(document, stages);
+    changeRows(document, keys, change, isHalf) {
+      const now = view();
+      const rows = now === undefined ? [] : openOn(now, document).map(({ stage, review }) => ({ stage, findings: review.findings.filter(({ key }) => keys === "all" || keys.includes(key)) }));
+      const [first] = rows.flatMap(({ findings }) => findings);
+      if (now === undefined || first === undefined) return false;
+      const changed = rows.flatMap(({ stage, findings }) => findings.flatMap((finding) => rowChanged(now, document, { stage, finding }, change, { isAll: keys === "all", isHalf })));
+      if (changed.length === 0) return true;
+      dispatch({ type: "findingChanged", document, changed, step: rowStep(change, first, keys === "all"), isHalf });
+      resolveAndStore(document, [...new Set(changed.map(({ stage }) => stage))]);
+      return true;
     },
+    keptVisible(document, keys) {
+      const listed = new Set(Object.values(view()?.parts.findings.present.get(document) ?? {}).flatMap(({ findings }) => findings.map(({ key }) => key)));
+      // Several values answered at once are one step.
+      for (const key of keys) if (listed.has(key)) removeRow(document, key, { isHalf: true, join: "kept" });
+    },
+    removeRow: (document, key, isHalf) => removeRow(document, key, { isHalf }),
+    removalStepped: (document, key, direction) => stepRemoval(document, { key, values: valuesOfRow(document, key) }, direction, {}),
     step(document, direction) {
       const at = allowed("reviewHistory", document);
       if (!at.ok) return at;
+      const { past, future } = stepsOf(at.value.parts.findings, document);
+      const to = (direction === "undo" ? past : future).at(-1);
+      const removed = to?.tag.change === "removed" ? { key: to.tag.key, values: valuesOfRow(document, to.tag.key) } : undefined;
       dispatch({ type: direction === "undo" ? "reviewUndo" : "reviewRedo", document });
       resolveAndStore(
         document,
         openOn(at.value, document).map(({ stage }) => stage),
       );
+      if (to !== undefined && removed !== undefined) stepRemoval(document, removed, direction, to.snapshot);
       return done;
     },
     dismissNotice(document, stage) {
@@ -543,6 +649,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     unreadable: dropUnreadable,
     started(document, pages) {
       texts.set(document, searched(pages));
+      removedInRun.delete(document);
       for (const stage of stages) forget(document, stage);
     },
     ended(document, record, hits, pagesRead) {
@@ -562,7 +669,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         dispatch({ type: "noticeSet", document, stage, notice: { kind: "nothing-found", ended, notSearched } });
         return;
       }
-      const changes = new Map<string, FindingChange>();
+      const changes = firstChanges(document, text);
       const review = { hits, changes, pages: pagesHolding(hits, pagesRead), text };
       file(files.hits, hitsJson({ run, notSearched, hits }));
       file(files.state, stateJson({ kind: "open", run, changes }));
@@ -624,7 +731,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       file(files.run, modelRunJson(record));
       const { run, ended, code, notRead } = record;
       const open = now.parts.findings.present.get(document)?.[stage];
-      const changes = open?.run === run ? open.changes : new Map<string, FindingChange>();
+      const changes = open?.run === run ? open.changes : firstChanges(document, text);
       const review = { hits: stored.hits, changes, pages: pagesHolding(stored.hits, pagesRead), text, owned: stored.owned };
       if (!foundOwn(review)) {
         forget(document, stage);

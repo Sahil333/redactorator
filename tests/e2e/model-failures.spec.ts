@@ -7,22 +7,22 @@ import { expect, type Page } from "@playwright/test";
 import type { ModelStageErrorCode } from "../../engine/model/errors";
 import { modelSpec } from "../../engine/model/modelSpec";
 import { approveButton, fixturePath, notifications, openApp, openPdf } from "./app";
-import { chooseProfile, openWithModel, runButton, section, sectionHeader, sectionRows, statement, storedModel } from "./auto";
+import { chooseProfile, openWithModel, runButton, section, sectionHeader, stageText, sectionRows, statement, storedModel } from "./auto";
 import { test } from "./coverage";
 import { countModelChecks, fakeModel, fakeModelFiles, type FakeModelStep } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
 
-const couldNotBeUsed = "The model could not be used on this computer. To run Auto without the model, choose “Patterns only” in Settings.";
-const damaged = "The stored model was incomplete or damaged, so the model did not run. If pieces have to be downloaded again, the Auto button shows it.";
+const couldNotBeUsed = "The model could not be used on this computer. To run Auto without the model, switch the model off.";
+const damaged = "The stored model was incomplete or damaged, so the model did not run. If pieces have to be downloaded again, Run Auto shows it.";
 
 /** Runs both stages on auto-card.pdf, whose pattern stage finds its card, and waits for the model stage to end. */
 async function runOnCard(page: Page): Promise<void> {
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 1");
+  await expect(stageText(page, "Pattern")).toHaveText("1");
   await expect(sectionHeader(page, "Model")).not.toHaveText(/· (waiting|starting|reading)/);
 }
 
@@ -40,10 +40,10 @@ for (const [code, load, sentence] of loadFailures) {
 
     await runOnCard(page);
 
-    await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+    await expect(stageText(page, "Model")).toHaveText("nothing found");
     await expect(section(page, "Model")).toContainText(sentence);
     await expect(notifications(page)).not.toContainText(sentence);
-    await expect(sectionRows(page, "Patterns")).toHaveText([/4111 1111 1111 1111/]);
+    await expect(sectionRows(page, "Pattern")).toHaveText([/4111 1111 1111 1111/]);
     await expect(approveButton(page)).toBeEnabled();
   });
 }
@@ -62,8 +62,8 @@ for (const [what, step] of pageFailures) {
 
     await runButton(page).click();
 
-    await expect(sectionHeader(page, "Model")).toHaveText("Model · 1");
-    await expect(sectionRows(page, "Patterns")).toHaveCount(3);
+    await expect(stageText(page, "Model")).toHaveText("1");
+    await expect(sectionRows(page, "Pattern")).toHaveCount(3);
     await expect(sectionRows(page, "Model")).toHaveText([/Statement/]);
     await expect(section(page, "Model")).toContainText("The model stopped at page 3 and did not read pages 3 to 12.");
   });
@@ -74,7 +74,7 @@ test("a model stage that fails on its first page leaves the notice of the pages 
 
   await runOnCard(page);
 
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+  await expect(stageText(page, "Model")).toHaveText("nothing found");
   await expect(section(page, "Model")).toContainText("The model stopped at page 1 and did not read page 1.");
   await expect(notifications(page)).not.toContainText("The model stopped");
 });
@@ -113,7 +113,7 @@ test("once a check has found every stored piece right, a later failed self-test 
 
   await runButton(page).click();
 
-  await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
+  await expect(stageText(page, "Pattern")).toHaveText("1");
   await expect(section(page, "Model")).toContainText(couldNotBeUsed);
   expect(checks()).toBe(1);
 });

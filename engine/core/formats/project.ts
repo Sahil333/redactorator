@@ -1,6 +1,7 @@
 // The stored formats: a project's `project.json`, the text of each of its documents, and the
 // app's `settings.json`. All are read from storage the user's browser keeps across app
 // versions, so each carries a version and is checked whole when read.
+import { cuts } from "../../model/match";
 import { countries, industries, runEndings, stages, type Profile } from "../../model/detection";
 import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
 import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
@@ -22,6 +23,7 @@ import {
   type DraftStart,
   type HeldFile,
   type HiddenValue,
+  type ModelChoice,
   type Project,
   type ProjectDocument,
   type Run,
@@ -52,7 +54,8 @@ const PROJECT_VERSION = 3;
 // Format 4 is its own file, `project-4.json`, which no earlier release reads (docs/designs/phased-workbench.md,
 // section 10): a document's draft, visible places and versions, a mark's source, reach and merge, a
 // removed file's last version, the reader tag it was last written with, and the `project.json` it
-// was taken over from. It holds no review or download state, and no `from` on a hidden value.
+// was taken over from. From slice 6 it may carry the project's own choice for the model (`model`,
+// beside `profile`), a draft whose Auto was skipped (`skipped`) and a mark's ends inside a word (`cut`), which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
 export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -60,7 +63,8 @@ export const PROJECT_4_VERSION = 4;
 const TEXT_VERSION = 2;
 const IMAGES_VERSION = 1;
 // From Phase 6 settings carry what Auto runs and the model's kinds the user switched, and from
-// Phase 7 whether OCR reads; a file without them has the defaults.
+// Phase 7 whether OCR reads; a file without them has the defaults. From slice 6 of the phased
+// workbench they may carry the user's patterns for all projects (`profile`), which earlier builds drop.
 const SETTINGS_VERSION = 1;
 
 /** Why a stored file could not be used. Shown to the user. */
@@ -108,7 +112,9 @@ function parseTarget(value: unknown): MarkTarget | undefined {
     return box && anchor && isPageIndex(value.page) ? { kind: "box", page: value.page, box, ...anchor } : undefined;
   }
   const [first, ...rest] = parseAll(value.pieces, parsePiece) ?? [];
-  return value.kind === "text" && isText(value.text) && first ? { kind: "text", text: value.text, pieces: [first, ...rest] } : undefined;
+  const cut = value.cut === undefined ? undefined : oneOf(cuts, value.cut);
+  if (value.cut !== undefined && cut === undefined) return undefined;
+  return value.kind === "text" && isText(value.text) && first ? { kind: "text", text: value.text, pieces: [first, ...rest], ...(cut && { cut }) } : undefined;
 }
 
 /** A mark's source, reach and merge, each when given; undefined when one is not what it should be. */
@@ -192,9 +198,10 @@ const isVersionNumber = (value: unknown): value is number => isOffset(value) && 
 function optionalDraft(value: unknown): { draft?: Draft } | undefined {
   if (value === undefined) return {};
   if (!isRecord(value) || (value.from !== undefined && !isVersionNumber(value.from))) return undefined;
+  if (value.skipped !== undefined && value.skipped !== true) return undefined;
   const start = parseDraftStart(value.start);
   const runs = parseAll(value.runs, parseDraftRun);
-  return start && runs && { draft: { ...(isVersionNumber(value.from) && { from: value.from }), start, runs } };
+  return start && runs && { draft: { ...(isVersionNumber(value.from) && { from: value.from }), start, runs, ...(value.skipped === true && { skipped: true as const }) } };
 }
 
 function parseVersionFile(value: unknown): VersionFile | undefined {
@@ -239,6 +246,15 @@ function optionalProfile(value: unknown): { profile?: Profile } | undefined {
   if (value === undefined) return {};
   const profile = parseProfile(value);
   return profile && { profile };
+}
+
+/** An optional choice for the model, a project's own: absent, or one that parses. */
+function optionalModelChoice(value: unknown): { model?: ModelChoice } | undefined {
+  if (value === undefined) return {};
+  if (!isRecord(value)) return undefined;
+  const auto = oneOf(autoRuns, value.auto);
+  const kinds = parseKinds(value.kinds);
+  return auto && kinds && { model: { auto, kinds } };
 }
 
 /** A hidden value as stored, and its list of documents, when the file has one. */
@@ -347,9 +363,10 @@ export function parseProject4(text: string): Project4 | StoredFileProblem {
   const profile = optionalProfile(data.profile);
   const held = optionalHeld(data.held);
   const takenFrom = parseTakenFrom(data.takenFrom);
+  const model = optionalModelChoice(data.model);
   const { id, name, created, archived } = data;
-  if (!documents || !hidden || !profile || !held || !takenFrom || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
-  const project: Project = { id, name, created, archived, documents, hidden, ...profile, ...held, ...takenFrom };
+  if (!documents || !hidden || !profile || !model || !held || !takenFrom || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
+  const project: Project = { id, name, created, archived, documents, hidden, ...profile, ...model, ...held, ...takenFrom };
   return { project, reader: data.reader };
 }
 
@@ -360,7 +377,7 @@ function storedDocument4({ id, file, sha256, pages, marks, visible, shown, remov
 
 /** `project-4.json`, last written by the build of reader tag `reader`. */
 export function project4Json(project: Project, reader: ReaderTag): string {
-  const { id, name, created, archived, profile, held, takenFrom } = project;
+  const { id, name, created, archived, profile, model, held, takenFrom } = project;
   return JSON.stringify({
     format: PROJECT_FORMAT,
     version: PROJECT_4_VERSION,
@@ -372,6 +389,7 @@ export function project4Json(project: Project, reader: ReaderTag): string {
     documents: everyDocument(project).map(storedDocument4),
     hidden: project.hidden.map(({ key, text, type, hiddenBy, image }) => ({ key, text, type, documents: hiddenBy, ...(image && { image }) })),
     ...(profile && { profile }),
+    ...(model && { model }),
     ...(held && { held }),
     ...(takenFrom && { takenFrom }),
   });
@@ -480,8 +498,9 @@ export function parseSettings(text: string): Settings | StoredFileProblem {
   const customTypes = parseAll(data.customTypes, (value) => (isText(value) && value.trim() !== "" ? value : undefined));
   const auto = data.auto === undefined ? defaultSettings.auto : oneOf(autoRuns, data.auto);
   const kinds = parseKinds(data.kinds);
+  const profile = optionalProfile(data.profile);
   const ocr = data.ocr === undefined ? defaultSettings.ocr : oneOf(ocrSettings, data.ocr);
-  return appearance && customTypes && auto && kinds && ocr ? { appearance, customTypes, auto, kinds, ocr } : "damaged";
+  return appearance && customTypes && auto && kinds && profile && ocr ? { appearance, customTypes, auto, kinds, ...profile, ocr } : "damaged";
 }
 
 export const settingsJson = (settings: Settings): string =>

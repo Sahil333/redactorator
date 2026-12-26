@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { findAll, keptSpan, keyOf } from "./match";
+import { cutAt, cutKey, findAll, keptSpan, keyOf } from "./match";
 
 /** Finds `value` in one page of text, and returns each place as the text it covers. */
 function places(page: string, value: string): string[] {
@@ -82,6 +82,18 @@ describe("findAll", () => {
 
   test("matches whole words only", () => {
     expect(places("Monroe met Roe and Roebuck; Roe's.", "Roe")).toEqual(["Roe", "Roe"]);
+  });
+
+  test("matches inside words at the ends a hand selection cut, and there alone", () => {
+    const text = [..."Monroe met Roe and Roebuck; roebucks."];
+    const found = (key: string) => findAll([text], [key]).map(({ start }) => start);
+    expect(cutAt(text, 3, text, 6)).toBe("start");
+    expect(cutAt(text, 19, text, 22)).toBe("end");
+    expect(cutAt(text, 1, text, 4)).toBe("both");
+    expect(cutAt(text, 11, text, 14)).toBeUndefined();
+    expect(found(cutKey("roe", "start"))).toEqual([3, 11]);
+    expect(found(cutKey("roe", "end"))).toEqual([11, 19, 28]);
+    expect(found(cutKey("roe", "both"))).toEqual([3, 11, 19, 28]);
   });
 
   test("checks a word boundary only at an end of the key that is a letter or a digit", () => {

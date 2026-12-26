@@ -40,8 +40,9 @@ import {
   hideAll,
   type PointBox,
   asks,
+  review,
 } from "./app";
-import { chooseProfile, findingRows, findingsPanel, openWithModel, runButton, sectionHeader, statement } from "./auto";
+import { chooseProfile, findingRows, openWithModel, runButton, stageText, statement } from "./auto";
 import { fakeOcrEngine, holdPreparation, readAs } from "./fakes";
 import { pointBox, vectors, wordsOf } from "./leakVectors";
 
@@ -131,7 +132,7 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   await markJaneRoeOnScan(page);
   await approve(page, asks());
   // A stand-in is given for the name, so the table has a record.
-  await show(page, "one-word.pdf");
+  await review(page, "one-word.pdf");
   await hideAll(page);
   await expect(marks(page)).toContainText("Jane Roe");
   await downloadIn(page, "Pseudonymise");
@@ -168,8 +169,8 @@ test("a scan whose reading failed on a page, with a name approved in it, is remo
   expect(await documentId(page, firstProject, scan)).toBe(id);
   expect(engine.reads().slice(-3)).toEqual(["1 0", "2 0", "3 0"]);
   await expect(notifications(page)).not.toContainText("was not read");
+  await review(page, scan);
   await expect(inExplorer(page, scan)).toContainText("1 to check");
-  await show(page, scan);
   await hideAll(page);
   await expect(marks(page)).toContainText("Jane Roe");
   await saved(page);
@@ -208,8 +209,8 @@ test("a value approved in a removed document stays hidden: a document added afte
   await remove(page, scan);
   await addDocuments(page, oneWordPdf);
 
+  await review(page, "one-word.pdf");
   await expect(inExplorer(page, "one-word.pdf")).toContainText("1 to check");
-  await show(page, "one-word.pdf");
   await hideAll(page);
   await expect(marks(page)).toContainText("Jane Roe");
 
@@ -343,7 +344,7 @@ test("a document Auto runs on is not removed, and the refusal says why; with its
   await chooseProfile(page, []);
   await show(page, "auto-pages.pdf");
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
 
   await remove(page, "auto-pages.pdf");
 
@@ -359,13 +360,13 @@ test("a document Auto runs on is not removed, and the refusal says why; with its
   await remove(page, "auto-pages.pdf");
 
   await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await saved(page);
   await expect.poll(() => filesOf(page, id, "auto-pages.pdf")).toEqual([]);
   // Added again under its old id, it has none of them.
   await addDocuments(page, fixturePath("fixtures/auto-pages.pdf"));
   await show(page, "auto-pages.pdf");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
 });
 

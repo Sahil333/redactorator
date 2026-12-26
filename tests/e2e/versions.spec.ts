@@ -390,7 +390,7 @@ test("version 1 gives back its file after version 2, and after an update; an upd
   await markText(page, 1, aAccount, "Financial account");
   await approve(page, /1 newly hidden/);
   await newVersion(page);
-  await removeMark(page, "Remove mark Jane Roe on page 1");
+  await removeMark(page, "Remove Jane Roe on page 1");
   await expect(marks(page)).toHaveCount(1);
   await saved(page);
   await storeUnderOlderReader(page, firstProject);
@@ -434,7 +434,7 @@ test("the pseudonymised file is made at its first download, kept, judged, and sh
 test("a version's pseudonymised file made while a draft's preview shows is that version's, and the preview shows again", async ({ page }) => {
   await versionOne(page);
   await newVersion(page);
-  await removeMark(page, "Remove mark Jane Roe on page 1");
+  await removeMark(page, "Remove Jane Roe on page 1");
   await setMode(page, "Pseudonymise");
   await showCleaned(page);
   // Made now, from version 1's marks: the preview waits meanwhile.
@@ -494,15 +494,14 @@ function neverAnswers(scope: DetectionWorkerScope, acted: () => void) {
   });
 }
 
-test("Discard draft waits, saying why, while Auto runs on the draft", async ({ page }) => {
+test("Discard draft is gone while Auto runs on the draft, and back once it is stopped", async ({ page }) => {
   await fakeDetection(page, neverAnswers);
   await versionOne(page);
   await newVersion(page);
   await chooseProfile(page, []);
   await runButton(page).click();
   await expect(stopButton(page)).toBeVisible();
-  await expect(discardButton(page)).toBeDisabled();
-  await expect(discardButton(page)).toHaveAccessibleDescription("Auto is still running. Wait for it to finish, or press Stop.");
+  await expect(discardButton(page)).toHaveCount(0);
   await stopButton(page).click();
   await discardButton(page).click();
   await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();

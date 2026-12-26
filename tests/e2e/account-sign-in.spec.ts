@@ -249,7 +249,7 @@ test("a check-in with no answer while the app runs changes nothing", async ({ pa
   await checkInNow(page);
   await failed;
 
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run Auto", exact: true })).toBeVisible();
   await expect(accountButton(page)).toBeVisible();
 });
 

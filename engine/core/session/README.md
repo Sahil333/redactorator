@@ -3,8 +3,8 @@
 ## Overview
 
 The open Session: one project held open for editing. `openSession` builds the
-`Session` API (marks, proposals, history, approval, versions, documents, viewer, detection,
-findings, profile, output, restore, labelling, flush, close) over a project record. Every command passes the gate first; the
+`Session` API (marks, review, proposals, history, approval, versions, documents, viewer, detection,
+findings, choices, output, restore, labelling, flush, close) over a project record. Every command passes the gate first; the
 state it reads and changes is the `SessionParts` reduced by the
 [slices](./slices/README.md) from `SessionChange` records, and the asynchronous
 work is done by the [effects](./effects/README.md). The selectors turn the
@@ -35,7 +35,7 @@ parts into the published `SessionState`.
     `undo`/`redo`/`restored`, `reviewUndo`/`reviewRedo`/
     `reviewRestored` for the steps of a findings review, approval, adding,
     opening, applying, saving and closing records, and Auto
-    mode's: a run, a findings review, notices and `profileSet`),
+    mode's: a run, a findings review and notices), `autoSkipped`, `choicesSaved`,
     `projectRenamed`, `standInsGiven`: the table with its new records and
     the values of the stretches found in each document they were given to,
     and `standInsLinked` and `standInSplit`: the table with its new links;
@@ -75,8 +75,8 @@ parts into the published `SessionState`.
 - Subdirectories
   - [Slices](./slices/README.md): pure reducers for `SessionParts`.
   - [Effects](./effects/README.md): opening, applying, approving, adding,
-    readings, proposals, saving, and Auto mode's runs, findings reviews and
-    profile.
+    readings, proposals, saving, the rows of the list, and Auto mode's runs, findings reviews and
+    choices.
 
 ## Invariants
 
@@ -136,7 +136,7 @@ parts into the published `SessionState`.
   no document open; its pseudonymised file is made the first time it is shown or downloaded, for
   the open document, from the version's marks placed again on the current
   text, kept, read back and recorded before it is handed over.
-- `history`, `open`, `apply`, `approve`, `profile.set`
+- `history`, `open`, `apply`, `approve`, `choices.save`, `review.skip`
   and `project.rename` are refused while an apply runs or documents are added
   (`gate.ts:oneOperation`, `busy`); `documents.add` has its own codes
   (`gate.ts:addRefused`).
@@ -147,18 +147,18 @@ parts into the published `SessionState`.
   stop at the start of the run while it goes (`selectors.ts:nextStep`).
   Undo and redo of the review's own steps have a command of their own
   (`reviewHistory`, docs/designs/review-undo.md): taken during a run, refused
-  with `no-findings` when no review is open; `setTicked`, `setPlaces`, `setAllTicked`,
-  `choose` and `setEdges` with `no-findings` when no review of their stage is
+  with `no-findings` when no review is open; `setPlaces`, `setEdges`
+  and `merge` with `no-findings` when no review of their stage is
   open, and are taken during the run (`gate.ts:detecting`,
   docs/designs/model-stage.md, Technical Plan, section 8, and appendix C).
-- When the setting `auto` is `"patterns-and-model"` and at least one kind is
+- When the choices in force (`model/project.ts:choicesOf`: the project's own, else the settings', else
+  what we ship; or those a run is given for itself) run the model and at least one kind is
   on (`model/kinds.ts:modelKinds`; with none on a run has the pattern stage
   alone, T27), a run is refused while the model is not `ready`:
   `model-checking`, `model-absent`, `model-downloading` or `model-failed`, by its state (`gate.ts:needsModel`,
   docs/designs/model-stage.md, Technical Plan, section 13). A document's
   `can.run` is `true` or the code its run is refused with.
-- `detection.run` is refused with `no-profile` when the project has no profile
-  and the run names none, and asks the gate again once the stored page texts
+- `detection.run` reads the choices once, at the press, and asks the gate again once the stored page texts
   are read (`effects/detect.ts`).
 - Every record the Session dispatches also tells the findings review, which
   resolves an open review again when the record changed its document's marks,
@@ -289,14 +289,20 @@ parts into the published `SessionState`.
   waiting for its heads-up, and releases the lock only after the save
   succeeds; a failed save dispatches `closeFailed` and keeps the Session open
   (`facade.ts:close`).
-- Each mark made from now on records its `source`: `manual` for a hand mark,
+- Each mark records its `source`: `manual` for a hand mark of a new value,
   `pattern` or `model` for a finding that settled, `project` for Hide at the gate.
-- `marks.remove` takes a row away, every place of it, hidden or left visible, and what the open
-  reviews have of its value, until the next run (`effects/findings.ts:removed`); from slice 3 it adds no
+- `review.*` name a row of the list by its value's key and act on its marks and its findings as one
+  step of undo (`effects/rows.ts`): a step in each history, of one number, undone and redone together
+  (`selectors.ts:nextStep`, `isBoth`). A hand mark of a value Auto found takes the finding's `source`, and one of a value listed
+  already its row's, so a row keeps its section (`facade.ts:addMarks`, `model/places.ts:rowSource`).
+- `review.skip`, and a first mark by hand, start a first draft with `skipped`, which stays once that mark is undone
+  (`model/project.ts:withSkipped`). Skip is refused with `has-draft` past Auto and `busy-detecting` during a run.
+- `review.remove` takes a row away, every place of it, hidden or left visible, and what the open
+  reviews have of its value, until the next run, also what the run going finds of it later (`effects/findings.ts:removed`); from slice 3 it adds no
   key to `shown`, so a value hidden in another document is proposed again. A key in `shown`, of
   a value answered Keep visible, counts as an answer, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
-- `marks.setHidden` and `marks.setReach` pass the gate as `mark`, so an approved document takes
-  neither, and are refused with `unknown-mark` when they would change nothing (`facade.ts:onPlaces`).
+- `marks.setHidden` and the row commands pass the gate as `mark`, so an approved document takes
+  none; they are refused with `unknown-mark` and `unknown-row` for what the document does not have.
   `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.
 - `proposals.answer` passes the gate as `answer`, and `proposals.search` as
   `search`, which waits for an update and for the document to join

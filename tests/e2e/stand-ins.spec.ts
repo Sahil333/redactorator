@@ -29,6 +29,8 @@ import {
   asks,
   hideAll,
   approveAndDownload,
+  valuesPanel,
+  review,
 } from "./app";
 import { runButton } from "./auto";
 import { test } from "./coverage";
@@ -86,7 +88,7 @@ test("CUJ 11: a stand-in typed in the search box shows its row, with its spellin
   await show(page, "pseudonym-overlap-h-1.pdf");
   await markText(page, 1, [136, 79.1, 268.1, 95.6], "Person");
   await approve(page, asks());
-  await show(page, "pseudonym-overlap-h-2.pdf");
+  await review(page, "pseudonym-overlap-h-2.pdf");
   await hideAll(page);
   // Each document's file gives its own values stand-ins: the draft's preview, then version 1's file, made the first time it is shown or downloaded.
   await setMode(page, "Pseudonymise");
@@ -210,7 +212,7 @@ test("G8: the marks panel names no stand-in while the pseudonymised pages show",
   await showCleaned(page);
   await expect(page.getByRole("button", { name: "PERSON_1" })).toBeVisible();
 
-  const marksPanel = page.getByRole("complementary", { name: "Marks" });
+  const marksPanel = valuesPanel(page);
   await expect(marksPanel).toContainText("Jane Roe");
   await expect(marksPanel).not.toContainText(/PERSON_|PHONE_/);
 });

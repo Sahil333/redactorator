@@ -37,11 +37,14 @@ limit this folder to importing [engine/model](../model/README.md) and
   `subscribeProgress()` tell the download's bytes as they arrive, apart from
   `EngineState` (appendix D, D-11).
 - `Session` is one open, locked project. It has these groups:
-  - `marks`: `add`, with an optional `reach` ("here" hides the one place), `addAll`, `retype`,
-    `remove`, which takes a row away, every place of it, `setHidden`, which ticks or unticks places,
-    `setReach`, which sets how far a row reaches, and `places`, how many other places a value has in
+  - `marks`: `add`, with an optional `reach` ("here" hides the one place), `addAll`,
+    `setHidden`, which ticks or unticks places, and `places`, how many other places a value has in
     the open document (docs/designs/phased-workbench.md, slice 3). A mark id names a mark or a
     visible place, which share one run of ids (`facade.ts:Session.marks`)
+  - `review`: the list's rows, each named by its value's key: `setTicked` (of some rows, or `"all"`), `retype`,
+    `setReach`, which sets how far a row reaches, and `remove`, which takes it away until the next run finds it, each on
+    its marks and its findings together, as one step of undo; and `skip`, which takes a document past its Auto
+    phase with no run (docs/designs/phased-workbench.md, sections 2 and 3)
   - `proposals`: `answer(document, keys, answer)` and `search(document)`, the
     values hidden in other documents that stand readable in a document
     (docs/designs/phased-workbench.md, section 9). `answer` takes `"hide"`,
@@ -70,19 +73,17 @@ limit this folder to importing [engine/model](../model/README.md) and
     and its kept file opened to draw.
   - `documents`: `add`, whose result names in `reading` the documents written still to be read, each joining with no marks and then searched for the project's hidden values; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto is on it; the hidden values keep its id in their lists (docs/designs/ocr-and-images.md, T40; docs/designs/phased-workbench.md, section 1)
   - `viewer`: `open`, `render`, `pageText`, `images`
-  - `detection`: `run` (with an optional profile for this run only) and
+  - `detection`: `run` (with optional choices for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
     started, or with its refusal, after the document's stored page texts are
     read
-  - `findings`: `setTicked`, `setPlaces` (some of its places, or its more places), `choose`, `setEdges` and
+  - `findings`: `setPlaces` (some of its places, or its more places), `setEdges`, `merge` and
     `dismissNotice`, per document, stage (`"patterns"` or `"model"`) and
     finding key: that stage's findings review, each change one undo step of
     the review (`setEdges` with `nudged` joins the press before it on the same
-    edge, while no step of any document came between); `setAllTicked`, per document, every stage's rows in one step;
-    `confirm` and `close`, per
-    document: every stage's review of it together, one change and one undo
-    step, refused while a run is going on it
-  - `profile`: `set`, the countries and industries Auto mode looks for
+    edge, while no step of any document came between)
+  - `choices`: `save`, what Auto looks for in the project, its own from then on: the patterns, whether the
+    model runs and its kinds
   - `project`: `rename`, the open project's name, saved with the next save.
     The Library's `rename` refuses the open project (`open-here`), since the
     Session would write over it; both take `model/project.ts:projectName`, so
@@ -146,7 +147,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   its lost marks, and the code it failed to prepare again with, if it did,
   and `detection`: per joined document, its `DocumentDetection`. The operation
   `"joining"` runs while
-  a document whose reading ended joins. The project's `profile` is part of
+  a document whose reading ended joins. The project's own choices, `profile` and `model`, are part of
   `project`. `ocr` (`OcrState`) is the reading queue: each document still being
   read, in the order it is read, `waiting`, `reading` on `page` of `of` (its
   pages with pictures) or `stopped`, why the queue stopped, and for
@@ -211,7 +212,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     of a document whose prepared files are not read yet;
   - `busy-adding`, `busy-approving`, `busy-applying` and
     `busy-joining`, while another operation runs: the app shows them where no
-    state disables the control, as when setting the profile or for a dropped
+    state disables the control, as when saving the choices or for a dropped
     file;
   - `still-reading`: a command on a document still being read;
   - `remove-while-busy`: a removal refused while work runs on the document;
@@ -287,8 +288,8 @@ These are contracts stated in the type docs. The implementation in
 - `marks.addAll` makes a mark at each of its targets, as `marks.add` makes one,
   and they are one step of undo; it adds none when any target is refused
   (`facade.ts:Session.marks.addAll`; docs/designs/search-and-mark.md).
-- Retyping a mark retypes every mark of the same value, because a value has one
-  type (`facade.ts:Session.marks.retype`).
+- Retyping a row retypes every place of its value, because a value has one
+  type (`facade.ts:Session.review.retype`).
 - Approving a document changes no other document. Its values join
   `project.hidden`, and each other document that shows one readable is asked
   about it there (`facade.ts:Session.approval`).

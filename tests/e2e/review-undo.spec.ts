@@ -12,21 +12,20 @@ import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approvalDialog, approve, approveButton, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox, asks, newVersion } from "./app";
+import { approvalDialog, approve, approveButton, fixturePath, marks, markText, openApp, openPdf, saved, show, type PointBox, asks, newVersion, valuesPanel } from "./app";
 import { keyOf } from "../../engine/model/match";
 import {
   announced,
   checked,
   chooseProfile,
   findingRows,
-  findingsPanel,
   labelled,
   marksStored,
   openWithModel,
   preparedHits,
   recordAnnouncements,
   runButton,
-  sectionHeader,
+  stageText,
   sectionRows,
   settle,
   statement,
@@ -56,7 +55,7 @@ const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
 const tickOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("checkbox").first();
 const linkOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("link", { name: text, exact: true });
-const tickAll = (page: Page): Locator => findingsPanel(page).getByRole("checkbox", { name: "All findings", exact: true });
+const tickAll = (page: Page): Locator => valuesPanel(page).getByRole("checkbox", { name: "Hide every value", exact: true });
 
 /** The edge handle `edge` at the `place`th of the selected finding's `of` places. */
 const handle = (page: Page, edge: "Start" | "End", place: number, of: number): Locator =>
@@ -148,7 +147,7 @@ test("the cross on the page is a step too; its undo selects the row at its first
 
 test("a type change is one step: undo puts the row back in its group, opening the group if it was folded, and selects it", async ({ page }) => {
   await edgesReview(page, [[account, "us-bank-account", labelled], [account, "phone", { kind: "format", level: "format" }], [member, "us-bank-account", checked]], 2);
-  const bankGroup = (rows: number) => findingsPanel(page).getByRole("button", { name: `Bank account number (US) · ${rows}`, exact: true });
+  const bankGroup = (rows: number) => valuesPanel(page).getByRole("button", { name: `Bank account number (US) · ${rows}`, exact: true });
   // The type it has already is no step.
   await rowOf(page, account).getByRole("combobox").selectOption({ label: "Another type…" });
   await page.getByRole("combobox", { name: `Type for ${account}` }).fill("Bank account number (US)");
@@ -335,7 +334,6 @@ test("the redo of a mark undone before the run is there again once the run is ov
   await expect(marks(page)).toHaveCount(1);
 
   await undoButton(page).click();
-  await page.getByRole("tab", { name: /^Findings \d+$/ }).click();
   await tickOf(page, card).uncheck();
   await expect(redoButton(page)).toBeDisabled();
   await undoButton(page).click();
@@ -374,7 +372,7 @@ test("while the model reads, its rows and the pattern rows are undone; Untick al
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
 
   const modelTick = sectionRows(page, "Model").filter({ hasText: "page 3" }).getByRole("checkbox");
   await modelTick.uncheck();
@@ -383,14 +381,14 @@ test("while the model reads, its rows and the pattern rows are undone; Untick al
   await expect(modelTick).toBeChecked();
 
   await tickAll(page).uncheck();
-  await expect(findingsPanel(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(valuesPanel(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
   await saysStep(undoButton(page), "Undo", "untick all");
   await model.release();
-  await expect(sectionHeader(page, "Model")).toHaveText(/^Model · \d+$/);
-  await expect(sectionRows(page, "Patterns").getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(stageText(page, "Model")).toHaveText(/^\d+$/);
+  await expect(sectionRows(page, "Pattern").getByRole("checkbox", { checked: true })).toHaveCount(0);
 
   await undoButton(page).click();
-  await expect(sectionRows(page, "Patterns").getByRole("checkbox", { checked: false })).toHaveCount(0);
+  await expect(sectionRows(page, "Pattern").getByRole("checkbox", { checked: false })).toHaveCount(0);
   await expect(sectionRows(page, "Model").getByRole("checkbox", { checked: false })).toHaveCount(0);
   await expect(announced(page, "Undone: untick all")).toHaveCount(1);
   await redoButton(page).click();

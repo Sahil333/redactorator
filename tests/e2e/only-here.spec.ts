@@ -34,6 +34,7 @@ import {
   storeUnderOlderReader,
   writeStored,
   type PointBox,
+  review,
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton, settle } from "./auto";
 import { fakeDetection } from "./fakes";
@@ -138,7 +139,7 @@ async function invoiceHidesThirty(page: Page): Promise<void> {
   await show(page, "age-invoice.pdf");
   await markAlong(page, invoiceThirty, "Redacted");
   await approve(page, asks());
-  await show(page, "age-lease.pdf");
+  await review(page, "age-lease.pdf");
   await expect(proposalGate(page).getByRole("listitem").filter({ hasText: "30" })).toContainText("Redacted · 4 places");
 }
 
@@ -226,7 +227,7 @@ test("a box on an image hides that copy alone, the other copies listed unticked"
 test("a value hidden everywhere in version 1 and only at its ticked place in version 2 leaves the project's list, and the other document is no longer asked", async ({ page }) => {
   await openApp(page);
   await openPdf(page, invoice, lease);
-  await show(page, "age-lease.pdf");
+  await review(page, "age-invoice.pdf", "age-lease.pdf");
   await markAlong(page, age, "Redacted");
   await expect(row(page, "30")).toContainText("Redacted · 4 places");
   await approve(page, asks());
@@ -370,7 +371,7 @@ test("unticking a value leaves its row where it is among the others of its type"
   await openPdf(page, lease);
   await markAlong(page, age, "Redacted");
   await markAlong(page, dana, "Redacted");
-  const rows = [/^30/, /^Dana Whitlock/];
+  const rows = [/^Dana Whitlock/, /^30/];
   await expect(marks(page)).toHaveText(rows);
   const tick = row(page, "30").getByRole("checkbox", { name: /^Hide 30/ });
   await tick.uncheck();
@@ -395,7 +396,7 @@ test("a row's places open as a list with the words around each, the arrows go th
   const lines = thirty.getByRole("list", { name: "Places of 30" }).getByRole("listitem");
   await expect(lines).toHaveText(["…Dana Whitlock, aged 30, of Flat 2.", "…due on day 30 of each month.", "…Either side gives 30 days of notice.", "…is kept for 30 weeks."].map((words) => new RegExp(`^${literally(words)}`)));
   // The line of the place stepped to is the current one, and a press on another goes there.
-  const current = thirty.locator("[aria-current]");
+  const current = thirty.locator("button[aria-current]");
   await expect(current).toContainText("on day 30");
   await lines.nth(2).getByRole("button").click();
   await expect(thirty).toContainText("3 / 4");
@@ -423,7 +424,7 @@ test("the list says the words around places on pages not read yet, and the arrow
   await expect(statement.getByRole("list", { name: "Places of Statement" }).getByRole("listitem").last()).toHaveText(/^Statement page 12/);
 
   // The panel at its narrowest.
-  const splitter = page.getByRole("separator", { name: "Resize the marks panel" });
+  const splitter = page.getByRole("separator", { name: "Resize the values" });
   await splitter.focus();
   await page.keyboard.press("Home");
   const next = statement.getByRole("button", { name: "Next place of Statement" });

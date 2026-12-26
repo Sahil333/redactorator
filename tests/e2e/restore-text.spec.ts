@@ -45,6 +45,7 @@ import {
   hideAll,
   removeMark,
   changeType,
+  review,
 } from "./app";
 import { test } from "./coverage";
 
@@ -137,7 +138,7 @@ test("CUJ 9: a stand-in given before the value's type changed still restores to 
   await markText(page, 1, aJaneRoe, "Person");
   await approve(page, asks());
   await setMode(page, "Pseudonymise");
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await hideAll(page);
   await showCleaned(page);
   await showOriginal(page);
@@ -161,7 +162,7 @@ test("CUJ 9: a stand-in given before the value's type changed still restores to 
 test("CUJ 10: a removed mark's stand-in still restores, and the value marked again after undo and redo is written with it", async ({ page }) => {
   await pseudonymised(page);
   await showOriginal(page);
-  await removeMark(marks(page).filter({ hasText: "Jane Roe" }), /^Remove mark /);
+  await removeMark(marks(page).filter({ hasText: "Jane Roe" }), /^Remove /);
   await expect(marks(page)).toHaveCount(1);
 
   await restorePasted(page, "PERSON_1 called from PHONE_1.");

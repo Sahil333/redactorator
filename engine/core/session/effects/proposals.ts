@@ -24,6 +24,8 @@ interface ProposalsHost {
   dispatch(change: SessionChange): void;
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
+  /** The values `keys` were kept visible in the document, by the answer that just changed it, and got no row. */
+  onKept(document: DocumentId, keys: readonly string[]): void;
 }
 
 const unknownProposal: Result<never> = { ok: false, error: { code: "unknown-proposal" } };
@@ -37,7 +39,7 @@ const valuesOf = (...projects: readonly Project[]): HiddenValue[] => [...new Map
  * The search and the answers. Each document's search is numbered: one that lands after a later
  * search of the same document started is dropped, so the latest always wins.
  */
-export function searcherOf({ source, view, allowed, dispatch, change }: ProposalsHost) {
+export function searcherOf({ source, view, allowed, dispatch, change, onKept }: ProposalsHost) {
   const latest = new Map<DocumentId, number>();
   let searches = 0;
 
@@ -142,6 +144,7 @@ export function searcherOf({ source, view, allowed, dispatch, change }: Proposal
         // Both answers' places come from the gate (docs/designs/phased-workbench.md, section 1).
         const made = answer === "hide" ? hideMarks(project, found, standing, unique) : keepPlaces(found, listed);
         change({ type: "proposalsAnswered", document, keys: unique, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })) });
+        if (answer === "keep") onKept(document, unique.filter((key) => !rows.has(key)));
         return { ok: true, value: undefined };
       },
       async search(document) {

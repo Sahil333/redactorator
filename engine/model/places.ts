@@ -3,7 +3,7 @@
 // A row reaches every place of its value, or only here: a place found later joins it ticked or
 // unticked by that, and only a row that reaches every place is hidden across the project. Pure
 // functions; no place is ever in both lists.
-import { coveredBox, itemKey, markedText, markKey, nextId, type Mark, type MarkTarget } from "./marks";
+import { coveredBox, itemKey, markedText, markKey, nextId, type Mark, type MarkSource, type MarkTarget } from "./marks";
 
 /** A document's hidden places and the places it left visible. */
 export interface Places {
@@ -45,6 +45,20 @@ export function joinUnticked({ marks, visible }: Places, lost: ReadonlySet<Mark[
 
 /** Whether `key`, an item key, has a row: a place hidden or left visible. */
 export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
+
+/** The sections of the list, in its order: what was marked by hand, what the pattern stage found, and what the model found. */
+export const rowSections = ["manual", "pattern", "model"] as const;
+export type RowSection = (typeof rowSections)[number];
+
+/** The section of a row by what made its first place. A value from the gate, or from a build that recorded none, stands with those marked by hand. */
+export const sectionOf = (source: MarkSource | undefined): RowSection => (source === "pattern" || source === "model" ? source : "manual");
+
+/**
+ * What found or made the row of `key`, an item key: the source of its place made first, so a row
+ * keeps its section of the list whatever joins it later. Undefined with no such row, or none recorded.
+ */
+export const rowSource = ({ marks, visible }: Places, key: string): MarkSource | undefined =>
+  [...marks, ...visible].filter((mark) => itemKey(mark) === key).toSorted((a, b) => a.id - b.id)[0]?.source;
 
 /** `mark` reaching only here, or every place. */
 function reaching(mark: Mark, reach: RowReach): Mark {
