@@ -25,9 +25,8 @@ interface FindingPlacesProps extends PageTexts {
   readonly onShow: (number: number) => void;
   /** Ticks or unticks some of its places, or its more places. */
   readonly onPlaces: (places: readonly FindingPlace[] | "more", ticked: boolean) => void;
-  /** The row's type, before the count of places, and what changes it, after: the room that keeps while hidden leaves no gap between the two. */
+  /** The row's type, before the count of places; it gives way first when room is short, since its group's heading says it too. */
   readonly type: ReactNode;
-  readonly pencil: ReactNode;
   /** What the row says between its lines and its list of places. */
   readonly children: ReactNode;
 }
@@ -44,7 +43,7 @@ function foundText(ticks: readonly boolean[]): string {
  * through every place; and under it "9 more places", where the value stands and Auto did not find
  * it. A row left with those alone counts them on its line.
  */
-export function FindingPlaces({ finding, selectedPlace, onShow, onPlaces, type, pencil, texts, onNeedText, children }: FindingPlacesProps) {
+export function FindingPlaces({ finding, selectedPlace, onShow, onPlaces, type, texts, onNeedText, children }: FindingPlacesProps) {
   const [open, setOpen] = useState(false);
   const { text: name, ticks, more, moreTicks } = finding;
   const places = placesInOrder(finding);
@@ -60,8 +59,9 @@ export function FindingPlaces({ finding, selectedPlace, onShow, onPlaces, type, 
     <>
       <div className="flex min-h-6 items-center gap-1 text-xs text-ink-muted">
         {type}
-        <PlacesToggle name={name} words={foundText(ticks.length === 0 ? moreTicks : ticks)} list={places.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) }} />
-        {pencil}
+        <span className="flex shrink-0">
+          <PlacesToggle name={name} words={foundText(ticks.length === 0 ? moreTicks : ticks)} list={places.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) }} />
+        </span>
         <PlaceArrows name={name} count={places.length} at={selected} page={selected === undefined ? undefined : places[selected]?.span.page} onStep={goTo} />
       </div>
       {ticks.length > 0 && more.length > 0 && (

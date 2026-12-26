@@ -228,7 +228,12 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
         className="mt-1 size-4 shrink-0 accent-accent"
       />
       <div className="min-w-0 flex-1">
-        <FindingTitle id={textId} finding={finding} selected={selected} picked={picked} onSelect={onSelect} onPick={onPick} />
+        <div className="flex items-start">
+          <div className="min-w-0 flex-1">
+            <FindingTitle id={textId} finding={finding} selected={selected} picked={picked} onSelect={onSelect} onPick={onPick} />
+          </div>
+          {!several && <PencilButton finding={finding} onPress={() => setPicking(true)} />}
+        </div>
         <FindingPlaces
           finding={finding}
           selectedPlace={selectedPlace}
@@ -241,14 +246,13 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
               {several ? (
                 <CandidatePicker id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />
               ) : (
-                <span id={nameId} className="min-w-0 truncate">
+                <span id={nameId} title={name} className="min-w-0 truncate">
                   {name}
                 </span>
               )}
               <span aria-hidden="true">·{" "}</span>
             </>
           }
-          pencil={!several && <PencilButton finding={finding} onPress={() => setPicking(true)} />}
         >
           {reasons !== undefined && <p className="text-xs text-ink-muted">{reasons}</p>}
           {moved !== undefined && <p className="text-xs text-warn">{moved}</p>}

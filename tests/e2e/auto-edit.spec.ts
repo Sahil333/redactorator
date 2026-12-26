@@ -149,7 +149,7 @@ test("a value with one candidate shows its type and a pencil that opens the type
   await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Redacted · 3 places`)]);
 });
 
-test("a value with one candidate shows its type next to its places; its pencil shows after them, and nothing on the line moves when it does", async ({ page }) => {
+test("a value with one candidate shows its type next to its places; its pencil shows at the end of the line above, and nothing moves when it does", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked]], 1);
   const row = rowOf(page, account);
   const pencil = row.getByRole("button", { name: `Change the type of ${account}` });

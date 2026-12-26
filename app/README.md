@@ -518,7 +518,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `FindingRow` (FindingRow.tsx): one finding: its tick, the value as found,
   a link that selects it and shows its edge handles, its type: with more than
   one candidate a picker (the candidates, nearest label first, then
-  "Another type…"), else the type and a pencil, each opening the full
+  "Another type…"), else the type, and a pencil at the end of the title's line, each opening the full
   `TypePicker`. Its box (`TickBox`) stands for every place and shows a dash while some are ticked.
   `FindingPlaces` (FindingPlaces.tsx) is its places: how many Auto found, which opens the list of them
   all, each with a box and the words around it; the arrows through them, at the line's end; and
