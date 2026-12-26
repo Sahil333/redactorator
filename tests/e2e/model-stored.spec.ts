@@ -7,7 +7,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { approve, documentId, firstProject, fixturePath, frontTab, markText, notifications, openPdf, saved, show, storedJson, storedText, storeUnderOlderReader, damageOlderText, writeStored, asks, hideAll, type PointBox } from "./app";
 import {
   chooseProfile,
-  everythingMarked,
+  nothingNewText,
   field,
   findingRows,
   findingsFile,
@@ -268,7 +268,7 @@ test("a reload while the model reads, with everything found so far marked and no
 
   await reloaded(page);
 
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(findingsPanel(page)).toContainText(nothingNewText);
   await expect(section(page, "Model")).toContainText("The model did not read pages 5 to 12.");
 });
 
@@ -301,7 +301,7 @@ test("a mark made by Hide while the model reads that leaves its section with no 
   await model.release();
   await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
   await expect(sectionRows(page, "Patterns")).toHaveCount(3);
-  await expect(findingsPanel(page)).not.toContainText(everythingMarked);
+  await expect(findingsPanel(page)).not.toContainText(nothingNewText);
   await saved(page);
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeDefined();
 });

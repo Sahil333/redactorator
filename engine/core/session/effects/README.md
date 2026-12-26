@@ -220,9 +220,9 @@ records that the [slices](../slices/README.md) reduce.
   - `answer(document, keys, answer)` passes the gate as `answer`; it is refused
     with `unknown-proposal` unless every key is one of the document's
     proposals. Hide makes its marks with `model/proposals.ts:hideMarks` from the document's last
-    `Standing`; Keep visible makes visible places at the proposed places with
-    `model/proposals.ts:keepPlaces`, and adds no key to `shown` (docs/designs/phased-workbench.md,
-    slice 3). Both take the source `project`, and land as one `proposalsAnswered`, through `change`,
+    `Standing`; Keep visible makes no row: the value's key goes on `shown`, which the
+    resolver does not offer (docs/designs/phased-workbench.md, section 9). Only a value with a row here, or a
+    ticked finding, gets visible places in it with `model/proposals.ts:keepPlaces`. Both take the source `project`, and land as one `proposalsAnswered`, through `change`,
     which saves it.
   - `search(document)` passes the gate as `search`, and resolves to
     `search-failed` when the document could not be searched.

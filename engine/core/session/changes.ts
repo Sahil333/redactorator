@@ -64,7 +64,8 @@ export type SessionChange =
   /**
    * The user answered proposals of `keys` (docs/designs/phased-workbench.md, section 9): "hide"
    * adds `marks`, one at every place of each value, those left visible before included; "keep"
-   * adds `marks` as visible places, so each value has a row with its places unticked.
+   * adds `marks` as visible places, of the values that have a row here, and keeps every other
+   * value visible by its key, with no row.
    */
   | { readonly type: "proposalsAnswered"; readonly document: DocumentId; readonly keys: readonly string[]; readonly answer: ProposalAnswer; readonly marks: readonly Mark[] }
   /** Where the project's hidden values stand in `documents` is being found. */

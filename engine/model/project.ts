@@ -135,7 +135,7 @@ export interface ProjectDocument {
   readonly lastVersion?: number;
   /**
    * Keys of hidden values the user keeps visible in this document: answered Keep visible at the
-   * gate, or whose marks were removed here (docs/designs/phased-workbench.md, section 9).
+   * gate, with no row here (docs/designs/phased-workbench.md, section 9). Auto does not offer them.
    */
   readonly shown: readonly string[];
   /** What preparing it removed, by kind, as the approval dialog last listed it: a later approval lists only other kinds. */

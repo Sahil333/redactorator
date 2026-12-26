@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { approve, approveButton, fixturePath, marks, markText, notifications, openApp, openPdf, type PointBox } from "./app";
-import { announced, chooseProfile, everythingMarked, findingOf, findingRows, findingsPanel, runButton, runProgress, stopButton } from "./auto";
+import { announced, chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, runButton, runProgress, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
@@ -123,9 +123,9 @@ test("a run that fails after its searched pages gave only a marked value keeps t
   await expect(findingsPanel(page)).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
   await expect(notifications(page)).toHaveText("");
   // The panel's line is not read out there, so it is said as the run ends.
-  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched. Everything Auto found is already in Marks.")).toHaveCount(1);
+  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched. Auto found nothing new.")).toHaveCount(1);
   await expect(findingRows(page)).toHaveCount(0);
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  await expect(findingsPanel(page)).toContainText(nothingNewText);
   await expect(runButton(page)).toBeEnabled();
   await expect(approveButton(page)).toBeEnabled();
 });

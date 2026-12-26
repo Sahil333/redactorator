@@ -25,7 +25,7 @@ export interface StageFindings {
 }
 
 /** Where findings settle: the page texts their hits were found in, the document's lists as they are, and the values that wait at its gate. */
-export interface SettleInput extends Pick<ProjectDocument, "marks" | "visible" | "rejected"> {
+export interface SettleInput extends Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected"> {
   readonly texts: readonly PageText[];
   /** The stages, the pattern stage's first. */
   readonly stages: readonly StageFindings[];
@@ -55,7 +55,7 @@ const sources: Readonly<Record<Stage, MarkSource>> = { patterns: "pattern", mode
 
 /**
  * The keys of the text values that `project` hides in another document than `document`, and that
- * it has not kept visible by an answer from before slice 3: what its gate asks about.
+ * the user does not keep visible here: what its gate asks about.
  */
 export const askedHere = (project: Project, { id, shown }: Pick<ProjectDocument, "id" | "shown">): ReadonlySet<string> =>
   new Set(project.hidden.flatMap((value) => (value.image === undefined && hiddenElsewhere(value, id) && !shown.includes(value.key) ? [value.key] : [])));
@@ -157,7 +157,7 @@ export function settle(input: SettleInput): Settled {
   const unreadable: Stage[] = [];
   for (const each of input.stages) {
     const against = (document: typeof standing) => findingsOf(each, texts, document, others);
-    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [] }), sources[each.stage]) : undefined;
+    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, shown: standing.shown, rejected: [] }), sources[each.stage]) : undefined;
     if (places === undefined) unreadable.push(each.stage);
     else settled.push(places);
   }
@@ -225,12 +225,15 @@ const findingsOf = ({ hits, changes, owned }: StageFindings, texts: readonly Pag
 
 /**
  * What a document's findings are resolved against, in its review as when they settle: its marks and
- * visible places that still match their pages, and the values whose rows start unticked, rejected
+ * visible places that still match their pages, the values kept visible here, and the values whose rows start unticked, rejected
  * or joining unticked (`joinUnticked`).
  */
-export function resolvedAgainst({ marks, visible, rejected }: Pick<ProjectDocument, "marks" | "visible" | "rejected">, lost: ReadonlySet<Mark["id"]>): Pick<ProjectDocument, "marks" | "visible" | "rejected"> {
+export function resolvedAgainst(
+  { marks, visible, shown, rejected }: Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected">,
+  lost: ReadonlySet<Mark["id"]>,
+): Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected"> {
   const stands = ({ id }: Mark) => !lost.has(id);
-  return { marks: marks.filter(stands), visible: visible.filter(stands), rejected: [...rejected, ...joinUnticked({ marks, visible }, lost)] };
+  return { marks: marks.filter(stands), visible: visible.filter(stands), shown, rejected: [...rejected, ...joinUnticked({ marks, visible }, lost)] };
 }
 
 /** `document` with what its findings settled to. A value hidden now is no longer one it was asked to keep visible (`shown`). */

@@ -31,7 +31,7 @@ import {
   storeUnderOlderReader,
   writeStored,
 } from "./app";
-import { chooseProfile, everythingMarked, field, findingRows, findingsFile, findingsPanel, openWithModel, runButton, section, settle, throughSurface } from "./auto";
+import { chooseProfile, nothingNewText, field, findingRows, findingsFile, findingsPanel, openWithModel, runButton, section, settle, throughSurface } from "./auto";
 import type { FakeModelHit, FakeModelPlan } from "./fakes";
 import { judge, regionOf, type Region } from "./oracle";
 import { wordPlaces } from "./places";
@@ -100,7 +100,7 @@ test("CUJ 3: with 9 more places unticked, the 2 found are hidden and the 9 are n
   await newVersion(page);
   // A second run offers nothing of a value whose every place is listed.
   await runButton(page).click();
-  await expect(messageWith(page, everythingMarked)).toBeVisible();
+  await expect(messageWith(page, nothingNewText)).toBeVisible();
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(row(page, "Will")).toContainText("2 of 11 places");
   await lostOnly(lease, await approveAndDownload(page), hidden);
@@ -218,7 +218,7 @@ test("a merge that takes in a value's found place leaves its other places a row;
   // The next run finds the parts again, and offers neither.
   await newVersion(page);
   await runButton(page).click();
-  await expect(messageWith(page, everythingMarked)).toBeVisible();
+  await expect(messageWith(page, nothingNewText)).toBeVisible();
   await expect(findingsPanel(page)).toHaveCount(0);
 });
 

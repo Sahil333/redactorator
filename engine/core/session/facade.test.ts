@@ -626,6 +626,16 @@ describe("Auto mode", () => {
     expect(rows()).toEqual([[1, 1]]);
   });
 
+  test("Keep visible gives a value with no row its key alone, and one with a row its places there, unticked", () => {
+    const { project, document } = projectWith([{ ...textMark(1, "Jane", 0), reach: "here" }]);
+    const hidden = ["Jane", "Roe"].map((text) => ({ key: keyOf(text), text, type: "person", hiddenBy: [newDocumentId()] }));
+    const { session, land, parts } = sessionOver({ ...project, hidden });
+    const standing = (id: number, text: string, start: number) => ({ target: textMark(id, text, start).target, letters: [{ at: start, box }] });
+    land({ type: "proposalsSearched", found: new Map([[document.id, new Map([["jane", [standing(2, "Jane", 20)]], ["roe", [standing(3, "Roe", 30)]]])]]) });
+    expect(session.proposals.answer(document.id, ["jane", "roe"], "keep")).toEqual({ ok: true, value: undefined });
+    expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [{ id: 1 }], visible: [{ id: 2, reach: "here", target: { text: "Jane" } }], shown: ["roe"] });
+  });
+
   test("two presses of Auto start one run", async () => {
     let again = false;
     const { session, id, asked, ended } = await autoSession({ answer: () => (again ? "hang" : [hit("123-45-6789", 4)]) });

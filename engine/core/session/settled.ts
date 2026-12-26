@@ -35,9 +35,9 @@ export function settledOn(
     const review = reviews[stage];
     return review === undefined ? [] : [{ stage, ...review }];
   });
-  const { marks, visible, rejected } = document;
+  const { marks, visible, shown, rejected } = document;
   const lost = new Set(parts.documents.get(document.id)?.lost);
-  const settled = settle({ texts, stages: open, marks, visible, rejected, lost, asked: askedHere(project, document), ...(others && { others }) });
+  const settled = settle({ texts, stages: open, marks, visible, shown, rejected, lost, asked: askedHere(project, document), ...(others && { others }) });
   return { settled, document: withSettled(document, settled) };
 }
 

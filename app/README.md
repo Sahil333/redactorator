@@ -124,7 +124,7 @@ appendix C, "One review for a run"): the findings panel shows while a run that
 has a model stage goes on the document, and else while its reviews have a row
 or a section has a notice (`useFindings.ts:showsPanel`). A run that ends with
 nothing but values already listed shows no panel, and the message area says
-"Everything Auto found is already in Marks." (`Findings.nothingNew`). A run has
+"Auto found nothing new." (`Findings.nothingNew`). A run has
 one review: the panel lists the rows of every stage's review, a section per
 stage ("Patterns", then "Model") under a header that says where the stage is.
 The model's rows are added as each page is read, in the order of the document,
@@ -135,7 +135,7 @@ stage's notice sits in its section while the panel shows. A screen reader is
 told, by a visually hidden live region in `ProjectView`
 (`Findings.announcement`), that a run started ("Auto is running on this
 document.") and that it ended ("Auto has finished: 23 findings to review.";
-"Auto has finished. Everything Auto found is already in Marks." for a panel with
+"Auto has finished. Auto found nothing new." for a panel with
 a notice and no row, with its lines, such as the pages not searched, between the
 two;
 "Auto has finished." when nothing waits, and nothing when the end left a line

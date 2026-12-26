@@ -40,7 +40,7 @@ import {
 import {
   checked,
   chooseProfile,
-  everythingMarked,
+  nothingNewText,
   findingRows,
   findingsPanel,
   labelled,
@@ -280,7 +280,7 @@ test("the last finding marked by hand takes the Findings tab away; it is back af
   await expect(tickOf(page, account)).toBeChecked();
   await markAll(page, account, "Person");
   await settle(page);
-  await expect(messageWith(page, everythingMarked)).toHaveCount(1);
+  await expect(messageWith(page, nothingNewText)).toHaveCount(1);
   await noTabs();
   await expect(markRow(page, account)).toContainText("3 places");
 });

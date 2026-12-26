@@ -25,7 +25,7 @@ import {
   writeStored,
   READER,
 } from "./app";
-import { chooseProfile, everythingMarked, findingRows, findingsPanel, runButton, settle } from "./auto";
+import { chooseProfile, nothingNewText, findingRows, findingsPanel, runButton, settle } from "./auto";
 import { test } from "./coverage";
 import { failWrites, holdWrites } from "./fakes";
 
@@ -142,7 +142,7 @@ test("after an approval and a reload, a later run offers neither the marked valu
   await expect(marks(page)).toHaveCount(3);
   await newVersion(page);
   await runButton(page).click();
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect(findingsPanel(page)).toHaveCount(0);
 });
 

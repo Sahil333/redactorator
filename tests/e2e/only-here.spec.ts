@@ -34,7 +34,6 @@ import {
   storeUnderOlderReader,
   writeStored,
   type PointBox,
-  removeMark,
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton, settle } from "./auto";
 import { fakeDetection } from "./fakes";
@@ -435,18 +434,6 @@ test("the list says the words around places on pages not read yet, and the arrow
   await switchSpread(page, "Statement", false);
   await expect(notSpread(statement)).toBeVisible();
   expect(await next.boundingBox()).toEqual(before);
-});
-
-test("Keep visible at the gate lists the value with its places unticked, so it is answered, and Spread ticks them", async ({ page }) => {
-  await invoiceHidesThirty(page);
-  await proposalGate(page).getByRole("button", { name: "Keep 30 visible" }).click();
-  await expect(proposalGate(page)).toHaveCount(0);
-  await expect(row(page, "30")).toContainText("Redacted · 4 places, left visible");
-  const lease = await storedDocument(page, "age-lease.pdf");
-  expect(Reflect.get(Object(lease), "shown")).toEqual([]);
-  // Removing the row asks again.
-  await removeMark(row(page, "30"), /^Remove mark 30/);
-  await expect(proposalGate(page).getByRole("listitem").filter({ hasText: "30" })).toBeVisible();
 });
 
 test("a place that no longer matches the page holds Approve off until it is unticked; one left visible blocks nothing; both survive an update", async ({ page }) => {

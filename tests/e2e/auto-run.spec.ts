@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
-import { announced, chooseProfile, everythingMarked, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, settle, stopButton } from "./auto";
+import { announced, chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, settle, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
@@ -95,14 +95,14 @@ test("a run that finds only values already in Marks shows no findings panel, say
   await expect(findingRows(page)).toHaveCount(1);
   await settle(page);
   await expect(marks(page)).toHaveCount(1);
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   const said = await recordAnnouncements(page);
 
   await runButton(page).click();
   await expect.poll(said).toContain("Auto is running on this document.");
   await expect(runButton(page)).toBeVisible();
 
-  await expect(notifications(page).getByText(everythingMarked, { exact: true })).toHaveCount(1);
+  await expect(notifications(page).getByText(nothingNewText, { exact: true })).toHaveCount(1);
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(1);
   // The message area is read out, so the end is not said again.

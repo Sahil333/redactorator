@@ -280,8 +280,8 @@ and the facade do that.
   between `marks` and `visible`, and `reachSet` sets a row's reach, "every" ticking every place
   (`model/places.ts:withHidden`, `withReach`). No place is ever in both lists.
 - `proposalsAnswered` with `"hide"` adds its marks, takes the values' places out of `visible` and sets
-  their rows to reach every place; with `"keep"` it adds its places to `visible`, and nothing to
-  `shown` (`marks.ts:answered`). It changes the record, so it is saved (`operation.ts:changesRecord`).
+  their rows to reach every place; with `"keep"` it adds its places to `visible`, and the
+  keys it has no place for to `shown` (`marks.ts:answered`). It changes the record, so it is saved (`operation.ts:changesRecord`).
 - Each document's edit counter rises on every edit, `restored`, `approved`
   (for the approved document), `documentsAdded` and `documentJoined` (`marks.ts:marks`,
   `marks.ts:counted`). The facade's output validity check compares against it.

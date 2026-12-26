@@ -119,8 +119,8 @@ const documentIn = (view: SessionView, document: DocumentId) => joined(view.part
 
 /** What the findings of `document` are resolved against, as `view` holds it. */
 function againstIn(view: SessionView, document: DocumentId): ReturnType<typeof resolvedAgainst> {
-  const { marks = [], visible = [], rejected = [] } = documentIn(view, document) ?? {};
-  return resolvedAgainst({ marks, visible, rejected }, new Set(view.parts.documents.get(document)?.lost));
+  const { marks = [], visible = [], shown = [], rejected = [] } = documentIn(view, document) ?? {};
+  return resolvedAgainst({ marks, visible, shown, rejected }, new Set(view.parts.documents.get(document)?.lost));
 }
 
 /** The findings of `review`'s hits in `document` as `view` holds it, with their more places. */

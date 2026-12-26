@@ -8,7 +8,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
 import { applyAndDownload, fixturePath, marks, notifications, openPdf, saved, showOriginal, newVersion } from "./app";
-import { announced, chooseProfile, everythingMarked, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, settle, throughSurface } from "./auto";
+import { announced, chooseProfile, nothingNewText, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, settle, throughSurface } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 import { judge } from "./oracle";
@@ -224,7 +224,7 @@ test("approving makes one mark value of the merged name at both its places, remo
   await newVersion(page);
   await runButton(page).click();
   // The parts' places on page 3 were left visible.
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect(findingsPanel(page)).toHaveCount(0);
 });
 
@@ -241,6 +241,6 @@ test("a part inside a mark of another type is listed with its value's other plac
 
   // Each part stands inside the merged name on pages 1 and 2, and alone on page 3.
   await expect(marks(page).filter({ hasText: /^Shams(?! Hasan)/ })).toContainText("3 places");
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect(findingsPanel(page)).toHaveCount(0);
 });

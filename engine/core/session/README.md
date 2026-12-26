@@ -293,8 +293,8 @@ parts into the published `SessionState`.
   `pattern` or `model` for a finding that settled, `project` for Hide at the gate.
 - `marks.remove` takes a row away, every place of it, hidden or left visible, and what the open
   reviews have of its value, until the next run (`effects/findings.ts:removed`); from slice 3 it adds no
-  key to `shown`, so a value hidden in another document is proposed again. Keys already in `shown`
-  still count as answers, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
+  key to `shown`, so a value hidden in another document is proposed again. A key in `shown`, of
+  a value answered Keep visible, counts as an answer, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
 - `marks.setHidden` and `marks.setReach` pass the gate as `mark`, so an approved document takes
   neither, and are refused with `unknown-mark` when they would change nothing (`facade.ts:onPlaces`).
   `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.

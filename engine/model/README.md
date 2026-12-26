@@ -447,7 +447,7 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   is still proposed; an empty list, as an earlier build can leave, is proposed
   to every document (docs/designs/phased-workbench.md, sections 1 and 9). A
   document's `shown` holds the keys it keeps visible: answered Keep visible at
-  the gate, or whose marks were removed there. A document's
+  the gate, with no row there; the resolver offers none of them. A document's
   optional `format` is that of the image file it was made from; absent, it is
   a PDF. The image is wrapped as a one-page PDF, and its cleaned file is
   written in this format (T38, T39).
@@ -540,7 +540,8 @@ the API, the Session's changes and the app share.
 - `hideMarks(project, places, standing, keys)`: the marks Hide makes, one at
   each place of each value that no mark of that value holds whole, those left visible included, in the
   value's type, not new, with ids following on from the document's places.
-- `keepPlaces(places, proposals)`: the visible places Keep visible makes, one at each proposed place.
+- `keepPlaces(places, proposals)`: the visible places Keep visible makes for
+  values with a row here, one at each proposed place.
 
 ### Ground truth (`groundTruth.ts`)
 

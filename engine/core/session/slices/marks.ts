@@ -68,13 +68,17 @@ export const answerKind = (answer: ProposalAnswer, phase: Phase | undefined): Ed
 
 /**
  * A document's places after an answer to its proposals: Hide ticks every place of each value,
- * those left visible before too, and its row reaches every place; Keep visible adds the places as
- * visible ones (docs/designs/phased-workbench.md, section 9). Neither adds a key to `shown`.
+ * those left visible before too, and its row reaches every place; Keep visible adds the
+ * places made to the row their value has here, and the key of any other value to `shown`, so it
+ * gets no row (docs/designs/phased-workbench.md, section 9).
  */
 function answered(document: ProjectDocument, { answer, keys, marks: made }: Extract<SessionChange, { readonly type: "proposalsAnswered" }>): Edited {
   const { marks, visible, shown } = document;
   const kind = answerKind(answer, phaseOf(document));
-  if (answer === "keep") return { edits: { marks, visible: [...visible, ...made], shown }, kind };
+  if (answer === "keep") {
+    const listed = new Set(made.map(markKey));
+    return { edits: { marks, visible: [...visible, ...made], shown: [...new Set([...shown, ...keys.filter((key) => !listed.has(key))])] }, kind };
+  }
   // Every place of each value ticked, those left visible too, so none leaves the list unhidden.
   let ticked: Places = { marks, visible };
   for (const key of keys) ticked = withReach(ticked, key, "every") ?? ticked;

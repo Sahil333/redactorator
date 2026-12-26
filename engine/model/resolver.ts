@@ -29,6 +29,8 @@ export interface ResolverInput {
    * has is not offered again (docs/designs/phased-workbench.md, section 3). None when absent.
    */
   readonly visible?: readonly Mark[];
+  /** The keys of the values the user keeps visible here by an answer at the gate: not offered, unless a row's edges were moved to read as one. None when absent. */
+  readonly shown?: readonly string[];
   /** The keys of the document's rejected values: offered again, their rows unticked until the user ticks them. */
   readonly rejected: readonly string[];
   /** What the user changed in the open findings review, by finding key. */
@@ -366,13 +368,20 @@ function claim(claimed: Covers["claimed"], key: string, place: FindingPlace) {
 /** Whether the user removed `place` of a row with `change`, with a row under Marks. */
 const isRemoved = (change: FindingChange | undefined, place: FindingPlace): boolean => change?.removed?.some((each) => overlaps(each, place)) ?? false;
 
-/** Where the rows' places stand, but for those removed, by the key each reads as there: as found, under the key it was found as, also where a merge took it in, and as moved, under its span's. */
-function claimedBy(spans: readonly Span[], rows: readonly { readonly found: Found; readonly placed: readonly Placed[] }[], changes: ResolverInput["changes"]): Map<string, FindingPlace[]> {
+/**
+ * Whether `place` of the row `key`, which reads as `value` there, is no longer offered: the user
+ * removed it, or keeps its value visible here. A place whose edges were moved is another value.
+ */
+const isLeftOut = ({ changes, shown = [] }: Pick<ResolverInput, "changes" | "shown">, key: string, place: FindingPlace, value: string): boolean =>
+  isRemoved(changes.get(key), place) || (value === key && shown.includes(key));
+
+/** Where the rows' places stand, but for those no longer offered, by the key each reads as there: as found, under the key it was found as, also where a merge took it in, and as moved, under its span's. */
+function claimedBy(spans: readonly Span[], rows: readonly { readonly found: Found; readonly placed: readonly Placed[] }[], input: Pick<ResolverInput, "changes" | "shown">): Map<string, FindingPlace[]> {
   const claimed = new Map<string, FindingPlace[]>();
-  for (const { key, place } of spans) if (!isRemoved(changes.get(key), place)) claim(claimed, key, place);
+  for (const { key, place } of spans) if (!isLeftOut(input, key, place, key)) claim(claimed, key, place);
   for (const { found, placed } of rows) {
     for (const { place, span, value } of placed) {
-      if (isRemoved(changes.get(found.key), place)) continue;
+      if (isLeftOut(input, found.key, place, value)) continue;
       claim(claimed, found.key, place);
       claim(claimed, value, span);
     }
@@ -409,9 +418,10 @@ function moreOf(values: ReadonlySet<string>, foundAs: MarkType, change: FindingC
  * reach there. A place where its value, or its span's own value, is already marked is left out,
  * and so is one the user left visible for its value, and one lying wholly inside a text mark of
  * the type it was found as; but only where that mark hides the whole span, or what the user
- * widened the value over would stay visible with nothing said. Then its more places. Every place
- * the user removed under Marks is left out until the next run. Every place that is left
- * starts ticked unless the row's value was rejected or the user unticked the row; one that overlaps
+ * widened the value over would stay visible with nothing said. Then its more places. A place
+ * the user removed under Marks is left out until the next run, and a value the user keeps visible
+ * here altogether. Every place that is left starts ticked unless the value was rejected or the
+ * user unticked the row; one that overlaps
  * a place the user unticked is unticked. The row is undefined when no place is left
  * (docs/designs/phased-workbench.md, section 3).
  */
@@ -421,12 +431,14 @@ function findingOf(found: Found, placed: readonly Placed[], input: ResolverInput
   const foundAs = found.candidates[0]?.identifier ?? "other";
   const type = change?.type ?? foundAs;
   const kept = placed.filter(({ place, span, value }) => {
-    if (found.taken === true || isRemoved(change, place)) return false;
+    if (found.taken === true || isLeftOut(input, found.key, place, value)) return false;
     const hidden = (mark: FindingPlace) => hides(mark, span, input.pages.get(place.page));
     if (isMarked(covers.visible, found.key, place, () => true) || isMarked(covers.visible, value, span, () => true)) return false;
     return !(isMarked(covers.marked, found.key, place, hidden) || isMarked(covers.marked, value, span, hidden) || isInsideType(covers.typed, foundAs, place, hidden));
   });
-  const more = moreOf(new Set(placed.map(({ value }) => value)), foundAs, change, input, covers);
+  const values = new Set(placed.map(({ value }) => value));
+  if (input.shown?.includes(found.key)) values.delete(found.key);
+  const more = moreOf(values, foundAs, change, input, covers);
   if (kept.length === 0 && more.length === 0) return undefined;
   const ticked = change?.ticked ?? !rejected.has(found.key);
   const unticked = change?.unticked ?? [];
@@ -461,7 +473,7 @@ export function resolve(input: ResolverInput): Finding[] {
     marked: marksBy(input.marks, markKey),
     typed: marksBy(input.marks, ({ type }) => type),
     visible: marksBy(input.visible ?? [], markKey),
-    claimed: claimedBy(spans, placed, input.changes),
+    claimed: claimedBy(spans, placed, input),
   };
   return placed.flatMap(({ found, placed: places }) => findingOf(found, places, input, rejected, covers) ?? []);
 }

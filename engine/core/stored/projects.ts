@@ -264,7 +264,7 @@ async function withFindingsSettled(
   const pages = textsByPage(texts);
   const isLost = ({ target }: Mark) => target.kind === "text" && lostPieces(target, pages).length > 0;
   const lost = new Set([...document.marks, ...document.visible].filter(isLost).map(({ id }) => id));
-  const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, rejected: document.rejected, lost, asked: askedHere(project, document) });
+  const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, shown: document.shown, rejected: document.rejected, lost, asked: askedHere(project, document) });
   for (const stage of settled.unreadable) await dropped(stage, "text-changed");
   if (typeof modelHits === "object" && modelHits.ended === undefined && open.some(({ stage }) => stage === "model") && !settled.unreadable.includes("model")) await store.write(into.model.hits, modelHitsJson({ ...modelHits, hits: [] }));
   if (settled.marks.length + settled.visible.length + settled.rejected.length === 0) return document;

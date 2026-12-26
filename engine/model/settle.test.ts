@@ -55,7 +55,7 @@ function markOf(texts: readonly PageText[], id: number, text: string, nth = 0, m
 const stage = (hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>> = {}): StageFindings => ({ stage: "model", hits, changes: new Map(Object.entries(changes)) });
 
 const settled = (texts: readonly PageText[], stages: readonly StageFindings[], more: Partial<SettleInput> = {}) =>
-  settle({ texts, stages, marks: [], visible: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
+  settle({ texts, stages, marks: [], visible: [], shown: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
 
 /** Each place as "page:start text". */
 const said = (marks: readonly Mark[]) => marks.map(({ target }) => (target.kind === "text" ? `${target.pieces[0].page}:${target.pieces[0].start} ${target.text}` : "box"));
@@ -179,6 +179,17 @@ describe("settle", () => {
     expect([some.rejected, approvedText(will, some.marks, some.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask ████. It will do."]]);
     const hand = settled(will, [stage(willHits.slice(1), off)], { asked, marks: [markOf(will, 1, "Will", 0)] });
     expect([hand.rejected, approvedText(will, [markOf(will, 1, "Will", 0)], hand.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask Will. It will do."]]);
+  });
+
+  test("a value kept visible at the gate settles nothing; a row whose moved edges make it another value, or that value, still does", () => {
+    const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
+    const shown = ["dana whitlock"];
+    const nothing = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { ticked: false } })], { shown });
+    expect(nothing).toMatchObject({ marks: [], visible: [], rejected: [] });
+    const narrowed = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }] } })], { shown });
+    expect(said(narrowed.marks)).toEqual(saidOf(texts, "Whitlock", 0, 1));
+    const widened = settled(texts, [stage([hitOf(texts, "Whitlock", 0)], { whitlock: { moves: [{ edge: "start", adds: "dana " }] } })], { shown });
+    expect(said(widened.marks)).toEqual(saidOf(texts, "Dana Whitlock", 0));
   });
 
   test("a lost mark holds nothing: the found place is marked, and takes its place", () => {

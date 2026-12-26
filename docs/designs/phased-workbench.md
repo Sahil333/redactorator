@@ -245,7 +245,7 @@ reads it today needs to change to stay safe. What the user leaves readable is a 
 | `visible` | New. The visible places, each kept as a mark is, with the same fields. They are never written |
 | `draft` | New. Present while the document is in Review: the number of the version it began from, if any; `start`, the `marks`, `visible` and `shown` it began with; and `runs`, what Auto did in it, for the report |
 | `versions` | New. For each: its number, its folder, the time of approval, and each file's kind, name, size and SHA-256 |
-| `shown`, `rejected` | Today's lists of value keys. `shown` counts as an answer at the gate; nothing is added to it from slice 3. A key in `rejected` starts unticked in a run; from slice 4 only an unticked value that waits at the gate is added to it (section 6) |
+| `shown`, `rejected` | Today's lists of value keys. `shown` holds the values answered Keep visible at the gate with no row here; from slice 3 to 5 nothing was added to it. A key in `rejected` starts unticked in a run; from slice 4 only an unticked value that waits at the gate is added to it (section 6) |
 | `review` | Removed in slice 2, when the phase is worked out (section 2) |
 | `download` | Removed in slice 2. Nothing sets it today |
 
@@ -374,7 +374,7 @@ One panel takes the place of the findings panel and the marks panel. A row is on
     finding.
 
 **What a run may offer is judged by place.** A finding's place that is already in `marks` or `visible` for its
-value is not offered again. A place it finds that is in neither joins its row, ticked when the row reaches
+value is not offered again, nor is a value kept visible at the gate (`shown`). A place it finds that is in neither joins its row, ticked when the row reaches
 every place and has a ticked place, and unticked otherwise, so a value unticked whole is never hidden again
 by itself. In both cases it is new.
 
@@ -472,8 +472,8 @@ them end them without.
 *   **"None of what Auto found"** is the box above the list, which unticks everything. Those values stay listed,
     unticked.
 *   **An empty Findings tab goes away.** Once the run has ended, the tab shows only while it has a row or a
-    notice. When a run found nothing but values already listed, the notification area says "Everything Auto
-    found is already in Marks."
+    notice. When a run found nothing but values already listed, the notification area says "Auto found
+    nothing new."
 *   **An update** settles while the project is taken over, with the older build's stored text, before anything
     is prepared again. The other places of each value are found in that text, which needs no worker. Then
     `marks`, `visible` and `draft.start` are placed on the new text as marks are today. A document that
@@ -608,7 +608,7 @@ Accept does too. A row from an earlier build can hold only some, so the rule sta
 *   If the document already has a mark of the value, the gate says "partly hidden here", and an approval is
     not held back: the row reaches every place, so the approval hides the other places itself, as today. The
     document can't be downloaded before it is approved, and an approved one asks first, all the same. From
-    slice 3 the gate offers Keep visible beside Hide for it too, which lists the other places unticked.
+    slice 3 the gate offers Keep visible beside Hide for it too, which lists the other places unticked in its row.
 *   From slice 5 a document's proposals are judged on what it would settle to, in the gate, the document list
     and the count of other documents an approval names. A ticked finding answers at the places it hides. An
     unticked one does not answer: the gate still asks.
@@ -635,7 +635,10 @@ the row, alike in outline, Hide filled. An accent bar down its left edge, not a 
 image shows its picture.
 
 *   **Hide** ticks every place, with the source `project`. In Approved it starts a draft.
-*   **Keep visible** makes a row with every place unticked.
+*   **Keep visible** makes no row (owner, 26 December 2026, after trying slice 5): the value's key joins
+    `shown`. An unticked finding of the value goes, and a later run does not offer it. Undo asks again, and
+    marking the value by hand hides it. A value that has a row here already gets its other places there,
+    unticked.
 *   **Hide all** answers all that are listed. Each answer is one step of undo in a draft.
 *   A value this document already marks in another type is listed in that type, and Hide hides its other
     places in it, so it keeps one type here; its row says "partly hidden here".
@@ -1220,6 +1223,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 
 | After the review of slice 4 (26 December 2026) | One list of unticked places in place of a flag for "more places". The engine searches, not the PDF worker. A row stays while any place of its value is left. A place that joins later joins unticked where its more places are. An unticked finding settles as found, a merge as its parts. Unticking does not answer the gate. An Accept is one step of undo, and its undo takes back what was left visible too. A finding's other places can be unticked one by one now, not only from slice 6 |
 
+| After the owner tried slice 5 (26 December 2026) | Keep visible makes no row, and Auto does not offer the value again. Before, it made a row with every place unticked. "Everything Auto found is already in Marks." became "Auto found nothing new.", as a value kept visible is not in Marks |
 | After the owner tried slice 5 (26 December 2026) | Remove under Marks takes a value Auto found away too, until the next run. Before, it came back as a finding, ticked if it had been, and the Findings tab came to the front |
 | After the review of slice 5 (26 December 2026) | The gate knows about findings: a ticked one answers, an unticked one does not. A second run settles, saves, deletes and starts, in that order. Cancel in the approval's dialog changes nothing. The preview has a count of its own and can be used while Auto runs. An empty Findings tab goes away. The box above the list is how the user says "none of what Auto found". A lost mark whose text a ticked finding marks again holds nothing back. A notice for dropped findings names no value |
 

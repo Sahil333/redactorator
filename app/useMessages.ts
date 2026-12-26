@@ -1,7 +1,7 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { downloadProgress, errorText, everythingMarked, stoppedText, unreadText } from "./errors";
+import { downloadProgress, errorText, nothingNewText, stoppedText, unreadText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
@@ -95,7 +95,7 @@ function readingMessages({ unread, ocr, files, onRetry }: Sources["reading"], st
  */
 function runMessages({ refusal, lines, nothingNew }: Findings): Message[] {
   if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: true }];
-  if (nothingNew !== undefined) return [{ id: occurrenceOf(nothingNew), tone: "success", text: everythingMarked, staysOnOpening: false }];
+  if (nothingNew !== undefined) return [{ id: occurrenceOf(nothingNew), tone: "success", text: nothingNewText, staysOnOpening: false }];
   return lines.map(({ notice, text, tone }) => ({ id: occurrenceOf(notice), text, tone, staysOnOpening: true }));
 }
 

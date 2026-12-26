@@ -218,7 +218,7 @@ export async function marksStored(page: Page): Promise<number> {
 }
 
 /** What the notification area says of a run that found only values already in Marks, and the findings panel while it then has a notice and no row. */
-export const everythingMarked = "Everything Auto found is already in Marks.";
+export const nothingNewText = "Auto found nothing new.";
 
 /**
  * Presses Auto and waits until that run is over: a run can be so short that Stop is never seen, so

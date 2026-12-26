@@ -6,8 +6,8 @@
 *   **Date:** 2026-12-23
 
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 4 (sections 3 and 6).** A hand mark over a
-> finding's found places leaves its row while the value stands elsewhere. An empty review says "Everything
-> Auto found is already in Marks." An unticked value stays on the page, outlined thinly. An Accept with
+> finding's found places leaves its row while the value stands elsewhere. An empty review says "Auto
+> found nothing new." An unticked value stays on the page, outlined thinly. An Accept with
 > nothing ticked is a step of undo too.
 
 > **And slice 5 (sections 6 and 7).** There is no Accept or Close. Findings end as an approval or the next run

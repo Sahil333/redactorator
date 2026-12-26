@@ -203,8 +203,8 @@ export const earlierStepsText = "Earlier steps can be undone once Auto has finis
 /** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
 
-/** What a run that found only values already listed under Marks says as it ends. */
-export const everythingMarked = "Everything Auto found is already in Marks.";
+/** What a run says as it ends when it found only values already in Marks or kept visible. */
+export const nothingNewText = "Auto found nothing new.";
 
 /**
  * What the visually hidden live region tells a screen reader of a run, each once: that it started,

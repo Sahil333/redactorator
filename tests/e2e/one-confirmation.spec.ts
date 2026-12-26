@@ -44,7 +44,7 @@ import {
   writeStored,
   type PointBox,
 } from "./app";
-import { chooseProfile, everythingMarked, field, findingRows, findingsFile, findingsPanel, openWithModel, runAuto, runButton, section, stopButton } from "./auto";
+import { chooseProfile, nothingNewText, field, findingRows, findingsFile, findingsPanel, openWithModel, runAuto, runButton, section, stopButton } from "./auto";
 import { failWritesTo, fakeDetection, type DetectionWorkerScope, type FakeModelHit, type FakeModelPlan } from "./fakes";
 import { judge, regionOf, type Region } from "./oracle";
 import { wordPlaces } from "./places";
@@ -439,12 +439,35 @@ test("an empty Findings tab goes away once the run has ended, with a line that s
   await runAuto(page);
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /^Findings/ })).toHaveCount(0);
-  await expect(messageWith(page, everythingMarked)).toHaveCount(1);
+  await expect(messageWith(page, nothingNewText)).toHaveCount(1);
   await undoButton(page).click();
   await expect(finding(page, "Dana Whitlock")).toBeVisible();
 });
 
 test("Remove under Marks takes a value Auto found away for good: it is no finding again, also after a reload, until the next run; Undo brings the row back", async ({ page }) => {
+  await openLease(page);
+  await runAuto(page);
+  await rowBox(page, "Dana Whitlock").uncheck();
+  await runAuto(page);
+  await expect(row(page, "Dana Whitlock")).toContainText("1 place, left visible");
+  await expect(findingsPanel(page)).toHaveCount(0);
+
+  await removeMark(row(page, "Dana Whitlock"), /^Remove /);
+  await expect(row(page, "Dana Whitlock")).toHaveCount(0);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await undoButton(page).click();
+  await expect(row(page, "Dana Whitlock")).toContainText("left visible");
+  await page.getByRole("banner").getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(row(page, "Dana Whitlock")).toHaveCount(0);
+  await saved(page);
+  await page.reload();
+  await expect(row(page, "Hasan Rizvi")).toBeVisible();
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await runAuto(page);
+  await expect(finding(page, "Dana Whitlock")).toBeVisible();
+});
+
+test("Keep visible lists the value nowhere: no row under Marks, no finding, also after a reload and another run; Undo asks again, and the approved file shows it", async ({ page }) => {
   await openLease(page, { hits: leaseHits }, [lease, note]);
   await show(page, "will-note.pdf");
   await markWord(page, note, "Will");
@@ -456,33 +479,46 @@ test("Remove under Marks takes a value Auto found away for good: it is no findin
   await runAuto(page);
   await expect(findingRows(page)).toHaveCount(1);
   await tab(page, "Marks").click();
-  await proposalGate(page).getByRole("button", { name: /^Keep Will visible|^Keep visible/ }).first().click();
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(approveButton(page)).toBeEnabled();
-
-  await removeMark(row(page, "Will"), /^Remove /);
-  await expect(row(page, "Will")).toHaveCount(0);
-  await expect(findingsPanel(page)).toHaveCount(0);
-  // The other document's question is back, under Marks, where the user is.
-  await expect(proposalGate(page)).toContainText("11 places");
-  await undoButton(page).click();
-  await expect(row(page, "Will")).toContainText("left visible");
-  await expect(proposalGate(page)).toHaveCount(0);
-  // Undone too, Keep visible gives the finding back.
+  const isListedNowhere = async () => {
+    await expect(proposalGate(page)).toHaveCount(0);
+    await expect(findingsPanel(page)).toHaveCount(0);
+    await expect(marks(page)).toHaveCount(3);
+    await expect(row(page, "Will")).toHaveCount(0);
+    await expect(approveButton(page)).toBeEnabled();
+  };
+  await proposalGate(page).getByRole("button", { name: "Keep Will visible" }).click();
+  await isListedNowhere();
   await undoButton(page).click();
   await expect(finding(page, "Will")).toBeVisible();
-  const redo = page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
-  await redo.click();
-  await redo.click();
+  await tab(page, "Marks").click();
   await expect(proposalGate(page)).toContainText("11 places");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await page.getByRole("banner").getByRole("button", { name: "Redo", exact: true }).click();
+  await isListedNowhere();
+
   await saved(page);
   await page.reload();
   await show(page, "will-lease.pdf");
-  await expect(proposalGate(page)).toContainText("11 places");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await isListedNowhere();
   await runAuto(page);
-  await expect(finding(page, "Will")).toBeVisible();
+  await expect(messageWith(page, nothingNewText)).toHaveCount(1);
+  await isListedNowhere();
+  await approve(page, /3 values hidden/);
+  await expect(marks(page)).toHaveCount(3);
+  await lostOnly(lease, await downloadVersionFile(page), at(lease, "Flat 2", "Dana Whitlock", "Hasan Rizvi"));
+});
+
+test("a value kept visible is hidden at every place once it is marked by hand", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, lease, note);
+  await show(page, "will-note.pdf");
+  await markWord(page, note, "Will");
+  await approve(page, asks());
+  await show(page, "will-lease.pdf");
+  await proposalGate(page).getByRole("button", { name: "Keep Will visible" }).click();
+  await expect(proposalGate(page)).toHaveCount(0);
+  await markWord(page, lease, "Will");
+  await expect(row(page, "Will")).toContainText("11 places");
+  await lostOnly(lease, await approveAndDownload(page), at(lease, "Will", "will"));
 });
 
 test("a value marked by hand that Auto found too is not hidden once its row is removed: its value is in the approved file", async ({ page }) => {

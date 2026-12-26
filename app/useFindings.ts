@@ -8,7 +8,7 @@ import { mergeEnds, type Unmergeable } from "../engine/model/merges";
 import type { MarkType } from "../engine/model/markTypes";
 import type { DocumentId, ProjectDocument } from "../engine/model/project";
 import { numberedPlaces } from "./foundPlaces";
-import { errorText, everythingMarked, runAnnouncements, type Lock } from "./errors";
+import { errorText, nothingNewText, runAnnouncements, type Lock } from "./errors";
 import { plural } from "./marks";
 import { reviewLine, runLine, type Line } from "./RunNotices";
 import type { SelectedFinding, Selecting } from "./useSelected";
@@ -120,7 +120,7 @@ export interface Findings {
   readonly dropped: readonly DroppedNotice[];
   /** The open document's lines about each stage's last run that the message area shows. */
   readonly lines: readonly RunLine[];
-  /** The open document's last run ended with every value it found already in Marks, and no panel to say so; a new object for each. */
+  /** The open document's last run ended with nothing new to list, and no panel to say so; a new object for each. */
   readonly nothingNew: object | undefined;
   /** What a screen reader was last told of the project's run: that it started, or that it ended. */
   readonly announcement: string;
@@ -235,7 +235,7 @@ function sectionOf(stage: Stage, here: DocumentDetection): PanelSection {
 /** The rows of the panel, every section's in order. */
 const rowsOf = (here: DocumentDetection): Finding[] => stages.flatMap((stage) => rowsIn(stage, here));
 
-/** Whether a run that ended found only values already in Marks, and so shows no panel. */
+/** Whether a run that ended found nothing new to list, and so shows no panel. */
 const foundNothingNew = (ended: DocumentDetection | undefined): boolean => ended !== undefined && hasReview(ended) && !showsPanel(ended);
 
 /** What the screen reader is told as the run on `document` ends: how many findings wait; for a panel with a notice and no row, its lines about its stages and that all it found is marked; or that it finished, or nothing when the message area says how it ended. */
@@ -246,7 +246,7 @@ function finishedText(detection: SessionState["detection"], document: DocumentId
   if (ended !== undefined && showsPanel(ended)) {
     // The panel's lines, such as the pages not searched, are not read out there.
     const lines = sectionStages(ended).flatMap((stage) => sectionOf(stage, ended).notice?.text ?? []);
-    return [runAnnouncements.finished(0), ...lines, everythingMarked].join(" ");
+    return [runAnnouncements.finished(0), ...lines, nothingNewText].join(" ");
   }
   // An end with nothing to say clears the region, so it no longer says the run is going.
   return document === active && (messageLines(ended).length > 0 || foundNothingNew(ended)) ? "" : runAnnouncements.finished(0);
@@ -448,7 +448,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       sections,
       headed: sections.some(({ stage }) => stage === "model"),
       count: running ? `${rows} so far` : plural(rows, "finding"),
-      empty: running || rows > 0 ? undefined : everythingMarked,
+      empty: running || rows > 0 ? undefined : nothingNewText,
       review: reviewOf(document, shown),
     };
   }

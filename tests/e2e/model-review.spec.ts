@@ -10,7 +10,7 @@ import { keyOf } from "../../engine/model/match";
 import { approve, approveButton, documentId, firstProject, fixturePath, marks, notifications, oneWordPdf, openPdf, projectFile, saved, storedText } from "./app";
 import {
   chooseProfile,
-  everythingMarked,
+  nothingNewText,
   field,
   findingRows,
   findingsFile,
@@ -105,7 +105,7 @@ test("the values unticked in both sections are left visible by a second run, whi
   await sectionRows(page, "Patterns").getByRole("checkbox").uncheck();
   await sectionRows(page, "Model").filter({ hasText: "Reference" }).getByRole("checkbox").uncheck();
   await settle(page);
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect.poll(() => marksStored(page)).toBe(1);
   await expect(marks(page).filter({ hasText: "left visible" })).toHaveCount(2);
   expect(await storedOfFirst(page, "rejected")).toEqual([]);
@@ -160,11 +160,11 @@ test("a second run that finds the same shows both sections empty while it goes, 
   await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
   await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
   await expect(findingsPanel(page)).toContainText("0 so far");
-  await expect(findingsPanel(page)).not.toContainText(everythingMarked);
+  await expect(findingsPanel(page)).not.toContainText(nothingNewText);
   await model.release();
 
   await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(notifications(page).getByRole("listitem")).toHaveText([everythingMarked]);
+  await expect(notifications(page).getByRole("listitem")).toHaveText([nothingNewText]);
   // The message area reads out how the run ended, so the region does not say it too.
   expect((await said()).at(-1)).toBe("Auto is running on this document.");
   expect(await marksStored(page)).toBe(15);
@@ -178,7 +178,7 @@ test("a model that finds only what the patterns found has no review of its own, 
 
   await settle(page);
 
-  await expect(notifications(page).getByRole("listitem")).toHaveText([everythingMarked]);
+  await expect(notifications(page).getByRole("listitem")).toHaveText([nothingNewText]);
   await saved(page);
   const document = await documentId(page, firstProject, "auto-card.pdf");
   expect(await storedText(page, await findingsFile(page, document, "model.hits"))).toBeUndefined();

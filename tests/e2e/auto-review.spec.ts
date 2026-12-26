@@ -34,7 +34,7 @@ import {
   approvalLands,
   newVersion,
 } from "./app";
-import { chooseProfile, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, settle, throughSurface } from "./auto";
+import { chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, settle, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
@@ -186,7 +186,7 @@ test("approving with the findings open hides every place of each ticked value wi
   await newVersion(page);
 
   await runButton(page).click();
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(3);
 });
@@ -247,7 +247,7 @@ test("hits no regular expression made, with edges inside words, are listed under
   ]);
 });
 
-test("a value kept visible is listed with its place unticked, and a run does not offer it again (docs/designs/phased-workbench.md, section 3)", async ({ page }) => {
+test("a value kept visible gets no row, and a run does not offer it (docs/designs/phased-workbench.md, section 9)", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
   await copyFile(cardPdf, copy);
   await openApp(page);
@@ -258,13 +258,15 @@ test("a value kept visible is listed with its place unticked, and a run does not
   await approve(page, asks());
   await show(page, "auto-card.pdf");
   await proposalGate(page).getByRole("button", { name: `Keep ${card} visible` }).click();
-  await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card · 1 place, left visible`)]);
-  expect(await storedField(page, firstProject, "shown")).toEqual([]);
+  await expect(proposalGate(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(0);
+  expect(await storedField(page, firstProject, "shown")).toHaveLength(1);
 
   await runButton(page).click();
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect(findingsPanel(page)).toHaveCount(0);
-  expect(await storedField(page, firstProject, "visible")).toHaveLength(1);
+  await expect(marks(page)).toHaveCount(0);
+  expect(await storedField(page, firstProject, "visible")).toEqual([]);
 });
 
 // auto-pages.pdf's "Statement page 1" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
@@ -365,7 +367,7 @@ test("Hide of a value approved in another document that marks the only found val
 
   // Everything the next run finds is marked too.
   await runButton(page).click();
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveText([new RegExp(card)]);
   await approve(page, undefined);
@@ -488,7 +490,7 @@ test("approving with nothing ticked hides nothing and lists the value as left vi
 
   await newVersion(page);
   await runButton(page).click();
-  await expect(notifications(page)).toContainText(everythingMarked);
+  await expect(notifications(page)).toContainText(nothingNewText);
   await expect(marks(page)).toHaveText([/1 place, left visible/]);
 });
 
