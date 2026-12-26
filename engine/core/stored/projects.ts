@@ -45,7 +45,7 @@ import { sha256 } from "../hash";
 import type { Store } from "../../storage/store";
 import { parseHits, parseState, stateJson, type FindingsState } from "../formats/findings";
 import { everyFindingsFile, findingsFiles, modelFindingsFiles, readParsed, type FindingsFormat } from "./findings";
-import { modelHitsJson, parseModelHits } from "../formats/modelFindings";
+import { modelHitsJson, parseModelHits, type ModelHits } from "../formats/modelFindings";
 
 const SETTINGS_FILE = `${RECORDS_FOLDER}/settings.json`;
 /**
@@ -218,7 +218,14 @@ async function readWhole<T>(store: Store, path: string, parse: (text: string) =>
 }
 
 /** The user's changes in a stored review: none of another run's, so unticks never carry into a run the user didn't review. */
-const changesOf = (state: FindingsState | "damaged" | undefined, run: string): ReadonlyMap<string, FindingChange> => (typeof state === "object" && state.kind === "open" && state.run === run ? state.changes : new Map());
+const changesOf = (state: FindingsState | undefined, run: string): ReadonlyMap<string, FindingChange> => (state?.kind === "open" && state.run === run ? state.changes : new Map());
+
+/** A stage's stored findings, or "damaged" when its hits or its ticks can't be read: settled without its ticks, a review would hide its unticked values. */
+function stageOf(stage: Stage, hits: Pick<ModelHits, "run" | "hits"> & Partial<Pick<ModelHits, "owned">> | "damaged" | undefined, state: FindingsState | "damaged" | undefined): StageFindings | "damaged" | undefined {
+  if (hits === undefined) return undefined;
+  if (hits === "damaged" || state === "damaged") return "damaged";
+  return { stage, hits: hits.hits, changes: changesOf(state, hits.run), ...(hits.owned && { owned: hits.owned }) };
+}
 
 /**
  * `document` with its open findings settled, as an update to this build's reader takes the project
@@ -246,15 +253,13 @@ async function withFindingsSettled(
     readWhole(store, from.model.hits, parseModelHits),
     readWhole(store, from.model.state, parseState),
   ]);
-  if (hits === undefined && modelHits === undefined) return document;
   const into = { patterns: findingsFiles(own, document.id), model: modelFindingsFiles(own, document.id) };
   const dropped = (stage: Stage, reason: DroppedReason) => store.write(into[stage].state, stateJson({ kind: "dropped", reason }));
-  // A review whose ticks can't be read is not settled: its unticked values would be hidden.
   const open: StageFindings[] = [];
-  if (hits === "damaged" || (hits !== undefined && state === "damaged")) await dropped("patterns", "reader-changed");
-  else if (hits !== undefined) open.push({ stage: "patterns", hits: hits.hits, changes: changesOf(state, hits.run) });
-  if (modelHits === "damaged" || (modelHits !== undefined && modelState === "damaged")) await dropped("model", "reader-changed");
-  else if (modelHits !== undefined) open.push({ stage: "model", hits: modelHits.hits, changes: changesOf(modelState, modelHits.run), owned: modelHits.owned });
+  for (const [stage, found] of [["patterns", stageOf("patterns", hits, state)], ["model", stageOf("model", modelHits, modelState)]] as const) {
+    if (found === "damaged") await dropped(stage, "reader-changed");
+    else if (found !== undefined) open.push(found);
+  }
   if (open.length === 0) return document;
   const texts = await read();
   if (texts === undefined) {
@@ -266,7 +271,9 @@ async function withFindingsSettled(
   const lost = new Set([...document.marks, ...document.visible].filter(isLost).map(({ id }) => id));
   const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, shown: document.shown, rejected: document.rejected, lost, asked: askedHere(project, document) });
   for (const stage of settled.unreadable) await dropped(stage, "text-changed");
-  if (typeof modelHits === "object" && modelHits.ended === undefined && open.some(({ stage }) => stage === "model") && !settled.unreadable.includes("model")) await store.write(into.model.hits, modelHitsJson({ ...modelHits, hits: [] }));
+  const settles = new Set(open.map(({ stage }) => stage));
+  const isCutOff = typeof modelHits === "object" && modelHits.ended === undefined;
+  if (isCutOff && settles.has("model") && !settled.unreadable.includes("model")) await store.write(into.model.hits, modelHitsJson({ ...modelHits, hits: [] }));
   if (settled.marks.length + settled.visible.length + settled.rejected.length === 0) return document;
   return withSettled(withDraft(document), settled);
 }
