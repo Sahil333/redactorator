@@ -71,7 +71,7 @@ describe("the output", () => {
   });
 
   test("is out of date once a tick, or the undo of one, or the end of a stage changed what the findings hide, and not for a page read", () => {
-    const opened = { type: "findingsOpened", document: shown.id, stage: "model", run: "r", hits: [], pages: new Map(), text: { pages: [], others: () => [] }, notSearched: [], changes: new Map(), findings: [] } as const;
+    const opened = { type: "findingsOpened", document: shown.id, stage: "model", run: "r", hits: [], text: { pages: [], chars: new Map(), others: () => [] }, notSearched: [], changes: new Map(), findings: [] } as const;
     const ticked: SessionChange = { type: "findingChanged", document: shown.id, changed: [{ stage: "model", keys: ["jane"], change: { ticked: false } }], step: { kind: "review", change: "unticked", key: "jane", text: "Jane" } };
     const readOn: SessionChange[] = [...showing, opened, opened];
     expect(after(project, readOn).output).toBe(handle);

@@ -407,7 +407,7 @@ function movedBy({ found, others }: Stands, move: EdgeMove, key: string, search:
   const steps = followed(first, fresh);
   const foundNow = steps.slice(0, found.length);
   const othersNow = steps.slice(found.length);
-  const isBack = (joinedFrom: ReadonlySet<string> | undefined) => joinedFrom !== undefined && (now.has(key) || !now.isDisjointFrom(joinedFrom));
+  const isBack = (joinedFrom: ReadonlySet<string> | undefined) => joinedFrom !== undefined && (now.has(key) || [...now].some((value) => joinedFrom.has(value)));
   const stays = ({ isMoved, joinedFrom, place, span }: Stepped) => isMoved || !isBack(joinedFrom) || place.start !== span.start || place.end !== span.end;
   const reads = new Set([...foundNow, ...othersNow.filter(stays)].map(({ span }) => span.key));
   const kept = othersNow.filter((each) => stays(each) || reads.has(each.span.key));

@@ -439,6 +439,7 @@ test("a press that slides off Run Auto drops the card's changed boxes: Run Auto 
 
   await runButton(page).focus();
   await page.keyboard.press("Enter");
+  await saved(page);
   const runFile = await findingsFile(page, await documentId(page, firstProject, "will-lease.pdf"), "run");
   await expect.poll(async () => field(await storedJson(page, runFile), "profile")).toEqual({ countries: ["in"], industries: ["finance", "legal"] });
 });
