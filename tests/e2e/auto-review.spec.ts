@@ -249,7 +249,7 @@ test("hits no regular expression made, with edges inside words, are listed under
   ]);
 });
 
-test("a value kept visible gets no row, and a run does not offer it (docs/designs/phased-workbench.md, section 9)", async ({ page }) => {
+test("a value kept visible gets no row, and a run after that lists it unticked, which the gate does not ask about again (docs/designs/phased-workbench.md, section 9)", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
   await copyFile(cardPdf, copy);
   await openApp(page);
@@ -265,10 +265,14 @@ test("a value kept visible gets no row, and a run does not offer it (docs/design
   expect(await storedField(page, firstProject, "shown")).toHaveLength(1);
 
   await runButton(page).click();
-  await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingRows(page)).toHaveCount(0);
-  await expect(marks(page)).toHaveCount(0);
-  expect(await storedField(page, firstProject, "visible")).toEqual([]);
+  await expect(rowOf(page, card)).toContainText("left visible");
+  await expect(rowOf(page, card).getByRole("checkbox").first()).not.toBeChecked();
+  await expect(proposalGate(page)).toHaveCount(0);
+  await expect(approveButton(page)).toBeEnabled();
+  // Ticked, it is hidden, and no longer kept visible.
+  await rowOf(page, card).getByRole("checkbox").first().check();
+  await approve(page, /1 value hidden/);
+  expect(await storedField(page, firstProject, "shown")).toEqual([]);
 });
 
 // auto-pages.pdf's "Statement page 1" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.

@@ -69,7 +69,7 @@ type MarkStep = EditStep | ProposalStep;
 const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(project).find((each) => each.id === id);
 
 /** What a step on `mark`'s value says of it: the value, unless it is a box, and the mark. */
-const named = ({ id, target }: Mark): Pick<EditStep, "kind" | "text" | "mark"> => ({ kind: "edit", mark: id, ...(target.kind === "text" && { text: target.text }) });
+const named = (mark: Mark): Pick<EditStep, "kind" | "text" | "key" | "mark"> => ({ kind: "edit", mark: mark.id, ...(mark.target.kind === "text" && { text: mark.target.text, key: itemKey(mark) }) });
 
 /** The first place, in page order, hidden or left visible, of the item in `document` that `isOne` tells one of. */
 function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => boolean): Mark | undefined {

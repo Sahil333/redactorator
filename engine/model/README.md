@@ -449,7 +449,7 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   is still proposed; an empty list, as an earlier build can leave, is proposed
   to every document (docs/designs/phased-workbench.md, sections 1 and 9). A
   document's `shown` holds the keys it keeps visible: answered Keep visible at
-  the gate, with no row there; the resolver offers none of them. A document's
+  the gate, with no row there; a run lists them unticked (`settle.ts:resolvedAgainst`). A document's
   optional `format` is that of the image file it was made from; absent, it is
   a PDF. The image is wrapped as a one-page PDF, and its cleaned file is
   written in this format (T38, T39).
@@ -605,6 +605,10 @@ the API, the Session's changes and the app share.
   pages. A line end keeps the digits on either side apart
   (`match.ts:findAll`, `match.ts:joinerUnits`). `findAnywhere` drops only the
   word boundaries; spreading never uses it (`match.ts:placesOf`).
+- A value selected by hand from inside a word is cut at that end (`selection.ts:selectedTarget`,
+  `match.ts:cutAt`). The mark's target says so (`cut`), and so does its key, with a "*" at the cut end
+  (`cutKey`): the key is another value's than the whole word's, and `findAll` checks no boundary there.
+  Every place it spreads to has the same `cut` (`spread.ts:textTargetAt`).
 - A box is anchored to an image only when at least half of the box's area lies
   on that image (`images.ts:anchorOf`). An image counts as a copy of the anchor's
   image when two conditions hold (`images.ts:isCopy`):

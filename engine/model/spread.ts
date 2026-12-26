@@ -3,6 +3,7 @@
 // project. Pure functions over the project, the documents' stored readings and where the engine
 // found each value in their text. Approving changes no other document: its values are proposed
 // there (docs/designs/phased-workbench.md, sections 1 and 9).
+import { cutOf } from "./match";
 import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
@@ -37,12 +38,13 @@ interface ImagePlace {
 
 type Place = TextPlace | ImagePlace;
 
-/** The target of a text place: its range of the page, with the boxes and letters there; undefined when that range has no boxes. */
-export function textTargetAt(text: PageText, { page, start, end }: Pick<TextPlace, "page" | "start" | "end">): TextTarget | undefined {
+/** The target of a text place: its range of the page, with the boxes and letters there, cut as its key says; undefined when that range has no boxes. */
+export function textTargetAt(text: PageText, { page, start, end, key }: Pick<TextPlace, "page" | "start" | "end" | "key">): TextTarget | undefined {
   const [first, ...rest] = rangeBoxes(text, start, end);
   if (first === undefined) return undefined;
   const letters = rangeText(text, start, end);
-  return { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [first, ...rest], text: letters }] };
+  const cut = cutOf(key);
+  return { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [first, ...rest], text: letters }], ...(cut && { cut }) };
 }
 
 /** The target of a place: of a text place, its range on its page; of a part of an image, its box there. */

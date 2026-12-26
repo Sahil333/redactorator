@@ -1,6 +1,7 @@
 // The stored formats: a project's `project.json`, the text of each of its documents, and the
 // app's `settings.json`. All are read from storage the user's browser keeps across app
 // versions, so each carries a version and is checked whole when read.
+import { cuts } from "../../model/match";
 import { countries, industries, runEndings, stages, type Profile } from "../../model/detection";
 import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
 import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
@@ -54,7 +55,7 @@ const PROJECT_VERSION = 3;
 // section 10): a document's draft, visible places and versions, a mark's source, reach and merge, a
 // removed file's last version, the reader tag it was last written with, and the `project.json` it
 // was taken over from. From slice 6 it may carry the project's own choice for the model (`model`,
-// beside `profile`) and a draft whose Auto was skipped (`skipped`), which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
+// beside `profile`), a draft whose Auto was skipped (`skipped`) and a mark's ends inside a word (`cut`), which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
 export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -111,7 +112,9 @@ function parseTarget(value: unknown): MarkTarget | undefined {
     return box && anchor && isPageIndex(value.page) ? { kind: "box", page: value.page, box, ...anchor } : undefined;
   }
   const [first, ...rest] = parseAll(value.pieces, parsePiece) ?? [];
-  return value.kind === "text" && isText(value.text) && first ? { kind: "text", text: value.text, pieces: [first, ...rest] } : undefined;
+  const cut = value.cut === undefined ? undefined : oneOf(cuts, value.cut);
+  if (value.cut !== undefined && cut === undefined) return undefined;
+  return value.kind === "text" && isText(value.text) && first ? { kind: "text", text: value.text, pieces: [first, ...rest], ...(cut && { cut }) } : undefined;
 }
 
 /** A mark's source, reach and merge, each when given; undefined when one is not what it should be. */

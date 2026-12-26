@@ -11,7 +11,7 @@ import { stages, type Stage } from "../../model/detection";
 import { stageSources } from "../../model/settle";
 import { everyDocument, pending, type DocumentId, type HeldFile, type Project, type Settings } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
-import { textTarget, type TextPieceRange, type Texts } from "../../model/selection";
+import { selectedTarget, textTarget, type TextPieceRange, type Texts } from "../../model/selection";
 import type { Store } from "../../storage/store";
 import type { DetectionClient } from "../detect-client/client";
 import type { ModelClient } from "../detect-client/modelClient";
@@ -98,9 +98,9 @@ function fits(texts: Texts, { page, start, end }: TextPieceRange): boolean {
   return text === undefined || (Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= text.chars.length);
 }
 
-/** A new mark's target on the open document: the text of the pieces, worked out from the page texts the Session holds, or a box. */
-function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput): MarkTarget | "page-text-missing" | "empty-target" | "empty-box" {
-  if (input.kind === "text") return input.pieces.every((piece) => fits(texts, piece)) ? textTarget(texts, input.pieces) : "empty-target";
+/** A new mark's target on the open document: the text of the pieces as `asText` works it out from the page texts the Session holds, or a box. */
+function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput, asText = selectedTarget): MarkTarget | "page-text-missing" | "empty-target" | "empty-box" {
+  if (input.kind === "text") return input.pieces.every((piece) => fits(texts, piece)) ? asText(texts, input.pieces) : "empty-target";
   const { page, box } = input;
   const onPage = handle.pages.some(({ index }) => index === page);
   return onPage && box.x1 > box.x0 && box.y1 > box.y0 ? { kind: "box", page, box } : "empty-box";
@@ -256,7 +256,7 @@ export function openSession(
       ended?.resolve();
     },
   };
-  const proposals = searcherOf({ source, view, allowed, dispatch, change });
+  const proposals = searcherOf({ source, view, allowed, dispatch, change, onKept: (document, keys) => findings.keptVisible(document, keys) });
   const approval = approvalOf({ source, codec: host.codec, view, allowed, dispatch, change, searched: proposals.record, unreadable: (document, stages) => findings.unreadable(document, stages), commit: saving.commit, file: saving.file, build: host.build });
   const versions = versionsOf({
     source,
@@ -313,14 +313,14 @@ export function openSession(
    * left visible, and only when its value was not listed before. "Here" on a place a mark already
    * hides changes nothing, and gives that mark.
    */
-  function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[], reach: RowReach): Result<Mark["id"]> {
+  function addMarks(handle: DocumentHandle, type: MarkType, targets: readonly TargetInput[], reach: RowReach, asText = selectedTarget): Result<Mark["id"]> {
     const at = allowed("add", handle.document);
     if (!at.ok) return at;
     const { viewer, record } = at.value.parts;
     if (viewer.handle !== handle) return staleHandle;
     const built: MarkTarget[] = [];
     for (const target of targets) {
-      const one = targetOf(viewer.texts, handle, target);
+      const one = targetOf(viewer.texts, handle, target, asText);
       if (typeof one === "string") return { ok: false, error: { code: one } };
       built.push(one);
     }
@@ -377,7 +377,7 @@ export function openSession(
     change({ type: direction, document });
     const { tag, isBoth } = next;
     if (isBoth === true) findings.step(document, direction);
-    else if (tag.kind === "edit" && tag.change === "removed" && tag.text !== undefined) findings.removalStepped(document, keyOf(tag.text), direction);
+    else if (tag.kind === "edit" && tag.change === "removed" && tag.key !== undefined) findings.removalStepped(document, tag.key, direction);
     return done;
   };
 
@@ -389,7 +389,8 @@ export function openSession(
         return added.ok ? { ok: true, value: { markId: added.value } } : added;
       },
       addAll({ handle, type, targets }) {
-        const added = addMarks(handle, type, targets, "every");
+        // What the search bar found, inside words too, is one value, however each place is cut.
+        const added = addMarks(handle, type, targets, "every", textTarget);
         return added.ok ? { ok: true, value: { marks: targets.length } } : added;
       },
       setHidden(document, places, hidden) {

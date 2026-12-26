@@ -410,7 +410,7 @@ document, so a tick, an approval or a second run moves none.
     finding.
 
 **What a run may offer is judged by place.** A finding's place that is already in `marks` or `visible` for its
-value is not offered again, nor is a value kept visible at the gate (`shown`). A place it finds that is in neither joins its row, ticked when the row reaches
+value is not offered again. A value kept visible at the gate (`shown`) is offered, unticked (section 9). A place it finds that is in neither joins its row, ticked when the row reaches
 every place and has a ticked place, and unticked otherwise, so a value unticked whole is never hidden again
 by itself.
 
@@ -678,8 +678,9 @@ image shows its picture.
 
 *   **Hide** ticks every place, with the source `project`. In Approved it starts a draft.
 *   **Keep visible** makes no row (owner, 26 December 2026, after trying slice 5): the value's key joins
-    `shown`. An unticked finding of the value goes, and a later run does not offer it. Undo asks again, and
-    marking the value by hand hides it. A value that has a row here already gets its other places there,
+    `shown`. An unticked finding of the value goes with the answer. The next run lists the value again,
+    unticked, under Pattern or Model, and the gate does not ask again (owner, 26 December 2026, after trying
+    slice 6); ticking it hides it. Undo asks again, and marking the value by hand hides it. A value that has a row here already gets its other places there,
     unticked.
 *   **Hide all** answers all that are listed. Each answer is one step of undo in a draft.
 *   A value this document already marks in another type is listed in that type, and Hide hides its other
@@ -1287,6 +1288,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the review of slice 5 (26 December 2026) | The gate knows about findings: a ticked one answers, an unticked one does not. A second run settles, saves, deletes and starts, in that order. Cancel in the approval's dialog changes nothing. The preview has a count of its own and can be used while Auto runs. An empty Findings tab goes away. The box above the list is how the user says "none of what Auto found". A lost mark whose text a ticked finding marks again holds nothing back. A notice for dropped findings names no value |
 
 | After the prototype of slice 6 (26 December 2026) | One panel, "Values". The line at the top of the list as it scrolls. "New" on the row, which leads its type and its section, and no group. Why Auto found a value on the selected row only. Remove in every row's menu. The approved list by type alone. The band's buttons right after the steps, and "Run Auto" until Auto has run. The gate as a first run ends. One button and one card for what Auto looks for, kept at four levels |
+| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green, Hide the accent blue. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. The colours of the other dark buttons are still to be chosen, from a prototype |
 | Settled with slice 6, by its planning session, for the owner to object to | The gate comes into view unless the user types or drags. "14 values, 3 new". "Auto skipped". No "to check" at Auto. The cross on every place. "New" only for what a run found. A row keeps its section. One red for every box. One line at 1280 pixels |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":

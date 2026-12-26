@@ -5,10 +5,10 @@ import { rangeBoxes, sharesColumns, wordAt } from "../engine/model/pageText";
 import {
   lines,
   pageText,
+  selectedTarget,
   selectionPieces,
   shown,
   sorted,
-  textTarget,
   type Position,
   type Run,
   type Selection,
@@ -30,7 +30,7 @@ export function missingPages(selection: Selection, texts: Texts): PageIndex[] {
 /** The selection as a text mark: one piece per page. Undefined when it holds no text, or a page's text is missing. */
 export function selectionTarget(selection: Selection, texts: Texts): TextTarget | undefined {
   const pieces = selectionPieces(texts, ...sorted(selection));
-  const target = typeof pieces === "string" ? pieces : textTarget(texts, pieces);
+  const target = typeof pieces === "string" ? pieces : selectedTarget(texts, pieces);
   return typeof target === "string" ? undefined : target;
 }
 

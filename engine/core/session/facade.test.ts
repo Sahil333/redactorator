@@ -554,6 +554,29 @@ describe("Auto mode", () => {
     expect(widened.listed().map(([key]) => key)).toEqual(["dana whitlock"]);
   });
 
+  /** The ranges a drag over "Kulkar" in the "Kulkarni" that starts at `start` selects. */
+  const partOf = (start: number) => [start, start + 6] as const;
+
+  test("part of a word marked by hand and the same letters as a word are two values: removing one, undone and redone, leaves the other", async () => {
+    const { session, id, mark, listed, hidden } = await reviewOf("Kulkarni met Kulkar and Kulkarni", ["Kulkar", 13]);
+    expect(mark(...partOf(0), "person", "here").ok).toBe(true);
+    expect(session.review.remove(id, "kulkar*")).toEqual({ ok: true, value: undefined });
+    session.history.undo(id);
+    expect(hidden().map(([start]) => start)).toEqual([0, 13]);
+    session.history.redo(id);
+    expect(listed()).toEqual([["kulkar", [13]]]);
+    expect(hidden().map(([start]) => start)).toEqual([13]);
+  });
+
+  test("a lost mark on part of a word still holds an approval back when the same letters are marked as a word", async () => {
+    const { session, id, mark, land, parts } = await reviewOf("Kulkarni met Kulkar and more", ["Kulkar", 13]);
+    mark(...partOf(0), "person", "here");
+    const [lost] = parts().record.present.project.documents[0]?.marks ?? [];
+    if (lost === undefined) throw new Error("No mark");
+    land({ type: "documentPrepared", document: id, removed: [], lost: [lost.id] });
+    expect(await session.approval.plan(id)).toMatchObject({ ok: false, error: { code: "mark-lost" } });
+  });
+
   test("a value removed twice before its review opens stays removed until both are undone", async () => {
     const { session, id, land, parts, ended } = await autoSession({ lines: ["Dana met Dana", "more"], answer: (at) => (at === 0 ? [hit("Dana", 0), hit("Dana", 9)] : "hang") });
     const handle: DocumentHandle = { document: id, pages: [page] };

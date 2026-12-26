@@ -220,9 +220,10 @@ export type ReviewStep =
  * how far its row reaches, every place ticking them all; or ticked or unticked every row of the list,
  * open findings among them. `text` is the value, absent
  * for a box; `mark` the id of the first of the marks made, of the first place ticked or unticked,
- * or of the value's places in page order.
+ * or of the value's places in page order. `key` names the value's row, as `text` alone does not: part of a word
+ * selected by hand is another value than the same letters as a word.
  */
-export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly mark: number } & (
+export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly key?: string; readonly mark: number } & (
   | { readonly change: "marked"; readonly marks: number }
   | { readonly change: "removed" | "type" }
   | { readonly change: "ticked" | "unticked" }

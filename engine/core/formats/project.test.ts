@@ -316,6 +316,11 @@ describe("text pieces", () => {
     const project = taken(withPieces({ page: 0, start: 5, end: 9, boxes: [box], text: "Jane" }));
     expect(pieceOf(project)).toMatchObject({ pieces: [{ text: "Jane" }] });
     expect(again(project)).toEqual(project);
+    const [document] = project.documents;
+    const [mark] = document?.marks ?? [];
+    if (document === undefined || mark?.target.kind !== "text") throw new Error("No mark");
+    const cut: Project = { ...project, documents: [{ ...document, marks: [{ ...mark, target: { ...mark.target, cut: "end" } }] }] };
+    expect(again(cut)).toEqual(cut);
   });
 
   test("takes an approved document over as a first draft, and says one was approved", () => {

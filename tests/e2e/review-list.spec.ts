@@ -37,6 +37,7 @@ import {
   writeStored,
   changeType,
   toScreen,
+  review,
 } from "./app";
 import { chooseProfile, field, findingRows, findingsFile, openProfileChooser, openWithModel, preparedHits, profileChooser, profileEntry, runAuto, runButton, section, sectionHeader, sectionHeaders, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope, type FakeModelHit, type FakeModelPlan } from "./fakes";
@@ -518,6 +519,33 @@ test("undo and redo select the row their step is on, and open its group when it 
   await expect(row(page, "Hasan Rizvi")).toHaveCount(0);
   await page.getByRole("banner").getByRole("button", { name: "Redo", exact: true }).click();
   await expect(names(selected)).toHaveText("Hasan Rizvi");
+});
+
+test("part of a word selected by hand is hidden in every word that holds it so, here at once and in another document from its gate", async ({ page }) => {
+  const [ageLease, invoice] = [fixturePath("fixtures/age-lease.pdf"), fixturePath("fixtures/age-invoice.pdf")];
+  const parts = (file: string) => wordPlaces(file, "Whitl", true);
+  const [first] = parts(ageLease);
+  if (first === undefined) throw new Error("No Whitlock");
+  await openApp(page);
+  await openPdf(page, ageLease, invoice);
+  await show(page, "age-lease.pdf");
+  await selectText(page, first.page, first.box);
+  await expect(page.getByRole("button", { name: /^All 2 places/ }).or(page.getByRole("radio", { name: /All 2 places/ })).first()).toBeVisible();
+  await pickType(page, "Person");
+  await expect(row(page, "Whitl")).toContainText("2 places");
+  const regions = (file: string) => parts(file).map(({ page: number, box }) => regionOf(box, number));
+  await approve(page, /1 other document|will need checking/);
+  await lostOnly(ageLease, await downloadVersionFile(page), regions(ageLease));
+
+  await review(page, "age-invoice.pdf");
+  await expect(proposalGate(page).getByRole("listitem")).toContainText("Whitl");
+  await proposalGate(page).getByRole("button", { name: "Hide Whitl" }).click();
+  await expect(row(page, "Whitl")).toContainText("1 place");
+  await saved(page);
+  await page.reload();
+  await show(page, "age-invoice.pdf");
+  await approve(page, undefined);
+  await lostOnly(invoice, await downloadVersionFile(page), regions(invoice));
 });
 
 /** The middle of the first place of `text` in `file`, on the screen. */

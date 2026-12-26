@@ -462,7 +462,7 @@ test("Remove under Marks takes a value Auto found away for good: it is no findin
   await expect(finding(page, "Dana Whitlock")).toBeVisible();
 });
 
-test("Keep visible lists the value nowhere: no row under Marks, no finding, also after a reload and another run; Undo asks again, and the approved file shows it", async ({ page }) => {
+test("Keep visible takes the value off the list, also after a reload; Undo asks again; the next run lists it unticked, and the approved file shows it", async ({ page }) => {
   await openLease(page, { hits: leaseHits }, [lease, note]);
   await show(page, "will-note.pdf");
   await markWord(page, note, "Will");
@@ -493,10 +493,11 @@ test("Keep visible lists the value nowhere: no row under Marks, no finding, also
   await show(page, "will-lease.pdf");
   await isListedNowhere();
   await runAuto(page);
-  await expect(messageWith(page, nothingNewText)).toHaveCount(1);
-  await isListedNowhere();
+  await expect(finding(page, "Will")).toContainText("left visible");
+  await expect(rowBox(page, "Will")).not.toBeChecked();
+  await expect(proposalGate(page)).toHaveCount(0);
   await approve(page, /3 values hidden/);
-  await expect(marks(page)).toHaveCount(3);
+  await expect(marks(page)).toHaveCount(4);
   await lostOnly(lease, await downloadVersionFile(page), at(lease, "Flat 2", "Dana Whitlock", "Hasan Rizvi"));
 });
 

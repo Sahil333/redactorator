@@ -104,6 +104,11 @@ export interface FindingsReview {
    * other half of the step that removing its marks just made. Whether a review was open to change.
    */
   removeRow(document: DocumentId, key: string, isHalf: boolean): boolean;
+  /**
+   * The values `keys` were just kept visible at the gate, which makes no row: those the open reviews
+   * have leave them, in that same step of undo, and the next run lists them again, unticked.
+   */
+  keptVisible(document: DocumentId, keys: readonly string[]): void;
   /** The removal of a row's marks alone, with no review open, was undone or redone: a review open since follows it. */
   removalStepped(document: DocumentId, key: string, direction: "undo" | "redo"): void;
   /** Undoes, or redoes, the next step of the document's open findings reviews, which has to be there, then resolves and stores each of them again. */
@@ -507,6 +512,21 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     resolveAndStore(document, stages);
   }
 
+  /** Removes the row `key` (`FindingsReview.removeRow`); `join` as in `SessionChange`. */
+  function removeRow(document: DocumentId, key: string, { isHalf, join }: { readonly isHalf: boolean; readonly join?: string }): boolean {
+    const now = view();
+    const open = now === undefined ? [] : openOn(now, document);
+    const row = open.flatMap(({ review }) => review.findings).find((finding) => finding.key === key);
+    if (!isHalf && row === undefined) return false;
+    const values = valuesOfRow(document, key);
+    removedInRun.set(document, [...(removedInRun.get(document) ?? []), { key, values }]);
+    if (open.length === 0) return false;
+    const changed = open.flatMap(({ stage, review }) => [...removals(review, key, values)].map(([of, made]) => ({ stage, keys: [of], change: made })));
+    dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: "removed", key, text: row?.text ?? key }, isHalf, ...(join !== undefined && { join }) });
+    resolveAndStore(document, stages);
+    return true;
+  }
+
   return {
     setPlaces(document, stage, key, places, ticked) {
       return changing(document, stage, key, ({ finding, open }) => {
@@ -573,19 +593,12 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       resolveAndStore(document, [...new Set(changed.map(({ stage }) => stage))]);
       return true;
     },
-    removeRow(document, key, isHalf) {
-      const now = view();
-      const open = now === undefined ? [] : openOn(now, document);
-      const row = open.flatMap(({ review }) => review.findings).find((finding) => finding.key === key);
-      if (!isHalf && row === undefined) return false;
-      const values = valuesOfRow(document, key);
-      removedInRun.set(document, [...(removedInRun.get(document) ?? []), { key, values }]);
-      if (open.length === 0) return false;
-      const changed = open.flatMap(({ stage, review }) => [...removals(review, key, values)].map(([of, made]) => ({ stage, keys: [of], change: made })));
-      dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: "removed", key, text: row?.text ?? key }, isHalf });
-      resolveAndStore(document, stages);
-      return true;
+    keptVisible(document, keys) {
+      const listed = new Set(Object.values(view()?.parts.findings.present.get(document) ?? {}).flatMap(({ findings }) => findings.map(({ key }) => key)));
+      // Several values answered at once are one step.
+      for (const key of keys) if (listed.has(key)) removeRow(document, key, { isHalf: true, join: "kept" });
     },
+    removeRow: (document, key, isHalf) => removeRow(document, key, { isHalf }),
     removalStepped: (document, key, direction) => stepRemoval(document, { key, values: valuesOfRow(document, key) }, direction, {}),
     step(document, direction) {
       const at = allowed("reviewHistory", document);

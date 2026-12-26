@@ -1,7 +1,7 @@
 import type { Edit } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { imageKey, type ImageAnchor } from "./images";
-import { keyOf } from "./match";
+import { cutKey, keyOf, type Cut } from "./match";
 import { markTypeLabel, type MarkType } from "./markTypes";
 
 /**
@@ -24,7 +24,13 @@ export interface TextPiece {
  * its document is approved, or when it was spread there.
  */
 export type MarkTarget =
-  | { readonly kind: "text"; readonly text: string; readonly pieces: readonly [TextPiece, ...TextPiece[]] }
+  | {
+      readonly kind: "text";
+      readonly text: string;
+      readonly pieces: readonly [TextPiece, ...TextPiece[]];
+      /** Which ends of a value selected by hand lie inside a word: it is then found inside words there, in every place of its row. */
+      readonly cut?: Cut;
+    }
   | { readonly kind: "box"; readonly page: PageIndex; readonly box: Box; readonly image?: ImageAnchor };
 
 export type TextTarget = Extract<MarkTarget, { kind: "text" }>;
@@ -61,7 +67,7 @@ const textKeys = new WeakMap<TextTarget, string>();
 function textKey(target: TextTarget): string {
   const known = textKeys.get(target);
   if (known !== undefined) return known;
-  const key = keyOf(target.text);
+  const key = cutKey(keyOf(target.text), target.cut);
   textKeys.set(target, key);
   return key;
 }
@@ -136,11 +142,11 @@ export function toEdits(mark: Mark): Edit[] {
   return target.pieces.map(({ page, start, end, text }) => ({ kind: "text", page, start, end, text, label }));
 }
 
-/** The lost marks a new text mark stands for: the same letters, on a page they share (CUJ 7). */
+/** The lost marks a new text mark stands for: the same letters, cut from their word alike, on a page they share (CUJ 7). */
 export function markedAgain(lost: readonly Mark[], target: MarkTarget): Mark["id"][] {
   if (target.kind !== "text") return [];
   const pages = new Set(markPages(target));
   return lost
-    .filter(({ target: was }) => was.kind === "text" && was.text === target.text && markPages(was).some((page) => pages.has(page)))
+    .filter(({ target: was }) => was.kind === "text" && was.text === target.text && was.cut === target.cut && markPages(was).some((page) => pages.has(page)))
     .map(({ id }) => id);
 }

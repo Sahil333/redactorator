@@ -181,12 +181,12 @@ describe("settle", () => {
     expect([hand.rejected, approvedText(will, [markOf(will, 1, "Will", 0)], hand.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask Will. It will do."]]);
   });
 
-  test("a value kept visible at the gate settles nothing; a row whose moved edges make it another value, or that value, still does", () => {
+  test("a value kept visible at the gate starts unticked, and is left visible; a row whose moved edges make it another value, or that value, still does", () => {
     const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
     const shown = ["dana whitlock"];
-    const nothing = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { ticked: false } })], { shown });
-    expect(nothing).toMatchObject({ marks: [], visible: [], rejected: [] });
-    const narrowed = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }] } })], { shown });
+    const nothing = settled(texts, [stage([hitOf(texts, "Dana Whitlock")])], { shown });
+    expect([nothing.marks, said(nothing.visible), nothing.rejected]).toEqual([[], saidOf(texts, "Dana Whitlock", 0), []]);
+    const narrowed = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { ticked: true, moves: [{ edge: "start", removes: "dana " }] } })], { shown });
     expect(said(narrowed.marks)).toEqual(saidOf(texts, "Whitlock", 0, 1));
     const widened = settled(texts, [stage([hitOf(texts, "Whitlock", 0)], { whitlock: { moves: [{ edge: "start", adds: "dana " }] } })], { shown });
     expect(said(widened.marks)).toEqual(saidOf(texts, "Dana Whitlock", 0));

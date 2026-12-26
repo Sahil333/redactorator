@@ -42,6 +42,12 @@ documents only, a change for the owner to make in the live documents.
 *   **By approval's rules, unchanged:** whole words, ignoring case, spaces,
     line ends and the dashes and dots inside a number; never across a page.
     Marking "Roe" marks the "Roe" of "Jane Roe" and leaves "Monroe".
+*   **But part of a word, selected by hand** (owner, 26 December 2026), is
+    found inside words at the end cut there: "Kulkar" selected in
+    "Kulkarni" is hidden in every "Kulkarni", and "Roe" selected in
+    "Monroe" in every word that ends so. It is another value than the
+    whole word "Roe". The other documents are asked about it by the same
+    rule. "Only this" still hides the one place.
 *   **A place already held** by a mark of the same value gets no new mark. A
     place inside a wider mark of another value gets a mark of its own, as at
     approval (owner, 2026-12-22, Mark all's spread included), so the value
