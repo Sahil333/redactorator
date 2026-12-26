@@ -9,7 +9,7 @@ import { approval, type ApprovalPart } from "./approval";
 import { detection, firstDetection, type DetectionPart } from "./detection";
 import { documents, firstDocuments, type DocumentsPart } from "./documents";
 import { findings, firstFindings, reviewKeeping, type FindingsPart } from "./findings";
-import { history, withNoHistory, withoutRedo, type HistoryPart, type Keeping } from "./history";
+import { history, withNoHistory, withoutRedo, withWholeSteps, type HistoryPart, type Keeping } from "./history";
 import { answerKind, firstMarks, marks, type MarksPart } from "./marks";
 import { firstOperation, operation, type OperationPart } from "./operation";
 import { firstOcr, ocr, type OcrPart } from "./ocr";
@@ -165,13 +165,16 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
 const marksHistory = history(marks, marksKeeping);
 const reviewHistory = history(findings, reviewKeeping);
 
-/** The marks, the findings reviews and the order of their steps after `change`: a new step in either history clears what could be redone in both. */
+/** The marks, the findings reviews and the order of their steps after `change`: a new step in either history clears what could be redone in both, and no half of a step is left alone. */
 function histories({ record, findings, undoOrder: order }: SessionParts, change: SessionChange): Pick<SessionParts, "record" | "findings" | "undoOrder"> {
   const marked = marksHistory(record, change, order.counter);
   const reviewing = reviewHistory(findings, change, order.counter);
+  const marks = reviewing.step?.isNew ? withoutRedo(marked.part, reviewing.step.document) : marked.part;
+  const reviews = marked.step?.isNew ? withoutRedo(reviewing.part, marked.step.document) : reviewing.part;
+  const [wholeMarks, wholeReviews] = "document" in change ? withWholeSteps(marks, reviews, findings, change.document) : [marks, reviews];
   return {
-    record: reviewing.step?.isNew ? withoutRedo(marked.part, reviewing.step.document) : marked.part,
-    findings: marked.step?.isNew ? withoutRedo(reviewing.part, marked.step.document) : reviewing.part,
+    record: wholeMarks,
+    findings: wholeReviews,
     undoOrder: undoOrder(order, change, marked.step !== undefined || (reviewing.step !== undefined && reviewing.step.isHalf !== true)),
   };
 }

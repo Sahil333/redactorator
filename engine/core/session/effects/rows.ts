@@ -15,7 +15,7 @@ interface RowsHost {
   allowed(command: "mark" | "skip", document: DocumentId): Result<SessionView>;
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
-  readonly findings: Pick<FindingsReview, "changeRows" | "removed">;
+  readonly findings: Pick<FindingsReview, "changeRows" | "removeRow">;
   /** A type the user typed joins the settings. */
   rememberType(type: MarkType): void;
 }
@@ -65,11 +65,8 @@ export function rowsOf({ allowed, change, findings, rememberType }: RowsHost): S
       const places = placesOf(document);
       if (!places.ok) return places;
       const mark = markOf(places.value, row);
-      if (mark === undefined) return findings.changeRows(document, [row], { isRemoved: true }, false) ? done : unknownRow;
-      change({ type: "markRemoved", document, markId: mark.id });
-      // What Auto found of it goes, and comes back, with the step on its marks.
-      findings.removed(document, row, true);
-      return done;
+      if (mark !== undefined) change({ type: "markRemoved", document, markId: mark.id });
+      return findings.removeRow(document, row, mark !== undefined) || mark !== undefined ? done : unknownRow;
     },
     skip(document) {
       const at = allowed("skip", document);

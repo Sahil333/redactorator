@@ -377,7 +377,7 @@ export function openSession(
     change({ type: direction, document });
     const { tag, isBoth } = next;
     if (isBoth === true) findings.step(document, direction);
-    if (tag.kind === "edit" && tag.change === "removed" && tag.text !== undefined) findings.removed(document, keyOf(tag.text), direction === "redo");
+    else if (tag.kind === "edit" && tag.change === "removed" && tag.text !== undefined) findings.removalStepped(document, keyOf(tag.text), direction);
     return done;
   };
 

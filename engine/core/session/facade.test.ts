@@ -4,7 +4,7 @@ import type { DocumentHandle } from "../../api/state";
 import { noFindings } from "../../model/check";
 import type { PackId, Profile } from "../../model/detection";
 import type { PageChar, PageModel, PageText } from "../../model/document";
-import type { Evidence, Hit } from "../../model/findings";
+import { everyPlace, type Evidence, type Hit } from "../../model/findings";
 import { isPageIndex, isPoints, pointBox, type Box, type PageIndex } from "../../model/geometry";
 import type { Mark } from "../../model/marks";
 import { keyOf } from "../../model/match";
@@ -23,6 +23,7 @@ import type { ClientError } from "../pdf-client/errors";
 import { savePrepared } from "../stored/projects";
 import type { SessionChange } from "./changes";
 import { openSession, type OpenSession, type SessionHost } from "./facade";
+import { settledDocument } from "./settled";
 import { firstParts, session as reduce } from "./slices";
 import { ocrClient } from "../ocr-client/client";
 
@@ -492,6 +493,107 @@ describe("Auto mode", () => {
     expect(rows()).toEqual(["123456789"]);
   });
 
+  /** A review of `line`, open in the viewer, with `texts` found where each first stands from. */
+  async function reviewOf(line: string, ...found: readonly (readonly [text: string, start: number])[]) {
+    const opened = await autoSession({ lines: [line], answer: () => found.map(([text, start]) => hit(text, start)) });
+    await opened.session.detection.run(opened.id);
+    await opened.ended();
+    const handle: DocumentHandle = { document: opened.id, pages: [page] };
+    opened.land({ type: "opened", handle });
+    opened.land({ type: "pageTextLoaded", handle, page: page.index, text: textOf(line) });
+    const findings = () => opened.parts().findings.present.get(opened.id)?.patterns?.findings ?? [];
+    return {
+      ...opened,
+      handle,
+      findings,
+      /** Each row Auto found, as "text at starts of its places". */
+      listed: () => findings().map((finding) => [finding.key, everyPlace(finding).map(({ span }) => span.start)]),
+      /** What an approval would hide: where, and as what. */
+      hidden: () =>
+        opened
+          .parts()
+          .record.present.project.documents.flatMap((document) => settledDocument(opened.parts(), document).marks)
+          .flatMap(({ target, type }): [number, string][] => (target.kind === "text" ? [[target.pieces[0].start, type]] : []))
+          .toSorted(([a], [b]) => a - b),
+      mark: (start: number, end: number, type: string, reach: "every" | "here") => opened.session.marks.add({ handle, type, target: { kind: "text", pieces: [{ page: page.index, start, end }] }, reach }),
+    };
+  }
+
+  test("a row whose edges were moved is removed with every place its value reads at, and nothing of it is hidden", async () => {
+    const { session, id, listed, hidden } = await reviewOf("Mr Dana met Dana and Dana again", ["Mr Dana", 0]);
+    session.findings.setEdges(id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
+    expect(listed()).toEqual([["mr dana", [3, 12, 21]]]);
+    expect(session.review.remove(id, "mr dana").ok).toBe(true);
+    expect(listed()).toEqual([]);
+    expect(hidden()).toEqual([]);
+    session.history.undo(id);
+    expect(listed()).toEqual([["mr dana", [3, 12, 21]]]);
+    session.history.redo(id);
+    expect(hidden()).toEqual([]);
+  });
+
+  test("a value removed leaves the other rows that read as it too", async () => {
+    const { session, id, listed, hidden } = await reviewOf("Mr Dana met Dana again", ["Mr Dana", 0], ["Dana", 12]);
+    session.findings.setEdges(id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
+    expect(session.review.remove(id, "dana").ok).toBe(true);
+    expect(listed()).toEqual([]);
+    expect(hidden()).toEqual([]);
+  });
+
+  test("a found value marked at one place with another type is hidden everywhere as that type, which its row shows", async () => {
+    const { mark, hidden } = await reviewOf("Dana met Dana", ["Dana", 0], ["Dana", 9]);
+    expect(mark(0, 4, "company", "here").ok).toBe(true);
+    expect(hidden()).toEqual([
+      [0, "company"],
+      [9, "company"],
+    ]);
+  });
+
+  test("a row unticked whole stays unticked at its found places once one marked place is ticked again", async () => {
+    const line = "Dana met Dana and Dana";
+    const { session, id, findings, ended } = await autoSession({ lines: [line], marks: [textMark(1, "Dana", 0)], answer: () => [hit("Dana", 0), hit("Dana", 9), hit("Dana", 18)] }).then((opened) => ({
+      ...opened,
+      findings: () => opened.parts().findings.present.get(opened.id)?.patterns?.findings[0],
+    }));
+    await session.detection.run(id);
+    await ended();
+    expect(findings()?.ticks).toEqual([true, true]);
+    session.review.setTicked(id, ["dana"], false);
+    expect(findings()?.ticks).toEqual([false, false]);
+    session.marks.setHidden(id, [1], true);
+    expect(findings()?.ticks).toEqual([false, false]);
+  });
+
+  test("undoing a removal leaves the value as an earlier removal left it", async () => {
+    const { session, id, mark, listed } = await reviewOf("Dana met Dana", ["Dana", 0], ["Dana", 9]);
+    session.review.remove(id, "dana");
+    mark(0, 4, "person", "here");
+    session.review.remove(id, "dana");
+    session.history.undo(id);
+    session.history.undo(id);
+    expect(listed()).toEqual([]);
+    session.history.undo(id);
+    expect(listed()).toEqual([["dana", [0, 9]]]);
+  });
+
+  test("no half of a step is undone alone, past the hundred steps a document keeps or once its marks were placed again", async () => {
+    const { session, id, mark, land, parts, findings } = await reviewOf("Dana met Dana", ["Dana", 0], ["Dana", 9]);
+    mark(0, 4, "person", "here");
+    session.review.setTicked(id, ["dana"], false);
+    const unticked = () => [parts().record.present.project.documents[0]?.marks.length, findings()[0]?.ticks];
+    expect(unticked()).toEqual([0, [false]]);
+    for (let times = 0; times < 50; times++) for (const hidden of [true, false]) session.marks.setHidden(id, [1], hidden);
+    for (let times = 0; times < 120; times++) session.history.undo(id);
+    expect(unticked()).toEqual([0, [false]]);
+
+    session.review.setTicked(id, ["dana"], true);
+    session.review.setTicked(id, ["dana"], false);
+    const { marks = [], visible = [] } = parts().record.present.project.documents[0] ?? {};
+    land({ type: "reanchored", document: id, marks, visible, workingChanged: false });
+    session.history.undo(id);
+    expect(unticked()).toEqual([0, [false]]);
+  });
+
   test("a stopped run keeps the hits of the pages searched, and lists the pages it did not search", async () => {
     const { session, id, parts, running, ended } = await autoSession({
       lines: ["SSN 123-45-6789", "SSN 987-65-4321", "SSN 555-12-3456"],
@@ -566,7 +668,8 @@ describe("Auto mode", () => {
     await session.detection.run(id);
     await ended();
     expect(await session.output.apply()).toEqual({ ok: true, value: undefined });
-    expect(written.at(-1)).toMatchObject([{ kind: "text", start: 4, end: 15, text: "123-45-6789", label: "SSN" }]);
+    // Of the type its row shows, the lost mark's.
+    expect(written.at(-1)).toMatchObject([{ kind: "text", start: 4, end: 15, text: "123-45-6789", label: "Redacted" }]);
     expect(listsOf(parts).marks).toEqual([[1, "123-45-6789"]]);
     // Unticked, it no longer stands for the lost mark.
     const place = { page: page.index, start: 4, end: 15 };
