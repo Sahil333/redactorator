@@ -23,6 +23,8 @@ interface SpreadHost {
 interface Made {
   readonly document: DocumentId;
   readonly marks: readonly Mark[];
+  /** What they read as before their edges moved. */
+  readonly movedFrom?: string;
 }
 
 /**
@@ -69,7 +71,7 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
     const now = ready(made);
     if (now === undefined) return;
     const firstId = Math.max(...now.steps.map(nextPlaceId));
-    const found: SpreadHere = { document: id, made: made.marks.map(({ target }) => target), reading, places, firstId };
+    const found: SpreadHere = { document: id, made: made.marks.map(({ target }) => target), reading, places, firstId, ...(made.movedFrom !== undefined && { movedFrom: made.movedFrom }) };
     if (now.steps.some((places) => spreadHere(places, found) !== undefined)) change({ type: "markSpread", ...found });
   }
 
@@ -87,8 +89,8 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
   }
 
   return {
-    /** Spreads the new marks `marks` of `document`, their other places hidden, or left visible where their row reaches only here. */
-    spread: (document: DocumentId, marks: readonly Mark[]) => start({ document, marks }),
+    /** Spreads the new marks `marks` of `document`, their other places hidden, or left visible where their row reaches only here; `movedFrom`: what they read as before their edges moved, whose other places follow. */
+    spread: (document: DocumentId, marks: readonly Mark[], movedFrom?: string) => start({ document, marks, ...(movedFrom !== undefined && { movedFrom }) }),
     /**
      * How many other places of the value at `target` `document` has; undefined when its reading
      * can't be had or searched. A question only: a reading missing here starts no update, which

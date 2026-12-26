@@ -24,7 +24,7 @@ import { useZoom } from "./useZoom";
 import { ZoomControls } from "./ZoomControls";
 import { SearchBar, shownOf, useSearch } from "./SearchBar";
 import type { FindBar } from "./useFindBar";
-import type { OpenValues } from "./useReview";
+import type { OpenValues, PageFocus } from "./useReview";
 
 const THUMBNAILS_ID = "thumbnails";
 const SIDE_PANEL_ID = "side-panel";
@@ -112,6 +112,12 @@ function toolOn({ output, canMark, tool }: Pick<WorkspaceProps, "output" | "canM
   return canMark ? tool : "read";
 }
 
+/** How the pages show the marks and what they do to them: outlined, with handles on the edges of the one selected, but on an approved document or the cleaned pages. */
+function focusOn({ output, phase, values: { marking, review } }: Pick<WorkspaceProps, "output" | "phase" | "values">): PageFocus {
+  const outlined = phase !== "approved";
+  return { ...marking, outlined, toggle: review.toggle, edgeMarks: outlined && output === undefined ? review.edgeMarks : [], moveMark: review.moveMark };
+}
+
 /** The marks the cleaned pages show: none. */
 const noMarks: Pick<OpenValues["marking"], "marks" | "places"> = { marks: [], places: [] };
 
@@ -171,7 +177,7 @@ export function Workspace(props: WorkspaceProps) {
                 marks={shown.places}
                 review={output === undefined ? values.findings.review : undefined}
                 pending={marks.pending}
-                focus={{ ...marks, toggle: values.review.toggle }}
+                focus={focusOn(props)}
                 tool={toolOn(props)}
                 typeOptions={marks.typeOptions}
                 lastType={marks.lastType}

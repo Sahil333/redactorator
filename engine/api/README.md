@@ -38,7 +38,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   `EngineState` (appendix D, D-11).
 - `Session` is one open, locked project. It has these groups:
   - `marks`: `add`, with an optional `reach` ("here" hides the one place), `addAll`,
-    `setHidden`, which ticks or unticks places, and `places`, how many other places a value has in
+    `setHidden`, which ticks or unticks places, `setEdges`, which moves a mark's edges, and `places`, how many other places a value has in
     the open document (docs/designs/phased-workbench.md, slice 3). A mark id names a mark or a
     visible place, which share one run of ids (`facade.ts:Session.marks`)
   - `review`: the list's rows, each named by its value's key: `setTicked` (of some rows, or `"all"`), `retype`,

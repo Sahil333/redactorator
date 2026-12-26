@@ -37,6 +37,7 @@ import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { rowsOf } from "./effects/rows";
+import { markEdgesOf } from "./effects/markEdges";
 import { spreaderOf } from "./effects/spreadHere";
 import { readFindings, type StoredFindings } from "../stored/findings";
 import { readModelFindings, type StoredModelFindings } from "../stored/modelFindings";
@@ -400,6 +401,7 @@ export function openSession(
         change({ type: "placesHidden", document, places: [...places], hidden });
         return done;
       },
+      setEdges: markEdgesOf({ allowed, change, spreader }),
       places: placesOf,
     },
     proposals: proposals.commands,

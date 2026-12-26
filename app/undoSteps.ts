@@ -18,6 +18,8 @@ function editText(step: EditStep): string {
       return `remove ${what}`;
     case "type":
       return `type of ${what}`;
+    case "edges":
+      return `edges of ${what}`;
     case "ticked":
       return `tick ${what}`;
     case "unticked":

@@ -143,6 +143,8 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
         const tag = editStep(change, before);
         return tag && { document: change.document, tag };
       }
+      case "markMoved":
+        return { document: change.document, tag: { kind: "edit", change: "edges", mark: change.mark, text: change.text, key: change.key }, ...(change.join !== undefined && { join: change.join }) };
       case "proposalsAnswered": {
         const tag = answerStep(change, before);
         return tag && { document: change.document, tag };

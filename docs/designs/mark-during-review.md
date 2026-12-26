@@ -464,7 +464,8 @@ removes the value at every place. This was read from the code.
 
 **Solid means marked, dashed means found.** A found value and a hand-drawn box
 are both dashed today, and the found value is lost at Close. Boxes get a solid
-outline like other marks.
+outline like other marks. *Since 27 December 2026 ([phased-workbench.md](./phased-workbench.md), section 3) every hidden
+place in review is dashed, marked or found, and an approved document's are filled.*
 
 ### 5. The side panel
 

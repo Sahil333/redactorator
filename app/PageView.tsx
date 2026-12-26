@@ -4,7 +4,8 @@ import type { PageModel, PageText } from "../engine/model/document";
 import type { Box } from "../engine/model/geometry";
 import { boxesOn, itemKey, markName, type Mark, type MarkTarget } from "../engine/model/marks";
 import { markShapes, type Pending, type PageTool, type Tool, markingTool } from "./marks";
-import { FoundValues, pressFound, useFound, type ReviewOnPage } from "./FoundValues";
+import { FoundValues, pressFound, useFound } from "./FoundValues";
+import type { OpenReview } from "./useFindings";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import { TypeTag } from "./TypeTag";
 import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle, rowId, showRowAtTop } from "./pageGeometry";
@@ -26,9 +27,12 @@ interface PageViewProps {
   /** A new mark still waiting for its type. */
   readonly pending: Pending | undefined;
   /** The mark under the pointer here or in the list, the one clicked on its page or stepped to from its row, and what a click does to them. */
-  readonly focus: PageFocus;
+  readonly focus: PageFocus & {
+    /** Whether an edge of the value selected is being moved, which hides its cross until it settles (useEdgeMoving). */
+    readonly moving: boolean;
+  };
   /** The open findings review, whose values the page shows apart from the marks; undefined while none is open. */
-  readonly review: ReviewOnPage | undefined;
+  readonly review: OpenReview | undefined;
   /** Undefined on the cleaned pages, which take no pointer. */
   readonly tool: PageTool | undefined;
   /** This page's part in the document's text selection. */
@@ -65,7 +69,8 @@ const tools: Record<Tool, { readonly label: string; readonly cursor: string; rea
   },
 };
 
-// A new mark, brought by another document's approval, is drawn blue until this one is approved. A
+// A document in review outlines what it hides in dashes, whoever found it, and fills only the place
+// looked at; an approved one fills it all. A new mark, brought by another document's approval, is drawn blue until this one is approved. A
 // place left visible has a thin outline and no fill (docs/designs/phased-workbench.md, slice 3).
 const markColours = {
   own: { box: "border-mark", text: "outline-mark", wash: "bg-mark-wash", fill: "bg-mark/30", solid: "bg-mark" },
@@ -76,15 +81,20 @@ const visibleColour = { box: "border-field", text: "outline-field", solid: "bg-i
 /** How a place is drawn: hidden, as its own mark or a new one, or left visible. */
 type PlaceLook = keyof typeof markColours | "visible";
 
+/** A hidden place's lines: dashed while outlined, and stronger with a fill while highlighted. */
+const outlinedStyle = (kind: MarkTarget["kind"], highlighted: boolean, { box, text, wash }: (typeof markColours)[keyof typeof markColours]) =>
+  kind === "box" ? `absolute border-dashed ${box} ${highlighted ? `border-2 ${wash}` : "border-[1.5px]"}` : `absolute rounded-[1px] outline-dashed ${text} ${highlighted ? `outline-2 ${wash}` : "outline-[1.5px]"}`;
+
 const lookOf = (mark: Mark, visible: ReadonlySet<Mark["id"]>): PlaceLook => (visible.has(mark.id) ? "visible" : mark.isNew ? "new" : "own");
 
-const markStyle = (target: MarkTarget, highlighted: boolean, look: PlaceLook = "own") => {
+const markStyle = (target: MarkTarget, highlighted: boolean, look: PlaceLook = "own", outlined = false) => {
   if (look === "visible") {
     return target.kind === "box"
       ? `absolute ${visibleColour.box} ${highlighted ? "border-2" : "border"}`
       : `absolute rounded-[1px] ${visibleColour.text} ${highlighted ? "outline-2" : "outline-1"}`;
   }
   const colour = markColours[look];
+  if (outlined) return outlinedStyle(target.kind, highlighted, colour);
   return target.kind === "box"
     ? `absolute ${colour.box} ${highlighted ? `border-2 ${colour.fill}` : `border-[1.5px] ${colour.wash}`}`
     : `absolute rounded-[1px] ${colour.text} ${highlighted ? `${colour.fill} outline-2` : `${colour.wash} outline-[1.5px]`}`;
@@ -125,6 +135,7 @@ interface MarkLayerProps {
   readonly pending: Pending | undefined;
   /** The marks drawn stronger, with their type on a tag: the one pointed at or highlighted from the list, and the one clicked or stepped to. */
   readonly strong: ReadonlySet<Mark["id"]>;
+  readonly outlined: boolean;
   readonly drawing: readonly Box[];
   /** The text selection being made, drawn as its mark would be. */
   readonly selected: MarkTarget | undefined;
@@ -136,7 +147,7 @@ interface MarkLayerProps {
  * The marks, a new mark waiting for its type, and the selection being made. Only the marks drawn
  * stronger show their type, on a tag above them, so tags never cover the text above the other marks.
  */
-function MarkLayer({ page, text, marks, visible, pending, strong, drawing, selected, focusBox, checked }: MarkLayerProps) {
+function MarkLayer({ page, text, marks, visible, pending, strong, outlined, drawing, selected, focusBox, checked }: MarkLayerProps) {
   // A mark's upright boxes, then its leaning ones: each word of our OCR layer drawn by its quad.
   const shapesOf = (target: MarkTarget) => {
     const { boxes, quads } = markShapes(target, page.index, text);
@@ -150,7 +161,7 @@ function MarkLayer({ page, text, marks, visible, pending, strong, drawing, selec
             key={`${mark.id}-${index}`}
             {...(index === 0 && { id: markElementId(mark.id) })}
             {...(visible.has(mark.id) && { "data-visible": "" })}
-            className={markStyle(mark.target, strong.has(mark.id), lookOf(mark, visible))}
+            className={markStyle(mark.target, strong.has(mark.id), lookOf(mark, visible), outlined)}
             style={style}
           >
             {index === 0 && strong.has(mark.id) && <TypeTag page={page} box={boxesOn(mark.target, page.index)[0]} type={mark.type} colour={solidOf(lookOf(mark, visible))} />}
@@ -274,9 +285,12 @@ function useSharpImage(
 const marksOf = (...ids: readonly (Mark["id"] | undefined)[]): ReadonlySet<Mark["id"]> => new Set(ids.filter((id) => id !== undefined));
 
 /** The found values on the page, the marks and found values whose cross shows, and what the pointer does to them (usePointerMarking). */
-function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "tool" | "text" | "onMark">) {
+function useTargets({ page, pageText, marks, focus, review: open, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "tool" | "text" | "onMark">) {
+  const { moving } = focus;
+  const review = open && { review: open, moving };
   const { found, crosses: foundCrosses, point } = useFound(page, pageText, review);
-  const crossed = marksOf(useLinger(focus.highlighted), focus.selected);
+  const pointed = useLinger(focus.highlighted);
+  const crossed = marksOf(...[pointed, focus.selected].filter((id) => !moving || id !== focus.selected));
   const crosses = new Set<CrossId>(tool === "read" ? [] : [...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
 
   function pointAt(target: PageTarget | undefined) {
@@ -301,7 +315,7 @@ function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }
   }
 
   const pointer = usePointerMarking({ page, tool, targets: { marks, found, crosses }, text, onMark, onPoint: pointAt, onPress: press });
-  return { found, crosses, pointer };
+  return { found, crosses, pointer, shown: review };
 }
 
 export function PageView({
@@ -323,7 +337,7 @@ export function PageView({
   const scale = use(PageScale);
   const pageNumber = page.index + 1;
   const { highlighted, selected } = focus;
-  const { found, crosses, pointer } = useTargets({ page, pageText, marks, focus, review, tool, text, onMark });
+  const { found, crosses, pointer, shown } = useTargets({ page, pageText, marks, focus, review, tool, text, onMark });
   const keys = useKeyboardMarking({ page, tool: markingTool(tool), frameRef, onMark, text });
   useSharpImage(frameRef, page, image, scale, onVisible);
 
@@ -344,13 +358,14 @@ export function PageView({
         visible={focus.visibleIds}
         pending={pending}
         strong={marksOf(highlighted, selected)}
+        outlined={focus.outlined}
         drawing={[...pointer.drawn, ...keys.draft]}
         selected={text.selected}
         focusBox={keys.focusBox}
         checked={checked}
       />
       <MarkingSurface tool={tool} pointer={pointer} keys={keys} page={page} marks={marks} visible={focus.visibleIds} shown={crosses} onSelect={focus.select} onToggle={focus.toggle} />
-      {review && <FoundValues page={page} found={found} shown={review} crosses={crosses} onToggle={focus.toggle} />}
+      <FoundValues page={page} found={found} shown={shown} crosses={crosses} onToggle={focus.toggle} />
       {children}
     </div>
   );

@@ -127,7 +127,7 @@ function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) 
 interface FoundValuesProps {
   readonly page: PageModel;
   readonly found: readonly FoundPlace[];
-  readonly shown: ReviewOnPage;
+  readonly shown: ReviewOnPage | undefined;
   /** The marks and found values whose cross shows. */
   readonly crosses: ReadonlySet<CrossId>;
   readonly onToggle: Review["toggle"];
@@ -140,6 +140,7 @@ interface FoundValuesProps {
  * (usePointerMarking), and the keyboard reaches each cross by Tab.
  */
 export function FoundValues({ page, found, shown, crosses, onToggle }: FoundValuesProps) {
+  if (shown === undefined) return null;
   // Keyed by the place as found, whose number changes as other places leave the finding or come back.
   return found.map((value) => {
     const { finding, at } = value;

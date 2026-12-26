@@ -600,10 +600,12 @@ test("a double-click on the word right after a found value unticks nothing", asy
   await expect(page.locator("#page-1 [data-finding]")).toHaveCount(3);
 });
 
-test("a box mark has a solid outline, as other marks have; dashed is for found values", async ({ page }) => {
+test("a box is outlined in dashes in review, as every hidden place is, and solid once approved", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await drawBox(page, 1, [300, 300, 360, 340], "Redacted");
+  await expect(page.locator("#mark-1")).toHaveCSS("border-top-style", "dashed");
+  await approve(page, /1 value hidden/);
   await expect(page.locator("#mark-1")).toHaveCSS("border-top-style", "solid");
 });
 

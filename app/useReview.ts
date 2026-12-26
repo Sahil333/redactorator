@@ -130,6 +130,12 @@ function rowsOf({ document, places, visible, lost, review }: RowsInput): ValueRo
   return rows.sort((a, b) => Number(b.row.isNew) - Number(a.row.isNew) || a.from.page - b.from.page || startOf(a.from) - startOf(b.from)).map(({ row }) => row);
 }
 
+/** A mark whose edges can be moved, and where it stands. */
+interface EdgeMark {
+  readonly mark: Mark["id"];
+  readonly pieces: NonNullable<RowPlace["pieces"]>;
+}
+
 /** The open document's list: its rows, the one selected, and what the panel and the pages do to them. */
 export interface Review {
   readonly rows: readonly ValueRow[];
@@ -150,6 +156,10 @@ export interface Review {
    * reaches every place; else that place alone.
    */
   readonly toggle: (key: string, place: { readonly mark: Mark["id"] } | { readonly found: FindingPlace }) => void;
+  /** The marks of the row of the mark selected whose edges can be moved, in page order: those of text that still match their page. */
+  readonly edgeMarks: readonly EdgeMark[];
+  /** Moves the edges of a mark to `start` on its first page and `end` on its last; `nudged`, one edge a letter from the keyboard. */
+  readonly moveMark: (mark: Mark["id"], start: number, end: number, nudged: boolean) => void;
   readonly setReach: (row: ValueRow, reach: RowReach) => void;
   readonly retype: (row: ValueRow, type: MarkType) => void;
   readonly remove: (row: ValueRow) => void;
@@ -157,7 +167,11 @@ export interface Review {
 }
 
 /** What the pages show of the marks and do to them: which is highlighted or selected, and the press of a place's cross, or its tick. */
-export type PageFocus = MarkFocus & Pick<Review, "toggle">;
+export type PageFocus = MarkFocus &
+  Pick<Review, "toggle" | "edgeMarks" | "moveMark"> & {
+    /** Whether hidden places are outlined, as in a document in review, and not filled, as in an approved one. */
+    readonly outlined: boolean;
+  };
 
 /** What the list and the pages know of its values together: the rows, and the marks and findings they are made of. */
 export interface OpenValues {
@@ -186,8 +200,14 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
   function tick(key: string, ticked: boolean) {
     if (id !== undefined) session.review.setTicked(id, [key], ticked);
   }
+  const isSelectedMark = ({ of }: RowPlace) => "mark" in of && of.mark.id === marking.selected;
+  const selectedRow = rows.find(({ places }) => places.some(isSelectedMark));
   return {
     rows,
+    edgeMarks: (selectedRow?.places ?? []).flatMap(({ of, pieces }) => ("mark" in of && pieces !== undefined ? [{ mark: of.mark.id, pieces }] : [])),
+    moveMark(mark, start, end, nudged) {
+      if (id !== undefined) session.marks.setEdges(id, mark, start, end, nudged);
+    },
     selectedIn({ places, finding }) {
       const isSelected = ({ of }: RowPlace) => ("mark" in of ? of.mark.id === marking.selected : finding !== undefined && found?.selected?.key === finding.key && of.found.number === found.selectedPlace);
       const at = places.findIndex(isSelected);

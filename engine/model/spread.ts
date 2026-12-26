@@ -217,6 +217,26 @@ export interface SpreadHere {
   readonly places: readonly TextPlace[];
   /** The first place's mark id; each place has its own after it, the same in every step of undo. */
   readonly firstId: Mark["id"];
+  /** The item key the marks read as before their edges moved: a place of that value moves too where the new one stands (`markEdges.ts`). */
+  readonly movedFrom?: string;
+}
+
+/**
+ * Moves the place of `list` that reads as `from` and lies at `place`, holding it or inside it, to
+ * `place`, in its list: a moved edge moves at each of its row's places. Whether there was one.
+ */
+function follow(list: Mark[], from: string, place: Place, value: HiddenValue, texts: readonly PageText[]): boolean {
+  if ("box" in place) return false;
+  const at = list.findIndex(({ target }) => {
+    if (target.kind !== "text" || target.pieces.length > 1 || markKey({ target }) !== from) return false;
+    const [{ page, start, end }] = target.pieces;
+    return page === place.page && ((place.start <= start && end <= place.end) || (start <= place.start && place.end <= end));
+  });
+  const was = list[at];
+  const target = targetAt(texts, place, undefined);
+  if (was === undefined || target === undefined) return false;
+  list[at] = { ...was, type: value.type, target };
+  return true;
 }
 
 /**
@@ -229,7 +249,7 @@ export interface SpreadHere {
  * again; one the user unticked meanwhile still spreads. Undefined when nothing changes, as when
  * none of them is among the places. The other documents get the values only when this one is approved.
  */
-export function spreadHere(places: Places, { document, made, reading, places: textPlaces, firstId }: SpreadHere): Places | undefined {
+export function spreadHere(places: Places, { document, made, reading, places: textPlaces, firstId, movedFrom }: SpreadHere): Places | undefined {
   const own = [...places.marks, ...places.visible].filter((mark) => made.includes(mark.target));
   const sources = new Map(anchored(own, reading).map((mark) => [mark.id, mark]));
   const values = ownValues({ id: document, marks: [...sources.values()] });
@@ -240,6 +260,10 @@ export function spreadHere(places: Places, { document, made, reading, places: te
   let added = 0;
   for (const [at, place] of found.entries()) {
     const value = values.get(place.key);
+    if (movedFrom !== undefined && value !== undefined && [marks, visible].some((list) => follow(list, movedFrom, place, value, reading.texts))) {
+      added += 1;
+      continue;
+    }
     const mark = value && placeMark(marks, visible, value, reading.texts, place, madeBy.get(place.key));
     if (mark === undefined) continue;
     added += 1;

@@ -62,6 +62,12 @@ export type SessionChange =
   | { readonly type: "spreadFailed" }
   /** Retypes every mark of the item `markId` belongs to, since a value has one type. */
   | { readonly type: "markRetyped"; readonly document: DocumentId; readonly markId: number; readonly markType: MarkType }
+  /**
+   * The edges of the mark `mark` moved, which leaves the document's places as `marks` and
+   * `visible`: one step of undo, or with `join` a part of the newest step made with that same
+   * token. `text` and `key`: the value it had before the step.
+   */
+  | { readonly type: "markMoved"; readonly document: DocumentId; readonly mark: Mark["id"]; readonly marks: readonly Mark[]; readonly visible: readonly Mark[]; readonly text: string; readonly key: string; readonly join?: string }
   /** Removes every place of the item `markId` belongs to, hidden and left visible: its row goes (rule 7). `markId` is of `marks` or `visible`. */
   | { readonly type: "markRemoved"; readonly document: DocumentId; readonly markId: number }
   /**

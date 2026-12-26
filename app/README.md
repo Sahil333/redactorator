@@ -806,8 +806,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   chosen, one step of undo, and is disabled with
   the reason while marks can't be changed. The count, each step and what was
   marked are said in visually hidden live regions.
-- `EdgeHandles`: the selected finding's start and end handles at each of
-  its places on a page, sliders that the arrow keys move a letter at a time
+- `EdgeHandles`: the start and end handles of the value selected, a finding's or, in
+  review, a row's marks of text (`useReview.ts:edgeMarks`), at each of its places on a page (`EdgePlace`), sliders that the arrow keys move a letter at a time
   and the pointer drags, with the span it marks outlined. The edge with
   keyboard focus is a thicker bar, with no box around it.
 - `Splitter`, `PanelWidth`: resize a side panel by drag or arrow keys.

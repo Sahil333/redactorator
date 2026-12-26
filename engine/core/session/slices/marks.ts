@@ -122,6 +122,8 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
       return asEdit(withReach(document, change.key, change.reach), shown);
     case "markRetyped":
       return asEdit(onItem(document, change.markId, (each) => ({ ...each, type: change.markType })), shown);
+    case "markMoved":
+      return asEdit({ marks: change.marks, visible: change.visible }, shown);
     case "markRemoved":
       return asEdit(removed(document, change.markId), shown);
     case "proposalsAnswered":
@@ -223,6 +225,7 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
     case "placesHidden":
     case "reachSet":
     case "markRetyped":
+    case "markMoved":
     case "markRemoved":
     case "proposalsAnswered":
     case "linked":

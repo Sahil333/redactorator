@@ -1,28 +1,36 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { PageModel, PageText } from "../engine/model/document";
-import type { Finding, FindingPlace } from "../engine/model/findings";
+import type { FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
 import { isJoiner } from "../engine/model/match";
 import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
-import { numberedPlaces } from "./foundPlaces";
-import { boxStyle, findingPlaceId, pointOnPage } from "./pageGeometry";
+import { boxStyle, pointOnPage } from "./pageGeometry";
 import { isTextField } from "./useUndoKeys";
 
 type Edge = "start" | "end";
 
+/** One range of a page whose edges can be moved: a place of the value selected, or its part on this page. */
+export interface EdgePlace {
+  /** Names it among the places of the page, the same while its edges move. */
+  readonly id: string;
+  /** Which place it is, after "Start" and "End": "of the finding, place 1 of 3". */
+  readonly name: string;
+  readonly span: FindingPlace;
+  /** The edges it has here: a value that runs over a page's end has one on each page. */
+  readonly edges: readonly Edge[];
+  /** The element id under which a step to the place finds it, for one the page does not draw otherwise. */
+  readonly drawnAs?: string;
+  /** Given to the place whose start handle takes focus once it is there; hears that it has, so focus is taken once. */
+  readonly onFocused?: () => void;
+  /** Moves its edges to `span`; `nudged`, one edge a letter from the keyboard. */
+  readonly onEdges: (span: FindingPlace, nudged: boolean) => void;
+}
+
 interface EdgeHandlesProps {
   readonly page: PageModel;
   readonly text: PageText;
-  /** The selected finding, whose spans on this page get handles. */
-  readonly finding: Finding;
-  /** Which of its places was gone to last; undefined once that place has left it. */
-  readonly shownPlace: number | undefined;
-  /** Whether the start handle of `shownPlace` takes focus once it is there. */
-  readonly takesFocus: boolean;
-  /** It has: focus is taken once, not again when the handles leave the page and come back. */
-  readonly onFocused: () => void;
-  /** Moves the edges of the finding's `place`th place to `span`; `nudged`, one edge a letter from the keyboard. */
-  readonly onEdges: (place: number, span: FindingPlace, nudged: boolean) => void;
+  /** The places on this page of the value selected. */
+  readonly places: readonly EdgePlace[];
   readonly moving: EdgeMoving;
 }
 
@@ -75,7 +83,7 @@ const handleStyle = (page: PageModel, box: Box, edge: Edge) => ({
 const NUDGE_SETTLES_MS = 500;
 
 /**
- * Whether an edge of the selected finding is being moved: from the press of a handle to its release,
+ * Whether an edge of the value selected is being moved: from the press of a handle to its release,
  * or until 0.5 seconds after the last arrow press on one. Its cross hides meanwhile (FoundValues).
  */
 export function useEdgeMoving() {
@@ -195,28 +203,23 @@ function PlaceInView({ id, page, box }: { readonly id: string; readonly page: Pa
 }
 
 /**
- * The selected finding's edge handles at each of its places on this page, those Auto did not find too, over the span it marks
- * there, and the span outlined. A move at one place applies at every place where the text it moves
- * over is next to that edge.
+ * The edge handles of the value selected, found or marked, at each of its places on this page, over
+ * the span it hides there, and the span outlined. A move at one place applies at every place where
+ * the text it moves over is next to that edge.
  */
-export function EdgeHandles({ page, text, finding, shownPlace, takesFocus, onFocused, onEdges, moving }: EdgeHandlesProps) {
+export function EdgeHandles({ page, text, places, moving }: EdgeHandlesProps) {
   const hintId = useId();
-  const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
-  const places = numberedPlaces(finding);
-  if (!places.some(({ span }) => span.page === page.index)) return null;
+  const [draft, setDraft] = useState<{ readonly id: string; readonly span: FindingPlace } | undefined>(undefined);
+  if (places.length === 0) return null;
   return (
     <>
-      {places.flatMap(({ number: at, place: from, span: marked }) => {
-        if (marked.page !== page.index) return [];
-        // Keyed by the place before any move, so each handle keeps its own while the spans change.
-        const id = `${from.start}-${from.end}`;
-        const span = draft?.at === at ? draft.span : marked;
+      {places.flatMap(({ id, name, span: marked, edges, drawnAs, onFocused, onEdges }) => {
+        const span = draft?.id === id ? draft.span : marked;
         const boxes = rangeBoxes(text, span.start, span.end);
         const first = boxes[0];
         const last = boxes.at(-1);
         if (first === undefined || last === undefined) return [];
-        const place = `of the finding, place ${at + 1} of ${places.length}`;
-        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged), moving };
+        const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { id, span: next }), onEdges, moving };
         return [
           ...boxes.map((box, index) => (
             <div
@@ -227,10 +230,9 @@ export function EdgeHandles({ page, text, finding, shownPlace, takesFocus, onFoc
               style={boxStyle(page, box)}
             />
           )),
-          // An unticked value is not drawn (FoundValues), so its place gone to is kept in view here.
-          ...(at === shownPlace && !finding.ticked ? [<PlaceInView key={`${finding.key}-${id}`} id={findingPlaceId(finding.key, at)} page={page} box={first} />] : []),
-          <Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${place}`} onFocused={at === shownPlace && takesFocus ? onFocused : undefined} />,
-          <Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${place}`} onFocused={undefined} />,
+          ...(drawnAs === undefined ? [] : [<PlaceInView key={`${drawnAs}-${id}`} id={drawnAs} page={page} box={first} />]),
+          ...(edges.includes("start") ? [<Handle key={`${id}-start`} {...shared} edge="start" box={first} label={`Start ${name}`} onFocused={onFocused} />] : []),
+          ...(edges.includes("end") ? [<Handle key={`${id}-end`} {...shared} edge="end" box={last} label={`End ${name}`} onFocused={undefined} />] : []),
         ];
       })}
       <p id={hintId} className="sr-only">

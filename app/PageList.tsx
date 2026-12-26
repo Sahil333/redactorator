@@ -5,7 +5,9 @@ import type { Box, PageIndex } from "../engine/model/geometry";
 import { markPages, type Mark, type MarkTarget } from "../engine/model/marks";
 import { markingTool, type Pending, type PageTool } from "./marks";
 import type { MarkType, MarkTypeOption } from "../engine/model/markTypes";
-import { EdgeHandles, useEdgeMoving, type EdgeMoving } from "./EdgeHandles";
+import { EdgeHandles, useEdgeMoving, type EdgeMoving, type EdgePlace } from "./EdgeHandles";
+import { numberedPlaces } from "./foundPlaces";
+import { findingPlaceId } from "./pageGeometry";
 import { PageView, type CheckedPlace } from "./PageView";
 import type { StandIn } from "../engine/model/standIns";
 import { StandInMarks } from "./StandInMarks";
@@ -83,18 +85,62 @@ function lastBox(target: MarkTarget): { readonly page: PageIndex; readonly box: 
   return piece && box && { page: piece.page, box };
 }
 
-/** The edge handles of the findings review's selected finding on `page`, once its text is read. */
+/** The edge handles of the value selected on `page`, once its text is read. */
 interface SelectedEdgesProps {
   readonly page: PageModel;
   readonly text: PageText | undefined;
   readonly review: OpenReview | undefined;
+  readonly focus: Pick<PageFocus, "edgeMarks" | "moveMark">;
   readonly moving: EdgeMoving;
 }
 
-function SelectedEdges({ page, text, review, moving }: SelectedEdgesProps) {
+/** The places on `page` of the finding selected, those Auto did not find too. */
+function foundEdges(page: PageIndex, review: OpenReview | undefined): EdgePlace[] {
   const finding = review?.selected;
-  if (review === undefined || finding === undefined || text === undefined) return null;
-  return <EdgeHandles page={page} text={text} finding={finding} shownPlace={review.isAtPlace ? review.selectedPlace : undefined} takesFocus={review.takesFocus} onFocused={review.focused} moving={moving} onEdges={(place, { start, end }, nudged) => review.setEdges(finding.key, place, start, end, nudged)} />;
+  if (review === undefined || finding === undefined) return [];
+  const places = numberedPlaces(finding);
+  return places.flatMap(({ number, place, span }): EdgePlace[] => {
+    if (span.page !== page) return [];
+    const isShown = review.isAtPlace && review.selectedPlace === number;
+    return [
+      {
+        // By the place before any move, so each handle keeps its own while the spans change.
+        id: `${place.start}-${place.end}`,
+        name: `of the finding, place ${number + 1} of ${places.length}`,
+        span,
+        edges: ["start", "end"],
+        // An unticked value is not drawn (FoundValues), so its place gone to is kept in view here.
+        ...(isShown && !finding.ticked && { drawnAs: findingPlaceId(finding.key, number) }),
+        ...(isShown && review.takesFocus && { onFocused: review.focused }),
+        onEdges: ({ start, end }, nudged) => review.setEdges(finding.key, number, start, end, nudged),
+      },
+    ];
+  });
+}
+
+/** The parts on `page` of the marks of the row selected. */
+function markEdges(page: PageIndex, { edgeMarks, moveMark }: SelectedEdgesProps["focus"]): EdgePlace[] {
+  return edgeMarks.flatMap(({ mark, pieces }, at) => {
+    const [first, last] = [pieces[0], pieces.at(-1) ?? pieces[0]];
+    return pieces.flatMap((piece): EdgePlace[] => {
+      const edges = [...(piece === first ? (["start"] as const) : []), ...(piece === last ? (["end"] as const) : [])];
+      if (piece.page !== page || edges.length === 0) return [];
+      return [
+        {
+          id: `mark-${mark}`,
+          name: `of the mark, place ${at + 1} of ${edgeMarks.length}`,
+          span: piece,
+          edges,
+          onEdges: ({ start, end }, nudged) => moveMark(mark, piece === first ? start : first.start, piece === last ? end : last.end, nudged),
+        },
+      ];
+    });
+  });
+}
+
+function SelectedEdges({ page, text, review, focus, moving }: SelectedEdgesProps) {
+  if (text === undefined) return null;
+  return <EdgeHandles page={page} text={text} places={[...foundEdges(page.index, review), ...markEdges(page.index, focus)]} moving={moving} />;
 }
 
 /** Every page of the document, the marks on them, the type picker for a new mark, the open findings review's values, the selected found value's edge handles, and the find bar's matches. */
@@ -115,8 +161,8 @@ export function PageList(props: PageListProps) {
           marks={marks.filter((mark) => markPages(mark.target).includes(page.index))}
           pageText={texts.get(page.index)}
           pending={pending}
-          focus={props.focus}
-          review={review && { review, moving }}
+          focus={{ ...props.focus, moving }}
+          review={review}
           tool={tool}
           text={selecting.onPage(page.index)}
           onVisible={(detail) => props.onVisible(page.index, detail)}
@@ -125,7 +171,7 @@ export function PageList(props: PageListProps) {
         >
           <SearchMatches page={page} text={texts.get(page.index)} drawn={props.search.get(page.index) ?? []} />
           {props.proposed && <ProposedPlaces page={page} text={texts.get(page.index)} proposed={props.proposed} />}
-          <SelectedEdges page={page} text={texts.get(page.index)} review={review} moving={edgeMoving} />
+          <SelectedEdges page={page} text={texts.get(page.index)} review={review} focus={props.focus} moving={edgeMoving} />
           {props.standIns && <StandInMarks page={page} text={texts.get(page.index)} written={props.standIns.written.filter((each) => each.page === page.index)} rows={props.standIns.rows} />}
           {end?.page === page.index && (
             <PickerAt

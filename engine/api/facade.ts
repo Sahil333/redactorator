@@ -97,6 +97,14 @@ export interface Session {
     /** Ticks the places `places`, mark ids of marks or visible places, or unticks them; one step of undo. Refused with `unknown-mark`. */
     setHidden(document: DocumentId, places: readonly number[], hidden: boolean): Result<void>;
     /**
+     * Moves the edges of the text mark `mark`, of the open document, to `start` on its first page
+     * and `end` on its last, as a found value's are moved: every other place of its row moves to
+     * the new value where that stands, and keeps what it had where it does not. `nudged`: one edge
+     * moved a letter from the keyboard, which joins the step of the press before it on that edge.
+     * Refused with `unknown-mark` for a box, a lost mark, and a range that changes or leaves nothing.
+     */
+    setEdges(document: DocumentId, mark: number, start: number, end: number, nudged: boolean): Result<void>;
+    /**
      * How many other places of the value at `target` the open document has, found as a mark's
      * spread finds them; for the type picker, which never waits for it. Refused with `stale-handle`
      * and `search-failed`.

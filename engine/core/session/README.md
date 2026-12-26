@@ -301,6 +301,9 @@ parts into the published `SessionState`.
   reviews have of its value, until the next run, also what the run going finds of it later (`effects/findings.ts:removed`); from slice 3 it adds no
   key to `shown`, so a value hidden in another document is proposed again. A key in `shown`, of
   a value answered Keep visible, counts as an answer, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
+- `marks.setEdges` (`effects/markEdges.ts`, `engine/model/markEdges.ts`) moves the edges of a text mark of the open
+  document as `markMoved`, then spreads the new value, where `spreadHere`'s `movedFrom` moves the row's other
+  places that can read as it. A press that joins the step before it starts again from that step's snapshot.
 - `marks.setHidden` and the row commands pass the gate as `mark`, so an approved document takes
   none; they are refused with `unknown-mark` and `unknown-row` for what the document does not have.
   `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.

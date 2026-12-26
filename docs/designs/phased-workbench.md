@@ -450,6 +450,14 @@ An unticked place shows on the page with the thin outline.
     while only some are ticked. The cross on the page unticks every place; the tick on an unticked place
     takes them all back while none is ticked, else that place alone.
 
+**Marks and findings look and move alike in review** (owner, 27 December 2026). Every hidden place is outlined in
+dashes, whoever found or marked it, in this version or an earlier one; an approved document's are filled. The
+value selected has edge handles at each of its places. A mark's edge moves the others of its row as a found
+value's does, and one that does not fit keeps what it hid, as a row of the value it still reads as. The new value
+spreads as a new mark's does; a mark made by hand whose edge lies inside a word is found inside words there.
+Presses from the keyboard on one edge are one step of undo, and what a value on the way spread to does not stay. A
+drawn box has no handles.
+
 ### 4. Marking by hand
 
 The type picker of a new mark has two headed parts (owner, 25 December 2026). "Hide where?" is one pill, "All
@@ -1009,6 +1017,7 @@ Each returns a `Result`. "Busy" stands for the refusals the gate gives today whi
 | `versions.show(document, number, mode)` | 2 | The pages to show | Busy; `stale-handle`; `version-file-changed`; for a pseudonymised file made now, as `versions.file` |
 | `marks.add`, `marks.addAll` | 3 | As today; `add` takes a `reach`, and "here" on a place already hidden gives the mark that hides it | As today, and `approved` from slice 2 |
 | `marks.setHidden(document, places, hidden)` | 3 | Nothing. `places` are mark ids, of `marks` or `visible` | Busy; `approved`; `unknown-mark` |
+| `marks.setEdges(document, mark, start, end, nudged)` | 6 | Nothing. One step of undo; presses on one edge join | Busy; `approved`; `unknown-mark` for a box, a lost mark, or a range that changes nothing |
 | `marks.setReach(document, key, reach)` | 3 | Nothing. "Every place" ticks all; "only here" changes no tick | Busy; `approved`; `unknown-mark` |
 | `marks.places(handle, target)` | 3 | How many other places of the value the open document has (`others`) | `stale-handle`; `search-failed` |
 | `findings.setPlaces(document, stage, key, places, ticked)` | 4 | Nothing. `places` are named by where they stand, never by index, or "more" | As `findings.setTicked` |
@@ -1296,7 +1305,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the review of slice 5 (26 December 2026) | The gate knows about findings: a ticked one answers, an unticked one does not. A second run settles, saves, deletes and starts, in that order. Cancel in the approval's dialog changes nothing. The preview has a count of its own and can be used while Auto runs. An empty Findings tab goes away. The box above the list is how the user says "none of what Auto found". A lost mark whose text a ticked finding marks again holds nothing back. A notice for dropped findings names no value |
 
 | After the prototype of slice 6 (26 December 2026) | One panel, "Values". The line at the top of the list as it scrolls. "New" on the row, which leads its type and its section, and no group. Why Auto found a value on the selected row only. Remove in every row's menu. The approved list by type alone. The band's buttons right after the steps, and "Run Auto" until Auto has run. The gate as a first run ends. One button and one card for what Auto looks for, kept at four levels |
-| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. Manual is the first section of the list. Download on an approved document and "Save for this project" are Approve's green. The other dark buttons and Hide are blue, chosen from three options in the prototype (27 December 2026); one that deletes, Discard draft or Remove, is red, which the owner was told and did not object to. The top bar's button for what Auto looks for reads "Auto settings", with what is chosen on hover. A place wholly inside a longer value of its type is the longer one's. Every place has edge handles, and an edge taken too far at one place leaves the others hidden. A row counts all its places, "9 not found by Auto" among them (section 3) |
+| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. Manual is the first section of the list. Download on an approved document and "Save for this project" are Approve's green. The other dark buttons and Hide are blue, chosen from three options in the prototype (27 December 2026); one that deletes, Discard draft or Remove, is red, which the owner was told and did not object to. The top bar's button for what Auto looks for reads "Auto settings", with what is chosen on hover. A place wholly inside a longer value of its type is the longer one's. Every place has edge handles, and an edge taken too far at one place leaves the others hidden. A row counts all its places, "9 not found by Auto" among them (section 3). Marks in review are outlined as found values are, and have edge handles, also those of an earlier version. Merging marks with found values stays in slice 7 |
 | Settled with slice 6, by its planning session, for the owner to object to | The gate comes into view unless the user types or drags. "14 values, 3 new". "Auto skipped". No "to check" at Auto. The cross on every place. "New" only for what a run found. A row keeps its section. One red for every box. One line at 1280 pixels |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
