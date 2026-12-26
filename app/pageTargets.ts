@@ -2,7 +2,7 @@
 // docs/designs/mark-during-review.md, section 4. An edge handle is none of them: it takes the
 // pointer itself.
 import type { PageModel, PageText } from "../engine/model/document";
-import type { Finding } from "../engine/model/findings";
+import type { Finding, FindingPlace } from "../engine/model/findings";
 import type { Box, PageIndex } from "../engine/model/geometry";
 import { boxesOn, type Mark } from "../engine/model/marks";
 import { contains, rangeBoxes } from "../engine/model/pageText";
@@ -15,6 +15,8 @@ export interface FoundPlace {
   readonly finding: Finding;
   /** Its number among the finding's places (foundPlaces.ts). */
   readonly place: number;
+  /** That place, as the engine names it. */
+  readonly at: FindingPlace;
   readonly ticked: boolean;
   readonly boxes: readonly Box[];
 }
@@ -42,9 +44,9 @@ export interface PageTargets {
 /** The places of `findings` on `page`, whose text is `text`, ticked and unticked. */
 export function foundOn(page: PageIndex, text: PageText, findings: readonly Finding[]): FoundPlace[] {
   return findings.flatMap((finding) =>
-    numberedPlaces(finding).flatMap(({ number, span, ticked }) => {
+    numberedPlaces(finding).flatMap(({ number, place, span, ticked }) => {
       const boxes = span.page === page ? rangeBoxes(text, span.start, span.end) : [];
-      return boxes.length === 0 ? [] : [{ kind: "found" as const, finding, place: number, ticked, boxes }];
+      return boxes.length === 0 ? [] : [{ kind: "found" as const, finding, place: number, at: place, ticked, boxes }];
     }),
   );
 }

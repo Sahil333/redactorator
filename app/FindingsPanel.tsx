@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { isAll } from "../engine/model/findings";
 import type { MarkTypeOption } from "../engine/model/markTypes";
 import { CloseFindingsDialog } from "./CloseFindingsDialog";
 import { ConfirmFindingsDialog } from "./ConfirmFindingsDialog";
 import type { PageTexts } from "./FindingPlaces";
 import { FindingRow } from "./FindingRow";
-import { isAllTicked } from "./foundPlaces";
 import { headingFocus } from "./PanelTabs";
 import { PanelNotice } from "./RunNotices";
 import { TickBox } from "./TickBox";
@@ -84,7 +84,7 @@ export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked
         <div className={`flex items-center gap-2 px-4 pt-3 pb-2 ${headingFocus}`}>
           <TickBox
             aria-label="All findings"
-            all={findings.length > 0 && findings.every(isAllTicked)}
+            all={findings.length > 0 && findings.every((finding) => isAll(finding, true))}
             some={findings.some(({ ticked }) => ticked)}
             disabled={findings.length === 0}
             onTick={review.setAllTicked}

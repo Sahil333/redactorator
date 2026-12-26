@@ -230,7 +230,7 @@ test("Accept makes one mark value of the merged name at both its places, removed
   await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
 });
 
-test("a part inside a mark of another type is offered again", async ({ page }) => {
+test("a part inside a mark of another type is listed with its value's other places, and a later run does not offer it", async ({ page }) => {
   await reviewOf(page);
   await mergeName(page);
   const row = rowOf(page, "Shams Hasan Rizvi");
@@ -241,9 +241,8 @@ test("a part inside a mark of another type is offered again", async ({ page }) =
   await expect(row).toHaveAttribute("data-identifier", "other");
   await accept(page, 5);
 
+  // Each part stands inside the merged name on pages 1 and 2, and alone on page 3.
+  await expect(marks(page).filter({ hasText: /^Shams(?! Hasan)/ })).toContainText("3 places");
   await runButton(page).click();
-  await expect.poll(() => modelRows(page)).toEqual([
-    ["Shams", "2"],
-    ["Hasan Rizvi", "2"],
-  ]);
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
 });

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import { boxStyle, findingPlaceId, findingRowId, findingTickId, showRowAtTop } from "./pageGeometry";
-import { numberedPlaces } from "./foundPlaces";
 import { foundOn, type CrossId, type FoundPlace } from "./pageTargets";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import type { OpenReview } from "./useFindings";
@@ -51,10 +50,9 @@ function selectDrawn({ review, onShown }: ReviewOnPage, { finding, place }: Foun
  * edge handles are left; or the tick of an unticked place, which ticks them all while none is
  * ticked, else that place alone, as on the marks (useMarks.ts, `toggle`).
  */
-function toggle({ review }: ReviewOnPage, { finding, place, ticked }: FoundPlace) {
+function toggle({ review }: ReviewOnPage, { finding, at, ticked }: FoundPlace) {
   if (!ticked && finding.ticked) {
-    const at = numberedPlaces(finding)[place];
-    if (at !== undefined) review.setPlaces(finding.key, [at.place], true);
+    review.setPlaces(finding.key, [at], true);
     return;
   }
   review.setTicked(finding.key, !ticked);
@@ -157,8 +155,7 @@ interface FoundValuesProps {
 export function FoundValues({ page, found, shown, crosses }: FoundValuesProps) {
   // Keyed by the place as found, whose number changes as other places leave the finding or come back.
   return found.map((value) => {
-    const { finding, place } = value;
-    const at = numberedPlaces(finding)[place]?.place;
-    return <FoundValue key={`${finding.key}-${at?.start}-${at?.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} />;
+    const { finding, at } = value;
+    return <FoundValue key={`${finding.key}-${at.start}-${at.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} />;
   });
 }

@@ -147,7 +147,27 @@ describe("settle", () => {
   test("a hand mark over the found place leaves the value's other places to be hidden", () => {
     const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
     const { marks, visible } = settled(texts, [stage([hitOf(texts, "Whitlock", 0)])], { marks: [markOf(texts, 1, "Dana Whitlock")] });
-    expect([said(marks), visible]).toEqual([saidOf(texts, "Whitlock", 1), []]);
+    // The place inside the hand mark joins too: with that mark unticked later, it is listed as hidden.
+    expect([said(marks), visible]).toEqual([saidOf(texts, "Whitlock", 1, 0), []]);
+    expect(approvedText(texts, marks, [markOf(texts, 1, "Dana Whitlock")])).toEqual(["Dana ████████ signed.", "Ask ████████."]);
+  });
+
+  test("after an Accept an approval of the same text adds nothing, also for a place no row held", () => {
+    const texts = [line("Will Harper and Will met Hasan Rizvi Will.")];
+    const hits = [hitOf(texts, "Will", 1)];
+    const inside = [markOf(texts, 1, "Will Harper"), markOf(texts, 2, "Hasan Rizvi Will")];
+    for (const unticked of [[], [placeOf(texts, "Will", 0), placeOf(texts, "Will", 2)]]) {
+      const { marks, visible } = settled(texts, [stage(hits, { will: { ticked: true, unticked } })], { marks: inside });
+      expect(marks.length + visible.length).toBe(3);
+    }
+  });
+
+  test("a value inside a merge that took in no finding of it is listed, and hidden by its own tick", () => {
+    const texts = [line("Shams Hasan Rizvi signed."), line("Ask Rizvi.")];
+    const hits = [hitOf(texts, "Shams"), hitOf(texts, "Hasan Rizvi"), hitOf(texts, "Rizvi", 1)];
+    const { marks, visible } = settled(texts, [stage(hits, { "shams hasan rizvi": { joins: [["shams", "hasan rizvi"]], ticked: false } })]);
+    expect(said(marks)).toEqual(saidOf(texts, "Rizvi", 1, 0));
+    expect(approvedText(texts, marks, visible)).toEqual(["Shams Hasan █████ signed.", "Ask █████."]);
   });
 
   test("an unticked value that waits at the gate leaves it asking; one hidden here at another place is left visible", () => {

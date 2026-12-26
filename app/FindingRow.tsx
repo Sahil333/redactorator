@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
-import type { Evidence, Finding, FindingPlace } from "../engine/model/findings";
+import { isAll, type Evidence, type Finding, type FindingPlace } from "../engine/model/findings";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { FindingPlaces, type PageTexts } from "./FindingPlaces";
-import { isAllTicked, numberedPlaces } from "./foundPlaces";
+import { numberedPlaces } from "./foundPlaces";
 import { PageLink } from "./PageLink";
 import { findingRowId, findingTickId } from "./pageGeometry";
 import { TickBox } from "./TickBox";
@@ -221,7 +221,7 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
     >
       <TickBox
         id={findingTickId(finding.key)}
-        all={isAllTicked(finding)}
+        all={isAll(finding, true)}
         some={finding.ticked}
         onTick={onTicked}
         aria-labelledby={`${nameId} ${textId}`}

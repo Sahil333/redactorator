@@ -216,7 +216,7 @@ function rowsIn(stage: Stage, here: DocumentDetection): readonly Finding[] {
 
 /** Rows by the first place Auto found in the document, or by their first other place. */
 function byFirstPlace(one: Finding, other: Finding): number {
-  const [a, b] = [numberedPlaces(one)[0]?.place, numberedPlaces(other)[0]?.place];
+  const [a, b] = [one, other].map(({ places, more }) => places[0] ?? more[0]);
   if (a === undefined || b === undefined) return Number(a === undefined) - Number(b === undefined);
   return a.page - b.page || a.start - b.start || a.end - b.end;
 }

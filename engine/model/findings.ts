@@ -157,6 +157,22 @@ export interface FindingChange {
   readonly more?: false;
 }
 
+/** One place of a finding: as the engine names it, a found one as found; what is hidden there while it is ticked; and its tick. */
+export interface TickedPlace {
+  readonly place: FindingPlace;
+  readonly span: FindingPlace;
+  readonly ticked: boolean;
+}
+
+/** Every place of a finding: those Auto found, in the order of `places`, then its more places. */
+export const everyPlace = ({ places, spans, ticks, more, moreTicks }: Finding): TickedPlace[] => [
+  ...places.map((place, at) => ({ place, span: spans[at] ?? place, ticked: ticks[at] === true })),
+  ...more.map((place, at) => ({ place, span: place, ticked: moreTicks[at] === true })),
+];
+
+/** Whether every place of a finding has the tick `ticked`. */
+export const isAll = (finding: Finding, ticked: boolean): boolean => everyPlace(finding).every((each) => each.ticked === ticked);
+
 /** Whether the user unticked "more places" of a finding that has a ticked place: a place that joins it later joins unticked too. */
 export const moreOff = ({ ticked, more, moreTicks }: Finding): boolean => ticked && more.length > 0 && !moreTicks.some(Boolean);
 

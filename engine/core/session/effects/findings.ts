@@ -4,7 +4,7 @@ import type { ReviewStep, RunNotice } from "../../../api/state";
 import { stages, type ModelRunRecord, type RunRecord, type Stage } from "../../../model/detection";
 import type { PageText } from "../../../model/document";
 import type { DetectionErrorCode } from "../../../model/errors";
-import { moreOff, type DroppedReason, type Finding, type FindingChange, type FindingPlace, type Hit, type Join } from "../../../model/findings";
+import { everyPlace, isAll, moreOff, type DroppedReason, type Finding, type FindingChange, type FindingPlace, type Hit, type Join } from "../../../model/findings";
 import { isMarkType, type MarkType } from "../../../model/markTypes";
 import { joined, type DocumentId } from "../../../model/project";
 import { edgePage, movesAt, pagesHolding, searchedPages } from "../../../model/edges";
@@ -12,8 +12,7 @@ import { keyOf, placesFinder, type KeyPlaces } from "../../../model/match";
 import { mergeEnds, stretchText } from "../../../model/merges";
 import { searchChars, textsByPage } from "../../../model/pageText";
 import { resolve, type ResolverInput } from "../../../model/resolver";
-import { joinUnticked } from "../../../model/places";
-import { askedHere, settle } from "../../../model/settle";
+import { askedHere, resolvedAgainst, settle } from "../../../model/settle";
 import { readsAt } from "../../../model/textAnchor";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import { hitsJson, runJson, stateJson, type FindingsState } from "../../formats/findings";
@@ -103,34 +102,17 @@ const unloaded = new Set<DetectionErrorCode>(["model-missing", "model-damaged", 
 
 const documentIn = (view: SessionView, document: DocumentId) => joined(view.parts.record.present.project).find(({ id }) => id === document);
 
-/** The values of `document` whose rows start unticked: its rejected ones, and those a later place joins unticked. */
-function startUnticked(view: SessionView, document: DocumentId): readonly string[] {
-  const record = documentIn(view, document);
-  return record === undefined ? [] : [...record.rejected, ...joinUnticked(record, new Set(view.parts.documents.get(document)?.lost))];
+/** What the findings of `document` are resolved against, as `view` holds it. */
+function againstIn(view: SessionView, document: DocumentId): ReturnType<typeof resolvedAgainst> {
+  const { marks = [], visible = [], rejected = [] } = documentIn(view, document) ?? {};
+  return resolvedAgainst({ marks, visible, rejected }, new Set(view.parts.documents.get(document)?.lost));
 }
 
-/**
- * The findings of `review`'s hits in `document` as `view` holds it: against its marks and visible
- * places that are not lost; with their more places, found by `others`.
- */
-function findingsIn(view: SessionView, document: DocumentId, review: Pick<ResolverInput, "hits" | "changes" | "pages" | "owned">, others: KeyPlaces | undefined): readonly Finding[] {
-  const record = documentIn(view, document);
-  const lost = new Set(view.parts.documents.get(document)?.lost);
-  const marks = record?.marks.filter(({ id }) => !lost.has(id)) ?? [];
-  const visible = record?.visible.filter(({ id }) => !lost.has(id)) ?? [];
-  return resolve({ ...review, marks, visible, rejected: startUnticked(view, document), ...(others !== undefined && { others }) });
-}
-
-/** The places of `finding`, found or more, each with its tick: a found one as found. */
-const placesOf = ({ places, ticks, more, moreTicks }: Finding): { readonly place: FindingPlace; readonly ticked: boolean }[] => [
-  ...places.map((place, at) => ({ place, ticked: ticks[at] === true })),
-  ...more.map((place, at) => ({ place, ticked: moreTicks[at] === true })),
-];
+/** The findings of `review`'s hits in `document` as `view` holds it, with their more places, found by `others`. */
+const findingsIn = (view: SessionView, document: DocumentId, review: Pick<ResolverInput, "hits" | "changes" | "pages" | "owned">, others: KeyPlaces | undefined): readonly Finding[] =>
+  resolve({ ...review, ...againstIn(view, document), ...(others !== undefined && { others }) });
 
 const samePlace = (a: FindingPlace, b: FindingPlace): boolean => a.page === b.page && a.start === b.start && a.end === b.end;
-
-/** Whether every place of `finding` has the tick `ticked`. */
-const isAll = (finding: Finding, ticked: boolean): boolean => placesOf(finding).every((each) => each.ticked === ticked);
 
 /**
  * The change that ticks, or unticks, the places of `finding` that `isAsked` and no other. The
@@ -140,7 +122,7 @@ const isAll = (finding: Finding, ticked: boolean): boolean => placesOf(finding).
  * row's own says so.
  */
 function placesChange(finding: Finding, isAsked: (place: FindingPlace) => boolean, ticked: boolean): FindingChange {
-  const now = placesOf(finding).map((each) => (isAsked(each.place) ? { ...each, ticked } : each));
+  const now = everyPlace(finding).map((each) => (isAsked(each.place) ? { ...each, ticked } : each));
   if (now.every((each) => each.ticked === ticked)) return { ticked, unticked: [] };
   return { ticked: true, unticked: now.flatMap((each) => (each.ticked ? [] : [each.place])) };
 }
@@ -237,7 +219,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const now = view();
     const others = finders.get(document);
     if (now === undefined) return undefined;
-    return resolve({ ...open, marks: [], rejected: startUnticked(now, document), ...(others && { others }) }).find((finding) => finding.key === key);
+    return resolve({ ...open, marks: [], rejected: againstIn(now, document).rejected, ...(others && { others }) }).find((finding) => finding.key === key);
   }
 
   /** Runs the resolver on `document`'s open findings review of `stage`. It stays open with no finding left: a mark removed brings its value back. */
@@ -422,7 +404,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     setPlaces(document, stage, key, places, ticked) {
       return changing(document, stage, key, ({ finding, open }) => {
         const asked = places === "more" ? finding.more : places;
-        const held = placesOf(finding).filter(({ place }) => asked.some((each) => samePlace(each, place)));
+        const held = everyPlace(finding).filter(({ place }) => asked.some((each) => samePlace(each, place)));
         if (asked.length === 0 || held.length !== asked.length) return undefined;
         if (held.every((each) => each.ticked === ticked)) return "unchanged";
         const whole = uncovered(document, open, key) ?? finding;

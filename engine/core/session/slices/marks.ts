@@ -2,6 +2,7 @@ import { itemKey, markKey, type Mark } from "../../../model/marks";
 import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
 import { withVersion } from "../../../model/versions";
 import { holds, withHidden, withMarked, withReach, type Places } from "../../../model/places";
+import { withSettled } from "../../../model/settle";
 import { spreadHere } from "../../../model/spread";
 import type { ProposalAnswer } from "../../../model/proposals";
 import type { Edits, SessionChange } from "../changes";
@@ -22,22 +23,19 @@ export const firstMarks = (project: Project): MarksPart => ({ project, edits: ne
  */
 type EditKind = "edit" | "note";
 
-/** A document's marks, visible places and kept-visible list after a change, the kind of change, and the keys of values it accepts and rejects. */
+/** A document's marks, visible places and kept-visible list after a change, the kind of change, and its rejected values where it changes them. */
 interface Edited {
   readonly edits: Edits;
   readonly kind: EditKind;
-  readonly accepted?: readonly string[];
   readonly rejected?: readonly string[];
 }
 
-function withEdits(project: Project, id: DocumentId, { edits: { marks, visible, shown }, kind, accepted = [], rejected = [] }: Edited): Project {
+function withEdits(project: Project, id: DocumentId, { edits: { marks, visible, shown }, kind, rejected }: Edited): Project {
   // A value marked again is no longer one the user keeps visible here.
   const keep = shown.filter((key) => !marks.some((mark) => markKey(mark) === key));
   const documents = everyDocument(project).map((document): ProjectDocument => {
     if (document.id !== id) return document;
-    // A value ticked at an Accept starts ticked again in a later run.
-    const stays = document.rejected.filter((key) => !accepted.includes(key));
-    const changed = { ...document, marks, visible, shown: keep, rejected: [...stays, ...rejected.filter((key) => !stays.includes(key))] };
+    const changed = { ...document, marks, visible, shown: keep, rejected: rejected ?? document.rejected };
     // An edit starts a draft when the document has none: a first one, or one of the next version,
     // which begins with what the document held before the edit.
     const { draft } = withDraft(document);
@@ -127,10 +125,10 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
     case "linked":
       return asEdit(onItem(document, change.markId, (each) => ({ ...each, linkId: change.linkId })), shown, "note");
     case "findingsApplied": {
-      const kept = marks.filter((each) => !change.replaces.includes(each.id));
+      const settled = withSettled(document, change);
       // Accept's marks reach every place, so a row that reached only here reaches every place again.
       const kind = change.marks.length > 0 || change.visible.length > 0 ? "edit" : "note";
-      return { edits: { marks: [...kept, ...change.marks], visible: [...visible, ...change.visible], shown }, kind, accepted: change.accepted, rejected: change.rejected };
+      return { edits: settled, kind, rejected: settled.rejected };
     }
     default:
       return undefined;

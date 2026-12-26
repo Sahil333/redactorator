@@ -11,7 +11,7 @@ import { modelsFolder } from "../../model/modelFiles";
 import type { Stage } from "../../model/detection";
 import type { DroppedReason, FindingChange } from "../../model/findings";
 import { textsByPage } from "../../model/pageText";
-import { askedHere, settle, type StageFindings } from "../../model/settle";
+import { askedHere, settle, withSettled, type StageFindings } from "../../model/settle";
 import { lostPieces, migratePieces } from "../../model/textAnchor";
 import {
   imagesJson,
@@ -218,7 +218,7 @@ const changesOf = (state: FindingsState | undefined, run: string): ReadonlyMap<s
 /**
  * `document` with its open findings settled, as an update to this build's reader takes the project
  * over (docs/designs/phased-workbench.md, section 6): those the reader folder `other` holds in
- * `format`, on `texts`, the text that reader stored. A document that settles anything gets a
+ * `format`, on the text that reader stored, which `texts` reads only when there are some. A document that settles anything gets a
  * draft. A stage whose findings can't be settled leaves its notice in `own`, this build's folder,
  * which keeps no other findings file of the document; a model stage the update cut off leaves its
  * record of the pages it read, so its own notice still says which it did not. `other`'s files stay,
@@ -228,7 +228,7 @@ async function withFindingsSettled(
   store: Store,
   project: Project,
   document: ProjectDocument,
-  { other, own, format, texts }: { readonly other: string; readonly own: string; readonly format: FindingsFormat; readonly texts: readonly PageText[] | undefined },
+  { other, own, format, texts: read }: { readonly other: string; readonly own: string; readonly format: FindingsFormat; readonly texts: () => Promise<readonly PageText[] | undefined> },
 ): Promise<ProjectDocument> {
   await Promise.all(everyFindingsFile(own, document.id).map((path) => store.remove(path)));
   // An approved document's were left behind by a tab that closed after the approval: settling them would change it. A first
@@ -245,6 +245,8 @@ async function withFindingsSettled(
     ...(hits === undefined ? [] : [{ stage: "patterns" as const, hits: hits.hits, changes: changesOf(state, hits.run) }]),
     ...(modelHits === undefined ? [] : [{ stage: "model" as const, hits: modelHits.hits, changes: changesOf(modelState, modelHits.run), owned: modelHits.owned }]),
   ];
+  if (open.length === 0) return document;
+  const texts = await read();
   const into = { patterns: findingsFiles(own, document.id), model: modelFindingsFiles(own, document.id) };
   const dropped = (stage: Stage, reason: DroppedReason) => store.write(into[stage].state, stateJson({ kind: "dropped", reason }));
   if (texts === undefined) {
@@ -258,13 +260,7 @@ async function withFindingsSettled(
   for (const stage of settled.unreadable) await dropped(stage, "text-changed");
   if (modelHits !== undefined && modelHits.ended === undefined && !settled.unreadable.includes("model")) await store.write(into.model.hits, modelHitsJson({ ...modelHits, hits: [] }));
   if (settled.marks.length + settled.visible.length + settled.rejected.length === 0) return document;
-  const stays = document.rejected.filter((key) => !settled.accepted.includes(key) && !settled.rejected.includes(key));
-  return {
-    ...withDraft(document),
-    marks: [...document.marks.filter(({ id }) => !settled.replaces.includes(id)), ...settled.marks],
-    visible: [...document.visible, ...settled.visible],
-    rejected: [...stays, ...settled.rejected],
-  };
+  return withSettled(withDraft(document), settled);
 }
 
 /** Copies `document`'s format-3 findings files in `readerFolder` to format 4's names, each missing one removed there; whether a review is open among them. */
@@ -296,7 +292,7 @@ async function takeOver(store: Store, { folder, project }: ReadProject, source: 
         const texts = await oldTexts(store, folder, source, document);
         const pages = texts && textsByPage(texts);
         const migrated = { ...document, marks: document.marks.map((mark): Mark => (mark.target.kind === "text" ? { ...mark, target: migratePieces(mark.target, pages) } : mark)) };
-        return withFindingsSettled(store, project, migrated, { other: recordsIn(folder, source), own, format: "3", texts });
+        return withFindingsSettled(store, project, migrated, { other: recordsIn(folder, source), own, format: "3", texts: () => Promise.resolve(texts) });
       }
       // A document with findings open is a first draft too.
       return (await copiedFindings(store, own, document.id)) ? withDraft(document) : document;
@@ -311,7 +307,7 @@ async function takeOver(store: Store, { folder, project }: ReadProject, source: 
 async function settledAll(store: Store, folder: string, project: Project, reader: ReaderTag, tag: ReaderTag): Promise<Project> {
   const documents: ProjectDocument[] = [];
   for (const document of everyDocument(project)) {
-    const texts = phaseOf(document) === "approved" ? undefined : await oldTexts(store, folder, reader, document);
+    const texts = () => oldTexts(store, folder, reader, document);
     documents.push(await withFindingsSettled(store, project, document, { other: recordsIn(folder, reader), own: recordsIn(folder, tag), format: "4", texts }));
   }
   return { ...project, documents };

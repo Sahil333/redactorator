@@ -84,7 +84,7 @@ export function parsePlace(value: unknown): FindingPlace | undefined {
   return isPageIndex(page) && isOffset(start) && isOffset(end) && start < end ? { page, start, end } : undefined;
 }
 
-/** A change's reach, places unticked and "more places", which slice 4 fills and this build keeps; undefined when one is not what it should be. */
+/** A change's reach, places unticked and "more places", of which only the places unticked are filled; undefined when one is not what it should be. */
 function parsePlaces({ reach, unticked, more }: Record<string, unknown>): Pick<FindingChange, "reach" | "unticked" | "more"> | undefined {
   const places = parseList(unticked, parsePlace);
   if (places === undefined || (reach !== undefined && reach !== "here") || (more !== undefined && more !== false)) return undefined;
