@@ -338,8 +338,8 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
 interface Standing {
   readonly place: KeyedPlace;
   readonly span: KeyedPlace;
-  /** The move that made it join, for a place where only what a moved place reads as stands. */
-  readonly by?: EdgeMove;
+  /** What the row's moved places read as before it joined, for a place where only what one reads as since stands. */
+  readonly joinedFrom?: ReadonlySet<string>;
 }
 
 /** Every place where the value `key` stands in the text. */
@@ -367,42 +367,69 @@ const pageOfSpan = ({ span }: Standing): PageIndex => span.page;
 
 const holds = (outer: FindingPlace, inner: FindingPlace): boolean => outer.start <= inner.start && inner.end <= outer.end;
 
-/** Whether `move` goes back over the edge whose move made a place join: that value is then no longer the row's. */
-const takesBack = (move: EdgeMove, by: EdgeMove | undefined): boolean => by !== undefined && by.edge === move.edge && "adds" in by !== "adds" in move;
-
 /** Where a row's value stands: the places found, and every other place in the text. */
 interface Stands {
   readonly found: readonly Standing[];
   readonly others: readonly Standing[];
 }
 
-/**
- * `stands` once `move` was made. It applies at every place where it fits, and at one that read as
- * the value it was made on and can read as what it made of it, such as one found without the full
- * stop at its end. Any other place keeps its span, so no move at one place leaves another readable.
- * What the moved places read as stands at other places too, which join; one of those goes again
- * once its edge is put back and no place of the row reads as it any more.
- */
-function movedBy({ found, others }: Stands, move: EdgeMove, search: KeyPlaces, pageOf: ReturnType<typeof edgePages>): Stands {
-  const first = [...found, ...others].map((each) => steppedBy(each, move, pageOf));
-  const moved = first.filter(({ isMoved }) => isMoved);
-  const before = new Set(moved.map(({ was }) => was));
-  const movedOn = Map.groupBy(moved, pageOfSpan);
-  const fresh = [...new Set(moved.map(({ span }) => span.key))].flatMap((value) => standingAt(search, value)).filter(({ span }) => !movedOn.get(span.page)?.some((each) => overlaps(each.span, span)));
-  const freshOn = Map.groupBy(fresh, pageOfSpan);
-  const steps = first.map((each) => {
-    if (each.isMoved || !before.has(each.was)) return each;
-    const as = freshOn.get(each.span.page)?.find(({ span }) => holds(span, each.span) || holds(each.span, span));
-    return as === undefined ? each : { ...each, span: as.span, isMoved: true };
+/** `move` made at each of `all` where it fits, but not where that would run into another place of the row it moves. */
+function literally(all: readonly Standing[], move: EdgeMove, pageOf: ReturnType<typeof edgePages>): Stepped[] {
+  const movedOn = new Map<PageIndex, Stepped[]>();
+  return all.map((each) => {
+    const now = steppedBy(each, move, pageOf);
+    if (!now.isMoved) return now;
+    const onPage = movedOn.get(now.span.page) ?? [];
+    movedOn.set(now.span.page, onPage);
+    // Two hits at one place, as with and without its full stop, stay over each other.
+    if (onPage.some((other) => overlaps(other.span, now.span) && !overlaps(other.place, each.place))) return { ...each, isMoved: false, was: now.was };
+    onPage.push(now);
+    return now;
   });
+}
+
+/**
+ * `steps` with each place a move did not fit that can still read as what it made of another: one
+ * that lies inside it, as after an edge was taken too far and back, or one that read as the value
+ * the move was made on, as without its full stop. `fresh`: where what the move made stands,
+ * besides the places it moved; each goes to one place.
+ */
+function followed(steps: readonly Stepped[], fresh: readonly Standing[]): Stepped[] {
+  const before = new Set(steps.flatMap(({ isMoved, was }) => (isMoved ? [was] : [])));
+  const freshOn = Map.groupBy(fresh, pageOfSpan);
+  const given = new Set<Standing>();
+  return steps.map((each) => {
+    const as = each.isMoved ? undefined : freshOn.get(each.span.page)?.find((one) => !given.has(one) && (holds(one.span, each.span) || (before.has(each.was) && holds(each.span, one.span))));
+    if (as === undefined) return each;
+    given.add(as);
+    return { ...each, span: as.span, isMoved: true };
+  });
+}
+
+/**
+ * `stands` once `move` was made: at every place where it fits, and at one that can follow it
+ * (`followed`). Any other place keeps its span, so no move at one place leaves another readable.
+ * What the moved places read as stands at other places too, which join; one of those goes again
+ * once a place reads as found, or as it did before that one joined, and no place of the row reads
+ * as it any more.
+ */
+function movedBy({ found, others }: Stands, move: EdgeMove, key: string, search: KeyPlaces, pageOf: ReturnType<typeof edgePages>): Stands {
+  const first = literally([...found, ...others], move, pageOf);
+  const moved = first.filter(({ isMoved }) => isMoved);
+  const movedOn = Map.groupBy(moved, pageOfSpan);
+  const now = new Set(moved.map(({ span }) => span.key));
+  const fresh = [...now].flatMap((value) => standingAt(search, value)).filter(({ span }) => !movedOn.get(span.page)?.some((each) => overlaps(each.span, span)));
+  const steps = followed(first, fresh);
   const foundNow = steps.slice(0, found.length);
-  const stays = ({ isMoved, by }: Stepped) => isMoved || !takesBack(move, by);
   const othersNow = steps.slice(found.length);
+  const isBack = (joinedFrom: ReadonlySet<string> | undefined) => joinedFrom !== undefined && (now.has(key) || !now.isDisjointFrom(joinedFrom));
+  const stays = ({ isMoved, joinedFrom }: Stepped) => isMoved || !isBack(joinedFrom);
   const reads = new Set([...foundNow, ...othersNow.filter(stays)].map(({ span }) => span.key));
   const kept = othersNow.filter((each) => stays(each) || reads.has(each.span.key));
   const held = Map.groupBy([...foundNow, ...kept], pageOfSpan);
-  const joining = fresh.filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span)));
-  return { found: foundNow, others: [...kept, ...joining.map((each) => ({ ...each, by: move }))] };
+  const joinedFrom = new Set(moved.map(({ was }) => was));
+  const joining = fresh.filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span))).map((each) => ({ ...each, joinedFrom }));
+  return { found: foundNow, others: [...kept, ...joining] };
 }
 
 /** A row's moves already applied, by the text's search and then the row: a review resolves its findings again at every change, each mostly one more move. */
@@ -418,12 +445,12 @@ function standsOf({ key, places }: Found, moves: readonly EdgeMove[], search: Ke
   const known = rows.get(key);
   const isPrefix = known?.places === at && known.moves.length <= moves.length && known.moves.every((move, index) => isSameMove(move, moves[index]));
   let stands: Stands;
-  if (known !== undefined && isPrefix) stands = moves.slice(known.moves.length).reduce<Stands>((so, move) => movedBy(so, move, search, pageOf), known.stands);
+  if (known !== undefined && isPrefix) stands = moves.slice(known.moves.length).reduce<Stands>((so, move) => movedBy(so, move, key, search, pageOf), known.stands);
   else {
     const found = places.map((place): Standing => ({ place: { ...place, key }, span: { ...place, key } }));
     const foundOn = Map.groupBy(places, ({ page }) => page);
     const others = standingAt(search, key).filter(({ span }) => !foundOn.get(span.page)?.some((each) => overlaps(each, span)));
-    stands = moves.reduce<Stands>((so, move) => movedBy(so, move, search, pageOf), { found, others });
+    stands = moves.reduce<Stands>((so, move) => movedBy(so, move, key, search, pageOf), { found, others });
   }
   rows.set(key, { places: at, moves, stands });
   return stands;
