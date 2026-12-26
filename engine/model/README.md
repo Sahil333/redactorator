@@ -176,8 +176,8 @@ resolver.
   `movesAt(page, found, span, start, end)` is the moves that take a place's
   span to a range, two for an edge that crosses the value as found; undefined
   for a range out of the page, that changes nothing, is off the span, or holds
-  no letter or digit. `pagesHolding` keeps the characters of the pages that
-  hold hits; `searchedPages` and `edgePagesOf` give them from page texts.
+  no letter or digit. `searchedPages` and `pageChars` give the pages' characters
+  from page texts, the latter each page as it is first asked for.
 - `resolver.ts`: `resolve({ hits, marks, visible, rejected, changes, pages, owned, others })`, the
   findings of one ended run. A row whose key is rejected starts unticked. `owned`
   (`Owned`: keys and places) is what the pattern stage found in the run, given
@@ -192,13 +192,15 @@ resolver.
   no change of the user's and no mark moves a row. The user's changes apply by
   key: the tick, the type (`Finding.type`; its `reasons` are empty for a type
   no candidate has), and the moves, which give each place its span
-  (`Finding.spans`), worked out from `pages`, the characters of the pages that
-  hold hits. A place where a text mark of its own key, or of its span's key,
+  (`Finding.spans`), worked out from `pages`, the characters of the document's
+  pages. A place where a text mark of its own key, or of its span's key,
   overlaps it is left out, and one the user left visible for its value. The caller passes the marks
   and visible places without the lost ones.
-  With `others` (`match.ts:placesFinder`), a row also has its more places: where its value, as its
-  places read now, stands in the text, but for a place a row has, a mark of it hides, the user left
-  visible or a merge took in (docs/designs/phased-workbench.md, section 3). A row stays while one is
+  With `others` (`match.ts:placesFinder`), a row also has its more places: where its value, as found
+  and as its places read now, stands in the text, each with the moves applied (`moreSpans`), but for a place a row has, a mark of it hides, the user left
+  visible or a merge took in (docs/designs/phased-workbench.md, section 3). A move that does not fit a place leaves it as it
+  was. A place wholly inside a longer ticked place of another finding found as the same type is left out,
+  unless `withInner` asks for it. A row stays while one is
   left, so a hand mark or a merge over its found places never drops it (`resolver.ts:rowsOf`).
 - `settle.ts`: `settle(input)`, the marks and visible places a findings review stands for, each of the type its value has here already, used by
   an approval, the preview, a new run and an update to a new reader tag (docs/designs/phased-workbench.md, section 6). A ticked

@@ -117,12 +117,14 @@ export interface Finding {
    */
   readonly parts: readonly (readonly KeyedPlace[])[];
   /**
-   * Its "more places": every other place where its value, as its places read now, stands in the
-   * document, by the rules of spreading, and that no row found, no mark of that value hides, the
-   * user left visible for it, or a merge took in (docs/designs/phased-workbench.md, section 3).
-   * In page order.
+   * Its "more places": every other place where its value, as found and as its places read now, stands
+   * in the document, by the rules of spreading, and that no row found, no mark of that value hides,
+   * the user left visible for it, or a merge took in (docs/designs/phased-workbench.md, section 3).
+   * Each as it stood before the row's moves reached it. In page order.
    */
   readonly more: readonly KeyedPlace[];
+  /** What is marked at each more place while it is ticked, in the order of `more`: the place with the row's moves applied there. */
+  readonly moreSpans: readonly KeyedPlace[];
   /** Each more place's tick, in the order of `more`. */
   readonly moreTicks: readonly boolean[];
 }
@@ -169,7 +171,7 @@ export interface FindingChange {
   readonly more?: false;
 }
 
-/** One place of a finding: as the engine names it, a found one as found; what is hidden there while it is ticked, with the key it reads as; and its tick. */
+/** One place of a finding: as the engine names it, before any edge of it moved; what is hidden there while it is ticked, with the key it reads as; and its tick. */
 export interface TickedPlace {
   readonly place: FindingPlace;
   readonly span: KeyedPlace;
@@ -177,9 +179,9 @@ export interface TickedPlace {
 }
 
 /** Every place of a finding: those Auto found, in the order of `places`, then its more places. */
-export const everyPlace = ({ key, places, spans, reads, ticks, more, moreTicks }: Finding): TickedPlace[] => [
+export const everyPlace = ({ key, places, spans, reads, ticks, more, moreSpans, moreTicks }: Finding): TickedPlace[] => [
   ...places.map((place, at) => ({ place, span: { ...(spans[at] ?? place), key: reads[at] ?? key }, ticked: ticks[at] === true })),
-  ...more.map(({ key: reads, ...place }, at) => ({ place, span: { ...place, key: reads }, ticked: moreTicks[at] === true })),
+  ...more.map((from, at) => ({ place: { page: from.page, start: from.start, end: from.end }, span: moreSpans[at] ?? from, ticked: moreTicks[at] === true })),
 ];
 
 /** Whether every place of a finding has the tick `ticked`. */
@@ -197,8 +199,8 @@ const isOneValue = (a: KeyedPlace, b: KeyedPlace): boolean => a.key === b.key &&
 /** What the place numbered `at` of `finding`, among `everyPlace`, leaves visible while it is unticked: the place as found, or the parts of its merge, and what it reads as now. */
 function leftBy(finding: Finding, at: number, { place, span }: TickedPlace): readonly KeyedPlace[] {
   const parts = finding.parts[at] ?? [];
-  const asFound = parts.length > 0 ? parts : at < finding.places.length ? [{ ...place, key: finding.key }] : [];
-  return [...asFound, span];
+  const key = finding.more[at - finding.places.length]?.key ?? finding.key;
+  return [...(parts.length > 0 ? parts : [{ ...place, key }]), span];
 }
 
 /** The unticked places of `finding` that keep one of `places` visible, as its own `place`s: rows that a moved edge made read as one value there. */

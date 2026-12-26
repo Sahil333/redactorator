@@ -198,12 +198,12 @@ describe("resolve", () => {
     });
 
     test("a hit that overlaps a pattern hit or holds it, or is at its place on another page, stays", () => {
-      const hits = [hit("SSN 123", 6), hit("6789 and 1", 17), hit("SSN 123-45-6789.", 6), hit("123-45-6789", 10, { page: second })];
+      const hits = [hit("SSN 123", 6), hit("6789 and 1", 17), hit("SSN 123-45-6789.", 6, { identifier: "us-itin" }), hit("123-45-6789", 10, { page: second })];
       expect(resolved({ hits, owned: placed }).map(({ text }) => text)).toEqual(["SSN 123", "SSN 123-45-6789.", "6789 and 1", "123-45-6789"]);
     });
 
     test("with no owned, nothing is left out", () => {
-      const hits = [hit("123-45-6789", 10), hit("123 45 6789", 40, { page: second }), hit("45-67", 14)];
+      const hits = [hit("123-45-6789", 10), hit("123 45 6789", 40, { page: second }), hit("45-67", 14, { identifier: "us-itin" })];
       expect(resolved({ hits }).map(({ key }) => key)).toEqual(["123456789", "4567"]);
       expect(resolved({ hits, owned })).toEqual([]);
     });

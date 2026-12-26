@@ -3,6 +3,7 @@ import type { DocumentId } from "../../../model/project";
 import { agreed, type Finding, type FindingChange, type Hit } from "../../../model/findings";
 import type { PageText } from "../../../model/document";
 import type { PageIndex } from "../../../model/geometry";
+import type { PageChars } from "../../../model/edges";
 import type { KeyPlaces } from "../../../model/match";
 import type { Owned } from "../../../model/resolver";
 import type { ReviewStep } from "../../../api/state";
@@ -13,17 +14,17 @@ import { without } from "./maps";
 /** The stored page texts a document's findings stand in, and where each value stands in them, searched as it is first asked for. */
 export interface SearchedText {
   readonly pages: readonly PageText[];
+  /** Their characters, where moved edges are searched for. */
+  readonly chars: PageChars;
   readonly others: KeyPlaces;
 }
 
 /**
- * A stage's open findings review: its run's hits, the characters of the pages that hold them,
- * where moved edges are searched for, the user's changes by finding key, and the resolver's findings.
+ * A stage's open findings review: its run's hits, the document's text, the user's changes by finding key, and the resolver's findings.
  */
 export interface OpenFindings {
   readonly run: string;
   readonly hits: readonly Hit[];
-  readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
   readonly text: SearchedText;
   /** Absent while the model stage still reads. */
   readonly ended?: RunRecord["ended"];
@@ -90,8 +91,8 @@ function withChange(was: FindingChange | undefined, { reach, ...made }: FindingE
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
     case "findingsOpened": {
-      const { run, hits, pages, text, ended, notSearched, changes, findings: resolved, owned } = change;
-      const open = { run, hits, pages, text, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
+      const { run, hits, text, ended, notSearched, changes, findings: resolved, owned } = change;
+      const open = { run, hits, text, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
       return withReview(part, change.document, change.stage, open);
     }
     case "findingChanged":

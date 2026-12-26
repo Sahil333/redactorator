@@ -60,7 +60,7 @@ const leaseHits = { 0: [person("Will"), person("Flat 2")], 2: [person("Will"), p
 
 const finding = (page: Page, text: string): Locator => valuesPanel(page).locator(`[data-text="${text}"]`);
 const rowBox = (page: Page, text: string): Locator => finding(page, text).getByRole("checkbox").first();
-const moreBox = (page: Page, text: string): Locator => finding(page, text).getByRole("checkbox", { name: / more places? of / });
+const moreBox = (page: Page, text: string): Locator => finding(page, text).getByRole("checkbox", { name: / not found by Auto, / });
 /** The row of the Marks panel that lists `value`. */
 const row = (page: Page, value: string): Locator => marks(page).filter({ has: page.getByRole("link", { name: value, exact: true }) });
 const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
@@ -245,7 +245,7 @@ const panelNow = (page: Page) =>
   }));
 
 test("Cancel in the approval's dialog changes nothing: ticks, a type, an edge, a merge and each step of undo are as they were", async ({ page }) => {
-  await openLease(page, { hits: { 0: [person("Will"), person("Flat 2")], 2: [person("Will"), person("Dana Whitlock"), person("Whitlock"), person("Hasan Rizvi")] } });
+  await openLease(page, { hits: { 0: [person("Will"), person("Flat 2")], 2: [person("Will"), person("Dana Whitlock"), { ...person("Whitlock"), identifier: "company" }, person("Hasan Rizvi")] } });
   await runAuto(page);
   await moreBox(page, "Will").uncheck();
   await rowBox(page, "Flat 2").uncheck();

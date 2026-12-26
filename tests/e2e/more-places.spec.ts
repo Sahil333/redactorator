@@ -49,8 +49,8 @@ const willHits = { 0: [person("Will")], 2: [person("Will")] };
 /** The finding whose value is `text`. */
 const finding = (page: Page, text: string): Locator => valuesPanel(page).locator(`[data-text="${text}"]`);
 const rowBox = (page: Page, text: string): Locator => finding(page, text).getByRole("checkbox").first();
-/** "9 more places" of a finding, its box. */
-const moreBox = (page: Page, text: string, count: number): Locator => finding(page, text).getByRole("checkbox", { name: `Hide ${count} more place${count === 1 ? "" : "s"} of ${text}` });
+/** "9 not found by Auto" of a finding, its box. */
+const moreBox = (page: Page, text: string, count: number): Locator => finding(page, text).getByRole("checkbox", { name: `${count} not found by Auto, places of ${text}` });
 const listButton = (page: Page, text: string): Locator => finding(page, text).getByRole("button", { name: `places of ${text}` });
 const inList = (page: Page, text: string): Locator => finding(page, text).getByRole("list", { name: `Places of ${text}` }).getByRole("listitem");
 /** The row of the Marks panel that lists `value`. */
@@ -83,7 +83,7 @@ async function storedDocument(page: Page, file: string): Promise<unknown> {
 test("CUJ 3: with 9 more places unticked, the 2 found are hidden and the 9 are not, in this version, in the next and after an app update", async ({ page }) => {
   await runOn(page, [lease], { hits: willHits });
   await runButton(page).click();
-  await expect(finding(page, "Will")).toContainText("· 2 places");
+  await expect(finding(page, "Will")).toContainText("· 11 places");
   await expect(moreBox(page, "Will", 9)).toBeChecked();
   await expect(drawn(page, true, 1)).toHaveCount(4);
 
@@ -133,7 +133,7 @@ test("the row's box and the box for all set every place and clear single unticks
   const all = valuesPanel(page).getByRole("checkbox", { name: "Hide every value" });
   await listButton(page, "Will").click();
   await inList(page, "Will").first().getByRole("checkbox").uncheck();
-  await expect(finding(page, "Will")).toContainText("1 of 2 places");
+  await expect(finding(page, "Will")).toContainText("10 of 11 places");
   await expect(all).toHaveJSProperty("indeterminate", true);
   await rowBox(page, "Will").check();
   await expect(inList(page, "Will").getByRole("checkbox", { checked: true })).toHaveCount(11);
@@ -161,11 +161,11 @@ test("a place unticked among the 9 stays unticked once the model finds it on a l
   await expect(moreBox(page, "Will", 10)).toBeChecked();
   await moreBox(page, "Will", 10).uncheck();
   await model.release();
-  await expect(finding(page, "Will")).toContainText("1 of 3 places");
+  await expect(finding(page, "Will")).toContainText("1 of 11 places");
   await expect(runButton(page)).toBeVisible();
   await saved(page);
   await page.reload();
-  await expect(finding(page, "Will")).toContainText("1 of 3 places");
+  await expect(finding(page, "Will")).toContainText("1 of 11 places");
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Will").slice(0, 1));
 });
 
@@ -190,11 +190,11 @@ test("a place unticked and then covered by a hand mark comes back unticked once 
   const [will] = wordPlaces(lease, "Ask Will");
   if (will === undefined) throw new Error("No Ask Will");
   await markText(page, will.page, will.box, "Person");
-  await expect(finding(page, "Will")).toContainText("· 1 place");
+  await expect(finding(page, "Will")).toContainText("· 10 places");
   await moreBox(page, "Will", 9).uncheck();
   await moreBox(page, "Will", 9).check();
   await removeMark(row(page, "Ask Will"), /^Remove Ask Will/);
-  await expect(finding(page, "Will")).toContainText("1 of 2 places");
+  await expect(finding(page, "Will")).toContainText("10 of 11 places");
   await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Will").slice(1), ...at(lease, "will")]);
 });
 
@@ -205,9 +205,10 @@ test("a merge that takes in a value's found place leaves its other places a row;
   await finding(page, "Hasan Rizvi").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
   await valuesPanel(page).getByRole("button", { name: "Merge", exact: true }).click();
   await expect(finding(page, "Shams Hasan Rizvi")).toBeVisible();
-  // "Shams" stands on pages 2 and 3 too, "Hasan Rizvi" as well.
-  await expect(finding(page, "Shams")).toContainText("2 places");
+  // "Shams" stands on pages 2 and 3 too, "Hasan Rizvi" as well, once inside the whole name, whose row has that place while it is ticked.
+  await expect(finding(page, "Shams")).toContainText("1 place");
   await rowBox(page, "Shams Hasan Rizvi").uncheck();
+  await expect(finding(page, "Shams")).toContainText("2 places");
   const [, ...shams] = at(mergeNames, "Shams");
   const [, ...hasan] = at(mergeNames, "Hasan Rizvi");
   // With the card number the patterns found, on page 4.
@@ -229,6 +230,47 @@ test("a value shortened by its edge gets the other places of the shorter text", 
   for (let letter = 0; letter < "Dana".length; letter++) await page.keyboard.press("ArrowRight");
   await expect(moreBox(page, "Dana Whitlock", 1)).toBeChecked();
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Whitlock"));
+});
+
+/** What the selected finding hides at each place on `pageNumber`, as its start handles tell a screen reader. */
+const edgesOn = (page: Page, pageNumber: number): Promise<(string | null)[]> =>
+  page.locator(`#page-${pageNumber}`).getByRole("slider", { name: /^Start of the finding/ }).evaluateAll((handles) => handles.map((each) => each.getAttribute("aria-valuetext")));
+
+test("a place Auto did not find has edge handles that move the others too, and an edge taken too far at one place leaves the others hidden", async ({ page }) => {
+  await runOn(page, [mergeNames], { hits: { 0: [person("Shams")] } });
+  await runButton(page).click();
+  await expect(finding(page, "Shams")).toContainText("3 places");
+  await finding(page, "Shams").getByRole("link").click();
+  await finding(page, "Shams").getByRole("button", { name: "Next place of Shams" }).click();
+  await page.locator("#page-2").getByRole("slider", { name: /^End of the finding, place 2 of 3/ }).focus();
+  for (const _ of "HasanRizvi") await page.keyboard.press("ArrowRight");
+  await expect.poll(() => edgesOn(page, 1)).toEqual(["Shams Hasan Rizvi"]);
+  await expect(finding(page, "Shams")).toContainText("Edges moved in 2 of 3 places");
+
+  // On page 1 the end goes on over ", of", which stands nowhere else.
+  await page.locator("#page-1").getByRole("slider", { name: /^End/ }).focus();
+  for (const _ of ",of") await page.keyboard.press("ArrowRight");
+  await expect.poll(() => edgesOn(page, 1)).toEqual(["Shams Hasan Rizvi, of"]);
+  await expect(finding(page, "Shams")).toContainText("3 places");
+  await expect(drawn(page, true, 2)).not.toHaveCount(0);
+  await expect(drawn(page, true, 3)).toHaveCount(1);
+  const onTwo = at(mergeNames, "Hasan Rizvi")[1];
+  if (onTwo === undefined) throw new Error("No second Hasan Rizvi");
+  // With the card number the patterns found, on page 4.
+  await lostOnly(mergeNames, await approveAndDownload(page), [...at(mergeNames, "Shams Hasan Rizvi, of"), ...at(mergeNames, "Shams"), onTwo, ...at(mergeNames, "4111 1111 1111 1111")]);
+});
+
+test("a value inside a longer one of its type is listed only at its other places, until the longer one is unticked; untick all takes both", async ({ page }) => {
+  await runOn(page, [mergeNames], { hits: { 0: [person("Shams Hasan Rizvi")], 2: [person("Shams")] } });
+  await runButton(page).click();
+  await expect(finding(page, "Shams Hasan Rizvi")).toContainText("2 places");
+  await expect(finding(page, "Shams")).toContainText("1 place");
+  await rowBox(page, "Shams Hasan Rizvi").uncheck();
+  await expect(finding(page, "Shams")).toContainText("3 places");
+  await rowBox(page, "Shams Hasan Rizvi").check();
+  await expect(finding(page, "Shams")).toContainText("1 place");
+  await valuesPanel(page).getByRole("checkbox", { name: "Hide every value" }).uncheck();
+  await expect(finding(page, "Shams")).toContainText("3 places, left visible");
 });
 
 test("two rows that a moved edge made one value show one tick at the place they share, and a tick in either takes it back", async ({ page }) => {

@@ -174,7 +174,8 @@ test("a shortened edge, dragged with the pointer, applies at every place; a late
   await reviewOf(page, [[member[0], "us-bank-account", checked], [member[1], "us-bank-account", checked]], 1);
   await select(page, member[0], 2);
   // "Member 4471-2290-5531 since 2019" is at x 72, y 610, in 12 pt Helvetica: the "0" ending "2290" runs from x 170.0 to 176.7.
-  const end = handle(page, "End", 1, 2);
+  // Of 2 places, or of 3 while it reads as the shorter value.
+  const end = page.getByRole("slider", { name: /^End of the finding, place 1 of/ });
   const to = await toScreen(page, 1, 174, 178);
   const from = await end.boundingBox();
   if (from === null) throw new Error("The end handle is not on screen");
@@ -183,8 +184,8 @@ test("a shortened edge, dragged with the pointer, applies at every place; a late
   await page.mouse.move(...to, { steps: 5 });
   await page.mouse.up();
 
-  expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290"]);
-  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 2 places");
+  expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290", "4471.2290"]);
+  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 3 places");
   // From the keyboard the end passes the dash between digits, and comes back.
   await end.focus();
   await page.keyboard.press("ArrowRight");
@@ -248,7 +249,7 @@ test("the download of a lengthened and a shortened value passes the outside chec
   await reviewOf(page, [[account, "us-bank-account", checked], [member[0], "us-bank-account", checked], [member[1], "us-bank-account", checked]], 2);
   await lengthenAccount(page);
   await shortenMember(page);
-  expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290"]);
+  expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290", "4471.2290"]);
 
   // The wider text is gone from its two places, the value as found from the third; only the shortened
   // part of the other is gone, and approving hides that shortened value's other place, "4471.2290", too.

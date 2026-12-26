@@ -173,7 +173,7 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
           onPage(page, hits, dropped) {
             if (!answering) return;
             stored = { ...stored, read: [...stored.read, page], hits: [...stored.hits, ...hits], dropped: stored.dropped + dropped };
-            findings.modelRead(document, stored, pages);
+            findings.modelRead(document, stored);
             dispatch({ type: "pageSearched", document, stage: "model", page, hits, errors: 0 });
           },
         })
@@ -186,7 +186,7 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
     // The review opens before the run ends, so the app sees it as the run gives way to it; the run
     // ends however that goes, so no fault leaves the document locked.
     try {
-      findings.modelEnded(document, record, ended, pages);
+      findings.modelEnded(document, record, ended);
     } finally {
       change({ type: "runEnded", document, stage: "model", record, unread: run.unread });
     }
@@ -219,7 +219,7 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
     change(next === undefined ? { type: "runEnded", document, stage: "patterns", record, unread } : { type: "runEnded", document, stage: "patterns", record, next });
     // A run handed on to the model stage is still going: the model stage ends it, whatever the pattern stage's review did.
     try {
-      findings.ended(document, record, hits, pages);
+      findings.ended(document, record, hits);
     } finally {
       if (kinds !== undefined && next !== undefined) {
         run.stage = "model";

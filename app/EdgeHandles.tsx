@@ -4,6 +4,7 @@ import type { Finding, FindingPlace } from "../engine/model/findings";
 import type { Box } from "../engine/model/geometry";
 import { isJoiner } from "../engine/model/match";
 import { charAt, rangeBoxes, rangeText } from "../engine/model/pageText";
+import { numberedPlaces } from "./foundPlaces";
 import { boxStyle, findingPlaceId, pointOnPage } from "./pageGeometry";
 import { isTextField } from "./useUndoKeys";
 
@@ -194,28 +195,27 @@ function PlaceInView({ id, page, box }: { readonly id: string; readonly page: Pa
 }
 
 /**
- * The selected finding's edge handles at each of its places on this page, over the span it marks
+ * The selected finding's edge handles at each of its places on this page, those Auto did not find too, over the span it marks
  * there, and the span outlined. A move at one place applies at every place where the text it moves
  * over is next to that edge.
  */
 export function EdgeHandles({ page, text, finding, shownPlace, takesFocus, onFocused, onEdges, moving }: EdgeHandlesProps) {
   const hintId = useId();
   const [draft, setDraft] = useState<{ readonly at: number; readonly span: FindingPlace } | undefined>(undefined);
-  const { spans } = finding;
-  if (!spans.some(({ page: on }) => on === page.index)) return null;
+  const places = numberedPlaces(finding);
+  if (!places.some(({ span }) => span.page === page.index)) return null;
   return (
     <>
-      {spans.flatMap((marked, at) => {
-        const found = finding.places[at];
-        if (marked.page !== page.index || found === undefined) return [];
-        // Keyed by the place as found, so each handle keeps its own while the spans change.
-        const id = `${found.start}-${found.end}`;
+      {places.flatMap(({ number: at, place: from, span: marked }) => {
+        if (marked.page !== page.index) return [];
+        // Keyed by the place before any move, so each handle keeps its own while the spans change.
+        const id = `${from.start}-${from.end}`;
         const span = draft?.at === at ? draft.span : marked;
         const boxes = rangeBoxes(text, span.start, span.end);
         const first = boxes[0];
         const last = boxes.at(-1);
         if (first === undefined || last === undefined) return [];
-        const place = `of the finding, place ${at + 1} of ${spans.length}`;
+        const place = `of the finding, place ${at + 1} of ${places.length}`;
         const shared = { page, text, span, hintId, onDraft: (next: FindingPlace | undefined) => setDraft(next && { at, span: next }), onEdges: (next: FindingPlace, nudged: boolean) => onEdges(at, next, nudged), moving };
         return [
           ...boxes.map((box, index) => (

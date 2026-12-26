@@ -470,7 +470,7 @@ for (const order of ["before", "after"] as const) {
       await review(page, "letter-b.pdf");
       await chooseProfile(page, []);
       await runButton(page).click();
-      await expect(findingRows(page)).toContainText("1 more place");
+      await expect(findingRows(page)).toContainText("1 not found by Auto");
     };
     if (order === "before") await findInB();
     await show(page, "letter-a.pdf");

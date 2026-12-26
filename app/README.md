@@ -494,7 +494,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   (`TypeGroups`), a type a run found something new for first.
 - `ReviewRow` (ReviewRow.tsx): one value: its box (`TickBox`), a dash while some of its places are ticked; its name, a
   link that selects it, after "Mark again" or "New"; a picker of its types where Auto found several; its places, which
-  open as a list, each with a box and the words around it, the arrows through them, and "9 more places", where the value stands and Auto
+  open as a list, each with a box and the words around it, the arrows through them, and "9 not found by Auto", where the value stands and Auto
   did not find it, with one box; its ⋯ menu, with Spread, Change type and Remove; and its notes: why Auto found
   it, while it is selected, "Edges moved", "Partly hidden by", "From another document", "Made before versions",
   "Stays in this document". Delete removes the row. `foundPlaces.ts` numbers a finding's places, the found first, for

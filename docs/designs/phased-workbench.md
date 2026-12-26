@@ -426,12 +426,20 @@ is one step of undo: a step on the marks and one in the findings review, of one 
 **Why Auto found a value** ("strong match") shows on the selected row only.
 
 **The places Auto did not find.** Until slice 4 an approval hid them, and nothing listed them. A finding's row
-has one more line for them, "9 more places", with a tick of its own, ticked at first. The row's places open as
+counts them in "11 places", and has one more line for them, "9 not found by Auto", with a tick of its own, ticked at first. The row's places open as
 a list, the ones found and the others, each with a box and the words around it, so one can be unticked alone.
 An unticked place shows on the page with the thin outline.
 
-*   **They are every other place of the value as it reads now:** a value changed by a moved edge, or made by a
-    merge, is searched as it appears. A place one row has is never another row's.
+*   **They are every other place of the value as found, and of what it reads as now:** a value made by a merge
+    is searched as it appears. A place one row has is never another row's.
+*   **Their edges move with the found ones** (owner, 27 December 2026). A move applies at every place, found or
+    not, where the text it moved over is next to that edge; a place it does not fit keeps what it hid before, so
+    an edge dragged too far at one place never leaves another readable. The other places of a value shortened
+    by its edge join, and go again once the edge is put back. Every place of the selected value has edge handles.
+*   **A place wholly inside a longer value of the same type is the longer one's** (owner, 27 December 2026): with
+    "SHAJI" found at one place and "SHAJI P." at another, "SHAJI" lists only the places that are not part of
+    "SHAJI P.", and is no row when none is left. While the longer value is
+    unticked the shorter is listed there too, with its own tick, so nothing is hidden that no row lists. A value of another type inside a longer one, as a name in an email address, stays listed.
 *   **The engine finds them,** with the matching rules of spreading, over the same characters as the
     approval's search. Each page is read into its normalised form once, and each value searched once, so no
     search can be unfinished or fail.
@@ -1289,7 +1297,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the review of slice 5 (26 December 2026) | The gate knows about findings: a ticked one answers, an unticked one does not. A second run settles, saves, deletes and starts, in that order. Cancel in the approval's dialog changes nothing. The preview has a count of its own and can be used while Auto runs. An empty Findings tab goes away. The box above the list is how the user says "none of what Auto found". A lost mark whose text a ticked finding marks again holds nothing back. A notice for dropped findings names no value |
 
 | After the prototype of slice 6 (26 December 2026) | One panel, "Values". The line at the top of the list as it scrolls. "New" on the row, which leads its type and its section, and no group. Why Auto found a value on the selected row only. Remove in every row's menu. The approved list by type alone. The band's buttons right after the steps, and "Run Auto" until Auto has run. The gate as a first run ends. One button and one card for what Auto looks for, kept at four levels |
-| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. Manual is the first section of the list. Download on an approved document and "Save for this project" are Approve's green. The other dark buttons and Hide are blue, chosen from three options in the prototype (27 December 2026); one that deletes, Discard draft or Remove, is red, which the owner was told and did not object to. The top bar's button for what Auto looks for reads "Auto settings", with what is chosen on hover |
+| After the owner tried slice 6 (26 December 2026) | The type shows on a tag over a found value too, as over a mark. Clicking a value on an approved document's page selects its row. Approve is green. A finished step is filled green with a white tick, and the current one is a dot in a ring on yellow, also at Auto. Part of a word selected by hand spreads inside words at the end cut there. A value kept visible is listed by the next run, unticked. Manual is the first section of the list. Download on an approved document and "Save for this project" are Approve's green. The other dark buttons and Hide are blue, chosen from three options in the prototype (27 December 2026); one that deletes, Discard draft or Remove, is red, which the owner was told and did not object to. The top bar's button for what Auto looks for reads "Auto settings", with what is chosen on hover. A place wholly inside a longer value of its type is the longer one's. Every place has edge handles, and an edge taken too far at one place leaves the others hidden. A row counts all its places, "9 not found by Auto" among them (section 3) |
 | Settled with slice 6, by its planning session, for the owner to object to | The gate comes into view unless the user types or drags. "14 values, 3 new". "Auto skipped". No "to check" at Auto. The cross on every place. "New" only for what a run found. A row keeps its section. One red for every box. One line at 1280 pixels |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":

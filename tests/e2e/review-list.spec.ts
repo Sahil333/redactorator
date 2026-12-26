@@ -184,15 +184,15 @@ test("one list: a row for each value, in Manual, Pattern and Model; what found i
   await expect(sectionHeaders(page).getByRole("checkbox")).toHaveCount(0);
 
   // A place of a found value marked by hand joins its row, where it stands.
-  await expect(row(page, "Will")).toContainText("9 more places");
-  await row(page, "Will").getByRole("checkbox", { name: /9 more places/ }).uncheck();
+  await expect(row(page, "Will")).toContainText("9 not found by Auto");
+  await row(page, "Will").getByRole("checkbox", { name: /9 not found by Auto/ }).uncheck();
   await selectWord(page, lease, "will", 0);
   await page.getByRole("button", { name: "Only this" }).click();
   await pickType(page, "Person");
   await expect(row(page, "Will")).toHaveCount(1);
   await expect(section(page, "Model")).toContainText("Will");
-  await expect(row(page, "Will")).toContainText("3 places");
-  await expect(row(page, "Will")).toContainText("8 more places");
+  await expect(row(page, "Will")).toContainText("3 of 11 places");
+  await expect(row(page, "Will")).toContainText("8 not found by Auto");
 
   // The box over the list takes every row in one step, marks and findings alike.
   await expect(allBox(page)).toBeChecked({ indeterminate: true });
@@ -204,7 +204,7 @@ test("one list: a row for each value, in Manual, Pattern and Model; what found i
   await undoButton(page).click();
   await expect(allBox(page)).toBeChecked();
   await undoButton(page).click();
-  await expect(row(page, "Will").getByRole("checkbox", { name: /8 more places/ })).not.toBeChecked();
+  await expect(row(page, "Will").getByRole("checkbox", { name: /8 not found by Auto/ })).not.toBeChecked();
   await expect(rowBox(page, "Hasan Rizvi")).toBeChecked();
 
   await approve(page, /4 values hidden/);
@@ -284,7 +284,7 @@ test("Remove takes a found row away while the run goes, no later page brings it 
   await expect(row(page, "Will")).toHaveCount(0);
 
   await undoButton(page).click();
-  await expect(row(page, "Will")).toContainText("2 places");
+  await expect(row(page, "Will")).toContainText("11 places");
   await removeMark(row(page, "Will"), /^Remove Will/);
   // A hand mark's row goes too, and what the run still has of it.
   await runButton(page).click();
@@ -300,7 +300,7 @@ test("Spread switched off on a found row hides its ticked places here, and asks 
   await openWith(page, { hits: { 0: [person("Will")], 2: [person("Will")] } }, note, lease);
   await show(page, "will-lease.pdf");
   await runAuto(page);
-  await row(page, "Will").getByRole("checkbox", { name: /9 more places/ }).uncheck();
+  await row(page, "Will").getByRole("checkbox", { name: /9 not found by Auto/ }).uncheck();
   await row(page, "Will").getByRole("button", { name: "More for Will" }).click();
   // On its label: its "i" is in the middle of the line.
   await row(page, "Will").getByRole("menuitemcheckbox", { name: "Spread" }).click({ position: { x: 20, y: 10 } });

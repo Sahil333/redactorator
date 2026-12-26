@@ -180,7 +180,7 @@ test("findings merge while the model still reads, and the pages it reads after t
 });
 
 test("Merge says why it can't merge a finding with one that lies inside it", async ({ page }) => {
-  await reviewOf(page, { 0: [{ ...hasan, text: "Shams Hasan Rizvi" }, shams] });
+  await reviewOf(page, { 0: [{ ...hasan, text: "Shams Hasan Rizvi" }, { ...shams, identifier: "company" }] });
   await linkOf(page, "Shams Hasan Rizvi").click({ modifiers: ["ControlOrMeta"] });
   await linkOf(page, "Shams").click({ modifiers: ["ControlOrMeta"] });
   await expect(mergeButton(page)).toHaveAccessibleDescription("These findings lie inside one another.");

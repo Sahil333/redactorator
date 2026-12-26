@@ -244,7 +244,7 @@ export interface Session {
      */
     setPlaces(document: DocumentId, stage: Stage, key: string, places: readonly FindingPlace[] | "more", ticked: boolean): Result<void>;
     /**
-     * Moves the edges of the finding's `place`th place, by its index, to [start, end) of that place's
+     * Moves the edges of the finding's `place`th place, by its index among the found ones and then its more places, to [start, end) of that place's
      * page. Each moved edge applies at every place where the text it moved over is next to that edge.
      * `nudged`: one edge moved a letter from the keyboard, which joins the undo step of the press
      * before it on the same edge of the same place, while no step of any document has been made,

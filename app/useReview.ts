@@ -42,7 +42,7 @@ export interface ValueRow {
   readonly marks: readonly Mark[];
   /** What an open findings review has of it. */
   readonly finding: Finding | undefined;
-  /** In page order, those of "9 more places" among them. */
+  /** In page order, those Auto did not find among them. */
   readonly places: readonly [RowPlace, ...RowPlace[]];
   /** How many of its finding's places are "more places", which have a line and a tick of their own. */
   readonly more: number;

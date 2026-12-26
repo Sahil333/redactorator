@@ -89,7 +89,7 @@ const redoButton = (page: Page): Locator => banner(page).getByRole("button", { n
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
 const tickOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("checkbox").first();
 const markRow = (page: Page, text: string): Locator => marks(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
-const startEdge = (page: Page, place: number, of: number): Locator => page.getByRole("slider", { name: `Start of the finding, place ${place} of ${of}`, exact: true });
+const startEdge = (page: Page, place: number): Locator => page.getByRole("slider", { name: new RegExp(`^Start of the finding, place ${place} of`) });
 
 /** Marks every place of `text` as `type` from the search bar, and closes the bar. */
 async function markAll(page: Page, text: string, type: string): Promise<void> {
@@ -155,9 +155,9 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
   await expectMarks(page, 1);
   const widen = async () => {
     await rowOf(page, "Rizvi").getByRole("link").click();
-    await expect(startEdge(page, 1, 2)).toBeFocused();
+    await expect(startEdge(page, 1)).toBeFocused();
     for (const _ of "Hasan") await page.keyboard.press("ArrowLeft");
-    await expect(startEdge(page, 1, 2)).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
+    await expect(startEdge(page, 1)).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
   };
   await widen();
   await drawBox(page, 2, leaseOnTwo, "Redacted");
@@ -188,7 +188,7 @@ test("Mark all on a found value takes its row off Findings; undo brings it back 
   await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-identifier", "company");
   await rowOf(page, "Rizvi").getByRole("link").click();
   for (const _ of "Hasan") await page.keyboard.press("ArrowLeft");
-  await expect(startEdge(page, 1, 3)).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
+  await expect(startEdge(page, 1)).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
   await tickOf(page, "Rizvi").uncheck();
   const isBack = async () => {
     await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-identifier", "company");
@@ -231,7 +231,7 @@ test("Mark all on a found value takes its row off Findings; undo brings it back 
 test("a finding widened over a hand mark stays listed, and once settled hides the whole name", async ({ page }) => {
   await namesRun(page, { 0: [rizvi], 1: [rizvi], 2: [rizvi] });
   await rowOf(page, "Rizvi").getByRole("link").click();
-  await expect(startEdge(page, 1, 3)).toBeFocused();
+  await expect(startEdge(page, 1)).toBeFocused();
   for (const _ of "Hasan") await page.keyboard.press("ArrowLeft");
   await markAll(page, "Rizvi", "Person");
   await expectMarks(page, 3);
@@ -344,7 +344,7 @@ test("undo and redo take ticks and marks in turn, a new step of either clears th
   await expect(redoButton(page)).toBeDisabled();
   await tickOf(page, member).check();
 
-  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 1", exact: true });
+  const end = page.getByRole("slider", { name: /^End of the finding, place 1 of/ });
   const press = async (reads: string) => {
     await rowOf(page, member).getByRole("link").click();
     await end.focus();

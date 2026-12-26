@@ -1,6 +1,6 @@
 import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { PageText, PlacedImage } from "../engine/model/document";
-import type { Evidence, Finding } from "../engine/model/findings";
+import { everyPlace, type Evidence, type Finding } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
 import { anchorOf } from "../engine/model/images";
 import { markName, markPages, type Mark } from "../engine/model/marks";
@@ -49,8 +49,9 @@ function reasonsText({ candidates, type, reasons }: Finding): string | undefined
 }
 
 /** "Edges moved in 2 of 3 places", or "Edges moved" for a value at one place; nothing where every place marks its value as found. */
-function movedText({ places, spans }: Finding): string | undefined {
-  const moved = spans.filter((span, at) => span.start !== places[at]?.start || span.end !== places[at]?.end).length;
+function movedText(finding: Finding): string | undefined {
+  const places = everyPlace(finding);
+  const moved = places.filter(({ place, span }) => span.start !== place.start || span.end !== place.end).length;
   if (moved === 0) return undefined;
   return places.length === 1 ? "Edges moved" : `Edges moved in ${moved} of ${places.length} places`;
 }
@@ -209,33 +210,32 @@ const ticksOf = (places: readonly RowPlace[]) => places.filter(({ ticked }) => t
 
 const isMore = ({ of }: RowPlace, finding: Finding | undefined): boolean => "found" in of && finding !== undefined && of.found.number >= finding.places.length;
 
-/** The row's places: how many it has and hides, which opens their list; the arrows through them; and under it "9 more places", where Auto did not find the value, with a tick of their own. */
+/** The row's places: how many it has and hides, which opens their list; the arrows through them; and under it "9 not found by Auto", with a tick of their own. */
 function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shared" | "at"> & { readonly type: MarkType | undefined }) {
   const [open, setOpen] = useState(false);
   const { name, places, finding, more } = row;
   const { review, approved, canEdit } = shared;
   const moreOnes = more === 0 ? [] : places.filter((place) => isMore(place, finding));
-  const counted = more === 0 ? places : places.filter((place) => !isMore(place, finding));
   const list = approved || places.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) };
   return (
     <>
       <div className="flex min-h-6 min-w-0 flex-1 items-center gap-x-1 text-xs text-ink-muted">
         {type !== undefined && <span className="sr-only">{markTypeLabel(type)} · </span>}
-        <PlacesToggle name={name} words={hiddenText(counted.length, ticksOf(counted))} list={list} />
+        <PlacesToggle name={name} words={hiddenText(places.length, ticksOf(places))} list={list} />
         {row.reach === "here" && !staysPut(row, shared.images) && <NotSpread />}
         <PlaceArrows name={name} count={places.length} at={at} page={at === undefined ? undefined : places[at]?.page} onStep={(to) => review.go(row, to)} />
       </div>
       {more > 0 && (
         <label className="flex min-h-6 w-fit basis-full items-center gap-1.5 text-xs text-ink-muted">
           <TickBox
-            aria-label={`Hide ${plural(more, "more place")} of ${name}`}
+            aria-label={`${more} not found by Auto, places of ${name}`}
             all={ticksOf(moreOnes) === more}
             some={ticksOf(moreOnes) > 0}
             disabled={!canEdit}
             onTick={(ticked) => review.tickMore(row, ticked)}
             className="size-3.5 shrink-0 accent-mark disabled:opacity-40"
           />
-          {plural(more, "more place")}
+          {more} not found by Auto
         </label>
       )}
       {list?.open === true && (

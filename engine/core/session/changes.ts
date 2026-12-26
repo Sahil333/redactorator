@@ -219,8 +219,8 @@ export type SessionChange =
       | { readonly stage: "model"; readonly record: ModelRunRecord }
     ))
   /**
-   * A stage's findings review opened on its ended run's hits, or on those stored, with the
-   * characters of the pages that hold them, the user's stored changes by finding key and the
+   * A stage's findings review opened on its ended run's hits, or on those stored, with
+   * the document's text, the user's stored changes by finding key and the
    * resolver's findings.
    */
   | {
@@ -229,7 +229,6 @@ export type SessionChange =
       readonly stage: Stage;
       readonly run: string;
       readonly hits: readonly Hit[];
-      readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
       readonly text: SearchedText;
       /** Absent while the model stage still reads: its review opens on the pages read so far, and grows. */
       readonly ended?: RunRecord["ended"];

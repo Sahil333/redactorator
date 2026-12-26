@@ -4,7 +4,7 @@
 // the same output.
 import type { Stage } from "./detection";
 import type { PageText } from "./document";
-import { edgePagesOf } from "./edges";
+import { pageChars, type PageChars } from "./edges";
 import { everyPlace, moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex } from "./geometry";
 import { itemKey, markedAgain, markKey, type Mark, type MarkSource, type TextTarget } from "./marks";
@@ -12,7 +12,7 @@ import { placesFinder, type KeyPlaces } from "./match";
 import { searchChars, textsByPage } from "./pageText";
 import { holds, joinUnticked, nextPlaceId, reachingEvery } from "./places";
 import { hiddenElsewhere, type Project, type ProjectDocument } from "./project";
-import { resolve, type Owned } from "./resolver";
+import { resolve, type Owned, type ResolverInput } from "./resolver";
 import { textTarget, type Texts } from "./selection";
 import { readsAt } from "./textAnchor";
 
@@ -85,7 +85,7 @@ interface StagePlaces {
 /**
  * Every place of `findings` by its tick, and the places the user unticked in the review that a mark
  * of another value covers now: the unticked ones of `whole`, the same findings with no mark in the
- * document and no value that starts unticked. Undefined when one can't be built from `pages`. An unticked one is as found,
+ * document, no value that starts unticked, and those inside a longer value. Undefined when one can't be built from `pages`. An unticked one is as found,
  * and a merged one is its parts (docs/designs/phased-workbench.md, section 6).
  */
 function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly Finding[], source: MarkSource): StagePlaces | undefined {
@@ -154,12 +154,13 @@ export function settle(input: SettleInput): Settled {
   const { texts, marks, visible, lost, asked } = input;
   const pages = textsByPage(texts);
   const others = input.others ?? placesFinder(texts, searchChars);
+  const chars = pageChars(texts);
   const standing = resolvedAgainst(input, lost);
   const settled: StagePlaces[] = [];
   const unreadable: Stage[] = [];
   for (const each of input.stages) {
-    const against = (document: typeof standing) => findingsOf(each, texts, document, others);
-    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [] }), stageSources[each.stage]) : undefined;
+    const against = (document: Pick<ResolverInput, "withInner"> & typeof standing) => findingsOf(each, chars, document, others);
+    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [], withInner: true }), stageSources[each.stage]) : undefined;
     if (places === undefined) unreadable.push(each.stage);
     else settled.push(places);
   }
@@ -230,8 +231,8 @@ export function settle(input: SettleInput): Settled {
   };
 }
 
-const findingsOf = ({ hits, changes, owned }: StageFindings, texts: readonly PageText[], against: ReturnType<typeof resolvedAgainst>, others: KeyPlaces): readonly Finding[] =>
-  resolve({ hits, changes, ...against, pages: edgePagesOf(hits, texts), others, ...(owned && { owned }) });
+const findingsOf = ({ hits, changes, owned }: StageFindings, pages: PageChars, against: Pick<ResolverInput, "withInner"> & ReturnType<typeof resolvedAgainst>, others: KeyPlaces): readonly Finding[] =>
+  resolve({ hits, changes, ...against, pages, others, ...(owned && { owned }) });
 
 /**
  * What a document's findings are resolved against, in its review as when they settle: its marks and

@@ -4,7 +4,7 @@
 // found with the row's moves applied in order, each where its text lies just beyond (adds) or just
 // inside (removes) that edge of the span; a place a move does not fit keeps its span.
 import type { PageText } from "./document";
-import type { EdgeMove, FindingPlace, Hit } from "./findings";
+import type { EdgeMove, FindingPlace } from "./findings";
 import { isPageIndex, type PageIndex } from "./geometry";
 import { isJoiner, letterOrDigit, normalise } from "./match";
 import { workerChars } from "./pageText";
@@ -18,7 +18,12 @@ export interface EdgePage {
   readonly at: readonly number[];
 }
 
+// A review resolves its findings again at every change, so each page is read into its view once.
+const read = new WeakMap<readonly string[], EdgePage>();
+
 export function edgePage(chars: readonly string[]): EdgePage {
+  const known = read.get(chars);
+  if (known !== undefined) return known;
   const view = normalise(chars);
   const at: number[] = [];
   let position = 0;
@@ -26,7 +31,9 @@ export function edgePage(chars: readonly string[]): EdgePage {
     while (position < view.from.length && (view.from[position] ?? 0) < index) position++;
     at.push(position);
   }
-  return { chars, view, at };
+  const page = { chars, view, at };
+  read.set(chars, page);
+  return page;
 }
 
 /** Where the view starts at character `index`. */
@@ -97,18 +104,25 @@ function applied(page: EdgePage, span: FindingPlace, move: EdgeMove): FindingPla
 export const spanOf = (page: EdgePage, place: FindingPlace, moves: readonly EdgeMove[]): FindingPlace =>
   moves.reduce((span, move) => applied(page, span, move) ?? span, place);
 
-/** The characters of each of `pages` that holds a hit, where moved edges are worked out. */
-export function pagesHolding(hits: readonly Hit[], pages: readonly { readonly index: PageIndex; readonly chars: readonly string[] }[]): ReadonlyMap<PageIndex, readonly string[]> {
-  const holding = new Set(hits.map(({ page }) => page));
-  return new Map(pages.flatMap(({ index, chars }) => (holding.has(index) ? [[index, chars] as const] : [])));
-}
-
 /** A document's pages as the detection worker read them, one page each. */
 export const searchedPages = (texts: readonly PageText[]): { readonly index: PageIndex; readonly chars: readonly string[] }[] =>
   texts.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : []));
 
-/** `pagesHolding` over a document's page texts. */
-export const edgePagesOf = (hits: readonly Hit[], texts: readonly PageText[]): ReadonlyMap<PageIndex, readonly string[]> => pagesHolding(hits, searchedPages(texts));
+/** The characters of a document's pages, by page, where moved edges and merges are worked out. */
+export type PageChars = Pick<ReadonlyMap<PageIndex, readonly string[]>, "get">;
+
+/** The pages of `texts` as the detection worker read them, each made as it is first asked for. */
+export function pageChars(texts: readonly PageText[]): PageChars {
+  const made = new Map<PageIndex, readonly string[]>();
+  return {
+    get(page) {
+      const text = texts[page];
+      const chars = made.get(page) ?? (text && workerChars(text));
+      if (chars !== undefined) made.set(page, chars);
+      return chars;
+    },
+  };
+}
 
 /**
  * The moves of one edge from `from` to `to`, two when it crosses `pivot`, the edge of the value
