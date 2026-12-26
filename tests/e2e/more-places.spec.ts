@@ -238,6 +238,25 @@ test("a value shortened by its edge gets the other places of the shorter text", 
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Whitlock"));
 });
 
+test("two rows that a moved edge made one value show one tick at the place they share, and a tick in either takes it back", async ({ page }) => {
+  await runOn(page, [lease], { hits: { 2: [person("Dana Whitlock"), person("Whitlock")] } });
+  await runButton(page).click();
+  await finding(page, "Dana Whitlock").getByRole("link").click();
+  await expect(page.getByRole("slider", { name: /^Start/ })).toBeFocused();
+  for (let letter = 0; letter < "Dana".length; letter++) await page.keyboard.press("ArrowRight");
+  await expect(finding(page, "Dana Whitlock")).toContainText("Edges moved");
+  // The shortened row holds the value's other place too.
+  await expect(moreBox(page, "Dana Whitlock", 1)).toBeChecked();
+  await rowBox(page, "Whitlock").uncheck();
+  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", true);
+  await rowBox(page, "Dana Whitlock").click();
+  await expect(rowBox(page, "Whitlock")).toBeChecked();
+  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", false);
+  await undoButton(page).click();
+  await expect(rowBox(page, "Whitlock")).not.toBeChecked();
+  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", true);
+});
+
 test("unticking a found value does not answer the gate: it still asks after Accept, and a later run starts the value unticked", async ({ page }) => {
   await runOn(page, [lease, note], { hits: willHits });
   await show(page, "will-note.pdf");

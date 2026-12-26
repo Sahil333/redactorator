@@ -6,7 +6,7 @@
 // always gives the same output.
 import { packOrder } from "./detection";
 import { edgePage, spanOf, type EdgePage } from "./edges";
-import { overlaps, type Candidate, type EdgeMove, type Evidence, type EvidenceLevel, type Finding, type FindingChange, type FindingPlace, type Hit, type Join } from "./findings";
+import { overlaps, type Candidate, type EdgeMove, type Evidence, type EvidenceLevel, type Finding, type FindingChange, type FindingPlace, type Hit, type Join, type KeyedPlace } from "./findings";
 import { isPageIndex, type PageIndex } from "./geometry";
 import { identifierPacks } from "./identifiers";
 import { kept, keyOf, type KeyPlaces } from "./match";
@@ -105,7 +105,7 @@ interface Span {
   readonly key: string;
   readonly readings: ReadonlyMap<MarkType, Reading>;
   /** The places as found of the spans a merge took in here; empty for a span no merge made. */
-  readonly parts: readonly FindingPlace[];
+  readonly parts: readonly KeyedPlace[];
 }
 
 function evidenceId(evidence: Evidence): string {
@@ -257,7 +257,7 @@ function mergedSpans(spans: readonly Span[], { changes, pages }: ResolverInput):
     const readings = new Map<MarkType, Reading>();
     const taken = now.filter(inside);
     for (const span of taken) for (const [identifier, reading] of span.readings) readings.set(identifier, joined(readings.get(identifier), reading));
-    const parts = taken.flatMap((span) => (span.parts.length === 0 ? [span.place] : span.parts));
+    const parts = taken.flatMap((span) => (span.parts.length === 0 ? [{ ...span.place, key: span.key }] : span.parts));
     const chars = pages.get(place.page);
     const text = chars === undefined ? "" : stretchText(chars, place.start, place.end);
     now = [...now.filter((span) => !inside(span)), { place, text, key: merge.key, readings, parts }].sort((a, b) => byPlace(a.place, b.place));
@@ -271,7 +271,7 @@ interface Found {
   readonly text: string;
   readonly places: readonly [FindingPlace, ...FindingPlace[]];
   /** For each place, what a merge took in there. */
-  readonly parts: readonly (readonly FindingPlace[])[];
+  readonly parts: readonly (readonly KeyedPlace[])[];
   readonly candidates: readonly Candidate[];
   /** Every place of it was taken into a merge: it is a row only while other places of its value are left. */
   readonly taken?: true;
@@ -288,7 +288,7 @@ const rank = ({ candidates: [best] }: Found): number => strength[best?.level ?? 
  * the first place.
  */
 function foundOf(spans: readonly Span[]): Found[] {
-  const byKey = new Map<string, { text: string; places: [FindingPlace, ...FindingPlace[]]; parts: (readonly FindingPlace[])[]; readings: Map<MarkType, Reading> }>();
+  const byKey = new Map<string, { text: string; places: [FindingPlace, ...FindingPlace[]]; parts: (readonly KeyedPlace[])[]; readings: Map<MarkType, Reading> }>();
   for (const { key, text, place, readings, parts } of spans) {
     const found = byKey.get(key);
     if (found === undefined) byKey.set(key, { text, places: [place], parts: [parts], readings: new Map(readings) });
@@ -341,7 +341,7 @@ interface Placed {
   readonly place: FindingPlace;
   readonly span: FindingPlace;
   readonly value: string;
-  readonly parts: readonly FindingPlace[];
+  readonly parts: readonly KeyedPlace[];
 }
 
 function placedOf(found: Found, moves: readonly EdgeMove[], pageOf: ReturnType<typeof edgePages>): Placed[] {
@@ -382,9 +382,9 @@ function claimedBy(spans: readonly Span[], rows: readonly { readonly found: Foun
  * one a mark of it hides, one the user left visible for it, one lying wholly inside a text mark of
  * the type the row was found as that hides it, and one of its own a merge took in. In page order.
  */
-function moreOf(values: ReadonlySet<string>, foundAs: MarkType, { others, pages }: ResolverInput, covers: Covers): FindingPlace[] {
+function moreOf(values: ReadonlySet<string>, foundAs: MarkType, { others, pages }: ResolverInput, covers: Covers): KeyedPlace[] {
   if (others === undefined) return [];
-  const more: FindingPlace[] = [];
+  const more: KeyedPlace[] = [];
   for (const value of values) {
     for (const at of others(value)) {
       if (!isPageIndex(at.page)) continue;
@@ -392,7 +392,7 @@ function moreOf(values: ReadonlySet<string>, foundAs: MarkType, { others, pages 
       const hidden = (mark: FindingPlace) => hides(mark, place, pages.get(place.page));
       if (covers.claimed.get(value)?.some((claim) => overlaps(claim, place)) || isMarked(covers.visible, value, place, () => true)) continue;
       if (isMarked(covers.marked, value, place, hidden) || isInsideType(covers.typed, foundAs, place, hidden)) continue;
-      more.push(place);
+      more.push({ ...place, key: value });
       claim(covers.claimed, value, place);
     }
   }
@@ -433,6 +433,7 @@ function findingOf(found: Found, placed: readonly Placed[], input: ResolverInput
     text: found.text,
     places: kept.map(({ place }) => place),
     spans: kept.map(({ span }) => span),
+    reads: kept.map(({ value }) => value),
     parts: kept.map(({ parts }) => parts),
     candidates: found.candidates,
     type,

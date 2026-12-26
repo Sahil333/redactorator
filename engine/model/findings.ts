@@ -76,6 +76,11 @@ export interface FindingPlace {
   readonly end: number;
 }
 
+/** A place, and the key of the value it reads as there. */
+export interface KeyedPlace extends FindingPlace {
+  readonly key: string;
+}
+
 /** One identifier for a finding's span. */
 export interface Candidate {
   readonly identifier: MarkType;
@@ -92,6 +97,8 @@ export interface Finding {
   readonly places: readonly FindingPlace[];
   /** What confirming marks at each place, in the order of `places`: the place as found with the row's moves applied there. */
   readonly spans: readonly FindingPlace[];
+  /** The key of the value each of `spans` reads as. */
+  readonly reads: readonly string[];
   /** The default first. */
   readonly candidates: readonly Candidate[];
   /** What its marks are typed as: the default candidate's identifier, or the type the user picked, which need not be a candidate. */
@@ -106,14 +113,14 @@ export interface Finding {
    * For each found place, in the order of `places`, the places as found of the findings a merge
    * took in there; empty where no merge made it. An unticked merge settles as these parts.
    */
-  readonly parts: readonly (readonly FindingPlace[])[];
+  readonly parts: readonly (readonly KeyedPlace[])[];
   /**
    * Its "more places": every other place where its value, as its places read now, stands in the
    * document, by the rules of spreading, and that no row found, no mark of that value hides, the
    * user left visible for it, or a merge took in (docs/designs/phased-workbench.md, section 3).
    * In page order.
    */
-  readonly more: readonly FindingPlace[];
+  readonly more: readonly KeyedPlace[];
   /** Each more place's tick, in the order of `more`. */
   readonly moreTicks: readonly boolean[];
 }
@@ -157,17 +164,17 @@ export interface FindingChange {
   readonly more?: false;
 }
 
-/** One place of a finding: as the engine names it, a found one as found; what is hidden there while it is ticked; and its tick. */
+/** One place of a finding: as the engine names it, a found one as found; what is hidden there while it is ticked, with the key it reads as; and its tick. */
 export interface TickedPlace {
   readonly place: FindingPlace;
-  readonly span: FindingPlace;
+  readonly span: KeyedPlace;
   readonly ticked: boolean;
 }
 
 /** Every place of a finding: those Auto found, in the order of `places`, then its more places. */
-export const everyPlace = ({ places, spans, ticks, more, moreTicks }: Finding): TickedPlace[] => [
-  ...places.map((place, at) => ({ place, span: spans[at] ?? place, ticked: ticks[at] === true })),
-  ...more.map((place, at) => ({ place, span: place, ticked: moreTicks[at] === true })),
+export const everyPlace = ({ key, places, spans, reads, ticks, more, moreTicks }: Finding): TickedPlace[] => [
+  ...places.map((place, at) => ({ place, span: { ...(spans[at] ?? place), key: reads[at] ?? key }, ticked: ticks[at] === true })),
+  ...more.map(({ key: reads, ...place }, at) => ({ place, span: { ...place, key: reads }, ticked: moreTicks[at] === true })),
 ];
 
 /** Whether every place of a finding has the tick `ticked`. */
@@ -178,3 +185,42 @@ export const moreOff = ({ ticked, more, moreTicks }: Finding): boolean => ticked
 
 /** Whether `a` and `b` share a character of one page. */
 export const overlaps = (a: FindingPlace, b: FindingPlace): boolean => a.page === b.page && a.start < b.end && b.start < a.end;
+
+/** Whether two places read as one value and share a character: hiding the one hides that value at the other. */
+const isOneValue = (a: KeyedPlace, b: KeyedPlace): boolean => a.key === b.key && overlaps(a, b);
+
+/** What the place numbered `at` of `finding`, among `everyPlace`, leaves visible while it is unticked: the place as found, or the parts of its merge, and what it reads as now. */
+function leftBy(finding: Finding, at: number, { place, span }: TickedPlace): readonly KeyedPlace[] {
+  const parts = finding.parts[at] ?? [];
+  const asFound = parts.length > 0 ? parts : at < finding.places.length ? [{ ...place, key: finding.key }] : [];
+  return [...asFound, span];
+}
+
+/** The unticked places of `finding` that keep one of `places` visible, as its own `place`s: rows that a moved edge made read as one value there. */
+export const keepingVisible = (finding: Finding, places: readonly KeyedPlace[]): readonly FindingPlace[] =>
+  everyPlace(finding).flatMap((each, at) => (!each.ticked && leftBy(finding, at, each).some((left) => places.some((place) => isOneValue(left, place))) ? [each.place] : []));
+
+/**
+ * The rows of a document's findings reviews, of every stage, with one tick for each place: where a
+ * moved edge makes two rows read as one value at one place and one of them is unticked there, the
+ * place is left visible (`settle.ts`), so both rows show it unticked. The same array when no row changes.
+ */
+export function agreed(findings: readonly Finding[]): readonly Finding[] {
+  const left = new Map<string, KeyedPlace[]>();
+  for (const finding of findings) {
+    for (const [at, each] of everyPlace(finding).entries()) {
+      if (each.ticked) continue;
+      for (const place of leftBy(finding, at, each)) left.set(place.key, [...(left.get(place.key) ?? []), place]);
+    }
+  }
+  const stays = ({ span, ticked }: TickedPlace) => ticked && !left.get(span.key)?.some((place) => overlaps(place, span));
+  let isSame = true;
+  const rows = findings.map((finding) => {
+    const places = everyPlace(finding);
+    const ticks = places.map(stays);
+    if (places.every(({ ticked }, at) => ticked === ticks[at])) return finding;
+    isSame = false;
+    return { ...finding, ticked: ticks.some(Boolean), ticks: ticks.slice(0, finding.places.length), moreTicks: ticks.slice(finding.places.length) };
+  });
+  return isSame ? findings : rows;
+}

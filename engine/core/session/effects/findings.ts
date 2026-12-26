@@ -4,7 +4,7 @@ import type { ReviewStep, RunNotice } from "../../../api/state";
 import { stages, type ModelRunRecord, type RunRecord, type Stage } from "../../../model/detection";
 import type { PageText } from "../../../model/document";
 import type { DetectionErrorCode } from "../../../model/errors";
-import { everyPlace, isAll, moreOff, type DroppedReason, type Finding, type FindingChange, type FindingPlace, type Hit, type Join } from "../../../model/findings";
+import { everyPlace, isAll, keepingVisible, moreOff, type DroppedReason, type Finding, type FindingChange, type FindingPlace, type Hit, type Join, type KeyedPlace } from "../../../model/findings";
 import { isMarkType, type MarkType } from "../../../model/markTypes";
 import { joined, type DocumentId } from "../../../model/project";
 import { edgePage, movesAt, pagesHolding, searchedPages } from "../../../model/edges";
@@ -22,7 +22,7 @@ import type { StoredModelFindings } from "../../stored/modelFindings";
 import { recordsIn } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
-import type { OpenFindings } from "../slices/findings";
+import { agreedReviews, type OpenFindings } from "../slices/findings";
 import { storedTexts, type ReadingSource } from "./readings";
 
 /** What a findings review uses: the Session's state, gate and project's stored page texts, how changes land, and how its files are written. */
@@ -187,20 +187,23 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
    * Applies the user's change to the finding `key` of `document`'s open findings review of
    * `stage`, as one step of the review's undo, then resolves and stores the review again. `made`
    * gives the change and what its step says, "unchanged" when the finding already is as asked,
-   * which makes no step, or undefined when the command's input fits no finding.
+   * which makes no step, or undefined when the command's input fits no finding. `ticks`: the places
+   * it ticks, which are ticked in every other row that reads as the same value there too, or they
+   * would stay visible (`agreed`).
    */
   function changing(
     document: DocumentId,
     stage: Stage,
     key: string,
     made: (at: { readonly finding: Finding; readonly open: OpenFindings }) =>
-      | { readonly change: FindingChange; readonly step: KeyStep["change"]; readonly join?: string; readonly places?: number }
+      | { readonly change: FindingChange; readonly step: KeyStep["change"]; readonly join?: string; readonly places?: number; readonly ticks?: readonly KeyedPlace[] }
       | "unchanged"
       | undefined,
   ): Result<void> {
     const at = allowed("findings", document, stage);
     if (!at.ok) return at;
-    const open = at.value.parts.findings.present.get(document)?.[stage];
+    const reviews = at.value.parts.findings.present.get(document);
+    const open = reviews && agreedReviews(reviews)[stage];
     const finding = open?.findings.find((each) => each.key === key);
     const change = open && finding && made({ finding, open });
     if (finding === undefined || change === undefined) return unknownFinding;
@@ -209,9 +212,22 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       change.step === "placesTicked" || change.step === "placesUnticked"
         ? { kind: "review", change: change.step, key, text: finding.text, places: change.places ?? 1 }
         : { kind: "review", change: change.step, key, text: finding.text };
-    dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change: change.change }], step, ...(change.join !== undefined && { join: change.join }) });
-    resolveAndStore(document, [stage]);
+    const also = tickedToo(at.value, document, finding, change.ticks ?? []);
+    dispatch({ type: "findingChanged", document, changed: [{ stage, keys: [key], change: change.change }, ...also], step, ...(change.join !== undefined && { join: change.join }) });
+    resolveAndStore(document, [...new Set([stage, ...also.map((each) => each.stage)])]);
     return done;
+  }
+
+  /** The changes that tick `ticks`, places of `finding`, in the document's other rows that read as the same value there and have them unticked. */
+  function tickedToo(at: SessionView, document: DocumentId, finding: Finding, ticks: readonly KeyedPlace[]) {
+    return openOn(at, document).flatMap(({ stage, review }) =>
+      review.findings.flatMap((other) => {
+        const places = other.key === finding.key ? [] : keepingVisible(other, ticks);
+        if (places.length === 0) return [];
+        const whole = uncovered(document, review, other.key) ?? other;
+        return [{ stage, keys: [other.key], change: placesChange(whole, (place) => places.some((each) => samePlace(each, place)), true) }];
+      }),
+    );
   }
 
   /** The finding `key` of `open` as it would be with no mark or visible place in the document: those a mark covers now come back once it goes. */
@@ -230,9 +246,10 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     dispatch({ type: "findingsResolved", document, stage, findings: findingsIn(now, document, open, finders.get(document)) });
   }
 
-  /** The document's open findings reviews, in the order of the stages. */
+  /** The document's open findings reviews as the user sees them, in the order of the stages. */
   function openOn(at: SessionView, document: DocumentId): { readonly stage: Stage; readonly review: OpenFindings }[] {
-    const reviews = at.parts.findings.present.get(document);
+    const open = at.parts.findings.present.get(document);
+    const reviews = open && agreedReviews(open);
     return stages.flatMap((stage) => {
       const review = reviews?.[stage];
       return review === undefined ? [] : [{ stage, review }];
@@ -399,7 +416,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
 
   return {
     setTicked(document, stage, key, ticked) {
-      return changing(document, stage, key, ({ finding }) => (isAll(finding, ticked) ? "unchanged" : { change: { ticked, unticked: [] }, step: ticked ? "ticked" : "unticked" }));
+      return changing(document, stage, key, ({ finding }) => (isAll(finding, ticked) ? "unchanged" : { change: { ticked, unticked: [] }, step: ticked ? "ticked" : "unticked", ...(ticked && { ticks: everyPlace(finding).map(({ span }) => span) }) }));
     },
     setPlaces(document, stage, key, places, ticked) {
       return changing(document, stage, key, ({ finding, open }) => {
@@ -409,7 +426,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         if (held.every((each) => each.ticked === ticked)) return "unchanged";
         const whole = uncovered(document, open, key) ?? finding;
         const all = places === "more" ? whole.more : places;
-        return { change: placesChange(whole, (place) => all.some((each) => samePlace(each, place)), ticked), step: ticked ? "placesTicked" : "placesUnticked", places: asked.length };
+        const change = placesChange(whole, (place) => all.some((each) => samePlace(each, place)), ticked);
+        return { change, step: ticked ? "placesTicked" : "placesUnticked", places: asked.length, ...(ticked && { ticks: held.map(({ span }) => span) }) };
       });
     },
     setAllTicked(document, ticked) {
@@ -445,7 +463,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
         const moved: FindingChange = { moves: [...(was?.moves ?? []), ...moves] };
         // The text the edges now take in has other places of its own: they join unticked where the row's more places are.
         const after = moreOff(finding) ? uncovered(document, { ...open, changes: new Map(open.changes).set(key, { ...was, ...moved }) }, key) : undefined;
-        const change: FindingChange = after === undefined ? moved : { ...moved, unticked: [...(was?.unticked ?? []), ...after.more] };
+        const change: FindingChange = after === undefined ? moved : { ...moved, unticked: [...(was?.unticked ?? []), ...after.more.map(({ page, start, end }) => ({ page, start, end }))] };
         const [edge, ...others] = new Set(moves.map((move) => move.edge));
         // The place as found, since a move can bring back an earlier place and so change this one's number.
         const join = nudged && edge !== undefined && others.length === 0 ? JSON.stringify([stage, key, found, edge]) : undefined;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PageChar, PageText } from "./document";
-import type { FindingChange, FindingPlace, Hit } from "./findings";
+import { agreed, everyPlace, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex, pointBox, type PageIndex } from "./geometry";
 import { itemKey, type Mark } from "./marks";
 import { findAll, placesFinder } from "./match";
@@ -211,6 +211,20 @@ describe("settle", () => {
     // Once the unticked row is gone, its place left visible, the ticked row counts.
     const alone = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })], { visible: [markOf(texts, 1, "Dana Whitlock")] });
     expect([said(alone.marks), alone.visible]).toEqual([saidOf(texts, "Whitlock", 0), []]);
+  });
+
+  test("rows that read as one value at one place show one tick there, the one the place settles by", () => {
+    const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
+    const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock", 1)];
+    const rows = (whitlock: FindingChange) => {
+      const changes = new Map<string, FindingChange>([["dana whitlock", { moves: [{ edge: "start", removes: "dana " }] }], ["whitlock", whitlock]]);
+      const found = resolve({ hits, changes, marks: [], rejected: [], pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) });
+      return agreed(found).map((finding) => [finding.text, everyPlace(finding).map(({ span, ticked }) => `${span.page} ${ticked}`)]);
+    };
+    expect(rows({})).toEqual([["Dana Whitlock", ["0 true"]], ["Whitlock", ["1 true"]]]);
+    // The model found both on page 1 too, where the shortened row reads as the other.
+    hits.push(hitOf(texts, "Whitlock", 0));
+    expect(rows({ unticked: [placeOf(texts, "Whitlock", 0)] })).toEqual([["Dana Whitlock", ["0 false"]], ["Whitlock", ["0 false", "1 true"]]]);
   });
 
   test("a place unticked in the review stays readable under a hand mark of another value, once that mark is unticked", () => {

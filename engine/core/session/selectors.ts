@@ -5,7 +5,7 @@ import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
 import type { OutputTag } from "./changes";
-import type { OpenFindings } from "./slices/findings";
+import { agreedReviews, type OpenReviews } from "./slices/findings";
 import type { OutputPart } from "./slices/output";
 import { stepsOf, type HistoryPart } from "./slices/history";
 import { proposalsIn } from "./slices/proposals";
@@ -163,10 +163,11 @@ function standInRows(view: SessionView): SessionState["standIns"] {
 const byStage = <T>(of: (stage: Stage) => T): Record<Stage, T> => ({ patterns: of("patterns"), model: of("model") });
 
 /** The published part of each stage's open findings review. */
-function reviewsOf(open: Readonly<Partial<Record<Stage, OpenFindings>>> | undefined): DocumentDetection["reviews"] {
+function reviewsOf(open: OpenReviews | undefined): DocumentDetection["reviews"] {
   const reviews: Partial<Record<Stage, StageReview>> = {};
+  const shown = open && agreedReviews(open);
   for (const stage of stages) {
-    const review = open?.[stage];
+    const review = shown?.[stage];
     if (review !== undefined) {
       const { run, findings, ended, notSearched } = review;
       reviews[stage] = { run, findings, notSearched, ...(ended !== undefined && { ended }) };

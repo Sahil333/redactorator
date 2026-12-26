@@ -1,6 +1,6 @@
 import { stages, type RunRecord, type Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
-import type { Finding, FindingChange, Hit } from "../../../model/findings";
+import { agreed, type Finding, type FindingChange, type Hit } from "../../../model/findings";
 import type { PageIndex } from "../../../model/geometry";
 import type { Owned } from "../../../model/resolver";
 import type { ReviewStep } from "../../../api/state";
@@ -25,10 +25,35 @@ export interface OpenFindings {
   readonly owned?: Owned;
 }
 
+/** A document's open findings reviews, by stage. */
+export type OpenReviews = Readonly<Partial<Record<Stage, OpenFindings>>>;
+
 /** Per document with an open findings review: each stage's. */
-export type FindingsPart = ReadonlyMap<DocumentId, Readonly<Partial<Record<Stage, OpenFindings>>>>;
+export type FindingsPart = ReadonlyMap<DocumentId, OpenReviews>;
 
 export const firstFindings: FindingsPart = new Map();
+
+// The state is built again on every change of any part, so each document's reviews agree once.
+const agreedOnce = new WeakMap<OpenReviews, OpenReviews>();
+
+/** `reviews` as the user sees them: a place has one tick, whichever rows of either stage list it (`agreed`). */
+export function agreedReviews(reviews: OpenReviews): OpenReviews {
+  const known = agreedOnce.get(reviews);
+  if (known !== undefined) return known;
+  const every = stages.flatMap((stage) => reviews[stage]?.findings ?? []);
+  const rows = agreed(every);
+  let from = 0;
+  const shown: Partial<Record<Stage, OpenFindings>> = {};
+  for (const stage of stages) {
+    const open = reviews[stage];
+    if (open === undefined) continue;
+    shown[stage] = { ...open, findings: rows.slice(from, from + open.findings.length) };
+    from += open.findings.length;
+  }
+  const made = rows === every ? reviews : shown;
+  agreedOnce.set(reviews, made);
+  return made;
+}
 
 /** `part` with `stage`'s review of `document` replaced by `open`, or ended when it is undefined. */
 function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open: OpenFindings | undefined): FindingsPart {
