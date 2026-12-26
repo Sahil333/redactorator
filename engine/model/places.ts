@@ -46,12 +46,19 @@ export function joinUnticked({ marks, visible }: Places, lost: ReadonlySet<Mark[
 /** Whether `key`, an item key, has a row: a place hidden or left visible. */
 export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
 
+/** The sections of the list, in its order: what the pattern stage found, what the model found, and what was marked by hand. */
+export const rowSections = ["pattern", "model", "manual"] as const;
+export type RowSection = (typeof rowSections)[number];
+
+/** The section of a row by what made its first place. A value from the gate, or from a build that recorded none, stands with those marked by hand. */
+export const sectionOf = (source: MarkSource | undefined): RowSection => (source === "pattern" || source === "model" ? source : "manual");
+
 /**
  * What found or made the row of `key`, an item key: the source of its place made first, so a row
  * keeps its section of the list whatever joins it later. Undefined with no such row, or none recorded.
  */
 export const rowSource = ({ marks, visible }: Places, key: string): MarkSource | undefined =>
-  [...marks, ...visible].filter((mark) => itemKey(mark) === key).reduce<Mark | undefined>((first, mark) => (first === undefined || mark.id < first.id ? mark : first), undefined)?.source;
+  [...marks, ...visible].filter((mark) => itemKey(mark) === key).toSorted((a, b) => a.id - b.id)[0]?.source;
 
 /** `mark` reaching only here, or every place. */
 function reaching(mark: Mark, reach: RowReach): Mark {

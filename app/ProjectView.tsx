@@ -26,7 +26,7 @@ import { modelSpec } from "../engine/model/modelSpec";
 import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring, type Versions } from "./TopBar";
 import { AskDialog } from "./AskDialog";
-import { isAtAuto, PhaseBand, TabLine, type BandFacts } from "./PhaseBand";
+import { autoRan, isAtAuto, PhaseBand, TabLine, type BandFacts } from "./PhaseBand";
 import { BandActions, type Band } from "./BandActions";
 import { RemoveDocumentDialog } from "./RemoveDocumentDialog";
 import { Splitter } from "./Splitter";
@@ -379,12 +379,6 @@ function bandOf(
   };
 }
 
-/** Whether Auto has run on the document, as far as its record and its findings show. */
-const hasRun = ({ draft, marks, visible }: ProjectDocument, detection: SessionState["detection"], id: DocumentId): boolean =>
-  (draft?.runs.length ?? 0) > 0 ||
-  [...marks, ...visible].some(({ source }) => source === "pattern" || source === "model") ||
-  Object.keys({ ...detection.get(id)?.reviews, ...detection.get(id)?.notices }).length > 0;
-
 /**
  * What Auto looks for in the project, the card that changes it, and starting a run
  * (docs/designs/phased-workbench.md, section 2). "Run without the model" leaves the model out where
@@ -403,7 +397,7 @@ function useAuto(
     else session.choices.save({ ...saved, auto: "patterns" });
   };
   const starting = useAutoStarting({ findings, model, onPatternsOnly });
-  const auto: Auto = { findings, off, model, asksForModel: modelKinds(modelSpec, saved) !== undefined, card, starting, hasRun: document !== undefined && hasRun(document, detection, document.id) };
+  const auto: Auto = { findings, off, model, asksForModel: modelKinds(modelSpec, saved) !== undefined, card, starting, hasRun: document !== undefined && autoRan(document, detection.get(document.id)) };
   const run = findings.here?.can.run;
   const choices = {
     saved,
@@ -762,7 +756,7 @@ function versionsOf(
   return { document, onNewVersion, onDownload };
 }
 
-/** The open document's phase; Auto's until its pages show. */
+/** The open document's phase; Auto's while none is open. */
 const phaseIn = (band: Band | undefined): Phase => band?.phase ?? "auto";
 
 /** The appearance is changed on the original pages only. */

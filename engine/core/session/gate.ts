@@ -19,11 +19,11 @@ export interface SessionView {
 
 /**
  * The Session's commands, by what the gate asks of each. `add` is `marks.add`; `mark` is the other
- * mark commands and `labelling.link`; `history` is undo and redo, and `reviewHistory` the same while
+ * mark commands, `labelling.link` and `review`'s changes of a row; `history` is undo and redo, and `reviewHistory` the same while
  * a findings review is open on the document, when they act on its steps; `approve` is `approval.plan`, and
  * `confirm` its `confirm` and `cancel`; `addDocuments` is `documents.add`; `query` is the queries.
- * `run` and `stop` are `detection`'s; `findings` is `findings.setTicked`, `setAllTicked`,
- * `choose`, `setEdges` and `merge`, which act on one stage's review, and `dismissNotice` the other.
+ * `run` and `stop` are `detection`'s; `findings` is `findings.setPlaces`,
+ * `setEdges` and `merge`, which act on one stage's review, and `dismissNotice` the other.
  * `record` is `choices.save` and `project.rename`, which change the project record alone.
  * `output.setMode` is a `query`: it changes no file and is taken at any time. `restore` is
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.

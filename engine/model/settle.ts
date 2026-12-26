@@ -52,7 +52,7 @@ export interface Settled {
 }
 
 /** What a mark says made it when a stage found its value. */
-export const stageSources: Readonly<Record<Stage, MarkSource>> = { patterns: "pattern", model: "model" };
+export const stageSources: Readonly<Record<Stage, "pattern" | "model">> = { patterns: "pattern", model: "model" };
 
 /**
  * The keys of the text values that `project` hides in another document than `document`, and that

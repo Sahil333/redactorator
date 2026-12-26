@@ -184,7 +184,7 @@ function useMeasured(measure: () => Rect | undefined, { keepLast = false } = {})
 
 /**
  * `rect`, kept across from where it first stood for `of`, so a callout beside it never slides
- * sideways, as when the patterns chip narrows after Save; it still follows the pages up and down.
+ * sideways, as when the button of what Auto looks for narrows after Save; it still follows the pages up and down.
  */
 function usePinnedAcross(rect: Rect | undefined, of: object): Rect | undefined {
   const [pin, setPin] = useState<{ readonly of: object; readonly left: number; readonly width: number } | undefined>(undefined);

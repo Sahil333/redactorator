@@ -175,7 +175,8 @@ export function RunButton({ place, auto }: { readonly place: keyof typeof looks;
         popoverTarget={press === "progress" ? popoverId : undefined}
         onPointerDown={card.onRunPressed}
         onClick={(event) => {
-          const once = card.takeOnce();
+          // A click from the keyboard counts no presses.
+          const once = card.takeOnce(event.detail > 0);
           card.close();
           if (once === undefined || !idle) {
             actions[press]?.();

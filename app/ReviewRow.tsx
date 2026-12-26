@@ -242,9 +242,10 @@ function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shar
         <div className="basis-full">
           <PlaceList
             name={name}
-            places={places.map(({ id, page, text, pieces, ticked, lost }) => {
-              const read = text ?? (pieces && shared.texts.has(page) ? rangeText(shared.texts.get(page) ?? { chars: [] }, pieces[0].start, pieces[0].end) : name);
-              return { id, page, text: read, pieces, ticked, lost };
+            places={places.map((place) => {
+              const { page, text, pieces } = place;
+              const pageText = shared.texts.get(page);
+              return { ...place, text: text ?? (pieces && pageText ? rangeText(pageText, pieces[0].start, pieces[0].end) : name) };
             })}
             at={at}
             texts={shared.texts}

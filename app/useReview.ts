@@ -4,7 +4,8 @@ import type { Finding, FindingPlace } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
 import { byPlace, firstPage, itemKey, markName, type Mark } from "../engine/model/marks";
 import type { MarkType } from "../engine/model/markTypes";
-import type { RowReach } from "../engine/model/places";
+import { sectionOf, type RowReach, type RowSection } from "../engine/model/places";
+import { stageSources } from "../engine/model/settle";
 import type { ProjectDocument } from "../engine/model/project";
 import type { TextPieceRange } from "../engine/model/selection";
 import { numberedPlaces, type NumberedPlace } from "./foundPlaces";
@@ -15,10 +16,6 @@ import type { MarkFocus, Marks } from "./useMarks";
 // The list of the open document's values (docs/designs/phased-workbench.md, section 3): one row for
 // each, whichever way it was found or marked, made of its marks, the places left visible and what an
 // open findings review has of it.
-
-export const rowSections = ["pattern", "model", "manual"] as const;
-/** The section of the list a row stands in: what found its value first. */
-export type RowSection = (typeof rowSections)[number];
 
 /** One place of a row: a mark or a place left visible, or a place of its finding. */
 export interface RowPlace {
@@ -74,12 +71,6 @@ const placeFound = (found: NumberedPlace): RowPlace => ({
 
 const startOf = ({ pieces }: RowPlace): number => pieces?.[0].start ?? 0;
 
-/** The section of a row by its marks: what made the first of them. A value from the gate, or from a build that recorded none, stands with those marked by hand. */
-function sectionOf([first]: readonly Mark[]): RowSection {
-  const source = first?.source;
-  return source === "pattern" || source === "model" ? source : "manual";
-}
-
 interface PlacedRow {
   readonly row: ValueRow;
   /** The place the list orders it by. */
@@ -131,7 +122,7 @@ function rowsOf({ document, places, visible, lost, review }: RowsInput): ValueRo
   for (const finding of review?.findings ?? []) if (!findingOf.has(finding.key)) findingOf.set(finding.key, finding);
   const rows = [...new Set([...marksOf.keys(), ...findingOf.keys()])].flatMap((key): PlacedRow[] => {
     const marks = marksOf.get(key) ?? [];
-    const section = marks.length > 0 ? sectionOf(marks) : review?.stageOf(key) === "model" ? "model" : "pattern";
+    const section = marks.length > 0 ? sectionOf(marks[0]?.source) : stageSources[review?.stageOf(key) ?? "patterns"];
     const isNew = before !== undefined && section !== "manual" && !before.has(key);
     const placed = rowOf({ key, marks, finding: findingOf.get(key), section, isNew }, visible, lost);
     return placed === undefined ? [] : [placed];

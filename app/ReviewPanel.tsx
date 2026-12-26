@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import type { PlacedImage } from "../engine/model/document";
 import type { Mark } from "../engine/model/marks";
 import type { MarkType } from "../engine/model/markTypes";
+import { rowSections } from "../engine/model/places";
 import type { Phase } from "../engine/model/project";
+import { stageSources } from "../engine/model/settle";
 import { plural } from "./marks";
 import { ReviewRow, type PageTexts, type RowShared } from "./ReviewRow";
 import { groupName, newFirst, ReviewSection } from "./ReviewSection";
@@ -10,12 +12,9 @@ import type { PanelWidth } from "./Splitter";
 import { TickBox } from "./TickBox";
 import { TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import type { OpenReview } from "./useFindings";
-import { rowSections, useGateInView, type OpenValues, type Review, type RowSection, type ValueRow } from "./useReview";
+import { useGateInView, type OpenValues, type Review, type ValueRow } from "./useReview";
 
 export const reviewPanelWidth: PanelWidth = { initial: 288, min: 240, max: 480 };
-
-/** The section of the list a stage's findings stand in. */
-const sectionStage = { pattern: "patterns", model: "model", manual: undefined } as const satisfies Record<RowSection, unknown>;
 
 interface ReviewPanelProps extends PageTexts, OpenValues {
   readonly phase: Phase;
@@ -263,7 +262,7 @@ function Groups({ rows, approved, stages, folded, children }: GroupsProps) {
       </TypeGroups>
     );
   return rowSections.map((section) => (
-    <ReviewSection key={section} section={section} rows={rows.filter((row) => row.section === section)} stage={stages.find(({ stage }) => stage === sectionStage[section])} folded={folded}>
+    <ReviewSection key={section} section={section} rows={rows.filter((row) => row.section === section)} stage={stages.find(({ stage }) => stageSources[stage] === section)} folded={folded}>
       {children}
     </ReviewSection>
   ));
@@ -312,7 +311,7 @@ export function ReviewPanel({ review, marking, findings, phase, canEdit, locked,
   const approved = phase === "approved";
   const isRunning = findings.lock?.kind === "running";
   const folded = useGroups(review, approved);
-  const changes = useRowChanges(review, approved, (name) => folded.open([name]), useFocusAfterChange(rows, headingRef, listRef));
+  const changes = useRowChanges(review, approved, folded.open, useFocusAfterChange(rows, headingRef, listRef));
   useFocusAfterPhase(headingRef, phase, isRunning);
   useGateInView(listRef, gate !== undefined, isRunning);
 

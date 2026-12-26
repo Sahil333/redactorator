@@ -1,9 +1,10 @@
 import { useId, type ReactNode } from "react";
-import { typeOrder, type MarkType } from "../engine/model/markTypes";
+import type { MarkType } from "../engine/model/markTypes";
+import type { RowSection } from "../engine/model/places";
 import { PanelNotice } from "./RunNotices";
 import { Chevron, groupByType, TypeGroups, type Folded, type TypeGroup } from "./TypeGroups";
 import type { StageStatus } from "./useFindings";
-import type { RowSection, ValueRow } from "./useReview";
+import type { ValueRow } from "./useReview";
 
 const sectionNames: Readonly<Record<RowSection, string>> = { pattern: "Pattern", model: "Model", manual: "Manual" };
 
@@ -13,7 +14,7 @@ export const groupName = (section: RowSection, type: MarkType) => `${section}/${
 /** The rows in a group per type, in the order of types, those a run found something new for first. */
 export function newFirst(rows: readonly ValueRow[]): TypeGroup<ValueRow>[] {
   const hasNew = (group: TypeGroup<ValueRow>) => group.rows.some(({ isNew }) => isNew);
-  return groupByType(rows, ({ type }) => type).sort((a, b) => Number(hasNew(b)) - Number(hasNew(a)) || typeOrder(a.type, b.type));
+  return groupByType(rows, ({ type }) => type).sort((a, b) => Number(hasNew(b)) - Number(hasNew(a)));
 }
 
 /** How many values the section has, and where its stage is: "4 · searching page 3 of 4", "waiting", "12", "nothing found". */

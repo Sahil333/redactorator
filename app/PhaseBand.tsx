@@ -65,19 +65,21 @@ export const isAtAuto = (document: ProjectDocument, detection: DocumentDetection
 /** Whether the document has no version and its draft is a first one. */
 const neverApproved = (document: ProjectDocument) => document.versions.length === 0 && document.draft?.from === undefined;
 
-/** Whether Auto has worked on the document: a run in its draft or an earlier version, or findings or notices from one. */
-const autoRan = (document: ProjectDocument, { detection }: BandFacts) =>
-  (document.draft?.runs.length ?? 0) > 0 || !neverApproved(document) || findingsOf(detection) > 0 || Object.keys(detection?.notices ?? {}).length > 0;
+/** Whether Auto has run on the document, as far as its record and its findings show: a version keeps no word of its runs, only the places they found. */
+export const autoRan = ({ draft, marks, visible }: ProjectDocument, detection: DocumentDetection | undefined): boolean =>
+  (draft?.runs.length ?? 0) > 0 ||
+  [...marks, ...visible].some(({ source }) => source === "pattern" || source === "model") ||
+  Object.keys({ ...detection?.reviews, ...detection?.notices }).length > 0;
 
 /** Whether a place of the document was marked by hand. */
 const hasHandMark = ({ marks, visible }: ProjectDocument) => [...marks, ...visible].some(({ source }) => source !== "project");
 
-/** The Auto step: a first run with its page, not run yet, done, or skipped, by Skip or for marks made by hand. */
+/** The Auto step: a first run with its page, not run yet, done, as every step before a version is, or skipped, by Skip or for marks made by hand. */
 function autoStep(document: ProjectDocument, facts: BandFacts, firstRun: boolean): Step {
   const run = facts.detection?.run;
   if (firstRun && run?.state === "running") return { label: "Auto", state: "current", detail: `Page ${run.page} of ${run.pages}` };
   if (shownPhaseOf(document) === "auto") return { label: "Auto", state: "current", detail: "Not run yet" };
-  return autoRan(document, facts) ? { label: "Auto", state: "done" } : { label: hasHandMark(document) ? "Marked by hand" : "Auto skipped", state: "skipped" };
+  return !neverApproved(document) || autoRan(document, facts.detection) ? { label: "Auto", state: "done" } : { label: hasHandMark(document) ? "Marked by hand" : "Auto skipped", state: "skipped" };
 }
 
 /** The Approved step: current with a version and no draft, saying how many values wait to be checked, or the version. */

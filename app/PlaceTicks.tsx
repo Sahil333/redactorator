@@ -5,12 +5,12 @@
 import { useEffect, useId } from "react";
 import type { PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
-import type { TextPieceRange } from "../engine/model/selection";
 import type { RowReach } from "../engine/model/places";
 import { plural } from "./marks";
 import { Menu, MenuItem, MenuSwitch } from "./Menu";
 import { stepFrom } from "./PlaceSteps";
 import { surroundings } from "./surroundings";
+import type { RowPlace } from "./useReview";
 
 /** "3 places", "1 of 3 places" while some are left visible, or "3 places, left visible" while none is hidden. */
 export function hiddenText(count: number, hidden: number): string {
@@ -173,15 +173,9 @@ export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype
 }
 
 /** One place as its row lists it. */
-interface ListedPlace {
-  readonly id: string | number;
-  readonly page: PageIndex;
+interface ListedPlace extends Omit<RowPlace, "text" | "of"> {
   /** Its letters as the page has them. */
   readonly text: string;
-  /** Where it stands in the text; undefined for a box, and for a lost place, whose offsets point at other letters. */
-  readonly pieces: readonly [TextPieceRange, ...TextPieceRange[]] | undefined;
-  readonly ticked: boolean;
-  readonly lost: boolean;
 }
 
 interface PlaceListProps {

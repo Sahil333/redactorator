@@ -420,6 +420,27 @@ test("Run Auto pressed with changed boxes in the open card runs once with them a
   expect((await storedRecord(page)).project).not.toHaveProperty("profile");
 });
 
+test("a press that slides off Run Auto drops the card's changed boxes: Run Auto from the keyboard then runs with the saved ones", async ({ page }) => {
+  await fakeDetection(page, preparedHits, []);
+  await openApp(page);
+  await openPdf(page, lease);
+  const card = await openProfileChooser(page);
+  await card.getByRole("checkbox", { name: "Canada" }).check();
+  const box = await runButton(page).boundingBox();
+  if (box === null) throw new Error("Run Auto is not on screen");
+  await page.mouse.move(box.x + 10, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 10, box.y + 300);
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await expect(profileChooser(page)).toHaveCount(0);
+
+  await runButton(page).focus();
+  await page.keyboard.press("Enter");
+  const runFile = await findingsFile(page, await documentId(page, firstProject, "will-lease.pdf"), "run");
+  await expect.poll(async () => field(await storedJson(page, runFile), "profile")).toEqual({ countries: ["in"], industries: ["finance", "legal"] });
+});
+
 test("run once without the model, which is not stored, asks nothing; with it, it asks", async ({ page }) => {
   await fakeDetection(page, preparedHits, []);
   await openApp(page, "/", { auto: "model" });

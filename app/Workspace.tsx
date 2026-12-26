@@ -190,7 +190,8 @@ export function Workspace(props: WorkspaceProps) {
   );
 }
 
-const hasValues = ({ proposals }: Gate) => proposals !== undefined && proposals.values.length > 0;
+/** Whether the gate has any value to ask about. */
+const asks = (gate: Gate): gate is Gate & { readonly proposals: DocumentProposals } => (gate.proposals?.values.length ?? 0) > 0;
 
 /** The document's values at the right, with the gate, and the splitter that resizes them. Nothing changes them while the cleaned pages show. */
 function SidePanel({ output, handle, values, gate, widths, onWidths, editable, images, labelling, phase, locked, pageImages, step, reading }: WorkspaceProps & {
@@ -201,7 +202,6 @@ function SidePanel({ output, handle, values, gate, widths, onWidths, editable, i
   /** The proposed place stepped to from the gate. */
   readonly step: ProposedStep;
 }) {
-  const canAnswer = output === undefined && gate?.canAnswer === true;
   const isApproved = phase === "approved";
   return (
     <>
@@ -215,7 +215,7 @@ function SidePanel({ output, handle, values, gate, widths, onWidths, editable, i
           locked={isApproved ? undefined : locked}
           images={images}
           labelling={labelling}
-          gate={gate && hasValues(gate) ? <ProposalGate proposals={gate.proposals} canAnswer={canAnswer} onAnswer={gate.onAnswer} pageImages={pageImages} pages={handle.pages} {...step} /> : undefined}
+          gate={gate && asks(gate) ? <ProposalGate values={gate.proposals.values} canAnswer={output === undefined && gate.canAnswer} onAnswer={gate.onAnswer} pageImages={pageImages} pages={handle.pages} {...step} /> : undefined}
         />
       </div>
     </>

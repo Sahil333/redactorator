@@ -40,8 +40,6 @@ interface FindingsHost {
   file(path: string, content: string | undefined): void;
   /** Saves now; resolves once every change so far is written: true if they all landed. */
   flush(): Promise<boolean>;
-  /** A type the user typed joins the settings. */
-  rememberType(type: MarkType): void;
 }
 
 /** The findings review's part that the Session's other effects call: runs that start and end, stored reviews, and records that changed a document's marks. */
@@ -115,10 +113,9 @@ type PlacesStep = "edges" | "placesTicked" | "placesUnticked";
 /** What the user does to a whole row, and to every row for a tick of them all. */
 export type RowChange = { readonly ticked: boolean } | { readonly type: MarkType } | { readonly reach: RowReach } | { readonly isRemoved: true };
 
-/** The findings' part of `change` as undo and the announcement after it say it, on the row `key`, or on all of them. */
-function rowStep(change: RowChange, row: Pick<Finding, "key" | "text"> | "all"): ReviewStep {
-  if ("ticked" in change && row === "all") return { kind: "review", change: change.ticked ? "allTicked" : "allUnticked" };
-  const { key, text } = row === "all" ? { key: "", text: "" } : row;
+/** The findings' part of `change` as undo and the announcement after it say it, on one row, or with `isAll` on all of them. */
+function rowStep(change: RowChange, { key, text }: Finding, isAll: boolean): ReviewStep {
+  if ("ticked" in change && isAll) return { kind: "review", change: change.ticked ? "allTicked" : "allUnticked" };
   if ("ticked" in change) return { kind: "review", change: change.ticked ? "ticked" : "unticked", key, text };
   if ("type" in change) return { kind: "review", change: "type", key, text };
   return "reach" in change ? { kind: "review", change: "reach", reach: change.reach, key, text } : { kind: "review", change: "removed", key, text };
@@ -205,7 +202,7 @@ function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable
  * (the model stage's after each page), the state on each change, and the run record of every
  * run; and deletes them in the orders of section 5.
  */
-export function findingsOf({ source, allowed, view, dispatch, change, file, flush, rememberType }: FindingsHost): Session["findings"] & FindingsReview {
+export function findingsOf({ source, allowed, view, dispatch, change, file, flush }: FindingsHost): Session["findings"] & FindingsReview {
   /** Each document's count of edits when `landed` last looked. */
   let counted: SessionView["parts"]["record"]["present"]["edits"] = new Map();
   /** The stored page texts of each document with a run or a findings review. */
@@ -507,9 +504,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       if (now === undefined || first === undefined) return false;
       const changed = rows.flatMap(({ stage, review, findings }) => findings.flatMap((finding) => rowChanged(now, document, { stage, review, finding }, change, keys === "all")));
       if (changed.length === 0) return true;
-      dispatch({ type: "findingChanged", document, changed, step: rowStep(change, keys === "all" ? "all" : first), isHalf });
+      dispatch({ type: "findingChanged", document, changed, step: rowStep(change, first, keys === "all"), isHalf });
       resolveAndStore(document, [...new Set(changed.map(({ stage }) => stage))]);
-      if ("type" in change) rememberType(change.type);
       return true;
     },
     removed(document, key, isRemoved) {

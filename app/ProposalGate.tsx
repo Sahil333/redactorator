@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef } from "react";
-import type { DocumentProposals } from "../engine/api/state";
 import type { PageModel } from "../engine/model/document";
 import type { Box, PageIndex } from "../engine/model/geometry";
 import { firstPage, type MarkTarget } from "../engine/model/marks";
@@ -59,7 +58,8 @@ function ImagePart({ image, box, pageWidth }: { readonly image: ImageData | unde
 
 /** With the place stepped to, which the page draws stronger, while one is. */
 interface ProposalGateProps extends ProposedStep {
-  readonly proposals: DocumentProposals | undefined;
+  /** The values it asks about, one at least. */
+  readonly values: readonly Proposal[];
   /** Whether answers are taken now. */
   readonly canAnswer: boolean;
   readonly onAnswer: (keys: readonly string[], answer: ProposalAnswer) => void;
@@ -131,14 +131,12 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
  * visible, and Hide all, under a heading per type, as the marks are. An accent bar down its left
  * edge sets it apart from the rows. Each row's arrows step through its places, bringing each into view, where
  * the page draws it stronger. A value already marked here offers Hide alone, in the type it is
- * marked with here. Nothing while there are none.
+ * marked with here.
  */
-export function ProposalGate({ proposals, shown, onShow, pages, ...row }: ProposalGateProps) {
+export function ProposalGate({ values, shown, onShow, pages, ...row }: ProposalGateProps) {
   const headingId = useId();
-  const values = proposals?.values ?? [];
   // A folded group's rows can't be stepped to, so no step reopens one.
   const folded = useFolded();
-  if (values.length === 0) return undefined;
   const step = (proposal: Proposal, to: number) => {
     const target = proposal.places[to];
     if (target === undefined) return;

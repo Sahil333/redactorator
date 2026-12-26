@@ -26,14 +26,12 @@ export type Folded = ReturnType<typeof useFolded>;
 
 const without = (folded: ReadonlySet<string>, opened: readonly string[]) => new Set([...folded].filter((each) => !opened.includes(each)));
 
-const none: readonly string[] = [];
-
 /**
  * The groups that are folded, by name; every group is open at first. A group opens again by itself
  * when `shown`, the names of the groups that hold the row the user went to, come to name it, and
  * when a row is retyped into it (`open`).
  */
-export function useFolded(shown = none) {
+export function useFolded(shown: readonly string[] = []) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const name = shown.join("\n");
   const [was, setWas] = useState(name);
@@ -44,7 +42,7 @@ export function useFolded(shown = none) {
   return {
     isOpen: (group: string) => !folded.has(group),
     toggle: (group: string) => setFolded((current) => (current.has(group) ? without(current, [group]) : new Set([...current, group]))),
-    open: (groups: readonly string[]) => setFolded((current) => without(current, groups)),
+    open: (group: string) => setFolded((current) => without(current, [group])),
   };
 }
 

@@ -3,7 +3,7 @@ import type { AllowancePort, IncomingFile, Session, TargetInput } from "../../ap
 import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
 import { itemKey, markedAgain, type Mark, type MarkSource, type MarkTarget } from "../../model/marks";
-import { hiddenAt, listed, nextPlaceId, rowSource, withHidden, type Places, type RowReach } from "../../model/places";
+import { hiddenAt, listed, nextPlaceId, rowSource, sectionOf, withHidden, type Places, type RowReach } from "../../model/places";
 import { keyOf } from "../../model/match";
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
@@ -155,24 +155,6 @@ export function openSession(
     return found === undefined ? unknownMark : { ok: true, value: found };
   }
 
-  /** A command on place `markId` of `document`, a mark or a visible place, once the gate allows it. */
-  function onMark(document: DocumentId, markId: number, act: () => void): Result<void> {
-    const found = placesToChange(document);
-    if (!found.ok) return found;
-    if (![...found.value.marks, ...found.value.visible].some(({ id }) => id === markId)) return unknownMark;
-    act();
-    return done;
-  }
-
-  /** A change to `document`'s places once the gate allows it; refused with `unknown-mark` when `places` say they change nothing. */
-  function onPlaces(document: DocumentId, places: (found: Places) => Places | undefined, record: SessionChange): Result<void> {
-    const found = placesToChange(document);
-    if (!found.ok) return found;
-    if (places(found.value) === undefined) return unknownMark;
-    change(record);
-    return done;
-  }
-
   /** A type the user typed joins the settings, after the change that uses it. */
   function rememberType(type: MarkType) {
     const name = customTypeName(type);
@@ -289,7 +271,7 @@ export function openSession(
   const remover = removerOf({ store, folder, newer, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
   const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
   const viewer = viewerOf({ source, view, allowed, dispatch });
-  const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
+  const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush });
   const detection = detectionOf({ source, allowed, dispatch, change, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
   const recorded = { allowed, change };
 
@@ -355,10 +337,7 @@ export function openSession(
       stages.flatMap((stage) => (at.value.parts.findings.present.get(handle.document)?.[stage]?.findings ?? []).map(({ key }): [string, MarkSource] => [key, stageSources[stage]])),
     );
     /** What found the row the mark joins, so that the row keeps its section of the list; else the user's hand. */
-    const sourceOf = (key: string): MarkSource => {
-      const source = inFindings.get(key) ?? rowSource(places, key);
-      return source === "pattern" || source === "model" ? source : "manual";
-    };
+    const sourceOf = (key: string): MarkSource => sectionOf(inFindings.get(key) ?? rowSource(places, key));
     const added = built.map((target, index): Mark => {
       const mark = { id: first + index, type, linkId: "", target, isNew: false };
       return { ...mark, source: sourceOf(itemKey(mark)) };
@@ -413,7 +392,13 @@ export function openSession(
         const added = addMarks(handle, type, targets, "every");
         return added.ok ? { ok: true, value: { marks: targets.length } } : added;
       },
-      setHidden: (document, places, hidden) => onPlaces(document, (found) => withHidden(found, places, hidden), { type: "placesHidden", document, places: [...places], hidden }),
+      setHidden(document, places, hidden) {
+        const found = placesToChange(document);
+        if (!found.ok) return found;
+        if (withHidden(found.value, places, hidden) === undefined) return unknownMark;
+        change({ type: "placesHidden", document, places: [...places], hidden });
+        return done;
+      },
       places: placesOf,
     },
     proposals: proposals.commands,
@@ -468,7 +453,13 @@ export function openSession(
     restore: restoreOf(allowed, host.restore),
     standIns: linkingOf({ allowed, folder, file: saving.file, dispatch }),
     labelling: {
-      link: (document, markId, linkId) => onMark(document, markId, () => change({ type: "linked", document, markId, linkId })),
+      link(document, markId, linkId) {
+        const found = placesToChange(document);
+        if (!found.ok) return found;
+        if (![...found.value.marks, ...found.value.visible].some(({ id }) => id === markId)) return unknownMark;
+        change({ type: "linked", document, markId, linkId });
+        return done;
+      },
       exportGroundTruth(document, facts) {
         const at = allowed("query", document);
         if (!at.ok) return at;

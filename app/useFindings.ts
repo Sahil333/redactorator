@@ -132,10 +132,10 @@ const hasReview = (here: DocumentDetection): boolean => Object.keys(here.reviews
 const sectionsSay = (here: DocumentDetection): boolean => hasReview(here) || (here.run.state === "running" && here.run.stages.includes("model"));
 
 /**
- * The lines about each stage's last run that a document shows in the message area: none while a
- * the list's sections hold them. When neither stage found
- * anything, one line says so: the pattern stage's. This decides both what the message area shows and
- * whether the end of a run is said there, so a screen reader is not told it twice.
+ * The lines about each stage's last run that a document shows in the message area: none while
+ * the list's sections hold them. When neither stage found anything, one line says so: the pattern
+ * stage's. This decides both what the message area shows and whether the end of a run is said
+ * there, so a screen reader is not told it twice.
  */
 function messageLines(here: DocumentDetection | undefined): RunLine[] {
   if (here === undefined || sectionsSay(here)) return [];

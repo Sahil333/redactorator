@@ -3,7 +3,7 @@ import { countries, industries, packNames, type Country, type Industry, type Pac
 import { identifierPacks } from "../engine/model/identifiers";
 import { isOn, kindsOn, modelKinds } from "../engine/model/kinds";
 import { markTypeLabel } from "../engine/model/markTypes";
-import { modelSpec, type KindId } from "../engine/model/modelSpec";
+import { modelSpec } from "../engine/model/modelSpec";
 import type { AutoChoices } from "../engine/model/project";
 import { plural } from "./marks";
 import { SwitchTrack } from "./SwitchTrack";
@@ -89,7 +89,6 @@ export function ChoiceColumns({ choices, onChange }: ColumnsProps) {
   const patternsId = useId();
   const modelId = useId();
   const isModelOn = choices.auto === "patterns-and-model";
-  const setKind = (kind: KindId, on: boolean) => onChange({ kinds: { ...choices.kinds, [kind]: on } });
   return (
     <div className="grid grid-cols-2">
       <section aria-labelledby={patternsId} className="pr-4">
@@ -119,7 +118,7 @@ export function ChoiceColumns({ choices, onChange }: ColumnsProps) {
         <p className={noteStyle}>Names and other values with no fixed format</p>
         <div role="group" aria-label="What the model looks for" className="mt-2.5 grid grid-cols-2 gap-x-3.5">
           {kindsInOrder.map((kind) => (
-            <Choice key={kind.id} label={kind.name} disabled={!isModelOn} checked={isOn(kind, choices.kinds)} onChange={(on) => setKind(kind.id, on)} />
+            <Choice key={kind.id} label={kind.name} disabled={!isModelOn} checked={isOn(kind, choices.kinds)} onChange={(on) => onChange({ kinds: { ...choices.kinds, [kind.id]: on } })} />
           ))}
         </div>
       </section>
@@ -153,9 +152,9 @@ export function useChoicesCard(saved: AutoChoices) {
     onRunPressed: () => {
       pressed.current = changed;
     },
-    /** Run Auto is clicked, by the pointer or the keyboard: what to run once with, if a box was changed. */
-    takeOnce: (): AutoChoices | undefined => {
-      const once = pressed.current ?? changed;
+    /** Run Auto is clicked: what to run once with, if a box was changed: as the press began, or from the keyboard in the card still open. */
+    takeOnce: (byPointer: boolean): AutoChoices | undefined => {
+      const once = byPointer ? pressed.current : popoverRef.current?.matches(":popover-open") ? changed : undefined;
       pressed.current = undefined;
       return once;
     },
