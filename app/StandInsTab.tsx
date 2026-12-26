@@ -208,7 +208,8 @@ export function StandInsTab({ rows, session }: { readonly rows: SessionState["st
   const { tab, focusNext } = useFocusNext();
 
   // Kept here, so a search that shows no row leaves the groups folded as they were.
-  const folded = useFolded(rows === "unreadable" ? undefined : rows.find((row) => row.standIn === survivor)?.type);
+  const linking = rows === "unreadable" ? undefined : rows.find((row) => row.standIn === survivor);
+  const folded = useFolded(linking && [linking.type]);
 
   if (rows === "unreadable") return <p className="m-auto max-w-md p-8 text-ink-muted">{errorText({ code: "stand-ins-unreadable" })}</p>;
   if (rows.length === 0) return <p className="m-auto max-w-md p-8 text-ink-muted">Stand-ins are given when you first view or download a pseudonymised file.</p>;

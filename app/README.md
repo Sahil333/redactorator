@@ -69,46 +69,50 @@ The app has three screens:
 - **Shell** (`App`, `Home`, `ProjectView`): chooses where projects are kept,
   lists projects, and opens one. The open project is kept in the URL hash
   (`#project=<id>`).
-- **Workspace** (`Workspace`, `TopBar`, `MarksPanel`, `ProposalGate`, banners
-  and dialogs): the open document, its marks, the values hidden in other
+- **Workspace** (`Workspace`, `TopBar`, `ReviewPanel`, `ProposalGate`, banners
+  and dialogs): the open document, its values, those hidden in other
   documents that it shows, approval, and the checked output with its download.
 - **Viewer and marking** (`PageList`, `PageView`, zoom, selection hooks): pages
   drawn from engine pixels, and marks made by drawing a box or selecting text,
   with the pointer or the keyboard.
 
-Auto mode lives in the Workspace: the Auto button and the patterns chip in
-the top bar (`AutoControls`, `Patterns`), and the findings panel, which
-shows under a tab beside the marks panel's while a document's findings review is
-open (`PanelTabs`, `FindingsPanel`, `FindingRow`, the edge handles on the pages). The user
-unticks, picks another type, moves an edge or merges findings, and confirms;
-the engine then turns the ticked found values into marks. Which identifiers each choice adds
+Auto mode lives in the Workspace: Run Auto and Stop, in the phase band or the top
+bar (`AutoControls`), the card of what Auto looks for (`AutoChoices`), and the list of
+the document's values (`ReviewPanel`), which holds what Auto found, what was
+marked by hand and what was left visible, one row for each value (`useReview.ts`),
+with the edge handles on the pages. The user
+unticks, picks another type, moves an edge or merges findings, and approves.
+Which identifiers each choice adds
 is listed in [engine/detect/README.md](../engine/detect/README.md).
 
-Auto mode's lock (docs/designs/model-stage.md, Technical Plan, sections 8 and
-13): while a run is going on the open document, or a findings review is open
-on it, Approve is disabled; Auto is Stop on
-the run's document, and disabled on every other while the run goes. Each
-control the lock disables carries the lock's sentence (`errors.ts:lockText`)
-as its description for a screen reader and in its hover text (`title`); the
-message area says nothing of the lock (owner, 11 December 2026). Nothing is
-added to the top bar.
+What each phase shows (docs/designs/phased-workbench.md, section 2): a control the
+phase can't use is not there, and one off for the moment stays, greyed, with its reason. The
+band has the phase's one main button (`BandActions`): Run Auto with Skip, Stop,
+Approve, or Download. The top bar has the rest (`TopBar.tsx:shownIn`). At Auto,
+and during a first run, there is no gate, and the document list does not say "to check"
+(`PhaseBand.tsx:isAtAuto`).
+
+During a run on another document Run Auto is off, with the reason
+(`errors.ts:autoLockText`) as its description for a screen reader and its hover
+text (`title`); the message area says nothing of it (owner, 11 December 2026).
 
 Proposals (docs/designs/phased-workbench.md, section 9): approving a document
 marks nothing in the project's other documents. A value it hides that another
-document shows readable is listed there, in the gate at the top of the Marks
-panel, with Hide and Keep visible, Hide all, and each row's arrows through its
+document shows readable is listed there, in the gate at the top of the
+list, with Hide and Keep visible, Hide all, and each row's arrows through its
 places, which the page outlines. While the open document has one it must answer, or is still being
 checked, Approve is disabled with the sentence for `proposals-open` ("Check
 the hidden values first") or `search-running` ("Checking for hidden values")
-as its description; an approval whose own search finds one brings the Marks
-panel forward and puts focus on the gate's heading. The document list says how
+as its description; an approval whose own search finds one puts focus on the
+gate's heading. The gate comes as a first run ends, and into view, unless the user is
+typing or dragging, with no focus taken (`useReview.ts:useGateInView`). The document list says how
 each document stands against them. A document not approved can't be
 downloaded meanwhile, and an approved one's download asks first in one line
 (`DownloadWarning`).
 
 Marking by hand works all the while (docs/designs/mark-during-review.md): a
-found value whose places marks cover leaves Findings, and is back once they do
-not. Undo takes back the latest step, mark or review change. While a run goes it
+found value whose places marks cover is a row of marks, in the section it was found in, and what the
+review has of it is back once they do not. Undo takes back the latest step, mark or review change. While a run goes it
 stops at the start of the run; with earlier steps left it is disabled with
 `errors.ts:earlierStepsText` as its description and hover text. Once the run is
 over it reaches them again.
@@ -120,37 +124,30 @@ the box above the list unticks them all. The band counts the values that will
 be hidden, in marks and ticked findings together (`SessionState.toApprove`).
 
 The model stage (docs/designs/model-stage.md, Technical Plan, section 13, and
-appendix C, "One review for a run"): the findings panel shows while a run that
-has a model stage goes on the document, and else while its reviews have a row
-or a section has a notice (`useFindings.ts:showsPanel`). A run that ends with
-nothing but values already listed shows no panel, and the message area says
-"Auto found nothing new." (`Findings.nothingNew`). A run has
-one review: the panel lists the rows of every stage's review, a section per
-stage ("Patterns", then "Model") under a header that says where the stage is.
-The model's rows are added as each page is read, in the order of the document,
-and rows of both sections can be worked on during the run. A run of the
-pattern stage alone has no section headers. The message area shows no progress
-during a run: the Auto button's line and the section headers show it, and a
-stage's notice sits in its section while the panel shows. A screen reader is
+appendix C, "One review for a run"): a run's rows stand in the list's sections,
+Pattern and Model, whose headings say where each stage is ("4 · searching page 3 of 4",
+"waiting"). The model's rows are added as each page is read, in the order of the
+document, and every row can be worked on during the run. A stage's notice sits in its section
+while a review is open or a run with a model stage goes, and else in the message area
+(`useFindings.ts:sectionsSay`). A run that ends with nothing but values already listed
+says "Auto found nothing new." there (`Findings.nothingNew`). A screen reader is
 told, by a visually hidden live region in `ProjectView`
 (`Findings.announcement`), that a run started ("Auto is running on this
-document.") and that it ended ("Auto has finished: 23 findings to review.";
-"Auto has finished. Auto found nothing new." for a panel with
-a notice and no row, with its lines, such as the pages not searched, between the
-two;
-"Auto has finished." when nothing waits, and nothing when the end left a line
-in the message area, which is read out). Each is said once: the region stays
+document.") and that it ended ("Auto has finished, 23 values found.";
+"Auto has finished." with the sections' lines, such as the pages not searched, when it
+found none; and nothing when the end left a line in the message area, which is read
+out). Each is said once: the region stays
 put as documents are opened. The words are `errors.ts:runAnnouncements`.
 
 The model's download (docs/designs/model-stage.md, Technical Plan, sections 11
-and 13): while the settings ask for the model, the Auto button follows the
+and 13): while the choices in force ask for the model, Run Auto follows the
 engine's reason in `can.run` and the model's state. While the model is looked
 for it is disabled, with "Checking for the model." as its description and
 hover text (the lock's `checking` kind). While the model is not
 stored, a press opens the download question (`DownloadModelDialog`), whose
 Download opens the download's popover under the button (`DownloadPopover`,
 `ModelDownload.tsx`; appendix D). While it downloads, the button reads
-"Auto", with a line along its bottom edge that grows with the download and
+"Run Auto", with a line along its bottom edge that grows with the download and
 "The model is downloading." as its description and hover text, and a press
 opens the popover: a bar, and "312 of 665 MB · 4.2 MB/s · about 1 min left",
 the speed worked out from the last 20 seconds of progress. The bar, its
@@ -159,15 +156,15 @@ numbers, the button's line and the live region read the bytes from
 state holds no bytes and changes only as the download starts, fails or ends,
 so nothing else re-renders during the download. With no
 document open the button opens the popover too while the model downloads or
-its download failed, as long as the settings ask for the model, and is
+its download failed, as long as the choices ask for the model, and is
 disabled once it is stored. After a download
 failed the button reads "Download failed", and a press opens the popover,
 which says why, what was kept, and offers Download again. When the download
 ends, the popover says "The model is ready." and so does a success message in
-the notification area. A visually hidden live region beside the button tells
+the notification area. A visually hidden live region in the top bar tells
 a screen reader that the download started, each quarter of it, and that it
-failed (`DownloadAnnouncement`). A run on the document, one elsewhere or an
-open review still decides the button first.
+failed (`DownloadAnnouncement`). A run on the document or one elsewhere still
+decides the button first.
 
 The tour (docs/designs/walkthrough.md): the first time the projects page
 shows for an account whose check-in says `tour: "new"`, a dialog offers "Take
@@ -213,7 +210,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   `ApproveDialog`, the download warning, `Explorer`, `DocumentTabs` and
   `Workspace`, and wires adding files, applying, approving, answering
   proposals and searching a document again, undo and redo, label export,
-  setting the project's profile, and removing a document: `RemoveDocumentDialog` asks
+  saving what Auto looks for (`useAuto`), and removing a document: `RemoveDocumentDialog` asks
   first, the document's tab closes once it is removed, and a refusal shows
   its sentence in the notification area, as a rename's does.
 - `useProjectsFolder`, `Waiting` (useProjectsFolder.ts): find the remembered
@@ -310,22 +307,20 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 
 ### Workspace and review
 
-- `Workspace`, `PanelWidths`, `initialWidths`, `Review` (Workspace.tsx): the open
+- `Workspace`, `PanelWidths`, `initialWidths`, `Gate` (Workspace.tsx): the open
   document view (thumbnails, pages, the side panel), showing either the original
-  pages with their marks or the checked cleaned pages.
+  pages with their values or the checked cleaned pages.
 - `TopBar`, `Editing`, `History` (TopBar.tsx): the header, ordered by the
   steps of the work in six groups with a thin line between them and no
   captions (decision 52 of docs/designs/pseudonyms-and-restore.md): the
-  project (logo, breadcrumb, save state, status); Add documents; mark (Auto
-  mode's controls, the two tool icons "Select text" and "Draw box", each
-  named on hover and for a screen reader, then undo and redo); make the file
-  (the switch, the eye, the preview's Download, New version and the versions
+  project (logo, breadcrumb, save state, status); Add documents; Auto and marking ("Run
+  Auto again", the card's button, the two tool icons "Select text" and "Draw box", each
+  named on hover and for a screen reader, then undo and redo); the output
+  (the switch, the eye, New version and the versions
   menu, and in the labelling build Export labels); Restore; and Settings
-  (whenever a project is open). An approved document shows no marking tools,
-  undo, redo or Auto (docs/designs/phased-workbench.md, section 2); a control
-  only off for the moment stays, greyed, with its reason. The preview's
-  Download shows for a document not started or a first draft; an approved
-  document's, and a later draft's, are in the phase band. Tab follows
+  (whenever a project is open). Which show is the phase's (`shownIn`; docs/designs/phased-workbench.md,
+  section 2). With another kind of tab in front, whose line takes the band's place, or no document
+  open, it holds Run Auto or Stop too. Tab follows
   the same order. The output switch
   (`ModeSwitch`, two icon radio buttons, Redact and Pseudonymise, named on
   hover and for a screen reader, that call `output.setMode` and hold still
@@ -333,20 +328,17 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   no copy), the eye,
   the download icon, Restore (an icon button named "Restore", which opens
   `RestoreDialog`; disabled while the engine refuses a restore,
-  `can.restore`) and Approve. Every control keeps its place on the
-  original and the cleaned pages; on the cleaned pages the Auto button and the
+  `can.restore`). Every control keeps its place on the
+  original and the cleaned pages; on the cleaned pages Run Auto and the
   tools are disabled. With a tab that is not a document in front, the tools,
-  Auto, undo and redo, the eye, Download and Approve are disabled; the switch
+  Run Auto, undo and redo and the eye are disabled; the switch
   works. In a restore tab the switch is dimmed too, and the download icon,
   named "Download restored text", or "Download restored PDF" for a restored PDF, saves the result. The eye is a toggle button ("Show cleaned pages", in Pseudonymise
-  "Show pseudonymised pages", and "Show original pages" while pressed); the
-  download icon is named "Download preview" ("Download pseudonymised preview")
-  until the document is approved and "Download cleaned" ("Download
-  pseudonymised") after. A visually hidden live line says "Showing the cleaned
+  "Show pseudonymised pages", and "Show original pages" while pressed). A visually hidden live line says "Showing the cleaned
   pages.", "Showing the pseudonymised pages." or "Showing the original pages."
   once the view switches. The bar is one line at 1280 pixels: the status takes
-  the spare room and is cut short there; with Restore in the bar, "Page 1 of
-  1" is cut short too. No message shows in the top bar;
+  the spare room and is cut short there, then the project's name, and a later draft's Versions
+  shows its icon alone. No message shows in the top bar;
   messages go to the notification area.
 - `useCleanedView`, `checkedText`, `SaveProblem`
   (useCleanedView.ts): the eye's switch and Download. Each document's tab
@@ -370,8 +362,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   while a file is made: one still waiting for its type as the file lands keeps
   the original pages up (`held`) until it is picked or cancelled.
   While the cleaned pages show, nothing changes the marks, the findings
-  or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes
-  `canMark` false and the findings panel `locked`, undo and redo are held
+  or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes the list
+  `canEdit` false and why (`locked`), undo and redo are held
   (`ProjectView.tsx:useHistory`), and the top bar leaves out `onAppearance`,
   so the settings' Appearance section is read-only. Each says the change can
   be made on the original pages. Approve stays: an approval leaves the file
@@ -386,44 +378,41 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   holds) and the boxes (the document's marks that are removals). It shows
   once for each file made; a kept file shown again brings no new one
   (decision 61). It is not said of a file the check found anything in.
-- `AutoControls`, `Auto` (AutoControls.tsx): the Auto button, which during a
-  run reads Stop at the same size, with a line along its bottom edge that grows
-  with the pages searched, and the chip that names the patterns ("US, UK +3",
-  or "Universal only") and opens their popover. The first run on a project with
-  no profile is refused with `no-profile`, and the popover opens; its Save then
-  stores the choice and starts the run. `ModelControls`: the model's state, and
-  what the download question's answers do.
+- `RunButton`, `useAutoStarting`, `Auto`, `ModelControls` (AutoControls.tsx): Run Auto, which
+  during a run is Stop, with a line along its bottom edge that grows
+  with the pages searched. It stands in the band at Auto and while a run goes, and in the top bar
+  in review, as "Run Auto again" once Auto has run on the document. `useAutoStarting`
+  starts a run from it or from the card, and holds the question about the model's download.
+  `ModelControls`: the model's state, and its download and removal.
+- `ChoicesButton`, `useChoicesCard`, `ChoiceColumns`, `choicesText` (AutoChoices.tsx): what Auto
+  looks for (docs/designs/phased-workbench.md, section 2). The top bar's button names it
+  ("India, Finance +1 · 7 kinds") and opens the card: the patterns on the left, the model
+  with its switch and its kinds on the right, with what each pattern adds on hover, from `identifierPacks`. "Save for
+  this project" stores every box (`choices.save`), and "Run once with these" runs with them and
+  stores nothing. A press outside closes the card and drops its changes; Run Auto pressed with changed
+  boxes runs once with them, which `useChoicesCard` keeps from the press's start, since the press
+  closes the card before its click. The engine's `choicesOf` says which choice is in force.
 - `DownloadModelDialog` (DownloadModelDialog.tsx): built on `AskDialog`. With
   the model never asked for, it asks "Download the model?"; "Download" asks the
   browser to keep the site's storage (`keepStorage`) and starts the download,
-  and "Run without the model", at the left end of the same row, sets `auto`
-  to `"patterns"` and runs the pattern stage. A failed download is answered by
+  and "Run without the model", at the left end of the same row, switches the model off where
+  the choice in force was saved, the project or the settings, and runs the pattern stage; for a run once it
+  stores nothing. A failed download is answered by
   the download's popover, not by this dialog.
 - `DownloadPopover`, `DownloadAnnouncement`, `useModelReady`
   (ModelDownload.tsx): the download's popover under the Auto button, with the
   speed worked out from the progress it sees; the live region that tells a
   screen reader of the download; and the notice that the model is ready, for
   the notification area.
-- `chipText`, `PatternsPopover`, `PatternsSection` (Patterns.tsx): the
-  countries and industries Auto mode looks for. The popover has Save, which
-  stores the choice with `profile.set`, and "Run once with these", which runs
-  with it and stores nothing. The settings panel's section lists "Adds: ..."
-  under each choice, from `identifierPacks` and the schema's type names, and
-  stores a change at once. A refusal shows its sentence in either.
 - `SettingsPanel` (SettingsPanel.tsx): the settings button and the panel it
   opens in the middle of the window: Appearance (box colour, and a checkbox
   that sets `appearance.label` to print the type in each box), Auto and
   Reading, as tabs in a menu on the left. Reading holds the switch "Read
   scanned pages and pictures", the setting `ocr`, on by default
-  (docs/designs/ocr-and-images.md, T6). Auto (docs/designs/model-stage.md, Technical
-  Plan, section 13) sets `auto`, "Patterns only" or "Patterns and the model",
-  holds the project's patterns (`PatternsSection`) under the heading
-  "Patterns", and sets `kinds`, with a switch per kind of the model in the spec's
-  order; a run reads both when Auto is pressed, so a change takes effect at the
-  next press. While no kind is on, one line says that Auto runs patterns only,
-  which is what a press then does (T27). Choosing the model again starts its
-  download when the user agreed to it before: the engine decides that; later
-  versions of the model download by themselves, which the same line says. "Remove the model (665 MB)" asks, then
+  (docs/designs/ocr-and-images.md, T6). Auto, "What Auto looks for", holds the card's boxes
+  (`ChoiceColumns`) as the user's choice for all projects, which a project with its own does not follow. A change
+  counts at once. Switching the model on starts its
+  download when the user agreed to it before: the engine decides that. "Remove the model (665 MB)" asks, then
   calls `model.remove`. It is disabled while nothing is stored, with no
   reason; and, with a reason as its description and a line under it
   (`errors.ts:removeRefusals`), while a run that has a model stage goes or the
@@ -465,24 +454,20 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   boxes by hand, or remove it and add it again."), and why the queue stopped,
   with "Try again" (`errors.ts:unreadText`, `errors.ts:stoppedText`; section
   16). A new occurrence comes with a new id.
-- `useFindings`, `Findings`, `OpenReview`, `ReviewPanel`, `PanelSection`
-  (useFindings.ts): reads `detection` from the state for the open document and
-  the project's run in progress, and wraps `detection.run` and `detection.stop`.
-  For the open document's panel: its sections, each with its header, its rows
-  and its notice, and the count beside its heading ("5 so far" during the run,
-  "23 findings" after); for its rows `findings.setTicked`, `setPlaces`, `choose` and
-  `setEdges`, sent to the review of the stage that holds the row,
-  `setAllTicked` on every stage's review at once, and the selected finding whose edge
-  handles the pages show, with the place gone to last: `select` puts focus on
+- `useFindings`, `Findings`, `OpenReview`, `StageStatus` (useFindings.ts): reads `detection` from
+  the state for the open document and the project's run in progress, and wraps `detection.run` and `detection.stop`.
+  It gives where each stage is and its notice, for the list's sections; the open review's findings, with
+  `findings.setPlaces`, `setEdges` and `merge`, sent to the review of the stage that holds the finding; and the selected
+  finding whose edge handles the pages show, with the place gone to last: `select` puts focus on
   its first handle, as the row's link does, `show` leaves focus where it
   is, for a click on the page, a step through its places or its cross taking
   focus, and `deselect` selects none, for its cross pressed. For a
   dropped findings review's notice `findings.dismissNotice` (`DroppedNotice`).
   `messageLines` decides which lines about a stage's last run the message area
-  shows (none while a review is open or the panel shows; one, the pattern stage's, when neither
+  shows (one, the pattern stage's, when neither
   stage found anything), for both the message area and the end of a run's
-  announcement. It keeps the sentence for a refused Run or
-  merge, but for a save that failed, which has a message of its own, and whether the popover must ask for a profile first.
+  announcement. It keeps the sentence for a refused run or
+  merge, but for a save that failed, which has a message of its own.
 - `useSelected`, `Selecting`, `SelectedFinding` (useSelected.ts): the mark or
   the finding selected, one state that `useFindings` and `useMarks` share, so
   selecting either lets go of the other. A click on neither, on a page or
@@ -491,46 +476,31 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   again when its row leaves the list and comes back. It is known by its place as
   found, not by its number, and a mark being made, or retyped, by hand lets go of
   it, so that places leaving the row never move the pages.
-- `PanelTabs`, `usePanelTab` (PanelTabs.tsx, usePanelTab.ts): the two tabs over
-  the side panel while a document has a findings panel, "Findings 23" and "Marks
-  4" (docs/designs/panels-and-page.md, section 13), and which is in front:
-  Findings each time the panel appears or the user comes back to the document.
-  A found value selected, or picked to merge, on its page brings Findings
-  forward, and a mark selected there Marks (`show`); after an undo or a redo the
-  tab of what the step left selected comes forward, and with nothing selected
-  the tab stays (`showSelected`). Making a mark leaves it too. `Workspace.tsx:SidePanel`
-  keeps both panels in the page, the one behind `hidden`, and moves focus left
-  in that one to the heading of the one in front.
-- `FindingsPanel` (FindingsPanel.tsx): the findings panel, under the Findings
-  tab, its heading for screen readers only: a checkbox that ticks or unticks every row of every section,
-  "Findings" and its count, then each section: its header (a heading, naming a
-  group), its notice in a warning box (the pages a stage did not read, yellow
-  when stopped, red when an error ended it; or that the model could not be
-  used), and its rows under a heading per type (`TypeGroups`), a retyped row
-  moving to its new type's group with focus on its type control
-  (docs/designs/panels-and-page.md). While findings are picked to merge, a
-  bar over the rows says how many, with Merge, disabled with the reason as
-  its description and hover text, and Clear, which puts focus on the heading;
-  Escape in the panel clears the pick too, and a visually hidden live region
-  says each pick and the merge (docs/designs/merge-findings.md).
-- `FindingRow` (FindingRow.tsx): one finding: its tick, the value as found,
-  a link that selects it and shows its edge handles, its type: with more than
-  one candidate a picker (the candidates, nearest label first, then
-  "Another type…"), else the type, and a pencil at the end of the title's line, each opening the full
-  `TypePicker`. Its box (`TickBox`) stands for every place and shows a dash while some are ticked.
-  `FindingPlaces` (FindingPlaces.tsx) is its places: how many Auto found, which opens the list of them
-  all, each with a box and the words around it; the arrows through them, at the line's end; and
-  "9 more places", where the value stands and Auto did not find it, with one box. `foundPlaces.ts`
-  numbers them, the found first, for the rows, the pages and the selection. While it is selected the row is
-  tinted, and brought into view when it is selected from the page. Then why it was found ("Chosen by user" for a type
-  no candidate has), and "Edges moved in {a} of {b} places", or "Edges moved"
-  for a value at one place. A model row says "strong match" when it is, and
-  nothing of the model otherwise (its section says it), and its type
-  control's description says that the type can be changed in place of
-  unticking it. The row's
-  `data-text`, `data-identifier` and `data-places` give tests the value, its
-  identifier id and its number of places. Cmd or Ctrl with a click on the
-  value, or with Enter, picks the row to merge at the place gone to last, or
+- `rowsOf`, `reviewOf`, `ValueRow`, `Review`, `OpenValues` (useReview.ts): the list. `rowsOf` makes one row for
+  each value of its marks, its places left visible and its finding, in page order, and says its section, by what found
+  it first, and whether a run found it since the last version. `reviewOf` gives what the panel and the pages do to a
+  row: the engine's `review` commands, which name a row by its value's key and act on its marks and
+  its finding as one step of undo, one place's tick, going to a place, and `toggle`, what the cross or the
+  tick of a place on its page does.
+- `ReviewPanel` (ReviewPanel.tsx): the panel "Values": its heading, with a box that ticks or unticks every value and
+  how many there are ("13", "14 values, 3 new"); the gate; the bar over the rows while findings are picked to
+  merge, with Merge, disabled with the reason as its description and hover text, and Clear
+  (docs/designs/merge-findings.md); and the three sections, or an approved document's rows by type
+  alone. `WhereLine` is the one line at the top as it scrolls, "Pattern › Phone · 15"; the list's scroll padding
+  keeps what focus or a click brings into view clear of it. Focus left nowhere as a phase or a run takes its control away goes to the
+  heading; after a removal it goes to the next row, and after a retype to the row's type control in its new group.
+- `ReviewSection`, `newFirst` (ReviewSection.tsx): Pattern, Model or Manual: a heading that folds it and says how
+  many values it has and where its stage is, its stage's notice, and its rows under a heading per type
+  (`TypeGroups`), a type a run found something new for first.
+- `ReviewRow` (ReviewRow.tsx): one value: its box (`TickBox`), a dash while some of its places are ticked; its name, a
+  link that selects it, after "Mark again" or "New"; a picker of its types where Auto found several; its places, which
+  open as a list, each with a box and the words around it, the arrows through them, and "9 more places", where the value stands and Auto
+  did not find it, with one box; its ⋯ menu, with Spread, Change type and Remove; and its notes: why Auto found
+  it, while it is selected, "Edges moved", "Partly hidden by", "From another document", "Made before versions",
+  "Stays in this document". Delete removes the row. `foundPlaces.ts` numbers a finding's places, the found first, for
+  the rows, the pages and the selection. `data-found` marks a row with an open finding, and `data-marked` one with marks; `data-text`,
+  `data-identifier` and `data-places` give tests the finding's value, its identifier id and its number of
+  places. Cmd or Ctrl with a click on the value, or with Enter, picks a found row to merge at the place gone to last, or
   its first; a picked row is tinted in the accent colour and says "Picked".
   `FoundValues` picks the place clicked with Cmd or Ctrl, and outlines a
   picked place in the accent colour; a plain click there or on a row's value
@@ -551,16 +521,16 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   Jane Roe", "Undo: untick 7788 2211"); after each, a visually hidden live
   region in `ProjectView` says it ("Undone: mark Jane Roe"). The pages are brought to
   the step's place, and the mark there, if one is left, or the row the step
-  changed, at its first place, is selected, its tab brought forward and its
+  changed, at its first place, is selected and its
   group opened, focus left
-  where it was unless its panel is then behind (`ProjectView.tsx:useHistory`).
+  where it was (`ProjectView.tsx:useHistory`).
   Redoing a Hide selects the first mark it made; undoing one, or a Keep
   visible either way, selects none. `useUndoKeys` takes the keys from any
   input that takes no text, such as a row's tick, and none while a modal
   dialog is open.
 - `runLine`, `reviewLine`, `PanelNotice`, `droppedSentences` (RunNotices.tsx):
   the lines about each stage's run from the designs' wording tables, in the
-  notification area and in the panel. The pattern stage's: "Stopped." or, for
+  notification area and in the list's sections. The pattern stage's: "Stopped." or, for
   a failure, "The run ended early because of an error.", with the pages not
   searched; for a run that searched no page, the sentence for its code from
   `errors.ts`. The model stage's: "The model did not read pages 12 to 30.",
@@ -569,7 +539,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   a stored model that was incomplete or damaged, and a stage cut off before it
   read a page.
 - `Menu`, `MenuItem`, `MenuSwitch` (Menu.tsx): a ⋯ button and its menu of items, for
-  projects on Home, a marks row (`boxed`, with a faint outline) and a later draft in the band. `MenuSwitch` is a switch with an "i"
+  projects on Home and a row of the list (`boxed`, with a faint outline). `MenuSwitch` is a switch with an "i"
   (`InfoHint`), and leaves the menu open. `SwitchTrack` (SwitchTrack.tsx) draws it, and the settings' switches. An item may have lines
   under its label (`detail`), and a reason it is off (`why`), shown and described.
 - `PhaseBand`, `stepsOf` (PhaseBand.tsx): the band under the top bar
@@ -577,19 +547,18 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   25 December 2026): the open document's name, one line of three steps, Auto,
   In review and Approved, each step's state in words for a screen reader and
   drawn with a mark (a tick, its number, or a dashed circle for "Marked by
-  hand"), a few words on the current step only, and the phase's buttons at
-  its end. The steps are not buttons. Each change of the current step is
+  hand" and "Auto skipped"), a few words on the current step only, and right after them the phase's buttons. The steps are not buttons. Each change of the current step is
   announced, not each change of its words, so a run's pages are not read out.
   The line into a step is thick and takes the done colour once it is reached.
   `TabLine`: the band's line, at its height, while the Stand-ins tab or a
   restored reply's is in front: the tab's name and what it holds.
-- `BandActions`, `Band`, `DownloadChoices` (BandActions.tsx): the band's buttons: in Approved,
+- `BandActions`, `Band`, `DownloadChoices` (BandActions.tsx): the band's buttons: at Auto, Run Auto and Skip; while a
+  run goes, Stop; in review, Approve, off with its reason while values wait,
+  a check runs or a place is lost, and in a later draft
+  "Discard draft" beside it, which asks first; and in Approved,
   Download, always on, a menu of the last version's files, Redacted,
   Pseudonymised or Both (.zip), whatever the switch shows, with slice 1's line
-  while values wait; otherwise Approve, off with its reason while values wait,
-  a check runs, a place is lost or Auto holds it; and in a later draft
-  "Discard draft" beside it, which asks first, and waits, saying why, while
-  Auto runs on the draft.
+  while values wait.
 - `VersionsMenu` (VersionsMenu.tsx): the top bar's menu of a
   document's versions, newest first, each under its number, date and size,
   with the same three downloads. It shows also for a document
@@ -610,7 +579,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   gives `onApproved` the plan's document, for the message; a failed save
   keeps the dialog open with the reason.
 - `ProposalGate`, `focusGate` (ProposalGate.tsx): the gate at the top of the
-  Marks panel, above the new marks strip, while the open document has
+  list, while the open document is past Auto and has
   proposals. Its heading says "These values are hidden in other documents",
   and nothing says which document hides a value; Hide all stands beside it.
   An accent bar down its left edge sets it apart from the marks, and its
@@ -640,10 +609,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   While it is still checked, the press waits, Download `aria-disabled`, and
   then downloads or asks, unless another document came in front or the
   document stopped being approved meanwhile.
-- `NewMarksStrip`, `newMarksText`, `LabelExport`: the strip under the Marks
-  panel's heading that steps through marks still flagged new, which an earlier
-  build's approval of another document brought ("New · 1 of 3, page 1"), and
-  their sentence for the notification area; and the ground-truth label form.
+- `LabelExport`: the ground-truth label form.
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `explorerWidth`,
   `useTabs`, `Tab`, `tabKey`: the tab row and the document list, which a
   `Splitter` resizes and whose names show in full on hover; each PDF being
@@ -734,22 +700,14 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   by its stand-in; hover, keyboard focus or a click shows its spellings, its
   type and its places, which are also its description; Escape, leaving or
   blurring hides them.
-- `MarksPanel`, `marksPanelWidth` (MarksPanel.tsx): the marks list, one row per value with every
-  place of it, hidden or left visible (docs/designs/phased-workbench.md, slice 3), with
-  link controls, its rows under a heading per
-  type, in the order their values were marked; an approved document's rows have no box, menu or list. A row's parts are in
-  `PlaceTicks.tsx`, some shared with the findings' rows and the gate's: `RowTick`, its box; `PlacesToggle`, "3 places", "1 of 3 places" while some are left
-  visible, or "3 places, left visible" while none is ticked, which opens the list; `NotSpread`; `PlaceArrows`,
-  "‹ 2 / 3 ›", which go through the places, at the line's end; `PlaceList`, each place with a box and the
-  words around it (`surroundings.ts`), or its page until its text is here; and `RowMenu`, with Spread, Change type and Remove.
-  "Partly hidden by …" stands under the line when it holds. Pointing at or
-  focusing a row draws one place strong on its page, the one selected or else
+- `PlacesToggle`, `NotSpread`, `PlaceArrows`, `PlaceList`, `RowMenu` (PlaceTicks.tsx): the parts of a row, some shared
+  with the gate's: "3 places", "1 of 3 places" while some are left
+  visible, or "3 places, left visible" while none is ticked, which opens the list; a crossed-out signal; the arrows,
+  "‹ 2 / 3 ›", which go through the places, at the line's end; each place with a box and the
+  words around it (`surroundings.ts`), or its page until its text is here; and Spread, Change type and Remove.
+  Pointing at or focusing a row draws one mark of it strong on its page, the one selected or else
   its first, and a step or a press on its title moves it there. The row of the
-  mark clicked on its page, or stepped to, is tinted and brought into view;
-  a retyped row moves to its new group with focus on its ⋯ button. Delete on a row removes it while
-  marks can be changed (`MarksPanel.tsx:removeOnDelete`). Under its tab, while a
-  document has a findings panel, its heading is for screen readers only. With no
-  marks it says how to make one.
+  value clicked on its page, or stepped to, is tinted and brought into view.
 - `Tool`, `MIN_BOX_POINTS`, `Pending`, `pagesLabel` (marks.ts): the mark tool
   type, the smallest box size (3 pt), the shape of a mark that waits for its
   type, and the page-range label. `markShapes(target, page, text)`: where a mark
@@ -758,17 +716,17 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   (docs/designs/ocr-and-images.md, T25).
 - `useMarks`, `Marks`, `MarkFocus` (useMarks.ts): the pending mark, the
   highlight, the mark selected by a click on its page or a step, the type
-  options, and add, add all (a search's Mark all), retype, remove and link
+  options, and add, add all (a search's Mark all) and link
   through the `Session`.
-  `MarkFocus` is the part the pages and the marks panel share.
+  `MarkFocus` is the part the pages and the list share.
 - `useKeptInView` (useKeptInView.ts): a row brought into view when it is
   selected from elsewhere. A click on the page scrolls it to the top of its
   list as well (`pageGeometry.ts:showRowAtTop`).
 - `groupByType`, `useFolded`, `TypeGroups`, `GroupToggle` (TypeGroups.tsx):
   rows in a group per type, in `typeOrder`, each under a button that folds
-  it, "Person · 3".
+  it, "Person · 3". `useFolded` keeps which are folded by name, a section's among them.
 - `stepFrom`, `StepArrow`, `stepArrows` (PlaceSteps.tsx): which place a step goes to, and the up and
-  down arrows of the search bar and the new marks strip.
+  down arrows of the search bar.
 - `baseName`, `download`, `savePdf`, `saveCleaned`, `keptFileName`, `saveZip`, `restoredFile`, `saveRestored`
   (download.ts): `keptFileName` names a cleaned file as `saveCleaned` saves it,
   for a .zip's entries, and `saveZip` saves the .zip; strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
@@ -808,7 +766,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   being made or the PDF worker stopped included. A click selects the mark or
   the found value under it, whose tab it brings forward and whose row it scrolls to the top of its panel, or
   none; each has a cross (`PlaceCross`) after the surface that unticks every place of a mark ("Untick
-  …"), which stay drawn with a thin outline and a tick that takes them back ("Tick …", `useMarks.ts:toggle`), or unticks the
+  …"), which stay drawn with a thin outline and a tick that takes them back ("Tick …", `useReview.ts:reviewOf`), or unticks the
   finding. The
   surface presses a cross on a click, and a drag that starts on it draws or
   selects as anywhere else.
@@ -819,8 +777,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `FoundValues` (FoundValues.tsx): the open findings review's values
   on a page, every place of each, the ticked ones dashed and the unticked ones thin, which only draw. `pressFound` is what the page's surface
   does with a press on one: a click, or a drag with Select text, selects the
-  finding at that place, brings the
-  Findings tab forward and scrolls its row to the top of the panel; Cmd or Ctrl
+  finding at that place and scrolls its row to the top of the list; Cmd or Ctrl
   with a click picks it to merge; its cross unticks every place of it, and the tick on an unticked
   place takes them all back while none is ticked, else that place alone. A drag that starts on an
   unticked place, or on one Auto did not find, still selects text (`usePointerMarking.ts:onFoundValue`).
@@ -966,16 +923,10 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   stay as they are.
 - The notification area is an `aria-live` list, not a status, so the top
   bar's page status stays the only one. It stays in place across documents,
-  so a message that comes with opening one is still read out. The Auto button
-  is one element as Auto and as Stop, so focus stays on it; focus left with
-  nowhere to go as a run starts or ends, such as after a notification's Run,
-  moves to it. Dismissing a message moves focus to the next message's first
-  button, or else to the heading of the side panel in front
-  (`Workspace.tsx:focusSidePanel`).
-  Once the findings panel goes, as after an approval or a second run, focus left with nowhere
-  to go moves to the marks panel's heading, so a screen reader names the
-  panel now alone there; opening a document moves no focus
-  (`Workspace.tsx:useFocusAfterFindings`).
+  so a message that comes with opening one is still read out. Focus left with nowhere to go as a run starts, such as after a notification's Run, goes to
+  Stop, and as a run ends or a phase changes to the list's heading (`ReviewPanel.tsx:useFocusAfterPhase`). Dismissing a message moves focus to the next message's first
+  button, or else to the list's heading (`Workspace.tsx:focusSidePanel`).
+  Opening a document moves no focus.
 - Theme (`theme.ts`, `ThemeChoice.tsx`, `styles.css`): Light, Dark or System,
   a switch of three `menuitemradio`s in the account menu that leaves the menu
   open. Light or Dark is kept in this browser and set as `data-theme` on the
@@ -1008,7 +959,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   (`useEngineError.failed` keeps a writer refusal, which has no message). Its
   boxes are highlighted on its page (`Workspace.tsx:refusedBoxes`, as
   `data-refused`) until the refusal's Dismiss in the notification area, or the
-  next apply. A lost mark's row in `MarksPanel` says
+  next apply. A lost mark's row in the list says
   "Mark again"; marking its letters again replaces it.
   While a project's documents are prepared again for this build, the status
   line says "Updating documents…" (`ProjectView.tsx:statusText`).
@@ -1110,11 +1061,11 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 
 ## Side Effects
 
-- Engine state changes go through the `Session`. Marks: `marks.add`, `retype`,
-  `remove`. Proposals: `proposals.answer` and `proposals.search`. Also `labelling.link`, `labelling.exportGroundTruth`
+- Engine state changes go through the `Session`. Marks: `marks.add`, `addAll`,
+  `setHidden`. The list's rows: `review.setTicked`, `retype`, `setReach`, `remove` and `skip`. Proposals: `proposals.answer` and `proposals.search`. Also `labelling.link`, `labelling.exportGroundTruth`
   (`ProjectView.tsx:saveLabels`), `documents.add`,
   `output.apply` and `bytes`, `restore.text`, `approval.plan`, `confirm` and `cancel`,
-  `history.undo` and `redo`, `profile.set` (`Patterns.tsx`), `flush`, and
+  `history.undo` and `redo`, `choices.save` (`ProjectView.tsx:useAuto`), `flush`, and
   `close` (`App.tsx:useOpenProject`).
   Library calls: `projects.create`, `open`, `rename`, `duplicate`, `archive`,
   `remove`, plus `folders.check`, `folders.importFrom`, `folders.switchTo` and

@@ -1,6 +1,6 @@
-// The parts of a row that lists the places of a value, in the Marks panel, the Findings panel and
+// The parts of a row that lists the places of a value, in the list and
 // the gate (docs/designs/phased-workbench.md, section 3): its places, which open as a list, each
-// with a box of its own; the arrows that go through them; and a marks row's own box and its ⋯ menu,
+// with a box of its own; the arrows that go through them; and a row's ⋯ menu,
 // with Spread. A ticked place is hidden; an unticked one is left visible, and stays in the list.
 import { useEffect, useId } from "react";
 import type { PageText } from "../engine/model/document";
@@ -11,24 +11,6 @@ import { plural } from "./marks";
 import { Menu, MenuItem, MenuSwitch } from "./Menu";
 import { stepFrom } from "./PlaceSteps";
 import { surroundings } from "./surroundings";
-import { TickBox } from "./TickBox";
-
-interface RowTickProps {
-  /** What the row's controls name it by. */
-  readonly where: string;
-  readonly hidden: number;
-  readonly count: number;
-  readonly disabled: boolean;
-  /** Ticks every place, or unticks every place. */
-  readonly onTick: (hidden: boolean) => void;
-}
-
-/** The row's box: ticked while every place is hidden, a dash while some are. */
-export function RowTick({ where, hidden, count, disabled, onTick }: RowTickProps) {
-  return (
-    <TickBox aria-label={`Hide ${where}`} all={hidden === count} some={hidden > 0} disabled={disabled} onTick={onTick} className="mt-1 size-4 shrink-0 accent-mark disabled:opacity-40" />
-  );
-}
 
 /** "3 places", "1 of 3 places" while some are left visible, or "3 places, left visible" while none is hidden. */
 export function hiddenText(count: number, hidden: number): string {
@@ -167,12 +149,14 @@ interface RowMenuProps {
   /** Spread on ticks every place, and off changes no tick. */
   readonly onReach: (reach: RowReach) => void;
   readonly onRetype: () => void;
+  /** What Change type is for, said to a screen reader. */
+  readonly typeHint: string | undefined;
   /** Takes the row away, with all its places. */
   readonly onRemove: () => void;
 }
 
 /** The row's ⋯ menu: Spread, a switch; Change type; and Remove. */
-export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, onRemove }: RowMenuProps) {
+export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, typeHint, onRemove }: RowMenuProps) {
   return (
     <Menu label={`More for ${name}`} disabled={disabled} boxed>
       {!stays && (
@@ -182,14 +166,14 @@ export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype
           <b>Off:</b> {spreadWords.off}
         </MenuSwitch>
       )}
-      <MenuItem label="Change type" name={`Change type of ${where}`} icon="M4 16v-3.5l9-9 3.5 3.5-9 9Z" onSelect={onRetype} />
-      <MenuItem label="Remove" name={`Remove mark ${where}`} icon="m5 5 10 10M15 5 5 15" onSelect={onRemove} />
+      <MenuItem label="Change type" name={`Change type of ${where}`} icon="M4 16v-3.5l9-9 3.5 3.5-9 9Z" hint={typeHint} onSelect={onRetype} />
+      <MenuItem label="Remove" name={`Remove ${where}`} icon="m5 5 10 10M15 5 5 15" onSelect={onRemove} />
     </Menu>
   );
 }
 
 /** One place as its row lists it. */
-export interface ListedPlace {
+interface ListedPlace {
   readonly id: string | number;
   readonly page: PageIndex;
   /** Its letters as the page has them. */
@@ -210,15 +194,13 @@ interface PlaceListProps {
   /** Asks for a page's text, once. */
   readonly onNeedText: (page: PageIndex) => void;
   readonly disabled: boolean;
-  /** The colour of the boxes. */
-  readonly accent: string;
   readonly onToggle: (at: number) => void;
   /** Shows the place on its page and selects it. */
   readonly onShow: (at: number) => void;
 }
 
 /** Each place of the row with its own box, and the words around it, or its page while they are not here. */
-export function PlaceList({ name, places, at: selected, texts, onNeedText, disabled, accent, onToggle, onShow }: PlaceListProps) {
+export function PlaceList({ name, places, at: selected, texts, onNeedText, disabled, onToggle, onShow }: PlaceListProps) {
   useEffect(() => {
     for (const { pieces = [] } of places) for (const { page } of pieces) if (!texts.has(page)) onNeedText(page);
   }, [places, texts, onNeedText]);
@@ -235,7 +217,7 @@ export function PlaceList({ name, places, at: selected, texts, onNeedText, disab
               checked={place.ticked}
               disabled={disabled}
               onChange={() => onToggle(at)}
-              className={`size-3.5 shrink-0 disabled:opacity-40 ${accent}`}
+              className="size-3.5 shrink-0 accent-mark disabled:opacity-40"
             />
             <button
               type="button"

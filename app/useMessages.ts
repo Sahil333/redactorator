@@ -2,7 +2,6 @@ import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
 import { downloadProgress, errorText, nothingNewText, stoppedText, unreadText } from "./errors";
-import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
@@ -24,6 +23,9 @@ function restoreMessages({ notice, problem }: Sources["restore"]): (Message | un
     problem && { id: occurrenceOf(problem), ...problem, staysOnOpening: false },
   ];
 }
+
+/** "3 new marks. Check each one, then approve this document.": marks an earlier build's approval of another document brought, still flagged new. */
+const newMarksText = (count: number) => `${count === 1 ? "1 new mark" : `${count} new marks`}. Check each one, then approve this document.`;
 
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
@@ -90,8 +92,8 @@ function readingMessages({ unread, ocr, files, onRetry }: Sources["reading"], st
 
 /**
  * The open document's last refusal of a run or a merge, or its lines about each stage's last run
- * that its findings panel does not hold, or that it found nothing new. A run's progress is not here: the Auto button
- * and the findings panel's section headers show it (owner, 11 December 2026).
+ * that the list's sections do not say, or that it found nothing new. A run's progress is not here: Stop
+ * and the sections' headings show it (owner, 11 December 2026).
  */
 function runMessages({ refusal, lines, nothingNew }: Findings): Message[] {
   if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: true }];

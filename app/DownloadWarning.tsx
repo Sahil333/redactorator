@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { DocumentProposals } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
 import { errorText } from "./errors";
@@ -98,7 +99,8 @@ export function useDownloadRules<T>({ document, approved, proposals, download, o
         download(asked.choice);
       }}
       onOther={() => {
-        setAsked(undefined);
+        // The gate takes no focus while the dialog is over it.
+        flushSync(() => setAsked(undefined));
         if (asked.asking.kind === "failed") onRetry();
         else onCheck();
       }}

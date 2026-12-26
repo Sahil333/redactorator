@@ -14,7 +14,7 @@ import { SearchMatches, type Shown } from "./SearchMatches";
 import { PICKER_WIDTH, TypePicker, type PickHere } from "./TypePicker";
 import type { RenderDetail } from "./usePageImages";
 import type { OpenReview } from "./useFindings";
-import type { MarkFocus } from "./useMarks";
+import type { PageFocus } from "./useReview";
 import { useTextSelection } from "./useTextSelection";
 
 interface PageListProps {
@@ -27,10 +27,8 @@ interface PageListProps {
   readonly marks: readonly Mark[];
   /** The open findings review, whose values are drawn apart from the marks; undefined while none is open. */
   readonly review: OpenReview | undefined;
-  /** A found value is about to be selected, or picked to merge, on its page: its row's panel comes to the front. */
-  readonly onFindingShown: () => void;
   readonly pending: Pending | undefined;
-  readonly focus: MarkFocus;
+  readonly focus: PageFocus;
   /** Undefined while the pages take no marks: on the cleaned pages, or while the engine takes none. */
   readonly tool: Tool | undefined;
   readonly typeOptions: readonly MarkTypeOption[];
@@ -118,7 +116,7 @@ export function PageList(props: PageListProps) {
           pageText={texts.get(page.index)}
           pending={pending}
           focus={props.focus}
-          review={review && { review, moving, onShown: props.onFindingShown }}
+          review={review && { review, moving }}
           tool={tool}
           text={selecting.onPage(page.index)}
           onVisible={(detail) => props.onVisible(page.index, detail)}

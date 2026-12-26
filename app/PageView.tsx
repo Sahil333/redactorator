@@ -7,12 +7,12 @@ import { markShapes, type Pending, type Tool } from "./marks";
 import { markTypeLabel } from "../engine/model/markTypes";
 import { FoundValues, pressFound, useFound, type ReviewOnPage } from "./FoundValues";
 import { crossArea, PlaceCross, useLinger } from "./PlaceCross";
-import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, markRowId, pageFrameId, PageScale, quadStyle, showRowAtTop } from "./pageGeometry";
+import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle, rowId, showRowAtTop } from "./pageGeometry";
 import type { CrossId, PageTarget, Under } from "./pageTargets";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
 import { usePointerMarking } from "./usePointerMarking";
-import type { MarkFocus } from "./useMarks";
+import type { PageFocus, Review } from "./useReview";
 import type { TextSelecting } from "./useTextSelection";
 import { useWhenVisible } from "./useWhenVisible";
 
@@ -25,8 +25,8 @@ interface PageViewProps {
   readonly pageText: PageText | undefined;
   /** A new mark still waiting for its type. */
   readonly pending: Pending | undefined;
-  /** The mark under the pointer here or in the marks panel, the one clicked on its page or stepped to from its row, and what a click or a cross does to them. */
-  readonly focus: MarkFocus;
+  /** The mark under the pointer here or in the list, the one clicked on its page or stepped to from its row, and what a click does to them. */
+  readonly focus: PageFocus;
   /** The open findings review, whose values the page shows apart from the marks; undefined while none is open. */
   readonly review: ReviewOnPage | undefined;
   /** Undefined on the cleaned pages, or while the engine takes no marks: neither does the page. */
@@ -142,7 +142,7 @@ interface MarkLayerProps {
   /** Those of `marks` left visible. */
   readonly visible: ReadonlySet<Mark["id"]>;
   readonly pending: Pending | undefined;
-  /** The marks drawn stronger, with their type on a tag: the one pointed at or highlighted from the panel, and the one clicked or stepped to. */
+  /** The marks drawn stronger, with their type on a tag: the one pointed at or highlighted from the list, and the one clicked or stepped to. */
   readonly strong: ReadonlySet<Mark["id"]>;
   readonly drawing: readonly Box[];
   /** The text selection being made, drawn as its mark would be. */
@@ -203,16 +203,16 @@ interface MarkCrossesProps {
   readonly marks: readonly Mark[];
   /** Those of `marks` left visible. */
   readonly visible: ReadonlySet<Mark["id"]>;
-  /** The marks and found values whose cross shows: pointed at a moment ago, highlighted from the panel, clicked or stepped to. */
+  /** The marks and found values whose cross shows: pointed at a moment ago, highlighted from the list, clicked or stepped to. */
   readonly shown: ReadonlySet<CrossId>;
   readonly onSelect: (mark: Mark["id"]) => void;
   /** Presses the cross of a hidden place, or the tick of a visible one. */
-  readonly onToggle: (mark: Mark) => void;
+  readonly onToggle: Review["toggle"];
 }
 
 /**
  * A cross on each place of the page, at its first box here, that unticks every place of its value,
- * or on a place left visible a tick that takes it back (`useMarks.ts:toggle`;
+ * or on a place left visible a tick that takes it back (`useReview.ts`, `toggle`;
  * docs/designs/phased-workbench.md, section 3, rule 6). The page's surface takes the pointer for it (usePointerMarking); the keyboard reaches it
  * by Tab, and keeps it: the place stays, drawn the other way.
  */
@@ -231,7 +231,7 @@ function MarkCrosses({ page, marks, visible, shown, onSelect, onToggle }: MarkCr
         where={`page ${page.index + 1}`}
         colour={solidOf(look)}
         shown={shown.has(mark.id)}
-        onPress={() => onToggle(mark)}
+        onPress={() => onToggle(itemKey(mark), { mark: mark.id })}
         onFocus={() => onSelect(mark.id)}
       />,
     ];
@@ -301,19 +301,19 @@ function useTargets({ page, pageText, marks, focus, review, tool, text, onMark }
     point(target?.kind === "found" ? target.finding.key : undefined);
   }
 
-  /** Selects the mark, and scrolls its row to the top of the marks panel. */
+  /** Selects the mark, and scrolls its row to the top of the list. */
   function selectMark(mark: Mark) {
     // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
     flushSync(() => focus.select(undefined));
     flushSync(() => focus.select(mark.id));
-    showRowAtTop(markRowId(itemKey(mark)));
+    showRowAtTop(rowId(itemKey(mark)));
   }
 
   function press(under: Under | undefined, picks: boolean) {
     if (under === undefined) focus.select(undefined);
     else if (under.target.kind === "found") {
-      if (review !== undefined) pressFound(review, under.target, { cross: under.cross, picks });
-    } else if (under.cross) focus.toggle(under.target.mark);
+      if (review !== undefined) pressFound(review, under.target, { cross: under.cross, picks }, focus.toggle);
+    } else if (under.cross) focus.toggle(itemKey(under.target.mark), { mark: under.target.mark.id });
     else selectMark(under.target.mark);
   }
 
@@ -367,7 +367,7 @@ export function PageView({
         checked={checked}
       />
       <MarkingSurface tool={tool} pointer={pointer} keys={keys} page={page} marks={marks} visible={focus.visibleIds} shown={crosses} onSelect={focus.select} onToggle={focus.toggle} />
-      {review && <FoundValues page={page} found={found} shown={review} crosses={crosses} />}
+      {review && <FoundValues page={page} found={found} shown={review} crosses={crosses} onToggle={focus.toggle} />}
       {children}
     </div>
   );

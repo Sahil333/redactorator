@@ -178,42 +178,29 @@ export function errorText(error: EngineError | undefined): string | undefined {
  */
 export type Lock = { readonly kind: "running" } | { readonly kind: "elsewhere"; readonly name: string } | { readonly kind: "checking" };
 
-/** Why what acts on the draft waits while a run is going on it. */
-const waitsForRun = "Auto is still running. Wait for it to finish, or press Stop.";
+/** Why the lock disables Run Auto, said as its description and its hover text; during a run on this document it is Stop. */
+export function autoLockText(lock: Lock | undefined): string | undefined {
+  if (lock?.kind === "elsewhere") return `Auto is running on ${lock.name}. Wait for it to finish, or stop it there.`;
+  return lock?.kind === "checking" ? "Checking for the model." : undefined;
+}
 
-/** The controls the lock disables. */
-type LockedControl = "approve" | "discard" | "auto";
-
-const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | undefined>> = {
-  approve: ({ kind }) => (kind === "running" ? waitsForRun : undefined),
-  discard: ({ kind }) => (kind === "running" ? waitsForRun : undefined),
-  // During a run on this document, Auto is Stop.
-  auto: (lock) => {
-    if (lock.kind === "elsewhere") return `Auto is running on ${lock.name}. Wait for it to finish, or stop it there.`;
-    return lock.kind === "checking" ? "Checking for the model." : undefined;
-  },
-};
-
-/** Why marks can't be changed while the cleaned pages show. */
-export const marksOnOriginal = "Marks can be changed on the original pages.";
+/** Why values can't be changed while the cleaned pages show. */
+export const valuesOnOriginal = "Values can be changed on the original pages.";
 
 /** Why Undo stops during a run, with steps from before it left (docs/designs/phased-workbench.md, section 6). */
 export const earlierStepsText = "Earlier steps can be undone once Auto has finished.";
 
-/** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
-export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
-
-/** What a run says as it ends when it found only values already in Marks or kept visible. */
+/** What a run says as it ends when it found only values already listed or kept visible. */
 export const nothingNewText = "Auto found nothing new.";
 
 /**
  * What the visually hidden live region tells a screen reader of a run, each once: that it started,
- * and that it ended, with how many findings wait for review when there are any
+ * and that it ended, with how many values it found
  * (docs/designs/model-stage.md, appendix C, C5).
  */
 export const runAnnouncements = {
   started: "Auto is running on this document.",
-  finished: (findings: number) => (findings === 0 ? "Auto has finished." : `Auto has finished: ${plural(findings, "finding")} to review.`),
+  finished: (values: number) => (values === 0 ? "Auto has finished." : `Auto has finished, ${plural(values, "value")} found.`),
 };
 
 export const modelMegabytes = `${Math.round(modelSpec.files.reduce((sum, file) => sum + file.size, 0) / 1e6)} MB`;
@@ -231,7 +218,7 @@ export const removeRefusals = {
   downloading: "The model is downloading. Remove it when the download has finished.",
 };
 
-export const withoutTheModel = "To run Auto without the model, choose “Patterns only” in Settings.";
+export const withoutTheModel = "To run Auto without the model, switch the model off.";
 
 /** What the download's popover says after the download failed with `code`: its first sentence, as the title, and the rest. */
 export function downloadFailedText(code: DownloadErrorCode): { readonly title: string; readonly text: string } {

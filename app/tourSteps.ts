@@ -110,7 +110,7 @@ function onLetter(place: Box | undefined): Rect | undefined {
   return { left: box.left + place.x0 * scale, top: box.top + place.y0 * scale, width: (place.x1 - place.x0) * scale, height: (place.y1 - place.y0) * scale };
 }
 
-const row = (text: string) => element(`[data-tour="findings"] li[data-text="${text}"]`);
+const row = (text: string) => element(`[data-tour="values"] li[data-text="${text}"]`);
 
 function tick(within: Element | undefined): HTMLInputElement | undefined {
   const box = within?.querySelector('input[type="checkbox"]');
@@ -121,15 +121,14 @@ function tick(within: Element | undefined): HTMLInputElement | undefined {
 const inDialog = (name: string) =>
   [...document.querySelectorAll("dialog[open] button")].find((button): button is HTMLButtonElement => button instanceof HTMLButtonElement && button.textContent?.trim() === name);
 
-const patternsPopover = () => element(".patterns-popover:popover-open");
+const choicesCard = () => element(".choices-card:popover-open");
 
 function choice(label: string): HTMLInputElement | undefined {
-  const named = [...(patternsPopover()?.querySelectorAll("label") ?? [])].find((each) => each.textContent?.includes(label));
-  const box = named === undefined ? null : document.getElementById(named.htmlFor);
-  return box instanceof HTMLInputElement ? box : undefined;
+  const named = [...(choicesCard()?.querySelectorAll("label") ?? [])].find((each) => each.textContent?.trim() === label);
+  return tick(named);
 }
 
-const saveButton = () => [...(patternsPopover()?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.trim() === "Save");
+const saveButton = () => [...(choicesCard()?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.trim() === "Save for this project");
 
 const typeOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.trim() === label);
 
@@ -175,9 +174,9 @@ async function selectName(hands: Hands) {
   throw new TourStopped();
 }
 
-/** Opens the patterns popover, unless a press on the tour's Next left it open, and ticks the United Kingdom in it. */
+/** Opens the card of what Auto looks for, unless a press on the tour's Next left it open, and ticks the United Kingdom in it. */
 async function pickCountry(hands: Hands) {
-  if (patternsPopover() === undefined) {
+  if (choicesCard() === undefined) {
     await clickOn(hands, () => target("patterns"));
     hands.raise();
     await hands.wait(500);
@@ -191,26 +190,13 @@ async function pickCountry(hands: Hands) {
 export const tourSteps: readonly TourStep[] = [
   { text: "A project groups related documents. Hide a name in one, and the others ask about it.", lit: lit("projects"), side: "below" },
   {
-    text: "With Select text, drag across a name, then choose what it is.",
-    // The type picker is lit with the name once it opens below it, so the text stands above.
-    lit: () => aroundShown(onLetter(clientName), rectOf(element('[role="listbox"]')?.parentElement ?? undefined)),
-    beside: () => onLetter(clientName),
-    side: "above",
+    text: "Tell Auto which countries' ID numbers to look for.",
+    lit: lit("patterns"),
+    side: "left",
     prepare: async (hands) => {
       await hands.makeDemo();
       await hands.until(hands.demo);
     },
-    act: async (hands) => {
-      await selectName(hands);
-      await hands.wait(500);
-      await clickOn(hands, () => typeOption("Person"));
-    },
-  },
-  { text: "Every value you hide is listed here.", lit: lit("marks"), side: "left" },
-  {
-    text: "Tell Auto which countries' ID numbers to look for.",
-    lit: lit("patterns"),
-    side: "left",
     act: async (hands) => {
       await pickCountry(hands);
       await clickOn(hands, saveButton);
@@ -243,7 +229,7 @@ export const tourSteps: readonly TourStep[] = [
     },
   },
   {
-    text: "Drag the edges to adjust the findings.",
+    text: "Drag the edges to adjust what Auto found.",
     lit: () => onLetter(clientPhoneLine),
     side: "below",
     act: async (hands) => {
@@ -256,6 +242,19 @@ export const tourSteps: readonly TourStep[] = [
     },
   },
   {
+    text: "Auto missed a name? Drag across it, then choose what it is.",
+    // The type picker is lit with the name once it opens below it, so the text stands above.
+    lit: () => aroundShown(onLetter(clientName), rectOf(element('[role="listbox"]')?.parentElement ?? undefined)),
+    beside: () => onLetter(clientName),
+    side: "above",
+    act: async (hands) => {
+      await selectName(hands);
+      await hands.wait(500);
+      await clickOn(hands, () => typeOption("Person"));
+    },
+  },
+  { text: "Everything found or marked is in this list. Ticked values are hidden.", lit: lit("values"), side: "left" },
+  {
     text: "Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1.",
     lit: () => around(rectOf(target("output")), rectOf(target("eye"))),
     side: "below",
@@ -266,9 +265,9 @@ export const tourSteps: readonly TourStep[] = [
     },
   },
   {
-    text: "Approve when you're done: the project's other documents then ask whether to hide these values. Download saves the cleaned file.",
+    text: "Approve when you're done. It saves this version for good.",
     // Approve until the approval lands; then the approved document's Download (docs/designs/phased-workbench.md, section 11).
-    lit: () => aroundShown(rectOf(target("approve")) ?? rectOf(target("download")), rectOf(target("download"))),
+    lit: () => rectOf(target("approve") ?? target("download")),
     side: "below",
     act: async (hands) => {
       await clickOn(hands, () => target("approve"));
@@ -280,4 +279,5 @@ export const tourSteps: readonly TourStep[] = [
       await hands.until(() => (target("approve") === undefined ? true : undefined));
     },
   },
+  { text: "Download the cleaned file. To change something later, start a new version.", lit: lit("download"), side: "below" },
 ];

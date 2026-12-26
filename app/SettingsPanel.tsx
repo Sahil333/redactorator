@@ -1,25 +1,19 @@
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import type { Result } from "../engine/api/errors";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { SettingsChange } from "../engine/api/facade";
 import type { ModelState } from "../engine/api/state";
-import type { Profile } from "../engine/model/detection";
 import type { Appearance } from "../engine/model/document";
-import { isOn, kindsOn } from "../engine/model/kinds";
-import { modelSpec } from "../engine/model/modelSpec";
-import type { OcrSetting, Settings } from "../engine/model/project";
+import type { AutoChoices, OcrSetting } from "../engine/model/project";
 import { AskDialog } from "./AskDialog";
+import { ChoiceColumns } from "./AutoChoices";
 import type { ModelControls } from "./AutoControls";
 import { modelMegabytes, removeRefusals } from "./errors";
 import { InfoHint } from "./InfoHint";
 import { SwitchTrack } from "./SwitchTrack";
-import { PatternsSection } from "./Patterns";
 
 interface SettingsPanelProps {
   readonly appearance: Appearance;
   /** Absent while the cleaned pages show: the Appearance section shows its settings disabled, and says where they can be changed. */
   readonly onAppearance?: (appearance: Appearance) => void;
-  readonly profile: Profile | undefined;
-  readonly onSetProfile: (profile: Profile) => Result<void>;
   readonly auto: AutoSettings;
   readonly model: ModelControls;
   readonly reading: ReadingSetting;
@@ -31,11 +25,10 @@ export interface ReadingSetting {
   readonly onChange: (ocr: OcrSetting) => void;
 }
 
-/** What Auto runs and what the model looks for, as the settings hold them, and how to change them. */
+/** What Auto looks for in every project that has no choice of its own, and how to change it. */
 export interface AutoSettings {
-  readonly runs: Settings["auto"];
-  readonly kinds: Settings["kinds"];
-  readonly onChange: (change: Pick<SettingsChange, "auto" | "kinds">) => void;
+  readonly choices: AutoChoices;
+  readonly onChange: (change: Pick<SettingsChange, "profile" | "auto" | "kinds">) => void;
   /** Whether a run that has a model stage is going, during which the model cannot be removed. */
   readonly modelInUse: boolean;
 }
@@ -101,7 +94,7 @@ function SettingsDialog({ onClose, ...settings }: SettingsPanelProps & { readonl
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto h-[max(26rem,50vh)] max-h-[calc(100vh-2rem)] w-[max(40rem,50vw)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-rule bg-paper-raised text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
+      className="m-auto h-[max(26rem,50vh)] max-h-[calc(100vh-2rem)] w-[max(50rem,50vw)] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-rule bg-paper-raised text-ink shadow-[0_8px_32px_rgb(31_27_22/0.24)] backdrop:bg-scrim/30"
     >
       <div className="grid h-full grid-cols-[10rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-1 border-r border-rule p-3">
@@ -132,11 +125,11 @@ function SettingsDialog({ onClose, ...settings }: SettingsPanelProps & { readonl
           aria-labelledby={`${tabsId}-${section}`}
           className="relative flex min-h-0 flex-col overflow-y-auto px-5 pt-4 pb-5"
         >
-          <h3 className="mb-3 font-display font-semibold text-base">{section}</h3>
+          <h3 className="mb-3 font-display font-semibold text-base">{section === "Auto" ? "What Auto looks for" : section}</h3>
           {section === "Appearance" && (
             <AppearanceSection appearance={settings.appearance} {...(settings.onAppearance && { onAppearance: settings.onAppearance })} />
           )}
-          {section === "Auto" && <AutoSection {...settings} />}
+          {section === "Auto" && <AutoSection auto={settings.auto} model={settings.model} />}
           {section === "Reading" && <ReadingSection reading={settings.reading} />}
           {/* Last in the panel, so Tab from the menu reaches the section first. */}
           <button
@@ -264,56 +257,17 @@ function ReadingSection({ reading }: Pick<SettingsPanelProps, "reading">) {
   );
 }
 
-const runChoices: readonly { readonly runs: Settings["auto"]; readonly label: string }[] = [
-  { runs: "patterns", label: "Patterns only" },
-  { runs: "patterns-and-model", label: "Patterns and the model" },
-];
-
 /**
- * What Auto runs, the project's patterns, a switch per kind of the model's in the spec's order,
- * and "Remove the model" (docs/designs/model-stage.md, Technical Plan, section 13, and P4). A
- * change takes effect at the next press of Auto: a run reads the settings once, when it starts.
- * Choosing the model again starts its download when the user agreed to it before; the engine
- * decides that.
+ * What Auto looks for in all the user's projects, but for one with a choice of its own, and
+ * "Remove the model" (docs/designs/model-stage.md, Technical Plan, section 13, and P4). A change
+ * counts at once, and a run reads it as it starts. Switching the model on starts its download when
+ * the user agreed to it before; the engine decides that.
  */
-function AutoSection({ auto, model, profile, onSetProfile }: Pick<SettingsPanelProps, "auto" | "model" | "profile" | "onSetProfile">) {
-  const kindsId = useId();
+function AutoSection({ auto, model }: Pick<SettingsPanelProps, "auto" | "model">) {
   return (
     <>
-      <h4 className="mb-2 text-xs font-semibold text-ink-muted">What Auto runs</h4>
-      <div role="radiogroup" aria-label="What Auto runs" className="mb-5 flex flex-col gap-1.5">
-        {runChoices.map((choice) => (
-          <label key={choice.runs} className="flex min-h-6 cursor-pointer items-center gap-2">
-            <input
-              type="radio"
-              name="auto-runs"
-              checked={auto.runs === choice.runs}
-              onChange={() => auto.onChange({ auto: choice.runs })}
-              className="size-4 accent-accent"
-            />
-            {choice.label}
-          </label>
-        ))}
-      </div>
-      <h4 className="mb-2 text-xs font-semibold text-ink-muted">Patterns</h4>
-      <div className="mb-5">
-        <PatternsSection profile={profile} onSetProfile={onSetProfile} />
-      </div>
-      <h4 className="mb-2 text-xs font-semibold text-ink-muted">What the model looks for</h4>
-      <fieldset aria-label="What the model looks for" className="mr-4 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
-        {modelSpec.kinds.map((kind) => (
-          <Fragment key={kind.id}>
-            <label htmlFor={`${kindsId}-${kind.id}`}>{kind.name}</label>
-            <Switch
-              id={`${kindsId}-${kind.id}`}
-              on={isOn(kind, auto.kinds)}
-              onSwitch={(on) => auto.onChange({ kinds: { ...auto.kinds, [kind.id]: on } })}
-            />
-          </Fragment>
-        ))}
-      </fieldset>
-      {kindsOn(modelSpec, auto.kinds).length === 0 && <p className="mt-3">No kind is switched on, so Auto runs patterns only.</p>}
-      <p className="mt-4 text-ink-muted">A change takes effect the next time you press Auto. Choosing the model again may start its download. Later versions of the model download by themselves.</p>
+      <p className="-mt-2 mb-3.5 text-ink-muted">For all your projects. A project can have its own.</p>
+      <ChoiceColumns choices={auto.choices} onChange={auto.onChange} />
       <RemoveModel state={model.state} inUse={auto.modelInUse} onRemove={model.onRemove} />
     </>
   );

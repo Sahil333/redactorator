@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import type { Places } from "../engine/model/places";
@@ -10,21 +9,24 @@ import { ApproveDialog } from "./ApproveDialog";
 import { baseName, download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
 import { DropZone } from "./DropZone";
-import { Explorer, explorerWidth } from "./Explorer";
+import { Explorer, explorerWidth, type ExplorerProps } from "./Explorer";
 import type { DocumentFacts } from "../engine/model/groundTruth";
 import { LabelExport } from "./LabelExport";
 import type { Tool } from "./marks";
 import { notAddedMessages } from "./NotAdded";
-import { everyDocument, joined, phaseOf, type DocumentId, type OcrSetting, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
+import { choicesOf, everyDocument, joined, phaseOf, shownPhaseOf, type DocumentId, type OcrSetting, type Phase, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, EngineState, SessionState, UndoStep } from "../engine/api/state";
 import type { Appearance, Mode } from "../engine/model/document";
-import type { ModelControls } from "./AutoControls";
+import { useChoicesCard } from "./AutoChoices";
+import { RunButton, useAutoStarting, type Auto, type ModelControls } from "./AutoControls";
+import { modelKinds } from "../engine/model/kinds";
+import { modelSpec } from "../engine/model/modelSpec";
 import type { AutoSettings } from "./SettingsPanel";
 import { TopBar, type Editing, type History, type Restoring, type Versions } from "./TopBar";
 import { AskDialog } from "./AskDialog";
-import { PhaseBand, TabLine, type BandFacts } from "./PhaseBand";
+import { isAtAuto, PhaseBand, TabLine, type BandFacts } from "./PhaseBand";
 import { BandActions, type Band } from "./BandActions";
 import { RemoveDocumentDialog } from "./RemoveDocumentDialog";
 import { Splitter } from "./Splitter";
@@ -39,7 +41,7 @@ import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } f
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { earlierStepsText, errorText, lockText, marksOnOriginal, type Lock } from "./errors";
+import { earlierStepsText, errorText, valuesOnOriginal } from "./errors";
 import { useDownloadRules } from "./DownloadWarning";
 import { focusGate } from "./ProposalGate";
 import { useFindBar } from "./useFindBar";
@@ -47,6 +49,7 @@ import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { showStepped, steppedText, stepText } from "./undoSteps";
 import { useMessages } from "./useMessages";
+import { reviewOf, type OpenValues } from "./useReview";
 import { useSelected } from "./useSelected";
 import { useFileWarnings, useWarnings } from "./useWarnings";
 import type { FileWarnings } from "../engine/model/check";
@@ -54,10 +57,9 @@ import { useTabs, type Tab } from "./useTabs";
 import { StandInsTab } from "./StandInsTab";
 import { isRemoval } from "../engine/model/stretches";
 import type { StandInsShown } from "./PageList";
-import { usePanelTab, type PanelTabs } from "./usePanelTab";
 import { useSaid } from "./useSaid";
 import { useUndoKeys } from "./useUndoKeys";
-import { focusSidePanel, initialWidths, Workspace, type PanelWidths, type Review } from "./Workspace";
+import { focusSidePanel, initialWidths, Workspace, type Gate, type PanelWidths } from "./Workspace";
 
 interface ProjectViewProps {
   readonly session: Session;
@@ -139,15 +141,13 @@ function usePanels() {
   return { panels, togglePanel, widths, setWidths };
 }
 
-/** The open document's place in the project's review, for the workspace: its proposals among it. */
-function reviewOf(session: Session, { documentStatus, proposals, can }: SessionState, document: ProjectDocument | undefined): Review {
+/** The gate of the open document; undefined at Auto, where what Auto finds answers many of its questions. */
+function gateOf(session: Session, { detection, proposals, can }: SessionState, document: ProjectDocument | undefined): Gate | undefined {
+  if (document === undefined || isAtAuto(document, detection.get(document.id))) return undefined;
   return {
-    lost: new Set(document && documentStatus.get(document.id)?.lost),
-    proposals: document && proposals.get(document.id),
+    proposals: proposals.get(document.id),
     canAnswer: can.answer,
-    onAnswer: (keys, answer) => {
-      if (document !== undefined) session.proposals.answer(document.id, keys, answer);
-    },
+    onAnswer: (keys, answer) => void session.proposals.answer(document.id, keys, answer),
   };
 }
 
@@ -225,23 +225,22 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
 const noPlaces: Places = { marks: [], visible: [] };
 
 /**
- * The findings review and the marks of the open document, of which one mark or one finding is
- * selected at a time, which one's tab of the side panel is in front, and what a screen reader is
- * told of the marks and of undo.
+ * The open document's values: its findings review and its marks, of which one is selected at a time,
+ * the list they make, and what a screen reader is told of the marks and of undo.
  */
 function useValues(
-  { session, opened: { project, detection } }: Pick<ProjectViewProps, "session" | "opened">,
+  { session, opened: { project, detection, documentStatus } }: Pick<ProjectViewProps, "session" | "opened">,
   document: ProjectDocument | undefined,
-  { shown, away }: { readonly shown: DocumentHandle | undefined; readonly away: boolean },
+  shown: DocumentHandle | undefined,
   settings: Settings,
 ) {
   const selecting = useSelected();
   const { said, say } = useSaid();
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
   const marking = useMarks(session, shown, document ?? noPlaces, settings.customTypes, selecting, say);
-  const selectedTab = marking.selected !== undefined ? "marks" : findings.review?.selected && "findings";
-  const panelTabs = usePanelTab(findings.panel === undefined || away ? undefined : document?.id, selectedTab);
-  return { findings, marking, panelTabs, said, say };
+  const lost = new Set(document && documentStatus.get(document.id)?.lost);
+  const values: OpenValues = { findings, marking, review: reviewOf(session, document, lost, marking, findings) };
+  return { values, said, say };
 }
 
 /** Why Approve is off, in the few words its button gives (docs/designs/phased-workbench.md, section 2). */
@@ -257,22 +256,17 @@ function useProposals(
   session: Session,
   { project, proposals, approveRefused }: Pick<SessionState, "project" | "proposals" | "approveRefused">,
   active: DocumentId | undefined,
-  { panelTabs, cleaned, refuse }: {
-    readonly panelTabs: PanelTabs;
+  { cleaned, refuse }: {
     readonly cleaned: { readonly saving: boolean; readonly download: (choice: DownloadChoice) => void; readonly downloadVersion: (number: number, choice: DownloadChoice) => void };
     readonly refuse: (error: EngineError) => void;
   },
 ) {
-  const showGate = () => {
-    flushSync(() => panelTabs.show("marks"));
-    focusGate();
-  };
   const document = documentOf(project, active);
   const found = active === undefined ? undefined : proposals.get(active);
   const onRetry = () => {
     if (active !== undefined) void session.proposals.search(active);
   };
-  const rules = useDownloadRules<DownloadChoice>({ document: active, approved: document !== undefined && phaseOf(document) === "approved", proposals: found, download: cleaned.download, onCheck: showGate, onRetry });
+  const rules = useDownloadRules<DownloadChoice>({ document: active, approved: document !== undefined && phaseOf(document) === "approved", proposals: found, download: cleaned.download, onCheck: focusGate, onRetry });
   const last = document?.versions.at(-1)?.number;
   const version = useDownloadRules<DownloadChoice>({
     document: active,
@@ -281,7 +275,7 @@ function useProposals(
     download: (choice) => {
       if (last !== undefined) cleaned.downloadVersion(last, choice);
     },
-    onCheck: showGate,
+    onCheck: focusGate,
     onRetry,
   });
   // Download waits, as while a save runs, for the approved document's check.
@@ -291,7 +285,7 @@ function useProposals(
     if (active === undefined) return;
     void session.approval.plan(active).then((planned) => {
       if (planned.ok) return;
-      if (planned.error.code === "proposals-open") showGate();
+      if (planned.error.code === "proposals-open") focusGate();
       else refuse(planned.error);
     });
   };
@@ -319,23 +313,24 @@ function useEditing(
   const { project, can, open, output, shownVersion, detection, mode } = opened;
   const [tool, setTool] = useState<Tool>("text");
   const activeDocument = documentOf(project, active);
-  const { findings, marking, panelTabs, said, say } = useValues({ session, opened }, activeDocument, { shown, away }, settings);
+  const { values, said, say } = useValues({ session, opened }, activeDocument, shown, settings);
+  const { findings, marking } = values;
   const waiting = marking.pending !== undefined;
   const labels = useLabelExport(session, activeDocument, shown);
   const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure);
   const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
-  const history = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { say, review: findings.review, select: marking.select, showSelected: panelTabs.showSelected });
+  const history = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { say, review: findings.review, select: marking.select });
   const find = useFindBar(active, { away, shown: shown !== undefined });
-  const proposing = useProposals(session, opened, active, { panelTabs, cleaned, refuse });
+  const proposing = useProposals(session, opened, active, { cleaned, refuse });
   const { downloading } = proposing;
-  const editing = editingOf(activeDocument, { tool, onTool: setTool, away, busy, onExportLabels: labels.open }, { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, saving: downloading.saving });
-  const band = activeDocument && bandOf(activeDocument, { lock: findings.lock, proposing, making: cleaned.making, off: busy || away || !can.approve });
+  const isRunning = findings.lock?.kind === "running";
+  const editing = editingOf(activeDocument, { tool, onTool: setTool, away, busy, isRunning, onExportLabels: labels.open }, { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, saving: downloading.saving });
+  const band = activeDocument && bandOf(session, activeDocument, { isRunning, proposing, making: cleaned.making, off: busy || away || !can.approve });
   // The top bar shows the document's controls once its pages show.
   return {
-    findings,
-    marking,
+    values,
     history,
     editing: shown && editing,
     tool,
@@ -344,45 +339,83 @@ function useEditing(
     warning: proposing.warnings,
     band,
     said,
-    panelTabs,
     images,
     autoOff: cleaned.shown || away,
     find,
-    locked: cleaned.shown ? marksOnOriginal : undefined,
+    locked: cleaned.shown ? valuesOnOriginal : undefined,
   };
 }
 
 /** The top bar's controls for `document`: its tools, off while another tab is in front or the cleaned pages show, and its phase. */
 function editingOf(
   document: ProjectDocument | undefined,
-  controls: Pick<Editing, "tool" | "onTool" | "away" | "busy" | "onExportLabels">,
+  controls: Pick<Editing, "tool" | "onTool" | "away" | "busy" | "isRunning" | "onExportLabels">,
   cleaned: Editing["cleaned"],
 ): Editing {
   return {
     ...controls,
     markingOff: controls.away || cleaned.shown,
     cleaned,
-    phase: document === undefined ? "auto" : phaseOf(document),
-    laterDraft: document?.draft?.from !== undefined,
+    phase: document === undefined ? "auto" : shownPhaseOf(document),
   };
 }
 
-/** The band's buttons for `document`: Approve off while `off`, with the lock's reason or the proposals'; Download; and Discard waiting while Auto runs. */
+/** The band's buttons for `document`: Skip; Approve off while `off`, with the proposals' reason; and Download. */
 function bandOf(
+  session: Session,
   document: ProjectDocument,
-  { lock, proposing, making, off }: { readonly lock: Lock | undefined; readonly proposing: ReturnType<typeof useProposals>; readonly making: boolean; readonly off: boolean },
+  { isRunning, proposing, making, off }: { readonly isRunning: boolean; readonly proposing: ReturnType<typeof useProposals>; readonly making: boolean; readonly off: boolean },
 ): Band {
-  const why = lockText("approve", lock) ?? proposing.approveWhy;
-  const { downloading } = proposing;
+  const { approveWhy: why, downloading } = proposing;
   return {
-    phase: phaseOf(document),
+    phase: shownPhaseOf(document),
+    isRunning,
+    onSkip: () => void session.review.skip(document.id),
     last: document.versions.at(-1)?.number,
     laterDraft: document.draft?.from !== undefined,
     approve: { off, ...(why !== undefined && { why }), onApprove: proposing.onApprove },
     download: { ...downloading, making },
     versionDownload: proposing.versionDownload,
-    discardWhy: lockText("discard", lock),
   };
+}
+
+/** Whether Auto has run on the document, as far as its record and its findings show. */
+const hasRun = ({ draft, marks, visible }: ProjectDocument, detection: SessionState["detection"], id: DocumentId): boolean =>
+  (draft?.runs.length ?? 0) > 0 ||
+  [...marks, ...visible].some(({ source }) => source === "pattern" || source === "model") ||
+  Object.keys({ ...detection.get(id)?.reviews, ...detection.get(id)?.notices }).length > 0;
+
+/**
+ * What Auto looks for in the project, the card that changes it, and starting a run
+ * (docs/designs/phased-workbench.md, section 2). "Run without the model" leaves the model out where
+ * the choice in force was saved: in the project's own, else in the user's for all projects.
+ */
+function useAuto(
+  { session, opened: { project, detection }, settings, model, onAutoSettings }: Pick<ProjectViewProps, "session" | "opened" | "settings" | "model" | "onAutoSettings">,
+  document: ProjectDocument | undefined,
+  findings: Findings,
+  off: boolean,
+) {
+  const saved = choicesOf(project, settings);
+  const card = useChoicesCard(saved);
+  const onPatternsOnly = () => {
+    if (project.model === undefined) onAutoSettings({ auto: "patterns" });
+    else session.choices.save({ ...saved, auto: "patterns" });
+  };
+  const starting = useAutoStarting({ findings, model, onPatternsOnly });
+  const auto: Auto = { findings, off, model, asksForModel: modelKinds(modelSpec, saved) !== undefined, card, starting, hasRun: document !== undefined && hasRun(document, detection, document.id) };
+  const run = findings.here?.can.run;
+  const choices = {
+    saved,
+    // A run the model alone holds back can start with choices that leave it out, and else asks about it.
+    canRun: !off && (run === true || run?.startsWith("model-") === true),
+    onRunOnce: (once: typeof saved) => void starting.runOnce(once),
+    onSave(chosen: typeof saved) {
+      const kept = session.choices.save(chosen);
+      return kept.ok ? undefined : (errorText(kept.error) ?? "");
+    },
+  };
+  return { auto, choices, dialog: starting.dialog };
 }
 
 interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "handle" | "currentPage" | "onCurrentPage"> {
@@ -599,7 +632,7 @@ function AddingStatus({ count }: { readonly count: number }) {
 }
 
 /** How far the notification area keeps from the right: clear of the side panel, while a document's pages show. */
-const notificationsRight = (shown: DocumentHandle | undefined, widths: PanelWidths) => (shown === undefined ? 0 : widths.marks + 1);
+const notificationsRight = (shown: DocumentHandle | undefined, widths: PanelWidths) => (shown === undefined ? 0 : widths.values + 1);
 
 /** Saves every change so far when the page is left. */
 function useFlushOnLeave(session: Session) {
@@ -679,6 +712,7 @@ function DocumentBand({
   document,
   opened,
   band,
+  auto,
   shown,
   front,
   onDiscard,
@@ -686,6 +720,7 @@ function DocumentBand({
   readonly document: ProjectDocument | undefined;
   readonly opened: Pick<SessionState, "detection" | "proposals" | "toApprove" | "standIns">;
   readonly band: Band | undefined;
+  readonly auto: Auto;
   /** Its pages show, so its buttons do. */
   readonly shown: boolean;
   /** The tab in front: another kind than a document's has its own line in the band's place. */
@@ -696,7 +731,7 @@ function DocumentBand({
   if (document === undefined || band === undefined) return null;
   return (
     <PhaseBand document={document} facts={bandFacts(opened, document.id)}>
-      {shown && <BandActions band={band} onDiscard={onDiscard} />}
+      {shown && <BandActions band={band} runAuto={<RunButton place="band" auto={auto} />} onDiscard={onDiscard} />}
     </PhaseBand>
   );
 }
@@ -727,6 +762,43 @@ function versionsOf(
   return { document, onNewVersion, onDownload };
 }
 
+/** The open document's phase; Auto's until its pages show. */
+const phaseIn = (band: Band | undefined): Phase => band?.phase ?? "auto";
+
+/** The appearance is changed on the original pages only. */
+const appearanceSwitch = ({ onAppearance }: Pick<ProjectViewProps, "onAppearance">, { shown }: { readonly shown: boolean }) => (shown ? {} : { onAppearance });
+
+interface DocumentsPaneProps extends Pick<ExplorerProps, "active" | "onOpen" | "onRemove"> {
+  readonly session: Session;
+  readonly opened: SessionState;
+  readonly width: number;
+  readonly onWidth: (width: number) => void;
+}
+
+/** The document list at the left, and the splitter that resizes it. */
+function DocumentsPane({ session, opened, width, onWidth, ...explorer }: DocumentsPaneProps) {
+  return (
+    <>
+      <Explorer
+        id={EXPLORER_ID}
+        width={width}
+        documents={everyDocument(opened.project)}
+        ocr={opened.ocr}
+        onReadNext={(id) => void session.documents.readNext(id)}
+        detection={opened.detection}
+        proposals={opened.proposals}
+        onCheckAgain={(id) => void session.proposals.search(id)}
+        adding={opened.adding}
+        canOpen={opened.can.switchDocument}
+        {...explorer}
+      >
+        <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
+      </Explorer>
+      <Splitter label="Resize the document list" panel={EXPLORER_ID} width={width} limits={explorerWidth} grows={1} onResize={onWidth} />
+    </>
+  );
+}
+
 /** An open project: its documents in the explorer and tabs, the open document's pages and marks. */
 export function ProjectView(props: ProjectViewProps) {
   const { session, worker, failure, settings, labelling, onClose } = props;
@@ -742,12 +814,14 @@ export function ProjectView(props: ProjectViewProps) {
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
   const { approved, onApproved } = useApprovedNotice(documents);
-  const { findings, marking, history, editing, panelTabs, tool, cleaned, labels, warning, said, images, autoOff, find, locked, band } = useEditing(
+  const { values, history, editing, tool, cleaned, labels, warning, said, images, autoOff, find, locked, band } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents, refuse: failure.failed },
     settings,
     failure,
   );
+  const { findings } = values;
+  const { auto, choices, dialog: downloadQuestion } = useAuto(props, activeDocument, findings, autoOff);
   const discarding = useDiscard(session, activeDocument, failure.failed);
   const versions = versionsOf(session, activeDocument, { band, cleaned });
   const { panels, togglePanel, widths, setWidths } = usePanels();
@@ -777,17 +851,18 @@ export function ProjectView(props: ProjectViewProps) {
         history={history}
         editing={editing}
         versions={versions}
-        auto={{ profile: project.profile, onSetProfile: (profile) => session.profile.set(profile), findings, off: autoOff, model: props.model }}
+        auto={auto}
+        choices={choices}
         appearance={settings.appearance}
-        {...(!cleaned.shown && { onAppearance: props.onAppearance })}
-        autoSettings={{ runs: settings.auto, kinds: settings.kinds, onChange: props.onAutoSettings, modelInUse: modelStageRunning(props.opened.detection.values()) }}
+        {...appearanceSwitch(props, cleaned)}
+        autoSettings={{ choices: choicesOf(undefined, settings), onChange: props.onAutoSettings, modelInUse: modelStageRunning(props.opened.detection.values()) }}
         reading={{ ocr: settings.ocr, onChange: props.onOcrSetting }}
         mode={props.opened.mode}
         onMode={(mode) => session.output.setMode(mode)}
         restoring={restoreView.bar}
       />
       <div>
-        <DocumentBand document={activeDocument} opened={props.opened} band={band} shown={shownInFront !== undefined} front={front} onDiscard={discarding.ask} />
+        <DocumentBand document={activeDocument} opened={props.opened} band={band} auto={auto} shown={shownInFront !== undefined} front={front} onDiscard={discarding.ask} />
       </div>
       <AddingStatus count={adding.length} />
       {/* Mounted before any run, so its first announcement is read out. */}
@@ -801,6 +876,7 @@ export function ProjectView(props: ProjectViewProps) {
       {labels}
       {removal.dialog}
       {discarding.dialog}
+      {downloadQuestion}
       {warning}
       <ApproveDialog
         session={session}
@@ -811,26 +887,15 @@ export function ProjectView(props: ProjectViewProps) {
       <div className="flex min-h-0">
         <PanelStrip panels={panels} onToggle={togglePanel} />
         {panels.documents && (
-          <>
-            <Explorer
-              id={EXPLORER_ID}
-              width={widths.explorer}
-              documents={everyDocument(project)}
-              ocr={props.opened.ocr}
-              onReadNext={(id) => void session.documents.readNext(id)}
-              detection={props.opened.detection}
-              proposals={props.opened.proposals}
-              onCheckAgain={(id) => void session.proposals.search(id)}
-              adding={adding}
-              active={tabs.inFront}
-              canOpen={can.switchDocument}
-              onOpen={tabs.open}
-              onRemove={removal.ask}
-            >
-              <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
-            </Explorer>
-            <Splitter label="Resize the document list" panel={EXPLORER_ID} width={widths.explorer} limits={explorerWidth} grows={1} onResize={(explorer) => setWidths((current) => ({ ...current, explorer }))} />
-          </>
+          <DocumentsPane
+            session={session}
+            opened={props.opened}
+            active={tabs.inFront}
+            onOpen={tabs.open}
+            onRemove={removal.ask}
+            width={widths.explorer}
+            onWidth={(explorer) => setWidths((current) => ({ ...current, explorer }))}
+          />
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <DocumentTabs
@@ -857,11 +922,8 @@ export function ProjectView(props: ProjectViewProps) {
             error={failure.error}
             warned={warned}
             onFailure={failure.failed}
-            marks={marking}
-            panel={findings.panel}
-            tabs={panelTabs}
-            findings={findings.review}
-            review={reviewOf(session, props.opened, activeDocument)}
+            values={values}
+            gate={gateOf(session, props.opened, activeDocument)}
             images={images}
             tool={tool}
             labelling={labelling}
@@ -871,7 +933,7 @@ export function ProjectView(props: ProjectViewProps) {
             onWidths={setWidths}
             find={find}
             locked={locked}
-            approved={band?.phase === "approved"}
+            phase={phaseIn(band)}
           >
             <Notifications
               messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}

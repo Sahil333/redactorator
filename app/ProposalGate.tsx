@@ -95,7 +95,8 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
       </button>
       <div className="flex items-center text-xs text-ink-muted">
         <span className="min-h-6 min-w-0 truncate leading-6">
-          {type} · {plural(proposal.places.length, "place")}
+          <span className="sr-only">{type} · </span>
+          {plural(proposal.places.length, "place")}
           {proposal.hideOnly && ` · ${words.partly}`}
         </span>
         <PlaceArrows name={name} count={proposal.places.length} at={at} page={shownPlace && firstPage(shownPlace)} onStep={onStep} />
@@ -125,10 +126,10 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
 }
 
 /**
- * The gate at the top of the Marks panel (docs/designs/phased-workbench.md, section 9): each value
+ * The gate at the top of the list (docs/designs/phased-workbench.md, section 9): each value
  * hidden in another document that stands readable here and is not answered, with Hide and Keep
  * visible, and Hide all, under a heading per type, as the marks are. An accent bar down its left
- * edge sets it apart from the marks. Each row's arrows step through its places, bringing each into view, where
+ * edge sets it apart from the rows. Each row's arrows step through its places, bringing each into view, where
  * the page draws it stronger. A value already marked here offers Hide alone, in the type it is
  * marked with here. Nothing while there are none.
  */
@@ -136,7 +137,7 @@ export function ProposalGate({ proposals, shown, onShow, pages, ...row }: Propos
   const headingId = useId();
   const values = proposals?.values ?? [];
   // A folded group's rows can't be stepped to, so no step reopens one.
-  const folded = useFolded(undefined);
+  const folded = useFolded();
   if (values.length === 0) return undefined;
   const step = (proposal: Proposal, to: number) => {
     const target = proposal.places[to];

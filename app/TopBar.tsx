@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { Appearance, Mode } from "../engine/model/document";
-import { AutoControls, type Auto } from "./AutoControls";
+import { ChoicesButton } from "./AutoChoices";
+import { RunButton, type Auto } from "./AutoControls";
+import { DownloadAnnouncement } from "./ModelDownload";
 import { ModeSwitch } from "./ModeSwitch";
 import { PickFiles } from "./PickFiles";
 import { Logo } from "./Logo";
@@ -29,10 +31,10 @@ export interface Editing {
   /** A new mark waits for its type, or the engine is at work: nothing can be applied or exported. */
   readonly busy: boolean;
   readonly cleaned: CleanedView;
-  /** Its phase, from its record (docs/designs/phased-workbench.md, section 2). */
+  /** Its phase as the band shows it (docs/designs/phased-workbench.md, section 2). */
   readonly phase: Phase;
-  /** Whether it is a draft of a later version: its own Download is in the band's ⋯ menu then. */
-  readonly laterDraft: boolean;
+  /** Auto runs on it. */
+  readonly isRunning: boolean;
   /** Labelling mode only. */
   readonly onExportLabels: () => void;
 }
@@ -91,6 +93,7 @@ interface TopBarProps {
   readonly editing: Editing | undefined;
   readonly versions: Versions | undefined;
   readonly auto: Auto;
+  readonly choices: Omit<ComponentProps<typeof ChoicesButton>, "card" | "belowBand">;
   readonly appearance: Appearance;
   /** Absent while the cleaned pages show, where the appearance can't be changed. */
   readonly onAppearance?: (appearance: Appearance) => void;
@@ -316,7 +319,7 @@ function VersionButtons({ versions }: { readonly versions: Versions }) {
           New version
         </button>
       )}
-      <VersionsMenu document={versions.document} onDownload={versions.onDownload} />
+      <VersionsMenu document={versions.document} isTight={versions.onNewVersion === undefined} onDownload={versions.onDownload} />
     </>
   );
 }
@@ -331,22 +334,95 @@ function Divider() {
   return <span aria-hidden="true" className="h-5 w-px shrink-0 bg-rule" />;
 }
 
+/** Which of the bar's controls show. */
+interface Shown {
+  readonly run: boolean;
+  readonly choices: boolean;
+  readonly tools: boolean;
+  readonly history: boolean;
+  /** The Redact and Pseudonymise switch, and the preview's eye. */
+  readonly output: boolean;
+}
+
+/**
+ * The controls the open document's phase can use (docs/designs/phased-workbench.md, section 2): at
+ * Auto, what Auto looks for and the marking tools; while a run goes, no choices; in review, all, Run
+ * Auto again among them; an approved document's, none that change it. Run Auto and Stop are the
+ * band's at Auto and while a run goes. With another kind of tab in front, which has no band's
+ * buttons, or none open, the bar holds them, as they can still be pressed or say why not.
+ */
+function shownIn(editing: Editing | undefined): Shown {
+  const every: Shown = { run: true, choices: true, tools: true, history: true, output: true };
+  if (editing === undefined || (editing.away && editing.phase !== "approved")) return every;
+  if (editing.phase === "approved") return { run: false, choices: false, tools: false, history: false, output: true };
+  if (editing.isRunning) return { ...every, run: false, choices: false };
+  return editing.phase === "auto" ? { run: false, choices: true, tools: true, history: false, output: false } : every;
+}
+
+/** Whether the project's changes are stored. */
+function SaveStatus({ state }: { readonly state: TopBarProps["saveState"] }) {
+  return (
+    <span className={`flex items-center gap-1.5 ${state === "failed" ? "text-mark" : "text-ink-muted"}`}>
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${state === "saved" ? "bg-pass" : state === "saving" ? "bg-field" : "bg-mark"}`} />
+      <span>{saveText[state]}</span>
+    </span>
+  );
+}
+
+interface PhaseGroupProps extends TopBarProps {
+  readonly shown: Shown;
+}
+
+/** Auto, what it looks for, and marking by hand. */
+function MarkingGroup({ shown, auto, choices, editing, history }: PhaseGroupProps) {
+  if (!shown.run && !shown.choices && !shown.tools) return null;
+  return (
+    <>
+      <Group>
+        {shown.run && <RunButton place="bar" auto={auto} />}
+        {shown.choices && <ChoicesButton {...choices} card={auto.card} belowBand={editing?.phase === "auto" && !editing.away} />}
+        {editing && shown.tools && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+        {history && shown.history && <HistoryButtons history={history} />}
+      </Group>
+      <Divider />
+    </>
+  );
+}
+
+/** The output: its mode, the preview's eye, a restore's download, and an approved document's versions. */
+function OutputGroup({ shown, mode, onMode, editing, restoring, versions, labelling }: PhaseGroupProps) {
+  if (!shown.output && versions === undefined && !labelling) return null;
+  return (
+    <>
+      <Group>
+        {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
+        {shown.output && <ModeSwitch mode={mode} onMode={onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />}
+        {editing && shown.output && <EyeButton editing={editing} mode={mode} />}
+        <RestoreDownload result={restoring.download} />
+        {versions && <VersionButtons versions={versions} />}
+        {editing && labelling && <ExportLabels editing={editing} />}
+      </Group>
+      <Divider />
+    </>
+  );
+}
+
 /**
  * The bar, ordered by the steps of the work, with a thin line between the groups: the project; add
- * documents; mark; make the file; restore; settings (docs/designs/pseudonyms-and-restore.md,
- * decision 52). The keyboard's order is the same.
+ * documents; Auto and marking; the output; restore; settings (docs/designs/pseudonyms-and-restore.md,
+ * decision 52). The keyboard's order is the same. It keeps to one line from 1280 pixels: the status,
+ * then the project's name, are cut short first.
  */
 export function TopBar(props: TopBarProps) {
-  const { labelling, saveState, history, editing, restoring, versions } = props;
-  // An approved document takes no marks, undo or run: those controls are not shown (owner, 25 December 2026).
-  const marking = editing?.phase !== "approved";
+  const { labelling, restoring, auto } = props;
+  const shown = shownIn(props.editing);
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5">
+    <header className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5 max-[1400px]:gap-x-2 ${labelling ? "" : "min-[1280px]:flex-nowrap"}`}>
       <Logo />
       {labelling && (
         <span className="rounded border border-accent/40 bg-accent-wash px-1.5 py-0.5 text-xs text-accent">Labelling</span>
       )}
-      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-ink-muted">
+      <nav aria-label="Breadcrumb" className="flex min-w-16 items-center gap-1.5 text-ink-muted">
         <a
           href="#projects"
           onClick={(event) => {
@@ -360,10 +436,7 @@ export function TopBar(props: TopBarProps) {
         <span aria-hidden="true">/</span>
         <ProjectName name={props.projectName} onRename={props.onRename} />
       </nav>
-      <span className={`flex items-center gap-1.5 ${saveState === "failed" ? "text-mark" : "text-ink-muted"}`}>
-        <span aria-hidden="true" className={`size-1.5 rounded-full ${saveState === "saved" ? "bg-pass" : saveState === "saving" ? "bg-field" : "bg-mark"}`} />
-        <span>{saveText[saveState]}</span>
-      </span>
+      <SaveStatus state={props.saveState} />
       {/* The status takes the bar's spare room and is cut short there, so a longer status moves no control. */}
       <p role="status" className="min-w-0 flex-1 truncate text-ink-muted">
         {props.status}
@@ -372,7 +445,7 @@ export function TopBar(props: TopBarProps) {
       <PickFiles
         label="Add documents"
         disabled={!props.canAdd}
-        className="grid size-8 cursor-pointer place-items-center rounded-md border border-rule hover:bg-paper-sunk has-disabled:cursor-not-allowed has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+        className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border border-rule hover:bg-paper-sunk has-disabled:cursor-not-allowed has-disabled:opacity-50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
         onFiles={props.onAdd}
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5]">
@@ -380,34 +453,16 @@ export function TopBar(props: TopBarProps) {
         </svg>
       </PickFiles>
       <Divider />
-      {marking && (
-        <>
-          <Group>
-            <AutoControls {...props.auto} />
-            {editing && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
-            {history && <HistoryButtons history={history} />}
-          </Group>
-          <Divider />
-        </>
-      )}
-      <Group>
-        {/* In a restore tab the switch is dimmed: its result is the same in both modes. */}
-        <ModeSwitch mode={props.mode} onMode={props.onMode} held={restoring.download !== undefined ? "dimmed" : editing?.cleaned.saving ? "saving" : undefined} />
-        {editing && <EyeButton editing={editing} mode={props.mode} />}
-        <RestoreDownload result={restoring.download} />
-        {versions && <VersionButtons versions={versions} />}
-        {editing && labelling && <ExportLabels editing={editing} />}
-      </Group>
-      <Divider />
+      <DownloadAnnouncement state={auto.model.state} source={auto.model.progress} />
+      <MarkingGroup {...props} shown={shown} />
+      <OutputGroup {...props} shown={shown} />
       <IconButton label="Restore" icon="restore" aria-haspopup="dialog" disabled={!restoring.can} onClick={restoring.onOpen} />
       <Divider />
       <SettingsPanel
         appearance={props.appearance}
         {...(props.onAppearance && { onAppearance: props.onAppearance })}
-        profile={props.auto.profile}
-        onSetProfile={props.auto.onSetProfile}
         auto={props.autoSettings}
-        model={props.auto.model}
+        model={auto.model}
         reading={props.reading}
       />
     </header>

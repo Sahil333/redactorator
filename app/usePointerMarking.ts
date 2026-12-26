@@ -2,7 +2,7 @@ import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import type { PageModel } from "../engine/model/document";
 import { pointBox, type Box } from "../engine/model/geometry";
 import type { MarkTarget } from "../engine/model/marks";
-import { asksToPick } from "./FindingRow";
+import { asksToPick } from "./ReviewRow";
 import { MIN_BOX_POINTS, type Tool } from "./marks";
 import { pointOnPage } from "./pageGeometry";
 import { crossOf, targetUnder, type CrossId, type PageTarget, type PageTargets, type Under } from "./pageTargets";

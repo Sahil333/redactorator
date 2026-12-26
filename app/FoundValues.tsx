@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
-import { boxStyle, findingPlaceId, findingRowId, findingTickId, showRowAtTop } from "./pageGeometry";
+import { boxStyle, findingPlaceId, rowId, rowTickId, showRowAtTop } from "./pageGeometry";
 import { foundOn, type CrossId, type FoundPlace } from "./pageTargets";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import type { OpenReview } from "./useFindings";
+import type { Review } from "./useReview";
 
 /** The open findings review as a page shows it. */
 export interface ReviewOnPage {
   readonly review: OpenReview;
   /** Whether an edge of the selected finding is being moved, which hides its cross until it settles (useEdgeMoving). */
   readonly moving: boolean;
-  /** Brings the findings to the front of the side panel, before a finding is selected or picked there. */
-  readonly onShown: () => void;
 }
 
 // A found value is outlined red in dashes, or blue while picked to merge; a place of it left
@@ -35,43 +34,29 @@ export function useFound(page: PageModel, text: PageText | undefined, shown: Rev
   return { found, crosses, point: setHovered };
 }
 
-/** Selects a found value at one of its places with its row drawn, whichever panel was in front and whether its group was folded. */
-function selectDrawn({ review, onShown }: ReviewOnPage, { finding, place }: FoundPlace) {
+/** Selects a found value at one of its places with its row drawn, whether its group was folded. */
+function selectDrawn({ review }: ReviewOnPage, { finding, place }: FoundPlace) {
   // Let go first, as a folded group opens only when the selected type changes to its own.
   flushSync(review.deselect);
-  flushSync(() => {
-    onShown();
-    review.show(finding.key, place);
-  });
+  flushSync(() => review.show(finding.key, place));
 }
 
-/**
- * Presses the cross of a found value, which unticks every place of it and lets go of it, so that no
- * edge handles are left; or the tick of an unticked place, which ticks them all while none is
- * ticked, else that place alone, as on the marks (useMarks.ts, `toggle`).
- */
-function toggle({ review }: ReviewOnPage, { finding, at, ticked }: FoundPlace) {
-  if (!ticked && finding.ticked) {
-    review.setPlaces(finding.key, [at], true);
-    return;
-  }
-  review.setTicked(finding.key, !ticked);
+/** Presses the cross of a found value's place, which lets go of the value, so that no edge handles are left; or the tick of an unticked one. */
+function toggle({ review }: ReviewOnPage, { finding, at, ticked }: FoundPlace, onToggle: Review["toggle"]) {
+  onToggle(finding.key, { found: at });
   if (ticked) review.deselect();
 }
 
-/** What a press on a found value does: on its cross or its tick, presses it; with Cmd or Ctrl (`picks`), picks it to merge at that place, or takes it out; otherwise selects it there, with its row at the top of the findings panel. */
-export function pressFound(shown: ReviewOnPage, value: FoundPlace, { cross, picks }: { readonly cross: boolean; readonly picks: boolean }) {
-  const { review, onShown } = shown;
+/** What a press on a found value does: on its cross or its tick, presses it; with Cmd or Ctrl (`picks`), picks it to merge at that place, or takes it out; otherwise selects it there, with its row at the top of the list. */
+export function pressFound(shown: ReviewOnPage, value: FoundPlace, { cross, picks }: { readonly cross: boolean; readonly picks: boolean }, onToggle: Review["toggle"]) {
+  const { review } = shown;
   const { key } = value.finding;
-  if (cross) toggle(shown, value);
-  else if (picks) {
-    // Drawn first, so that its live region is there to say the pick.
-    flushSync(onShown);
-    review.pick(key, value.place);
-  } else {
+  if (cross) toggle(shown, value, onToggle);
+  else if (picks) review.pick(key, value.place);
+  else {
     review.clearPicks();
     selectDrawn(shown, value);
-    showRowAtTop(findingRowId(key));
+    showRowAtTop(rowId(key));
   }
 }
 
@@ -81,6 +66,7 @@ interface FoundValueProps {
   readonly shown: ReviewOnPage;
   /** Whether its cross shows. */
   readonly crossed: boolean;
+  readonly onToggle: Review["toggle"];
 }
 
 /**
@@ -88,8 +74,8 @@ interface FoundValueProps {
  * kept in view, also when its page's text arrives only after a step through the places took the
  * pages there.
  */
-function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
-  const { review, onShown } = shown;
+function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) {
+  const { review } = shown;
   const { finding, place, ticked, boxes } = value;
   const firstRef = useRef<HTMLDivElement>(null);
   const current = review.selected?.key === finding.key && review.selectedPlace === place;
@@ -125,14 +111,11 @@ function FoundValue({ page, value, shown, crossed }: FoundValueProps) {
         onPress={(byKeyboard) => {
           if (byKeyboard) {
             selectDrawn(shown, value);
-            document.getElementById(findingTickId(finding.key))?.focus();
+            document.getElementById(rowTickId(finding.key))?.focus();
           }
-          toggle(shown, value);
+          toggle(shown, value, onToggle);
         }}
-        onFocus={() => {
-          onShown();
-          review.show(finding.key, place);
-        }}
+        onFocus={() => review.show(finding.key, place)}
       />
     </>
   );
@@ -144,6 +127,7 @@ interface FoundValuesProps {
   readonly shown: ReviewOnPage;
   /** The marks and found values whose cross shows. */
   readonly crosses: ReadonlySet<CrossId>;
+  readonly onToggle: Review["toggle"];
 }
 
 /**
@@ -152,10 +136,10 @@ interface FoundValuesProps {
  * last gone to is filled. They only draw: the page's surface takes the pointer for them
  * (usePointerMarking), and the keyboard reaches each cross by Tab.
  */
-export function FoundValues({ page, found, shown, crosses }: FoundValuesProps) {
+export function FoundValues({ page, found, shown, crosses, onToggle }: FoundValuesProps) {
   // Keyed by the place as found, whose number changes as other places leave the finding or come back.
   return found.map((value) => {
     const { finding, at } = value;
-    return <FoundValue key={`${finding.key}-${at.start}-${at.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} />;
+    return <FoundValue key={`${finding.key}-${at.start}-${at.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} onToggle={onToggle} />;
   });
 }

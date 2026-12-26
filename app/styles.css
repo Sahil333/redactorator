@@ -86,19 +86,24 @@
   background-color: #ffffff;
 }
 
-/* The patterns popover opens under its chip. Without anchor positioning the
-   popover keeps its default place, the middle of the window. */
+/* The card of what Auto looks for opens under its button, or below the phase band, 48 pixels high,
+   while the band holds Run Auto. Without anchor positioning it keeps its default place, the
+   middle of the window. */
 @supports (position-area: bottom) {
-  .patterns-anchor {
-    anchor-name: --patterns;
+  .choices-anchor {
+    anchor-name: --choices;
   }
 
-  .patterns-popover {
-    position-anchor: --patterns;
+  .choices-card {
+    position-anchor: --choices;
     position-area: bottom span-right;
     position-try-fallbacks: flip-inline;
     inset: auto;
     margin: 6px 0 0;
+  }
+
+  .choices-card.below-band {
+    margin-top: 66px;
   }
 }
 

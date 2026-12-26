@@ -46,14 +46,21 @@ function reviewDetail(document: ProjectDocument, { detection, proposals, toAppro
  * The three steps of the document (docs/designs/phased-workbench.md, section 2, and the owner's
  * band of 25 December 2026): Auto, current until a run, a skip or a first mark; In review, with a
  * draft; Approved, with a version and no draft. A first run shows on Auto, with its page. A draft
- * no run has touched says "Marked by hand" on its Auto step.
+ * no run has touched says "Marked by hand" on its Auto step, or "Auto skipped" while nothing is.
  */
 function stepsOf(document: ProjectDocument, facts: BandFacts): readonly [Step, Step, Step] {
   const phase = shownPhaseOf(document);
-  const firstRun = facts.detection?.run.state === "running" && neverApproved(document) && (document.draft?.runs.length ?? 0) === 0;
+  const firstRun = isFirstRun(document, facts.detection);
   const review: Step = firstRun || phase === "auto" ? { label: "In review", state: "later" } : phase === "review" ? { label: "In review", state: "current", detail: reviewDetail(document, facts) } : { label: "In review", state: "done" };
   return [autoStep(document, facts, firstRun), review, approvedStep(document, facts)];
 }
+
+/** Whether Auto runs on the document for the first time: the band shows it at Auto. The draft records each stage as it ends, so in a first run those before the one going. */
+const isFirstRun = (document: ProjectDocument, detection: DocumentDetection | undefined) =>
+  detection?.run.state === "running" && neverApproved(document) && (document.draft?.runs.length ?? 0) === detection.run.stages.indexOf(detection.run.stage);
+
+/** Whether the document is at Auto, a first run included: its list asks nothing yet, as what Auto finds answers many of the gate's questions. */
+export const isAtAuto = (document: ProjectDocument, detection: DocumentDetection | undefined) => shownPhaseOf(document) === "auto" || isFirstRun(document, detection);
 
 /** Whether the document has no version and its draft is a first one. */
 const neverApproved = (document: ProjectDocument) => document.versions.length === 0 && document.draft?.from === undefined;
@@ -62,12 +69,15 @@ const neverApproved = (document: ProjectDocument) => document.versions.length ==
 const autoRan = (document: ProjectDocument, { detection }: BandFacts) =>
   (document.draft?.runs.length ?? 0) > 0 || !neverApproved(document) || findingsOf(detection) > 0 || Object.keys(detection?.notices ?? {}).length > 0;
 
-/** The Auto step: a first run with its page, not run yet, done, or skipped for marks made by hand. */
+/** Whether a place of the document was marked by hand. */
+const hasHandMark = ({ marks, visible }: ProjectDocument) => [...marks, ...visible].some(({ source }) => source !== "project");
+
+/** The Auto step: a first run with its page, not run yet, done, or skipped, by Skip or for marks made by hand. */
 function autoStep(document: ProjectDocument, facts: BandFacts, firstRun: boolean): Step {
   const run = facts.detection?.run;
   if (firstRun && run?.state === "running") return { label: "Auto", state: "current", detail: `Page ${run.page} of ${run.pages}` };
   if (shownPhaseOf(document) === "auto") return { label: "Auto", state: "current", detail: "Not run yet" };
-  return autoRan(document, facts) ? { label: "Auto", state: "done" } : { label: "Marked by hand", state: "skipped" };
+  return autoRan(document, facts) ? { label: "Auto", state: "done" } : { label: hasHandMark(document) ? "Marked by hand" : "Auto skipped", state: "skipped" };
 }
 
 /** The Approved step: current with a version and no draft, saying how many values wait to be checked, or the version. */
@@ -152,8 +162,8 @@ function usePhaseSaid(file: string, current: Step | undefined): string {
 }
 
 /**
- * The band under the top bar: the open document's name, its three steps in one line, and at its
- * end the phase's main button with what goes beside it (`children`). The steps are not buttons;
+ * The band under the top bar: the open document's name, its three steps in one line, and right
+ * after them the phase's main button with what goes beside it (`children`). The steps are not buttons;
  * each change of the current step is announced.
  */
 export function PhaseBand({ document, facts, children }: { readonly document: ProjectDocument; readonly facts: BandFacts; readonly children: ReactNode }) {
@@ -161,11 +171,11 @@ export function PhaseBand({ document, facts, children }: { readonly document: Pr
   const current = steps.find(({ state }) => state === "current");
   const said = usePhaseSaid(document.file, current);
   return (
-    <div role="region" aria-label="Phase" data-tour="phase" className="flex h-12 items-center gap-4 border-b border-rule bg-paper-raised px-4">
-      <span title={document.file} className="w-48 min-w-0 shrink truncate font-semibold">
+    <div role="region" aria-label="Phase" data-tour="phase" className="flex h-12 items-center gap-6 border-b border-rule bg-paper-raised px-4">
+      <span title={document.file} className="min-w-0 flex-1 truncate font-semibold">
         {document.file}
       </span>
-      <ol aria-label={`Phase of ${document.file}`} className="flex min-w-0 flex-1 items-center justify-center gap-2.5 text-sm">
+      <ol aria-label={`Phase of ${document.file}`} className="flex min-w-130 flex-none items-center justify-end gap-2.5 text-sm whitespace-nowrap">
         {steps.map((step, index) => (
           <li key={step.label} aria-current={step.state === "current" ? "step" : undefined} className="flex min-w-0 items-center gap-2.5">
             {index > 0 && <StepLine reached={step.state === "done" || step.state === "current"} />}
@@ -181,7 +191,7 @@ export function PhaseBand({ document, facts, children }: { readonly document: Pr
           </li>
         ))}
       </ol>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
+      <div className="flex min-w-max flex-1 items-center gap-2">{children}</div>
       <p aria-live="polite" data-phase-said="" className="sr-only">
         {said}
       </p>

@@ -77,10 +77,10 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
 
 /**
  * One item of a menu; `icon` is the path of a 20-unit icon drawn before its label, `detail` lines
- * under it, `why` the reason it is off, when it is, shown and described, and `name` its name for a
+ * under it, `why` the reason it is off, when it is, shown and described, `hint` its description else, and `name` its name for a
  * screen reader when the label alone says too little.
  */
-export function MenuItem({ label, icon, detail, why, name, onSelect }: { readonly label: string; readonly icon?: string; readonly detail?: readonly string[]; readonly why?: string | undefined; readonly name?: string; readonly onSelect: () => void }) {
+export function MenuItem({ label, icon, detail, why, hint, name, onSelect }: { readonly label: string; readonly icon?: string; readonly detail?: readonly string[]; readonly why?: string | undefined; readonly hint?: string | undefined; readonly name?: string; readonly onSelect: () => void }) {
   const lines = [...(detail ?? []), ...(why === undefined ? [] : [why])];
   return (
     <button
@@ -88,7 +88,7 @@ export function MenuItem({ label, icon, detail, why, name, onSelect }: { readonl
       role="menuitem"
       aria-label={name}
       disabled={why !== undefined}
-      aria-description={why}
+      aria-description={why ?? hint}
       // Focus follows the pointer, so only one item is ever highlighted, and the keys go on from it.
       onPointerEnter={(event) => event.currentTarget.focus()}
       onClick={onSelect}
