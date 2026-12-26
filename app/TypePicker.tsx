@@ -283,3 +283,12 @@ function TypeOption({ id, label, active, onPick }: TypeOptionProps) {
     </div>
   );
 }
+
+/** The picker under a row of a panel, at its right, to change the row's type. */
+export function RowTypePicker(props: Pick<TypePickerProps, "label" | "options" | "initial" | "onPick" | "onCancel">) {
+  return (
+    <div className="absolute top-full right-4 z-10">
+      <TypePicker {...props} />
+    </div>
+  );
+}

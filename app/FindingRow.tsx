@@ -6,7 +6,7 @@ import { numberedPlaces } from "./foundPlaces";
 import { PageLink } from "./PageLink";
 import { findingRowId, findingTickId } from "./pageGeometry";
 import { TickBox } from "./TickBox";
-import { TypePicker } from "./TypePicker";
+import { RowTypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
 
 /** Why a finding was found, in the design's words; nothing for a model's finding that is no strong match, whose section names the model. `name` is the finding's identifier's name. */
@@ -88,6 +88,38 @@ function CandidatePicker({ id, finding, pickedByPointer, onChoose, onAnother }: 
       ))}
       <option value={another}>Another type…</option>
     </select>
+  );
+}
+
+/** Whether Auto mode found several types for it, which it then offers in a picker of their own. */
+const hasCandidates = ({ candidates }: Finding) => candidates.length > 1;
+
+/** The finding's type before its places: a picker of its candidates, or its name. */
+function FindingType({ id, finding, ...picker }: CandidatePickerProps) {
+  const name = markTypeLabel(finding.type);
+  return (
+    <>
+      {hasCandidates(finding) ? (
+        <CandidatePicker id={id} finding={finding} {...picker} />
+      ) : (
+        <span id={id} title={name} className="min-w-0 truncate">
+          {name}
+        </span>
+      )}
+      <span aria-hidden="true">·{" "}</span>
+    </>
+  );
+}
+
+/** Why the finding was found, and where its edges were moved. */
+function FindingNotes({ finding }: { readonly finding: Finding }) {
+  const reasons = reasonsText(finding, markTypeLabel(finding.type));
+  const moved = movedText(finding);
+  return (
+    <>
+      {reasons !== undefined && <p className="text-xs text-ink-muted">{reasons}</p>}
+      {moved !== undefined && <p className="text-xs text-warn">{moved}</p>}
+    </>
   );
 }
 
@@ -204,10 +236,6 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
   const [picking, setPicking] = useState(false);
   const selected = selectedPlace !== undefined;
   const rowRef = useKeptInView<HTMLLIElement>(selected);
-  const name = markTypeLabel(finding.type);
-  const moved = movedText(finding);
-  const reasons = reasonsText(finding, name);
-  const several = finding.candidates.length > 1;
   return (
     // Tests read the value, its type and its places here, as the pack tests compare them with a truth file.
     <li
@@ -232,7 +260,7 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
           <div className="min-w-0 flex-1">
             <FindingTitle id={textId} finding={finding} selected={selected} picked={picked} onSelect={onSelect} onPick={onPick} />
           </div>
-          {!several && <PencilButton finding={finding} onPress={() => setPicking(true)} />}
+          {!hasCandidates(finding) && <PencilButton finding={finding} onPress={() => setPicking(true)} />}
         </div>
         <FindingPlaces
           finding={finding}
@@ -242,35 +270,23 @@ export function FindingRow({ finding, typeOptions, selectedPlace, pickedByPointe
           texts={texts}
           onNeedText={onNeedText}
           type={
-            <>
-              {several ? (
-                <CandidatePicker id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />
-              ) : (
-                <span id={nameId} title={name} className="min-w-0 truncate">
-                  {name}
-                </span>
-              )}
-              <span aria-hidden="true">·{" "}</span>
-            </>
+            <FindingType id={nameId} finding={finding} pickedByPointer={pickedByPointer} onChoose={onChoose} onAnother={() => setPicking(true)} />
           }
         >
-          {reasons !== undefined && <p className="text-xs text-ink-muted">{reasons}</p>}
-          {moved !== undefined && <p className="text-xs text-warn">{moved}</p>}
+          <FindingNotes finding={finding} />
         </FindingPlaces>
       </div>
       {picking && (
-        <div className="absolute top-full right-4 z-10">
-          <TypePicker
-            label={`Type for ${finding.text}`}
-            options={typeOptions}
-            initial={finding.type}
-            onPick={(type) => {
-              setPicking(false);
-              onChoose(type.id, false);
-            }}
-            onCancel={() => setPicking(false)}
-          />
-        </div>
+        <RowTypePicker
+          label={`Type for ${finding.text}`}
+          options={typeOptions}
+          initial={finding.type}
+          onPick={(type) => {
+            setPicking(false);
+            onChoose(type.id, false);
+          }}
+          onCancel={() => setPicking(false)}
+        />
       )}
     </li>
   );

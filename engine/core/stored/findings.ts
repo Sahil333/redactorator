@@ -58,7 +58,7 @@ export async function readParsed<T>(store: Store, path: string, parse: (text: st
 }
 
 /** The hits file of `document` in `readerFolder`, when this build can read it. */
-export const readHits = (store: Store, readerFolder: string, document: DocumentId, format: FindingsFormat = "4"): Promise<StoredHits | undefined> =>
+const readHits = (store: Store, readerFolder: string, document: DocumentId, format: FindingsFormat = "4"): Promise<StoredHits | undefined> =>
   readParsed(store, findingsFiles(readerFolder, document, format).hits, parseHits);
 
 export async function readFindings(store: Store, readerFolder: string, document: DocumentId): Promise<StoredFindings> {
