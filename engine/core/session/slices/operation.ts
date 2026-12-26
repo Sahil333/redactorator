@@ -16,7 +16,7 @@ const changesRecord = new Set<SessionChange["type"]>([
   "markAdded",
   "markSpread",
   "markRetyped",
-  "markMoved",
+  "rowsShaped",
   "markRemoved",
   "placesHidden",
   "reachSet",

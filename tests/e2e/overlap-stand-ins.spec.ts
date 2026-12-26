@@ -146,8 +146,11 @@ test("case I: a value marked only inside a stretch gets no stand-in of its own",
 
 test("a stretch a removal covers whole gets no stand-in in the file, and keeps the record it was given", async ({ page }) => {
   const fixture = "fixtures/pseudonym-under-box.pdf";
-  const name: PointBox = [112.7, 79.1, 221.4, 95.6];
-  const output = await pseudonymised(page, fixture, [[name, "Person"], [name, "Redacted"]]);
+  await openApp(page);
+  await openPdf(page, fixturePath(fixture));
+  await markText(page, 1, [112.7, 79.1, 221.4, 95.6], "Person");
+  await drawBox(page, 1, [111, 77, 223, 98], "Redacted");
+  const output = await downloadIn(page, "Pseudonymise");
   await judge(fixturePath(fixture), output, [{ check: "absent", values: ["Cornelius Abernathy", "PERSON_1"] }, { check: "covered", word: "Cornelius Abernathy" }, { check: "positions", words: ["Cornelius Abernathy"] }]);
   expect(await given(page)).toEqual([["PERSON_1", "Cornelius Abernathy"]]);
 });

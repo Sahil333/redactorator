@@ -1,9 +1,8 @@
 import { stages, type RunRecord, type Stage } from "../../../model/detection";
-import type { MarkSource } from "../../../model/marks";
-import type { MarkType } from "../../../model/markTypes";
 import type { DocumentId } from "../../../model/project";
+import type { FoundRow } from "../../../model/rowEdges";
 import { stageSources } from "../../../model/settle";
-import { agreed, type Finding, type FindingChange, type Hit } from "../../../model/findings";
+import { agreed, everyPlace, type Finding, type FindingChange, type Hit } from "../../../model/findings";
 import type { PageText } from "../../../model/document";
 import type { PageIndex } from "../../../model/geometry";
 import type { PageChars } from "../../../model/edges";
@@ -68,21 +67,18 @@ export function agreedReviews(reviews: OpenReviews): OpenReviews {
   return made;
 }
 
-/** The values the open reviews of a document have rows of, as found and as their places read with their edges moved: what found each, and its type. */
-export const foundRows = (reviews: OpenReviews | undefined): ReadonlyMap<string, FoundRow> =>
-  new Map(
+/** The values the open reviews of a document have rows of. */
+export const foundRows = (reviews: OpenReviews | undefined): ReadonlyMap<string, FoundRow> => {
+  const shown = reviews && agreedReviews(reviews);
+  return new Map(
     stages.flatMap((stage) =>
-      (reviews?.[stage]?.findings ?? []).flatMap(({ key, type, reads, moreSpans }) =>
-        [...reads, ...moreSpans.map((span) => span.key), key].map((value): [string, FoundRow] => [value, { source: stageSources[stage], type }]),
-      ),
+      (shown?.[stage]?.findings ?? []).map((finding): [string, FoundRow] => [
+        finding.key,
+        { source: stageSources[stage], type: finding.type, reach: finding.reach ?? "every", places: everyPlace(finding) },
+      ]),
     ),
   );
-
-/** What found a value with an open finding, and the type its row has. */
-export interface FoundRow {
-  readonly source: MarkSource;
-  readonly type: MarkType;
-}
+};
 
 /** `part` with `stage`'s review of `document` replaced by `open`, or ended when it is undefined. */
 function withReview(part: FindingsPart, document: DocumentId, stage: Stage, open: OpenFindings | undefined): FindingsPart {

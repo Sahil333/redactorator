@@ -1,4 +1,4 @@
-import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice } from "../../api/state";
+import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice, ShapeStep } from "../../api/state";
 import type { CheckReport } from "../../model/check";
 import type { ModelRunRecord, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
@@ -7,19 +7,20 @@ import type { Finding, FindingChange, Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
 import type { Owned } from "../../model/resolver";
 import type { Mark } from "../../model/marks";
+import type { Rows } from "../../model/merges";
 import type { RowReach } from "../../model/places";
 import type { MarkType } from "../../model/markTypes";
 import type { Settled } from "../../model/settle";
-import type { AutoChoices, DocumentId, DraftStart, HeldFile, HiddenValue, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
-import type { ProposalAnswer, Standing } from "../../model/proposals";
+import type { AutoChoices, DocumentId, DraftStart, HeldFile, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
+import type { Proposal, ProposalAnswer, Standing } from "../../model/proposals";
 import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 import type { PagesNotRead } from "../stored/ocr";
 import type { SearchedText } from "./slices/findings";
 
-/** What the user changes in a document, and undo and redo take back: its marks, its visible places and its kept-visible keys. */
-export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown">;
+/** What the user changes in a document, and undo and redo take back: its marks, its visible places, its kept-visible keys and its merges. */
+export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown" | "merges">;
 
 /**
  * What the user changed in a document's open findings reviews, by stage, which undo and redo in
@@ -54,29 +55,36 @@ export type SessionChange =
   | { readonly type: "markAdded"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly replaces: readonly Mark["id"][]; readonly reach: RowReach }
   /** The places `places`, mark ids of `marks` or `visible`, hidden or left visible: one step of undo (rule 6). `isAll`: with every row of the list. */
   | { readonly type: "placesHidden"; readonly document: DocumentId; readonly places: readonly Mark["id"][]; readonly hidden: boolean; readonly isAll?: true }
-  /** The row of `key`, an item key, reaching every place, every place ticked, or only here, no tick changed: one step of undo (rules 3 and 5). */
-  | { readonly type: "reachSet"; readonly document: DocumentId; readonly key: string; readonly reach: RowReach }
+  /** The row of the values `keys`, item keys, reaching every place, every place ticked, or only here, no tick changed: one step of undo (rules 3 and 5). */
+  | { readonly type: "reachSet"; readonly document: DocumentId; readonly keys: readonly string[]; readonly reach: RowReach }
   /** New marks spread to the other places of their values in their document, in every step of its undo and redo that holds them (docs/designs/spread-in-document.md). */
   | ({ readonly type: "markSpread" } & SpreadHere)
   /** New marks stand, but the other places of their values in their document could not be found, so none is marked. */
   | { readonly type: "spreadFailed" }
-  /** Retypes every mark of the item `markId` belongs to, since a value has one type. */
-  | { readonly type: "markRetyped"; readonly document: DocumentId; readonly markId: number; readonly markType: MarkType }
+  /** Retypes every place of the values `keys`, those of one row, since a row has one type. */
+  | { readonly type: "markRetyped"; readonly document: DocumentId; readonly keys: readonly string[]; readonly markType: MarkType }
   /**
-   * The edges of the mark `mark` moved, which leaves the document's places as `marks` and
-   * `visible`: one step of undo, or with `join` a part of the newest step made with that same
-   * token. `text` and `key`: the value it had before the step.
+   * An edge moved, or a merge made or taken apart, which leaves the document's places and merges as
+   * `rows` (docs/designs/phased-workbench.md, section 5): one step of undo, `step`, or with `join` a part of the newest step made with
+   * that same token. With no
+   * `step`, the rows an earlier build's review had reshaped, settled as it opens: no step.
    */
-  | { readonly type: "markMoved"; readonly document: DocumentId; readonly mark: Mark["id"]; readonly marks: readonly Mark[]; readonly visible: readonly Mark[]; readonly text: string; readonly key: string; readonly join?: string }
-  /** Removes every place of the item `markId` belongs to, hidden and left visible: its row goes (rule 7). `markId` is of `marks` or `visible`. */
-  | { readonly type: "markRemoved"; readonly document: DocumentId; readonly markId: number }
+  | {
+      readonly type: "rowsShaped";
+      readonly document: DocumentId;
+      readonly rows: Rows & Pick<ProjectDocument, "shown" | "rejected">;
+      readonly step?: ShapeStep;
+      readonly join?: string;
+    }
+  /** Removes every place of the values `keys`, hidden and left visible: their row goes (rule 7), and its merge. */
+  | { readonly type: "markRemoved"; readonly document: DocumentId; readonly keys: readonly string[] }
   /**
-   * The user answered proposals of `keys` (docs/designs/phased-workbench.md, section 9): "hide"
-   * adds `marks`, one at every place of each value, those left visible before included; "keep"
-   * adds `marks` as visible places, of the values that have a row here, and keeps every other
+   * The user answered the proposals `answered` (docs/designs/phased-workbench.md, section 9): "hide"
+   * adds `marks`, one at every place of each value, those left visible before included, and makes the
+   * values another document merged one row here too; "keep" adds `marks` as visible places, of the values that have a row here, and keeps every other
    * value visible by its key, with no row.
    */
-  | { readonly type: "proposalsAnswered"; readonly document: DocumentId; readonly keys: readonly string[]; readonly answer: ProposalAnswer; readonly marks: readonly Mark[] }
+  | { readonly type: "proposalsAnswered"; readonly document: DocumentId; readonly answered: readonly Proposal[]; readonly answer: ProposalAnswer; readonly marks: readonly Mark[] }
   /** Where the project's hidden values stand in `documents` is being found. */
   | { readonly type: "proposalsSearching"; readonly documents: readonly DocumentId[] }
   /** Where they stand in each document `found` names. */
@@ -105,7 +113,7 @@ export type SessionChange =
    * `version` and no draft, and the plan's hidden values, applied to the record as it is
    * (`withVersion`). Its findings reviews end.
    */
-  | { readonly type: "approved"; readonly document: DocumentId; readonly from: Project; readonly planned: ProjectDocument; readonly hidden: readonly HiddenValue[]; readonly version: Version }
+  | { readonly type: "approved"; readonly document: DocumentId; readonly from: Project; readonly planned: ProjectDocument; readonly hidden: Pick<Project, "hidden" | "merged">; readonly version: Version }
   /** Nothing was approved: the readings could not be had or searched, or the record changed since the plan. */
   | { readonly type: "approvalFailed" }
   | { readonly type: "approvalCancelled" }

@@ -138,6 +138,12 @@ export function cutOf(key: string): Cut | undefined {
   return key.endsWith(CUT) ? "end" : undefined;
 }
 
+/** `key` without the cut ends written in it. */
+export function plainKey(key: string): string {
+  const cut = cutOf(key);
+  return key.slice(cut === "start" || cut === "both" ? CUT.length : 0, cut === "end" || cut === "both" ? -CUT.length : undefined);
+}
+
 /** Which ends of the value from `start` on one page's characters to `end` on the same page's or another's lie inside a word. */
 export function cutAt(first: readonly string[], start: number, last: readonly string[], end: number): Cut | undefined {
   const from = first[start];
@@ -181,7 +187,7 @@ function placesOf(view: TextView, cuttable: string, wholeWords: boolean): Span[]
   const { text } = view;
   const places: Span[] = [];
   const cut = cutOf(cuttable);
-  const key = cuttable.slice(cut === "start" || cut === "both" ? CUT.length : 0, cut === "end" || cut === "both" ? -CUT.length : undefined);
+  const key = plainKey(cuttable);
   // A key's end that is a bracket is no part of a word, so nothing next to it can make the match one.
   const startsWord = wholeWords && cut !== "start" && cut !== "both" && isWordUnit([...key][0]);
   const endsWord = wholeWords && cut !== "end" && cut !== "both" && isWordUnit([...key].at(-1));

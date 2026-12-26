@@ -4,6 +4,7 @@ import type { PageIndex } from "./geometry";
 import type { Appearance, ImageFormat, Mode, RemovalKind } from "./document";
 import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
+import type { Merge } from "./merges";
 import type { MarkType } from "./markTypes";
 import type { KindId } from "./modelSpec";
 
@@ -42,7 +43,7 @@ export function shownPhaseOf(document: Pick<ProjectDocument, "draft" | "versions
 }
 
 /** What a first draft begins with: nothing, since no version came before it. */
-export const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
+export const emptyStart: DraftStart = { marks: [], visible: [], shown: [], merges: [] };
 
 /**
  * `document` with a draft: a first draft, with an empty start, when it has no version; otherwise a
@@ -51,7 +52,7 @@ export const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
 export function withDraft(document: ProjectDocument): ProjectDocument {
   if (document.draft !== undefined) return document;
   const last = document.versions.at(-1);
-  const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown }, runs: [] };
+  const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown, merges: document.merges }, runs: [] };
   return { ...document, draft };
 }
 
@@ -75,12 +76,8 @@ export interface Run {
   readonly notSearched: readonly PageIndex[];
 }
 
-/** What a draft began with: the marks, visible places and kept-visible keys Discard goes back to. */
-export interface DraftStart {
-  readonly marks: readonly Mark[];
-  readonly visible: readonly Mark[];
-  readonly shown: readonly string[];
-}
+/** What a draft began with: the marks, visible places, kept-visible keys and merges Discard goes back to. */
+export type DraftStart = Pick<ProjectDocument, "marks" | "visible" | "shown" | "merges">;
 
 /**
  * What is being reviewed and not yet approved (docs/designs/phased-workbench.md, section 1): the
@@ -133,6 +130,8 @@ export interface ProjectDocument {
   readonly marks: readonly Mark[];
   /** The places the user left readable, each kept as a mark is. They are never written. */
   readonly visible: readonly Mark[];
+  /** The values merged as "only the values", each a row of several (docs/designs/phased-workbench.md, section 5). */
+  readonly merges: readonly Merge[];
   /** Present while the document is in review. */
   readonly draft?: Draft;
   /** Its approvals, oldest first. */
@@ -183,6 +182,17 @@ export interface HiddenValue {
   readonly image?: ImageAnchor;
 }
 
+/**
+ * Values merged into one where they are hidden, each of them a hidden value too: the documents asked
+ * about any are asked once, about all (docs/designs/phased-workbench.md, section 5). `hiddenBy` is as
+ * a hidden value's.
+ */
+export interface HiddenMerge {
+  readonly values: readonly { readonly key: string; readonly text: string }[];
+  readonly type: MarkType;
+  readonly hiddenBy: readonly DocumentId[];
+}
+
 /** A project's name as typed, without spaces at either end; undefined when nothing is left. Both renames take this rule. */
 export function projectName(typed: string): string | undefined {
   const name = typed.trim();
@@ -205,6 +215,8 @@ export interface Project {
   /** Read only through `joined`, `pending` and `everyDocument`, which a unit test holds every other file to (T3). */
   readonly documents: readonly ProjectDocument[];
   readonly hidden: readonly HiddenValue[];
+  /** The hidden values that are one value where they are hidden, the merge approved last at the end. */
+  readonly merged: readonly HiddenMerge[];
   /** The project's own choice of patterns; absent, the user's for all projects holds (`choicesOf`). */
   readonly profile?: Profile;
   /** The project's own choice for the model, saved with its patterns; absent, the user's holds, as in a project from before that choice. */
@@ -263,14 +275,16 @@ export function withoutDocument(project: Project, held: HeldFile): Project {
  */
 export function withDocuments(project: Project, added: readonly ProjectDocument[]): Project {
   const ids = new Set(added.map(({ id }) => id));
-  const hidden = project.hidden.map((value) => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value));
+  const without = <T extends { readonly hiddenBy: readonly DocumentId[] }>(value: T): T => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value);
+  const hidden = project.hidden.map(without);
+  const merged = project.merged.map(without);
   // A file added again takes the number of its last version with its old id (docs/designs/phased-workbench.md, section 8).
   const handed = new Map((project.held ?? []).flatMap(({ id, lastVersion }) => (lastVersion === undefined ? [] : [[id, lastVersion] as const])));
   const joining = added.map((document) => {
     const lastVersion = handed.get(document.id);
     return lastVersion === undefined ? document : { ...document, lastVersion };
   });
-  return withHeld({ ...project, documents: [...project.documents, ...joining], hidden }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
+  return withHeld({ ...project, documents: [...project.documents, ...joining], hidden, merged }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
 }
 
 export const autoRuns = ["patterns", "patterns-and-model"] as const;
@@ -320,6 +334,6 @@ export function choicesOf(project: Pick<Project, "profile" | "model"> | undefine
  * Whether a document other than `document` hides the value, or its list is empty, as an earlier
  * build can leave it; false when `document` alone hides it, so it is not proposed there.
  */
-export function hiddenElsewhere(value: HiddenValue, document: DocumentId): boolean {
+export function hiddenElsewhere(value: Pick<HiddenValue, "hiddenBy">, document: DocumentId): boolean {
   return value.hiddenBy.length === 0 || value.hiddenBy.some((id) => id !== document);
 }

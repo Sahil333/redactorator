@@ -20,6 +20,10 @@ function editText(step: EditStep): string {
       return `type of ${what}`;
     case "edges":
       return `edges of ${what}`;
+    case "merged":
+      return `merge of ${what}`;
+    case "split":
+      return `split of ${what}`;
     case "ticked":
       return `tick ${what}`;
     case "unticked":
@@ -51,14 +55,10 @@ function reviewText(step: ReviewStep): string {
       return step.places > 1 ? `untick ${plural(step.places, "place")} of ${step.text}` : `untick a place of ${step.text}`;
     case "type":
       return `type of ${step.text}`;
-    case "edges":
-      return `edges of ${step.text}`;
     case "removed":
       return `remove ${step.text}`;
     case "reach":
       return reachText(step.reach, step.text);
-    case "merged":
-      return `merge of ${step.text}`;
     case "allTicked":
       return "tick all";
     case "allUnticked":
@@ -88,19 +88,12 @@ interface Shows {
 /**
  * Selects the row an undone or redone step changed at its first place, as a click on the page
  * does: its group opens, it comes into view and so does the place on the pages. A step of every
- * row selects none, and neither does one that took the row away. An undone merge selects its first
- * part, and a redone one the merged row, each of which may be a row only once the step has landed.
+ * row selects none, and neither does one that took the row away.
  */
 function showReviewStep(step: ReviewStep, direction: "undo" | "redo", { review, select }: Shows) {
   if (!("key" in step) || review === undefined) return;
-  review.clearPicks();
   if (step.change === "removed" && direction === "redo") {
     select(undefined);
-    return;
-  }
-  // A merge changes its rows' places, which the review before the step does not know: the place selected brings itself into view.
-  if (step.change === "merged") {
-    review.show(direction === "undo" ? step.first : step.key, 0);
     return;
   }
   review.show(step.key, 0);
@@ -114,12 +107,13 @@ function showReviewStep(step: ReviewStep, direction: "undo" | "redo", { review, 
  * none if the step took it away or changed every row. Call it before the pages are drawn again: a mark taken away is
  * still on its page until then, and one brought back is only after.
  */
-function showEditStep({ change, mark }: EditStep, direction: "undo" | "redo", { select }: Shows) {
+function showEditStep({ change, mark, key }: EditStep, direction: "undo" | "redo", { select }: Shows) {
   if (change === "allTicked" || change === "allUnticked") return;
   // A place ticked or unticked, or a row's reach, leaves the row listed.
   const gone = (change === "marked" && direction === "undo") || (change === "removed" && direction === "redo");
   if (gone) select(undefined);
-  else flushSync(() => select(mark));
+  // A step that shaped a row Auto found gives its places back to it: then that row is selected.
+  else flushSync(() => select(mark, undefined, key));
   showMark(mark);
 }
 

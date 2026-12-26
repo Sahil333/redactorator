@@ -2,17 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import { boxStyle, findingPlaceId, rowId, rowTickId, showRowAtTop } from "./pageGeometry";
+import { foundPlaceId } from "./foundPlaces";
 import { foundOn, type CrossId, type FoundPlace } from "./pageTargets";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import { TypeTag } from "./TypeTag";
 import type { OpenReview } from "./useFindings";
-import type { Review } from "./useReview";
+import type { PageFocus, Review } from "./useReview";
 
 /** The open findings review as a page shows it. */
 export interface ReviewOnPage {
   readonly review: OpenReview;
-  /** Whether an edge of the selected finding is being moved, which hides its cross until it settles (useEdgeMoving). */
+  /** Whether an edge of the selected finding is being moved, or values are picked to merge, which hides its cross. */
   readonly moving: boolean;
+  /** The places picked to merge. */
+  readonly picked: PageFocus["merging"]["picked"];
+  readonly rowOf: Review["rowOf"];
 }
 
 // A found value is outlined red in dashes, or blue while picked to merge; a place of it left
@@ -43,22 +47,19 @@ function selectDrawn({ review }: ReviewOnPage, { finding, place }: FoundPlace) {
 }
 
 /** Presses the cross of a found value's place, which lets go of the value, so that no edge handles are left; or the tick of an unticked one. */
-function toggle({ review }: ReviewOnPage, { finding, at, ticked }: FoundPlace, onToggle: Review["toggle"]) {
-  onToggle(finding.key, { found: at });
+function toggle({ review }: ReviewOnPage, { at, ticked }: FoundPlace, onToggle: Review["toggle"]) {
+  onToggle(foundPlaceId(at));
   if (ticked) review.deselect();
 }
 
-/** What a press on a found value does: on its cross or its tick, presses it; with Cmd or Ctrl (`picks`), picks it to merge at that place, or takes it out; otherwise selects it there, with its row at the top of the list. */
-export function pressFound(shown: ReviewOnPage, value: FoundPlace, { cross, picks }: { readonly cross: boolean; readonly picks: boolean }, onToggle: Review["toggle"]) {
-  const { review } = shown;
-  const { key } = value.finding;
-  if (cross) toggle(shown, value, onToggle);
-  else if (picks) review.pick(key, value.place);
-  else {
-    review.clearPicks();
-    selectDrawn(shown, value);
-    showRowAtTop(rowId(key));
+/** What a press on a found value does: on its cross or its tick, presses it; otherwise selects it there, with its row at the top of the list. */
+export function pressFound(shown: ReviewOnPage, value: FoundPlace, cross: boolean, onToggle: Review["toggle"]) {
+  if (cross) {
+    toggle(shown, value, onToggle);
+    return;
   }
+  selectDrawn(shown, value);
+  showRowAtTop(rowId(shown.rowOf(value.finding.key)));
 }
 
 interface FoundValueProps {
@@ -86,7 +87,7 @@ function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) 
   }, [isGoneTo]);
   const [first] = boxes;
   if (first === undefined) return null;
-  const picked = review.picks.some((pick) => pick.key === finding.key && pick.place === place);
+  const picked = shown.picked.has(foundPlaceId(value.at));
   const colour = colours[picked ? "picked" : ticked ? "found" : "unticked"];
   return (
     <>
@@ -114,7 +115,7 @@ function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) 
         onPress={(byKeyboard) => {
           if (byKeyboard) {
             selectDrawn(shown, value);
-            document.getElementById(rowTickId(finding.key))?.focus();
+            document.getElementById(rowTickId(shown.rowOf(finding.key)))?.focus();
           }
           toggle(shown, value, onToggle);
         }}

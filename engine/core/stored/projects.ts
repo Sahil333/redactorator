@@ -269,7 +269,7 @@ async function withFindingsSettled(
   const pages = textsByPage(texts);
   const isLost = ({ target }: Mark) => target.kind === "text" && lostPieces(target, pages).length > 0;
   const lost = new Set([...document.marks, ...document.visible].filter(isLost).map(({ id }) => id));
-  const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, shown: document.shown, rejected: document.rejected, lost, asked: askedHere(project, document) });
+  const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, merges: document.merges, shown: document.shown, rejected: document.rejected, lost, asked: askedHere(project, document) });
   for (const stage of settled.unreadable) await dropped(stage, "text-changed");
   const settles = new Set(open.map(({ stage }) => stage));
   const isCutOff = typeof modelHits === "object" && modelHits.ended === undefined;
@@ -409,6 +409,7 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
         pages: reading.texts.length,
         marks: [],
         visible: [],
+        merges: [],
         versions: [],
         shown: [],
         removedSeen: [],
@@ -480,7 +481,7 @@ export function createProject(
 ): Promise<{ readonly stored?: StoredProject; readonly refused: readonly Refusal[] }> {
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (folder) => {
-    const project: Project = { id, name, created: new Date().toISOString(), archived: false, documents: [], hidden: [] };
+    const project: Project = { id, name, created: new Date().toISOString(), archived: false, documents: [], hidden: [], merged: [] };
     const { documents, refused } = await writeOriginals(store, { folder, project }, added, tag, keep);
     if (documents.length === 0) {
       await store.remove(folder);

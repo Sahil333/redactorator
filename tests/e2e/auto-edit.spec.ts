@@ -1,10 +1,11 @@
-// A finding's type can be another of its candidates, or any type, and its edges can be moved: each
-// move applies at every place where the text it moves over is next to that edge. Rows never join,
-// and every change is stored (docs/designs/auto-mode.md, slice R3; docs/designs/auto-mode-polish.md,
-// piece 1). The downloads are judged by the outside checker.
+// A finding's type can be another of its candidates, or any type, and its edges can be moved: at
+// every place that can read as the new text. The row splits and joins so that each row says what it
+// hides, and every change is stored (docs/designs/auto-mode.md, slice R3;
+// docs/designs/phased-workbench.md, section 5). The downloads are judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, approve, changeType, documentId, firstProject, fixturePath, marks, openApp, openPdf, pickType, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER, newVersion, valuesPanel } from "./app";
+import { applyAndDownload, approve, changeType, documentId, firstProject, fixturePath, marks, openApp, openPdf, pickType, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER, newVersion, valuesPanel, writeStored } from "./app";
 import { checked, chooseProfile, findingOf, findingRows, labelled, preparedHits, runButton, settle, type Prepared } from "./auto";
+import { keyOf } from "../../engine/model/match";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 import { judge } from "./oracle";
@@ -26,9 +27,9 @@ const picker = (row: Locator): Locator => row.getByRole("combobox");
 const handle = (page: Page, edge: "Start" | "End", place: number, of: number): Locator =>
   page.getByRole("slider", { name: `${edge} of the finding, place ${place} of ${of}`, exact: true });
 
-/** The text each place of the selected finding would remove, as its start handles tell a screen reader. */
+/** The text each place of the selected value would remove, as its start handles tell a screen reader. */
 const spanTexts = (page: Page): Promise<(string | null)[]> =>
-  page.getByRole("slider", { name: /^Start of the finding/ }).evaluateAll((handles) => handles.map((each) => each.getAttribute("aria-valuetext")));
+  page.getByRole("slider", { name: /^Start of the (?:finding|mark)/ }).evaluateAll((handles) => handles.map((each) => each.getAttribute("aria-valuetext")));
 
 async function runAuto(page: Page, rows: number): Promise<void> {
   await runButton(page).click();
@@ -53,14 +54,14 @@ async function select(page: Page, text: string, places: number): Promise<void> {
 /** Lengthens the account number at its first place over "No. " in front of it, from the keyboard. */
 async function lengthenAccount(page: Page): Promise<void> {
   await select(page, account, 3);
-  // Left from "7" passes the space and the dot, which are joiners, and takes "o", then "N".
+  // Left from "7" passes the space, and takes ".", "o", then "N".
   await page.keyboard.press("ArrowLeft");
   // The edge with keyboard focus has no box around it, only a thicker bar.
   await expect(handle(page, "Start", 1, 3)).toHaveCSS("outline-style", "none");
   await expect(handle(page, "Start", 1, 3).locator("span")).toHaveCSS("width", "5px");
   await expect(handle(page, "End", 1, 3).locator("span")).toHaveCSS("width", "2px");
-  await page.keyboard.press("ArrowLeft");
-  await expect(handle(page, "Start", 1, 3)).toHaveAttribute("aria-valuetext", `No. ${account}`);
+  for (const _ of "oN") await page.keyboard.press("ArrowLeft");
+  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}.* · 1 place`)]);
 }
 
 /** Shortens the member number's end from the keyboard, four letters back, so it ends after "2290" at both its places. */
@@ -68,6 +69,7 @@ async function shortenMember(page: Page): Promise<void> {
   await select(page, member[0], 2);
   await handle(page, "End", 1, 2).focus();
   for (let press = 0; press < 4; press++) await page.keyboard.press("ArrowLeft");
+  await expect(rowOf(page, member[0])).toHaveCount(0);
 }
 
 const field = (json: unknown, name: string): unknown => (typeof json === "object" && json !== null ? Reflect.get(json, name) : undefined);
@@ -156,68 +158,57 @@ test("a row whose places run long keeps its menu inside the row, in the narrowes
   for (const { x, width } of [menuBox, nextBox]) expect(x + width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
 });
 
-test("a lengthened edge marks the wider text where it is present, and the value as found elsewhere: edges moved in 2 of 3 places", async ({ page }) => {
+test("a lengthened edge hides the wider text where it stands, and the row splits: the value as found keeps its own row", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked]], 1);
   await lengthenAccount(page);
 
-  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 3 places");
-  await expect(rowOf(page, account)).toHaveAttribute("data-text", account);
-  expect(await spanTexts(page)).toEqual([`No. ${account}`, `No. ${account}`, account]);
+  await expect(findingRows(page)).toHaveCount(0);
+  await expect.poll(() => spanTexts(page)).toEqual([`No. ${account}`, `No. ${account}`]);
   await settle(page);
-
-  // The marks panel lists a value's marks as one row.
-  // The value as found stands inside the wider text too, so its row lists all 3 places.
-  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}.*Bank account number \\(US\\) · 3 places`)]);
+  // The value as found stands inside the wider text too, which hides it there.
+  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.*Bank account number \\(US\\) · 2 places`), new RegExp(`^${account}.*Bank account number \\(US\\) · 1 place`)]);
 });
 
-test("a shortened edge, dragged with the pointer, applies at every place; a later run offers the whole value again, ticked", async ({ page }) => {
+test("a shortened edge, dragged with the pointer, moves at every place; a later run offers the whole value again, ticked", async ({ page }) => {
   await reviewOf(page, [[member[0], "us-bank-account", checked], [member[1], "us-bank-account", checked]], 1);
   await select(page, member[0], 2);
   // "Member 4471-2290-5531 since 2019" is at x 72, y 610, in 12 pt Helvetica: the "0" ending "2290" runs from x 170.0 to 176.7.
-  // Of 2 places, or of 3 while it reads as the shorter value.
-  const end = page.getByRole("slider", { name: /^End of the finding, place 1 of/ });
   const to = await toScreen(page, 1, 174, 178);
-  const from = await end.boundingBox();
+  const from = await handle(page, "End", 1, 2).boundingBox();
   if (from === null) throw new Error("The end handle is not on screen");
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(...to, { steps: 5 });
   await page.mouse.up();
 
-  expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290", "4471.2290"]);
-  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 3 places");
+  // The shorter value stands at one more place, "Card 4471.2290 issued", which its row lists.
+  await expect(marks(page)).toHaveText([/^4471-2290.* · 3 places/]);
+  await expect.poll(() => spanTexts(page)).toEqual(["4471-2290", "4471 2290", "4471.2290"]);
   // From the keyboard the end passes the dash between digits, and comes back.
+  const end = page.getByRole("slider", { name: /^End of the mark, place 1 of/ });
   await end.focus();
   await page.keyboard.press("ArrowRight");
   await expect(end).toHaveAttribute("aria-valuetext", "4471-2290-5");
   await page.keyboard.press("ArrowLeft");
   await expect(end).toHaveAttribute("aria-valuetext", "4471-2290");
-  // The next run turns the shortened value into marks before it starts, and finds the whole one again.
   await runButton(page).click();
-  // The shorter value stands at one more place, "Card 4471.2290 issued".
-  await expect(findingRows(page).filter({ hasNotText: "Edges moved" })).toHaveCount(1);
-  await expect(marks(page)).toHaveText([/^4471-2290.* · 3 places/]);
+  await expect(findingRows(page)).toHaveCount(1);
+  // The whole value hides the shorter one inside it, whose row keeps the place outside.
+  await expect(marks(page)).toHaveText([/^4471.2290.* · 1 place/]);
   expect(await findingOf(findingRows(page).first())).toEqual({ text: member[0], identifier: "us-bank-account", places: 2 });
   await expect(findingRows(page).first().getByRole("checkbox")).toBeChecked();
 });
 
-test("two findings whose spans come to read alike stay two rows, each with its own title and tick; approving both makes one mark value", async ({ page }) => {
+test("a value moved to read as another row joins it, and its unticked place stays unticked", async ({ page }) => {
   await reviewOf(page, [[member[0], "us-bank-account", checked], [member[1], "us-bank-account", checked], [shortMember, "us-bank-account", checked]], 2);
+  await rowOf(page, shortMember).getByRole("checkbox").uncheck();
   // Four letters back from the end, past "5531", "4471-2290-" reads as "4471.2290" does.
   await shortenMember(page);
-
-  await expect(findingRows(page)).toHaveCount(2);
-  expect(await findingOf(rowOf(page, member[0]))).toEqual({ text: member[0], identifier: "us-bank-account", places: 2 });
-  expect(await findingOf(rowOf(page, shortMember))).toEqual({ text: shortMember, identifier: "us-bank-account", places: 1 });
-  await rowOf(page, shortMember).getByRole("checkbox").uncheck();
-  await expect(rowOf(page, member[0]).getByRole("checkbox")).toBeChecked();
-  await rowOf(page, shortMember).getByRole("checkbox").check();
+  await expect(valuesPanel(page).locator("li[data-row]")).toHaveText([/2 of 3 places/]);
   await approve(page, /1 value hidden/);
-
-  await expect(marks(page)).toHaveText([/^4471-2290.* · 3 places/]);
 });
 
-test("a chosen type and the moves are stored: a reload shows both, with the title as found, and runs nothing", async ({ page }) => {
+test("a chosen type and a moved edge are stored: a reload shows both, and runs nothing", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked], [account, "phone", { kind: "format", level: "format" }]], 1);
   await picker(rowOf(page, account)).selectOption({ label: "Phone" });
   await lengthenAccount(page);
@@ -225,34 +216,36 @@ test("a chosen type and the moves are stored: a reload shows both, with the titl
   const document = await documentId(page, firstProject, "auto-edges.pdf");
   const findings = `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings-4/${document}`;
   const run = field(await storedJson(page, `${findings}.run.json`), "run");
-  expect(field(await storedJson(page, `${findings}.state.json`), "changes")).toEqual({
-    "77882211": {
-      type: "phone",
-      moves: [
-        { edge: "start", adds: "o. " },
-        { edge: "start", adds: "n" },
-      ],
-    },
-  });
 
   await page.reload();
-  const row = rowOf(page, account);
-  await expect(row).toHaveAttribute("data-identifier", "phone");
-  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 3 places");
-  await select(page, account, 3);
-  expect(await spanTexts(page)).toEqual([`No. ${account}`, `No. ${account}`, account]);
+  const rows = [new RegExp(`^No. ${account}.*Phone · 2 places`), new RegExp(`^${account}.*Phone · 1 place`)];
+  await expect(marks(page)).toHaveText(rows);
+  await expect(findingRows(page)).toHaveCount(0);
   expect(field(await storedJson(page, `${findings}.run.json`), "run")).toEqual(run);
-  await expect(marks(page)).toHaveCount(0);
+});
+
+test("edges an earlier build moved, stored with its findings, open as the rows they read as", async ({ page }) => {
+  await reviewOf(page, [[account, "us-bank-account", checked], [member[0], "us-bank-account", checked], [member[1], "us-bank-account", checked]], 2);
+  await rowOf(page, account).getByRole("checkbox").uncheck();
+  await rowOf(page, account).getByRole("checkbox").check();
+  await saved(page);
+  const state = `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings-4/${await documentId(page, firstProject, "auto-edges.pdf")}.state.json`;
+  const moves = [{ edge: "start", adds: "o. " }, { edge: "start", adds: "n" }];
+  await writeStored(page, state, JSON.stringify({ ...Object(await storedJson(page, state)), changes: { "77882211": { moves }, [keyOf(member[0])]: { moves: [{ edge: "end", removes: "5531" }, { edge: "start", removes: "44" }] } } }));
+  await page.reload();
+  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}.* · 1 place`), /^71-2290.* · 2 places/]);
+  await expect(findingRows(page)).toHaveCount(0);
+  await judge(edgesPdf, await applyAndDownload(page), [{ check: "absent", values: ["No.", account, "71-2290", "71 2290"] }, { check: "kept", values: ["Acct", "Ref", "5531"] }, { check: "structure" }]);
 });
 
 test("the download of a lengthened and a shortened value passes the outside checker, with and without types printed", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked], [member[0], "us-bank-account", checked], [member[1], "us-bank-account", checked]], 2);
   await lengthenAccount(page);
   await shortenMember(page);
-  expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290", "4471.2290"]);
+  await expect.poll(() => spanTexts(page)).toEqual(["4471-2290", "4471 2290", "4471.2290"]);
 
   // The wider text is gone from its two places, the value as found from the third; only the shortened
-  // part of the other is gone, and approving hides that shortened value's other place, "4471.2290", too.
+  // part of the other is gone, and that shortened value's other place, "4471.2290", too.
   const checks = [
     { check: "absent", values: ["No.", account, "4471-2290", "4471 2290", shortMember] },
     { check: "kept", values: ["Acct", "opened", "closed", "Ref", "held", "5531"] },

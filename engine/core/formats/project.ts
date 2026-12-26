@@ -7,7 +7,8 @@ import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, 
 import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
-import { markKey, markSources, type Mark, type MarkTarget, type TextPiece } from "../../model/marks";
+import { edgedRoles, markKey, markSources, type Mark, type MarkTarget, type TextPiece } from "../../model/marks";
+import type { Merge, MergePart } from "../../model/merges";
 import { modelSpec, type KindId } from "../../model/modelSpec";
 import { isFingerprint, optionalOcrWords, optionalPictures, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
 import {
@@ -22,6 +23,7 @@ import {
   type Draft,
   type DraftStart,
   type HeldFile,
+  type HiddenMerge,
   type HiddenValue,
   type ModelChoice,
   type Project,
@@ -55,7 +57,8 @@ const PROJECT_VERSION = 3;
 // section 10): a document's draft, visible places and versions, a mark's source, reach and merge, a
 // removed file's last version, the reader tag it was last written with, and the `project.json` it
 // was taken over from. From slice 6 it may carry the project's own choice for the model (`model`,
-// beside `profile`), a draft whose Auto was skipped (`skipped`) and a mark's ends inside a word (`cut`), which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
+// beside `profile`), a draft whose Auto was skipped (`skipped`) and a mark's ends inside a word (`cut`), and from slice 7 a
+// document's `merges`, the project's `merged`, and on a mark what moved edges made of it (`edged`) and `asks`, all of which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
 export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -117,11 +120,21 @@ function parseTarget(value: unknown): MarkTarget | undefined {
   return value.kind === "text" && isText(value.text) && first ? { kind: "text", text: value.text, pieces: [first, ...rest], ...(cut && { cut }) } : undefined;
 }
 
-/** A mark's source, reach and merge, each when given; undefined when one is not what it should be. */
-function markExtras({ source, reach, merged }: Record<string, unknown>): Pick<Mark, "source" | "reach" | "merged"> | undefined {
+/** What moved edges made of a place, when given; undefined when it is not what it should be. */
+function optionalEdged(value: unknown): Pick<Mark, "edged"> | undefined {
+  if (value === undefined) return {};
+  if (!isRecord(value) || !isOffset(value.by) || (value.own !== undefined && value.own !== true)) return undefined;
+  const role = oneOf(edgedRoles, value.role);
+  const was = parseStrings(value.was);
+  return role && was && { edged: { by: value.by, role, was, ...(value.own === true && { own: true }) } };
+}
+
+/** A mark's source, reach and merge, what moved edges made of it and whether its value is still asked about, each when given; undefined when one is not what it should be. */
+function markExtras({ source, reach, merged, edged, asks }: Record<string, unknown>): Pick<Mark, "source" | "reach" | "merged" | "edged" | "asks"> | undefined {
   const known = source === undefined ? undefined : oneOf(markSources, source);
-  if ((source !== undefined && known === undefined) || (reach !== undefined && reach !== "here") || (merged !== undefined && merged !== true)) return undefined;
-  return { ...(known !== undefined && { source: known }), ...(reach === "here" && { reach }), ...(merged === true && { merged }) };
+  const moved = optionalEdged(edged);
+  if ((source !== undefined && known === undefined) || (reach !== undefined && reach !== "here") || (merged !== undefined && merged !== true) || (asks !== undefined && asks !== true)) return undefined;
+  return moved && { ...(known !== undefined && { source: known }), ...(reach === "here" && { reach }), ...(merged === true && { merged }), ...moved, ...(asks === true && { asks }) };
 }
 
 function parseMark(value: unknown, version: number): Mark | undefined {
@@ -136,6 +149,20 @@ function parseMark(value: unknown, version: number): Mark | undefined {
 /** A list of marks as the project's `version` writes them; a mark that can't be read makes it undefined. */
 export const parseMarks = (value: unknown, version: number) => parseAll(value, (mark) => parseMark(mark, version));
 
+function parseMergePart(value: unknown): MergePart | undefined {
+  if (!isRecord(value) || (value.reach !== undefined && value.reach !== "here")) return undefined;
+  const { key, text, type, reach } = value;
+  return isName(key) && isText(text) && isText(type) ? { key, text, type, ...(reach === "here" && { reach }) } : undefined;
+}
+
+/** The values merged in a document, each merge of two at least; none when the file has no list. */
+export const parseMerges = (value: unknown): readonly Merge[] | undefined =>
+  value === undefined
+    ? []
+    : parseAll(value, (each) => {
+        const parts = isRecord(each) ? parseAll(each.parts, parseMergePart) : undefined;
+        return parts !== undefined && parts.length > 1 ? { parts } : undefined;
+      });
 
 
 // How far the user had got with a document in format 3; `download`, beside it, is read and dropped.
@@ -172,7 +199,7 @@ function parseDocument(value: unknown, version: number): { readonly document: Pr
   if (!base || !marks || !fields) return undefined;
   const { review, shown, removedSeen } = fields;
   const started = marks.length > 0 || review !== "not-started";
-  const document: ProjectDocument = { ...base, marks, visible: [], shown, removedSeen, ...(started && { draft: { start: emptyStart, runs: [] } }), versions: [] };
+  const document: ProjectDocument = { ...base, marks, visible: [], merges: [], shown, removedSeen, ...(started && { draft: { start: emptyStart, runs: [] } }), versions: [] };
   return { document, approved: review === "approved" };
 }
 
@@ -189,7 +216,8 @@ function parseDraftStart(value: unknown): DraftStart | undefined {
   const marks = parseMarks(value.marks, PROJECT_4_VERSION);
   const visible = parseMarks(value.visible, PROJECT_4_VERSION);
   const shown = parseStrings(value.shown);
-  return marks && visible && shown && { marks, visible, shown };
+  const merges = parseMerges(value.merges);
+  return marks && visible && shown && merges && { marks, visible, shown, merges };
 }
 
 const isVersionNumber = (value: unknown): value is number => isOffset(value) && value > 0;
@@ -227,10 +255,11 @@ function parseDocument4(value: unknown): ProjectDocument | undefined {
   const removedSeen = parseRemovedSeen(value.removedSeen);
   const draft = optionalDraft(value.draft);
   const versions = parseAll(value.versions, parseVersion);
+  const merges = parseMerges(value.merges);
   const { lastVersion } = value;
   if (lastVersion !== undefined && !isVersionNumber(lastVersion)) return undefined;
-  return base && marks && visible && shown && removedSeen && draft && versions
-    ? { ...base, marks, visible, shown, removedSeen, ...draft, versions, ...(lastVersion !== undefined && { lastVersion }) }
+  return base && marks && visible && merges && shown && removedSeen && draft && versions
+    ? { ...base, marks, visible, merges, shown, removedSeen, ...draft, versions, ...(lastVersion !== undefined && { lastVersion }) }
     : undefined;
 }
 
@@ -330,7 +359,7 @@ export function parseProject(text: string): Project3 | StoredFileProblem {
   const { id, name, created, archived } = data;
   if (!read || !hidden || !profile || !held || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
   const documents = read.map(({ document }) => document);
-  return { project: { id, name, created, archived, documents, hidden: withLists(hidden, documents), ...profile, ...held }, approved: read.some(({ approved }) => approved) };
+  return { project: { id, name, created, archived, documents, hidden: withLists(hidden, documents), merged: [], ...profile, ...held }, approved: read.some(({ approved }) => approved) };
 }
 
 function parseTakenFrom(value: unknown): { takenFrom?: TakenFrom } | undefined {
@@ -344,6 +373,14 @@ function parseHiddenValue4(value: unknown): HiddenValue | undefined {
   const anchor = optionalAnchor(value.image);
   const hiddenBy = parseAll(documents, (id) => (isDocumentId(id) ? id : undefined));
   return anchor && hiddenBy && isName(key) && isText(text) && isText(type) ? { key, text, type, hiddenBy: [...new Set(hiddenBy)], ...anchor } : undefined;
+}
+
+function parseHiddenMerge(value: unknown): HiddenMerge | undefined {
+  if (!isRecord(value) || !isText(value.type)) return undefined;
+  const { type, documents } = value;
+  const values = parseAll(value.values, (each) => (isRecord(each) && isName(each.key) && isText(each.text) ? { key: each.key, text: each.text } : undefined));
+  const hiddenBy = parseAll(documents, (id) => (isDocumentId(id) ? id : undefined));
+  return values !== undefined && values.length > 1 && hiddenBy ? { values, type, hiddenBy: [...new Set(hiddenBy)] } : undefined;
 }
 
 /** A format-4 record and the reader tag it was last written with (docs/designs/phased-workbench.md, section 10). */
@@ -360,19 +397,27 @@ export function parseProject4(text: string): Project4 | StoredFileProblem {
   if (version !== PROJECT_4_VERSION || !isReaderTag(data.reader)) return "damaged";
   const documents = parseAll(data.documents, parseDocument4);
   const hidden = parseAll(data.hidden, parseHiddenValue4);
+  const merged = data.merged === undefined ? [] : parseAll(data.merged, parseHiddenMerge);
   const profile = optionalProfile(data.profile);
   const held = optionalHeld(data.held);
   const takenFrom = parseTakenFrom(data.takenFrom);
   const model = optionalModelChoice(data.model);
   const { id, name, created, archived } = data;
-  if (!documents || !hidden || !profile || !model || !held || !takenFrom || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
-  const project: Project = { id, name, created, archived, documents, hidden, ...profile, ...model, ...held, ...takenFrom };
+  if (!documents || !hidden || !merged || !profile || !model || !held || !takenFrom || !isText(id) || !isText(name) || !isText(created) || typeof archived !== "boolean") return "damaged";
+  const project: Project = { id, name, created, archived, documents, hidden, merged, ...profile, ...model, ...held, ...takenFrom };
   return { project, reader: data.reader };
 }
 
+/** The merges of a document, or of what its draft began with, as stored: left out when there are none. */
+const storedMerges = (merges: readonly Merge[]) => (merges.length > 0 ? { merges } : {});
+
+function storedDraft({ start: { merges, ...start }, ...draft }: Draft) {
+  return { ...draft, start: { ...start, ...storedMerges(merges) } };
+}
+
 /** A document as format 4 stores it, its fields in a fixed order. */
-function storedDocument4({ id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ocr, format, draft, versions, lastVersion }: ProjectDocument) {
-  return { id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ...(ocr && { ocr }), ...(format && { format }), ...(draft && { draft }), versions, ...(lastVersion !== undefined && { lastVersion }) };
+function storedDocument4({ id, file, sha256, pages, marks, visible, merges, shown, removedSeen, rejected, ocr, format, draft, versions, lastVersion }: ProjectDocument) {
+  return { id, file, sha256, pages, marks, visible, ...storedMerges(merges), shown, removedSeen, rejected, ...(ocr && { ocr }), ...(format && { format }), ...(draft && { draft: storedDraft(draft) }), versions, ...(lastVersion !== undefined && { lastVersion }) };
 }
 
 /** `project-4.json`, last written by the build of reader tag `reader`. */
@@ -388,6 +433,7 @@ export function project4Json(project: Project, reader: ReaderTag): string {
     archived,
     documents: everyDocument(project).map(storedDocument4),
     hidden: project.hidden.map(({ key, text, type, hiddenBy, image }) => ({ key, text, type, documents: hiddenBy, ...(image && { image }) })),
+    ...(project.merged.length > 0 && { merged: project.merged.map(({ values, type, hiddenBy }) => ({ values, type, documents: hiddenBy })) }),
     ...(profile && { profile }),
     ...(model && { model }),
     ...(held && { held }),

@@ -1,6 +1,6 @@
 import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { PageText, PlacedImage } from "../engine/model/document";
-import { everyPlace, type Evidence, type Finding } from "../engine/model/findings";
+import type { Evidence, Finding } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
 import { anchorOf } from "../engine/model/images";
 import { markName, markPages, type Mark } from "../engine/model/marks";
@@ -14,6 +14,8 @@ import { hiddenText, NotSpread, PlaceArrows, PlaceList, PlacesToggle, RowMenu } 
 import { TickBox } from "./TickBox";
 import { RowTypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
+import { useLiveText } from "./liveEdge";
+import { canMerge, type Merging } from "./useMerging";
 import type { Review, RowPlace, ValueRow } from "./useReview";
 
 /** The text of the pages read so far, and what asks for another's. */
@@ -46,14 +48,6 @@ function reasonsText({ candidates, type, reasons }: Finding): string | undefined
   if (!candidates.some(({ identifier }) => identifier === type)) return "Chosen by user";
   const said = reasons.flatMap((reason) => reasonText(reason, markTypeLabel(type)) ?? []);
   return said.length === 0 ? undefined : said.join(", ");
-}
-
-/** "Edges moved in 2 of 3 places", or "Edges moved" for a value at one place; nothing where every place marks its value as found. */
-function movedText(finding: Finding): string | undefined {
-  const places = everyPlace(finding);
-  const moved = places.filter(({ place, span }) => span.start !== place.start || span.end !== place.end).length;
-  if (moved === 0) return undefined;
-  return places.length === 1 ? "Edges moved" : `Edges moved in ${moved} of ${places.length} places`;
 }
 
 /** What a row of the model's type control says it is for (docs/designs/model-stage.md, P4). */
@@ -126,29 +120,42 @@ function CandidatePicker({ finding, name, disabled, pickedByPointer, onChoose, o
 /** Whether a click or a key press asks to pick: Cmd on a Mac, Ctrl elsewhere. */
 export const asksToPick = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) => event.metaKey || event.ctrlKey;
 
-/** The key help of a found value, for a screen reader only (docs/designs/merge-findings.md, section 2). */
-const pickHelp = "Control+Enter, or Command+Enter on a Mac, picks it to merge with other findings.";
+/** The key help of picking to merge, for a screen reader only (docs/designs/phased-workbench.md, section 5). */
+const pickHelp = {
+  first: "Control+Enter, or Command+Enter on a Mac, picks it to merge with other values.",
+  next: "Enter picks it to merge, or takes it out. Escape cancels.",
+} as const;
 
 const tag = "shrink-0 rounded px-1 py-px text-[10px] leading-3 font-medium text-paper-raised";
+
+/** The row's values, one under the other; of the row whose edge is moving, what it would read as. */
+function RowNames({ row: { key, names } }: { readonly row: ValueRow }) {
+  const live = useLiveText(key);
+  if (names.length === 1) return live ?? names[0];
+  return names.map((name, at) => (
+    <span key={name} className={`block truncate ${at === 0 ? "" : "border-t border-dashed border-rule"}`}>
+      {name}
+    </span>
+  ));
+}
 
 interface RowTitleProps {
   readonly row: ValueRow;
   readonly selected: boolean;
-  /** Whether it is picked to merge: it then says "Picked" after the value. */
-  readonly picked: boolean;
+  /** The picking of values to merge; undefined where none can be, on an approved document or the cleaned pages. */
+  readonly merging: Merging | undefined;
   readonly onSelect: () => void;
-  /** Picks it to merge, or takes it out; undefined for a value no open review found. */
-  readonly onPick: (() => void) | undefined;
 }
 
-/** The value, a link that selects it at its first place, or with Cmd or Ctrl picks it; after "Mark again" for one with a place that no longer matches its page, and "New" for one a run found since the last version. */
-function RowTitle({ row: { name, places, isNew }, selected, picked, onSelect, onPick }: RowTitleProps) {
+/** The value, a link that selects it at its first place, or with Cmd or Ctrl picks it; after "Mark again" for one with a place that no longer matches its page, and "New" for one a run found since the last version. While values are picked a plain click picks it too. */
+function RowTitle({ row, selected, merging, onSelect }: RowTitleProps) {
+  const { places, isNew, names } = row;
   const [first] = places;
   const pickOn = (event: MouseEvent | KeyboardEvent) => {
-    if (onPick === undefined || !asksToPick(event)) return;
+    if (merging === undefined || !(merging.isOn || asksToPick(event))) return;
     event.preventDefault();
     event.stopPropagation();
-    onPick();
+    merging.toggle(row);
   };
   return (
     <div className="flex min-w-0 items-center gap-1.5">
@@ -158,17 +165,17 @@ function RowTitle({ row: { name, places, isNew }, selected, picked, onSelect, on
         page={first.page}
         {...("mark" in first.of && { mark: first.of.mark.id })}
         onFollow={onSelect}
-        aria-description={onPick && pickHelp}
+        aria-description={merging && canMerge(row) ? pickHelp[merging.isOn ? "next" : "first"] : undefined}
         onClickCapture={pickOn}
         onKeyDown={(event) => {
-          if (event.key === "Enter") pickOn(event);
+          if (event.key === "Enter" && asksToPick(event)) pickOn(event);
         }}
         {...(selected && { "aria-current": "true" })}
-        className={`block min-h-6 min-w-0 truncate leading-6 hover:underline ${selected ? "font-medium" : ""}`}
+        className={`block min-h-6 min-w-0 leading-6 hover:underline ${names.length === 1 ? "truncate" : ""} ${selected ? "font-medium" : ""}`}
       >
-        {name}
+        <RowNames row={row} />
       </PageLink>
-      {picked && <span className="ml-auto shrink-0 text-xs font-semibold text-accent">Picked</span>}
+      {merging?.has(row) === true && <span className="ml-auto shrink-0 text-xs font-semibold text-accent">Picked</span>}
     </div>
   );
 }
@@ -186,6 +193,7 @@ export interface RowShared extends PageTexts {
   readonly marks: readonly Mark[];
   readonly labelling: boolean;
   readonly onHighlight: (mark: Mark["id"] | undefined) => void;
+  readonly merging: Merging | undefined;
 }
 
 interface ReviewRowProps {
@@ -195,16 +203,15 @@ interface ReviewRowProps {
   readonly at: number | undefined;
   /** One of its marks is pointed at, here or on its page. */
   readonly highlighted: boolean;
-  readonly picked: boolean;
-  readonly onPick: (() => void) | undefined;
   readonly pickedByPointer: boolean;
   /** Types it as `type`, which moves it to that type's group. */
   readonly onRetype: (type: MarkType, byPointer: boolean) => void;
   readonly onRemove: () => void;
+  readonly onSplit: () => void;
 }
 
-/** A row's tint: the accent's while picked to merge, with a bar at its left; the mark's while selected or pointed at. */
-const tintOf = (picked: boolean, strong: boolean): string => (picked ? "bg-accent-wash shadow-[inset_3px_0_0_var(--color-accent)]" : strong ? "bg-mark-wash" : "");
+/** How a row looks while values are picked to merge, picked itself, or selected or pointed at. */
+const tintOf = (isPicking: boolean, isPicked: boolean, strong: boolean): string => `${isPicking ? "cursor-pointer" : ""} ${isPicked ? "bg-accent-wash shadow-[inset_3px_0_0_var(--color-accent)]" : strong ? "bg-mark-wash" : ""}`;
 
 const ticksOf = (places: readonly RowPlace[]) => places.filter(({ ticked }) => ticked).length;
 
@@ -253,7 +260,7 @@ function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shar
             disabled={!canEdit}
             onToggle={(index) => {
               const place = places[index];
-              if (place !== undefined) review.tickPlace(row, place);
+              if (place !== undefined) review.tickPlace(place);
             }}
             onShow={(index) => review.go(row, index)}
           />
@@ -263,11 +270,10 @@ function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shar
   );
 }
 
-/** What the row says under its places: why Auto found it, while it is selected; where its edges were moved; what hides part of it; and where it came from. */
+/** What the row says under its places: why Auto found it, while it is selected; that it was merged; what hides part of it; and where it came from. */
 function RowNotes({ row, shared: { marks, approved, images }, selected }: Pick<ReviewRowProps, "row" | "shared"> & { readonly selected: boolean }) {
   const { finding, places } = row;
   const why = selected && finding !== undefined ? reasonsText(finding) : undefined;
-  const moved = finding && movedText(finding);
   const partlyBy = places.flatMap(({ of, ticked }) => ("mark" in of && !ticked ? (partlyHiddenBy(marks, of.mark) ?? []) : []))[0];
   const origin = approved ? undefined : originText(row);
   const note = "text-xs text-ink-muted";
@@ -275,7 +281,7 @@ function RowNotes({ row, shared: { marks, approved, images }, selected }: Pick<R
     <>
       {partlyBy !== undefined && <p className="text-xs text-warn">Partly hidden by {markName(partlyBy)}</p>}
       {why !== undefined && <p className={note}>{why}</p>}
-      {moved !== undefined && <p className="text-xs text-warn">{moved}</p>}
+      {!approved && row.merged !== undefined && <p className={note}>Merged</p>}
       {origin !== undefined && <p className={note}>{origin}</p>}
       {staysPut(row, images) && <p className={note}>Stays in this document</p>}
     </>
@@ -303,8 +309,8 @@ function removeOnDelete(event: KeyboardEvent, canEdit: boolean, remove: () => vo
   remove();
 }
 
-/** The row's ⋯ menu: Spread, Change type and Remove. */
-function RowActions({ row, where, shared: { review, images, canEdit }, onRetype, onRemove }: Pick<ReviewRowProps, "row" | "shared" | "onRemove"> & { readonly where: string; readonly onRetype: () => void }) {
+/** The row's ⋯ menu: Spread, Change type, Merge with…, Split and Remove. */
+function RowActions({ row, where, shared: { review, images, canEdit, merging }, onRetype, onRemove, onSplit }: Pick<ReviewRowProps, "row" | "shared" | "onRemove" | "onSplit"> & { readonly where: string; readonly onRetype: () => void }) {
   const byModel = row.finding?.reasons.some(({ kind }) => kind === "model") === true;
   return (
     <div className="-my-1 shrink-0">
@@ -317,11 +323,24 @@ function RowActions({ row, where, shared: { review, images, canEdit }, onRetype,
         onReach={(reach) => review.setReach(row, reach)}
         onRetype={onRetype}
         typeHint={byModel ? modelTypeHint : undefined}
+        onMerge={merging && canMerge(row) ? () => merging.toggle(row) : undefined}
+        onSplit={row.merged === undefined ? undefined : onSplit}
         onRemove={onRemove}
       />
     </div>
   );
 }
+
+/** While values are picked, a click anywhere on the row but on a control of its own picks it. */
+function pickBeside({ target }: MouseEvent, pick: () => void) {
+  if (target instanceof Element && target.closest("a, button, input, select, label") === null) pick();
+}
+
+/** What picking values to merge gives a row: whether it is picked, and the click that picks it. */
+const pickedBy = (merging: RowShared["merging"], row: ValueRow) => ({
+  ...(merging?.has(row) === true && { "data-picked": "" }),
+  ...(merging?.isOn === true && { onClick: (event: MouseEvent) => pickBeside(event, () => merging.toggle(row)) }),
+});
 
 /** The handlers that draw a row's mark stronger on its page while the row is pointed at or has the focus: one place at a time, the one selected, else the first. */
 function highlights({ places }: ValueRow, at: number | undefined, onHighlight: RowShared["onHighlight"]) {
@@ -346,14 +365,15 @@ const factsOf = ({ marks, finding }: ValueRow) => ({
 });
 
 /** One row of the list: a value, its box, for every place of it, its places, its notes and its ⋯ menu. An approved document's rows only read. */
-export function ReviewRow({ row, shared, at, highlighted, picked, onPick, pickedByPointer, onRetype, onRemove }: ReviewRowProps) {
+export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRetype, onRemove, onSplit }: ReviewRowProps) {
   const { name, finding, marks, places } = row;
-  const { review, canEdit, approved, typeOptions, onHighlight } = shared;
+  const { review, canEdit, approved, typeOptions, onHighlight, merging } = shared;
   const [retyping, setRetyping] = useState(false);
   const selected = at !== undefined;
   const rowRef = useKeptInView<HTMLLIElement>(selected);
   const where = `${name} on ${whereText(row)}`;
   const [firstMark] = marks;
+  const [isPicking, isPicked] = [merging?.isOn === true, merging?.has(row) === true];
   const hasCandidates = finding !== undefined && marks.length === 0 && finding.candidates.length > 1;
   return (
     <li
@@ -363,7 +383,8 @@ export function ReviewRow({ row, shared, at, highlighted, picked, onPick, picked
       {...factsOf(row)}
       onKeyDown={(event) => removeOnDelete(event, canEdit, onRemove)}
       {...highlights(row, at, onHighlight)}
-      className={`group relative flex items-start gap-2.5 border-b border-rule py-2 pr-2 pl-4 ${tintOf(picked, selected || highlighted)}`}
+      {...pickedBy(merging, row)}
+      className={`group relative flex items-start gap-2.5 border-b border-rule py-2 pr-2 pl-4 ${tintOf(isPicking, isPicked, selected || highlighted)}`}
     >
       {!approved && (
         <TickBox
@@ -379,9 +400,9 @@ export function ReviewRow({ row, shared, at, highlighted, picked, onPick, picked
       <div className="min-w-0 flex-1">
         <div className="flex items-center">
           <div className="min-w-0 flex-1">
-            <RowTitle row={row} selected={selected} picked={picked} onSelect={() => review.select(row)} onPick={onPick} />
+            <RowTitle row={row} selected={selected} merging={merging} onSelect={() => review.select(row)} />
           </div>
-          {!approved && <RowActions row={row} where={where} shared={shared} onRetype={() => setRetyping(true)} onRemove={onRemove} />}
+          {!approved && !isPicking && <RowActions row={row} where={where} shared={shared} onRetype={() => setRetyping(true)} {...{ onRemove, onSplit }} />}
         </div>
         <div className="flex flex-wrap items-center gap-x-1">
           {hasCandidates && <CandidatePicker finding={finding} name={name} disabled={!canEdit} pickedByPointer={pickedByPointer} onChoose={onRetype} onAnother={() => setRetyping(true)} />}

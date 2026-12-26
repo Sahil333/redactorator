@@ -7,7 +7,8 @@ import type { ImageAnchor } from "./images";
 import { kept } from "./match";
 import { byPlace, coveredBox, firstPage, markedText, markKey, type Mark, type MarkTarget } from "./marks";
 import type { MarkType } from "./markTypes";
-import { hiddenElsewhere, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
+import { mergedKey } from "./merges";
+import { hiddenElsewhere, type DocumentId, type HiddenMerge, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { nextPlaceId, reachesHere, type Places } from "./places";
 import { imagePlaces, textTargetAt, type TextPlace } from "./spread";
 
@@ -23,10 +24,12 @@ export type Standing = ReadonlyMap<string, readonly StandingPlace[]>;
 /** The answers to a proposal: hide the value at every place here, or keep it visible here. */
 export type ProposalAnswer = "hide" | "keep";
 
-/** A value hidden in another document that this document has not answered. */
+/** A value hidden in another document that this document has not answered; or several merged into one there, asked about once. */
 export interface Proposal {
+  /** The value's key; of a merged one, the name of its row. */
   readonly key: string;
-  readonly text: string;
+  /** The values it asks about, in order: one, or each of a merge, also one that stands nowhere here. */
+  readonly values: readonly [HiddenText, ...HiddenText[]];
   readonly type: MarkType;
   readonly image?: ImageAnchor;
   /** Its readable places here, in page order. */
@@ -43,6 +46,8 @@ export interface Proposal {
    */
   readonly typeHere?: MarkType;
 }
+
+type HiddenText = HiddenMerge["values"][number];
 
 /** Where a hidden value stands in `document`: in its text at `textPlaces`, and on the copies of its image in `reading`. */
 export function standingOf(document: DocumentId, reading: Reading, hidden: readonly HiddenValue[], textPlaces: readonly TextPlace[]): Standing {
@@ -104,8 +109,8 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
   const proposals: Proposal[] = [];
   for (const value of project.hidden) {
     if (shown.has(value.key) || !hiddenElsewhere(value, document.id)) continue;
-    // An unticked place holds back only its own value.
-    const own = document.visible.filter((mark) => markKey(mark) === value.key);
+    // An unticked place holds back only its own value, and not where the untick left the gate asking.
+    const own = document.visible.filter((mark) => markKey(mark) === value.key && mark.asks !== true);
     const places = (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place) && !heldBy(own, value.key, place.target));
     if (places.length === 0) continue;
     const { key, text, type, image } = value;
@@ -113,9 +118,25 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
     const here = marked.get(key);
     // A row that reaches only here completes nothing at approval, so its value must still be answered.
     const hideOnly = here !== undefined && !reachesHere(document, key);
-    proposals.push({ key, text, type, ...(image && { image }), places: targets, hideOnly, ...(here !== undefined && here !== type && { typeHere: here }) });
+    proposals.push({ key, values: [{ key, text }], type, ...(image && { image }), places: targets, hideOnly, ...(here !== undefined && here !== type && { typeHere: here }) });
   }
-  return proposals.toSorted(proposalOrder);
+  return askedOnce(project, document.id, proposals).toSorted(proposalOrder);
+}
+
+/** `proposals` with those of values that another document merged as one, which names every value of the merge. The merge approved last comes first; each proposal is in one. */
+function askedOnce({ merged }: Project, id: DocumentId, proposals: readonly Proposal[]): Proposal[] {
+  let left = [...proposals];
+  const once: Proposal[] = [];
+  for (const { values, type, hiddenBy } of merged.toReversed()) {
+    const [first, ...rest] = values;
+    const own = left.filter(({ key }) => values.some((value) => value.key === key));
+    if (first === undefined || own.length === 0 || !hiddenElsewhere({ hiddenBy }, id)) continue;
+    left = left.filter((each) => !own.includes(each));
+    const typeHere = own.flatMap((each) => each.typeHere ?? [])[0];
+    const places = own.flatMap((each) => each.places).toSorted((a, b) => byPlace({ target: a }, { target: b }));
+    once.push({ key: mergedKey(values.map(({ key }) => key)), values: [first, ...rest], type, places, hideOnly: own.every((each) => each.hideOnly), ...(typeHere !== undefined && { typeHere }) });
+  }
+  return [...left, ...once];
 }
 
 /** The type each value is marked with in `marks`, by key: its first mark's, since a value has one type. */
@@ -131,21 +152,27 @@ function typesHere(marks: readonly Mark[]): Map<string, MarkType> {
 /** Whether `document` has a proposal it must answer before it is approved: one whose value it does not mark yet. */
 export const holdsApproval = (proposals: readonly Proposal[]): boolean => proposals.some(({ hideOnly }) => !hideOnly);
 
+/** `proposal` without the merged values that are `hidden` in the document already and that it has no place of. */
+export function withoutHidden(proposal: Proposal, hidden: ReadonlySet<string | undefined>): Proposal {
+  const asked = new Set(proposal.places.map((target) => markKey({ target })));
+  const [first, ...rest] = proposal.values.filter(({ key }) => asked.has(key) || !hidden.has(key));
+  return first === undefined ? proposal : { ...proposal, values: [first, ...rest] };
+}
+
 /**
- * The marks Hide makes for `keys`: one at every place of each value in `standing` that no mark of
- * that value holds whole, those left visible included, its ids following on from the document's
+ * The marks Hide makes for `proposals`: one at every place of each value it asks about in `standing`
+ * that no mark of that value holds whole, those left visible included, its ids following on from the document's
  * places. A value the document marks already keeps its type here; any other takes the type it is
  * hidden with.
  */
-export function hideMarks(project: Project, places: Places, standing: Standing, keys: readonly string[]): Mark[] {
+export function hideMarks(places: Places, standing: Standing, proposals: readonly Proposal[]): Mark[] {
   const made: Mark[] = [];
-  const here = typesHere(places.marks);
   let id = nextPlaceId(places);
-  for (const key of keys) {
-    const type = here.get(key) ?? project.hidden.find((each) => each.key === key)?.type;
-    if (type === undefined) continue;
-    for (const { target } of standing.get(key) ?? []) {
-      if (!heldBy(places.marks, key, target)) made.push({ id: id++, type, linkId: "", isNew: false, target });
+  for (const { values, type, typeHere, places: asked } of proposals) {
+    for (const { key } of values) {
+      // Of a merged value, one with no place asked about here is answered already, and stays as it is.
+      const isAsked = asked.some((target) => markKey({ target }) === key);
+      for (const { target } of isAsked ? (standing.get(key) ?? []) : []) if (!heldBy(places.marks, key, target)) made.push({ id: id++, type: typeHere ?? type, linkId: "", isNew: false, target });
     }
   }
   return made;
@@ -159,8 +186,13 @@ export function hideMarks(project: Project, places: Places, standing: Standing, 
  */
 export function keepPlaces(places: Places, proposals: readonly Proposal[]): Mark[] {
   let id = nextPlaceId(places);
-  return proposals.flatMap(({ key, type, typeHere, places: targets }) =>
-    targets.map((target): Mark => ({ id: id++, type: typeHere ?? type, linkId: "", isNew: false, target, ...(reachesHere(places, key) && { reach: "here" as const }) })),
+  return proposals.flatMap(({ type: typeThere, typeHere: type = typeThere, places: targets }) =>
+    targets.flatMap((target): Mark[] => {
+      const key = markKey({ target });
+      // One listed unticked already is answered as it stands.
+      if (key === undefined || heldBy(places.visible, key, target)) return [];
+      return [{ id: id++, type, linkId: "", isNew: false, target, ...(reachesHere(places, key) && { reach: "here" as const }) }];
+    }),
   );
 }
 

@@ -150,9 +150,9 @@ export type Join = readonly [first: string, last: string];
 export interface FindingChange {
   readonly ticked?: boolean;
   readonly type?: MarkType;
-  /** In the order they were made. */
+  /** An earlier build's, in the order they were made: read, and settled as the review opens (docs/designs/phased-workbench.md, section 6). */
   readonly moves?: readonly EdgeMove[];
-  /** The merges that make this value, in the order they were made. */
+  /** An earlier build's merges that make this value, as `moves`. */
   readonly joins?: readonly Join[];
   /** Filled from slice 6 of docs/designs/phased-workbench.md: the row reaches only here, its Spread switched off. */
   readonly reach?: "here";
@@ -167,6 +167,8 @@ export interface FindingChange {
    * (docs/designs/phased-workbench.md, section 3, rule 7).
    */
   readonly removed?: readonly KeyedPlace[];
+  /** Set with `removed` by a build of slice 7 or later: the whole value is out of the review, also where a run finds it only later. */
+  readonly gone?: true;
   /** Read and kept; nothing fills it, since `unticked` lists each more place (slice 4). */
   readonly more?: false;
 }
@@ -183,6 +185,9 @@ export const everyPlace = ({ key, places, spans, reads, ticks, more, moreSpans, 
   ...places.map((place, at) => ({ place, span: { ...(spans[at] ?? place), key: reads[at] ?? key }, ticked: ticks[at] === true })),
   ...more.map((from, at) => ({ place: { page: from.page, start: from.start, end: from.end }, span: moreSpans[at] ?? from, ticked: moreTicks[at] === true })),
 ];
+
+/** The rows that a review stored by an earlier build moved the edges of or merged: they settle as it opens. */
+export const legacyRows = (changes: ReadonlyMap<string, FindingChange>): string[] => [...changes].flatMap(([key, { moves = [], joins = [] }]) => (moves.length + joins.length > 0 ? [key] : []));
 
 /** Whether every place of a finding has the tick `ticked`. */
 export const isAll = (finding: Finding, ticked: boolean): boolean => everyPlace(finding).every((each) => each.ticked === ticked);

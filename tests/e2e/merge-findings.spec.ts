@@ -1,245 +1,399 @@
-// Merging findings in a review (docs/designs/merge-findings.md): Cmd or Ctrl with a click on a
-// found value or a row's value, or with Enter on a row's value, picks it; Merge joins the picked
-// findings into one row over the whole stretch between them, at the place picked and wherever the
-// same text runs from a place of the first to one of the last, taking in a finding between them.
-// A merge is one step of the review's undo and survives a reload. Approving, or the next run, makes one
-// mark value of it, and a later run does not offer a part inside the mark of its own type. The model worker is a
-// fake (fakes.ts, fakeModel), which finds each value where it first appears on a page.
-import { expect, type Locator, type Page } from "@playwright/test";
-import { keyOf } from "../../engine/model/match";
-import { applyAndDownload, fixturePath, marks, notifications, openPdf, saved, showOriginal, newVersion, valuesPanel, changeType } from "./app";
-import { announced, chooseProfile, nothingNewText, openWithModel, runButton, stageText, sectionRows, settle, throughSurface, findingRows } from "./auto";
+// Merging values (docs/designs/phased-workbench.md, section 5): any of them, by hand or found, on one
+// page or two. "Merge with…" in a row's menu, or Cmd or Ctrl with a click, picks the first; plain
+// clicks pick the others; a card shows a picture of each result, and a click on one merges: with the
+// text between, or only the values. A merge holds through a reload, an approval, a later run and an
+// update; another document is asked about it once; and it has a stand-in of its own. Every file is judged by the outside checker.
+import { expect, type Page } from "@playwright/test";
+import {
+  approve, approveAndDownload, asks, documentId, downloadIn, drawBox, firstProject, fixturePath, inExplorer, linkStandIns, markText, messageWith, newVersion, openPdf, openStandIns, phaseBand,
+  projectFolder, proposalGate, READER, restorePasted, restoreResult, review, saved, setMode, show, showOriginal, splitOff, standInRows, storedJson, storeUnderOlderReader, valuesPanel, writeStored,
+} from "./app";
+import { announced, chooseProfile, findingRows, nothingNewText, openWithModel, runAuto, runButton } from "./auto";
 import { test } from "./coverage";
-import type { FakeModelHit } from "./fakes";
-import { judge } from "./oracle";
+import { judge, regionOf } from "./oracle";
+import { placesOf, wordPlaces } from "./places";
+import {
+  clickPlace, letter, linkOf, lostOnly, mergeCard, mergeWith, person, redoButton, regions, rowOf, runOn, split, statement, statementHits, undoButton, way,
+} from "./shapes";
 
-// merge-names.pdf (tests/oracle/README.md): "Shams Hasan Rizvi" on page 1, broken over two lines on
-// page 2; "Later Shams called Priya Natarajan and Hasan Rizvi." on page 3; a card number on page 4.
-const namesPdf = fixturePath("fixtures/merge-names.pdf");
-const shams: FakeModelHit = { text: "Shams", identifier: "person", label: "first_name" };
-const hasan: FakeModelHit = { text: "Hasan Rizvi", identifier: "person", label: "last_name" };
-const priya: FakeModelHit = { text: "Priya Natarajan", identifier: "person", label: "full_name" };
-const card = "4111 1111 1111 1111";
+const names = fixturePath("fixtures/merge-names.pdf");
+const [shams, hasan, priya] = ["Shams", "Hasan Rizvi", "Priya Natarajan"] as const;
 
-const rowOf = (page: Page, text: string): Locator => valuesPanel(page).getByRole("listitem").filter({ has: page.getByRole("link", { name: text, exact: true }) });
-const linkOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("link", { name: text, exact: true });
-/** The found value `text` on the page, at the `place`th of its places. */
-const foundAt = (page: Page, text: string, place: number): Locator => page.locator(`[id="finding-${place}-${keyOf(text)}"]`);
-
-/** Scrolls page 3 into view, so its text and found values are drawn. */
-async function toPageThree(page: Page): Promise<void> {
-  await page.locator("#page-3").scrollIntoViewIfNeeded();
-  await expect(page.locator("#page-3 [data-finding]").first()).toBeVisible();
-}
-const mergeButton = (page: Page): Locator => valuesPanel(page).getByRole("button", { name: "Merge", exact: true });
-const clearButton = (page: Page): Locator => valuesPanel(page).getByRole("button", { name: "Clear", exact: true });
-const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
-const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
-const firstHandle = (page: Page, places: number): Locator => page.getByRole("slider", { name: `Start of the finding, place 1 of ${places}`, exact: true });
-
-/** The model section's rows, each as its value and its number of places, in the panel's order. */
-const modelRows = (page: Page): Promise<string[][]> =>
-  sectionRows(page, "Model").evaluateAll((rows) => rows.map((row) => [row.getAttribute("data-text") ?? "", row.getAttribute("data-places") ?? ""]));
-
-const asFound = [
-  ["Shams", "3"],
-  ["Hasan Rizvi", "3"],
-  ["Priya Natarajan", "1"],
-];
-const merged = [
-  ["Shams Hasan Rizvi", "2"],
-  ["Shams", "1"],
-  ["Priya Natarajan", "1"],
-  ["Hasan Rizvi", "1"],
-];
-
-/** Opens merge-names.pdf with the fake model answering `hits`, and runs Auto mode to its end. */
-async function reviewOf(page: Page, hits: Readonly<Record<number, readonly FakeModelHit[]>> = { 0: [shams, hasan], 1: [shams, hasan], 2: [shams, priya, hasan] }): Promise<void> {
-  await openWithModel(page, { hits });
-  await openPdf(page, namesPdf);
-  await chooseProfile(page, []);
-  await runButton(page).click();
-  await expect(stageText(page, "Model")).toHaveText(/^\d+$/);
+/** Merges "Shams" and "Hasan Rizvi" where they stand apart, in point 1 of the statement. */
+async function mergeApart(page: Page, how: "With the text between" | "Only the values"): Promise<void> {
+  await clickPlace(page, statement, shams, 1, true);
+  await clickPlace(page, statement, hasan, 1);
+  await way(page, how).click();
+  await expect(mergeCard(page)).toHaveCount(0);
 }
 
-/** Picks "Shams" and "Hasan Rizvi" where they first stand, on page 1, by Cmd or Ctrl with a click on each found value, and presses Merge. */
-async function pickAndMerge(page: Page): Promise<void> {
-  await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await foundAt(page, "Hasan Rizvi", 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await mergeButton(page).click();
-}
-
-/** Merges "Shams" and "Hasan Rizvi" where they first stand, on page 1. */
-async function mergeName(page: Page): Promise<void> {
-  await pickAndMerge(page);
-  await expect.poll(() => modelRows(page)).toEqual(merged);
-}
-
-test("Cmd or Ctrl with a click picks findings on the page and in the panel; Merge makes one row wherever the same name stands, and the parts keep their other places", async ({ page }) => {
-  await reviewOf(page);
-  expect(await modelRows(page)).toEqual(asFound);
-
-  await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await expect(valuesPanel(page)).toContainText("1 picked");
-  await expect(rowOf(page, "Shams")).toContainText("Picked");
-  await expect(foundAt(page, "Shams", 0)).toHaveAttribute("data-picked", "");
-  await linkOf(page, "Hasan Rizvi").click({ modifiers: ["ControlOrMeta"] });
-  await expect(valuesPanel(page)).toContainText("2 picked");
-  await expect(foundAt(page, "Hasan Rizvi", 0)).toHaveAttribute("data-picked", "");
-  // A pick from the panel moves nothing: no row is selected and no handle shows.
+test("two parts side by side: the card says what to do, shows the one result, and merges them wherever they stand so", async ({ page }) => {
+  await runOn(page, [statement], statementHits);
+  await clickPlace(page, statement, shams, 0, true);
+  await expect(mergeCard(page)).toContainText("Merge Shams with…");
+  await expect(mergeCard(page)).toContainText("Click the other values, on the page or in the list.");
+  await expect(rowOf(page, shams)).toContainText("Picked");
+  // While values are picked a click picks, so no cross and no handle is in the way.
   await expect(page.getByRole("slider")).toHaveCount(0);
+  await expect(page.locator('[data-place-cross]:not([class*="opacity-0"])')).toHaveCount(0);
 
-  await mergeButton(page).click();
-  // Page 1's "Shams Hasan Rizvi", and page 2's, broken over two lines; page 3's parts stay apart.
-  await expect.poll(() => modelRows(page)).toEqual(merged);
-  await expect(rowOf(page, "Shams Hasan Rizvi")).toHaveAttribute("data-identifier", "person");
-  await expect(rowOf(page, "Shams Hasan Rizvi").getByRole("checkbox")).toBeChecked();
-  await expect(firstHandle(page, 2)).toBeFocused();
-  await expect(announced(page, "Merged into Shams Hasan Rizvi")).toBeAttached();
-  await expect(mergeButton(page)).toHaveCount(0);
-});
+  await clickPlace(page, statement, hasan);
+  await expect(mergeCard(page)).toContainText("Merge 2 values");
+  await expect(mergeCard(page).getByRole("button")).toHaveCount(2);
+  await expect(way(page, "Merge into one").locator("[data-hides]")).toHaveText(["Shams Hasan Rizvi"]);
+  await expect(way(page, "Merge into one").locator("[data-picture]")).toHaveText("I, Shams Hasan Rizvi, of 14 Park R…");
+  await way(page, "Merge into one").click();
 
-test("by keyboard alone, Cmd or Ctrl with Enter picks a row, Escape clears the pick, and a screen reader hears each change", async ({ page }) => {
-  await reviewOf(page);
-  await linkOf(page, "Shams").focus();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(announced(page, "Shams picked, 1 picked")).toBeAttached();
-  await expect(linkOf(page, "Shams")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(valuesPanel(page)).not.toContainText("picked");
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("2 places");
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("Merged");
+  // The parts keep their places elsewhere.
+  await expect(rowOf(page, shams)).toContainText("1 place");
+  await expect(rowOf(page, hasan)).toContainText("2 places");
+  await expect(page.getByRole("slider", { name: /^Start of the mark, place 1 of 2$/ })).toBeFocused();
+  await expect(announced(page, "Merged Shams, Hasan Rizvi")).toBeAttached();
 
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await linkOf(page, "Hasan Rizvi").focus();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(announced(page, "Hasan Rizvi picked, 2 picked")).toBeAttached();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expect(announced(page, "Hasan Rizvi taken out, 1 picked")).toBeAttached();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await mergeButton(page).focus();
-  await page.keyboard.press("Enter");
-
-  await expect.poll(() => modelRows(page)).toEqual(merged);
-  await expect(firstHandle(page, 2)).toBeFocused();
-  await expect(linkOf(page, "Shams Hasan Rizvi")).toHaveAccessibleDescription("Control+Enter, or Command+Enter on a Mac, picks it to merge with other findings.");
-});
-
-test("two findings with another between them merge with all the text between, and take that finding in", async ({ page }) => {
-  await reviewOf(page);
-  // Page 3: "Later Shams called Priya Natarajan and Hasan Rizvi."
-  await toPageThree(page);
-  await foundAt(page, "Shams", 2).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await foundAt(page, "Hasan Rizvi", 2).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await mergeButton(page).click();
-
-  await expect.poll(() => modelRows(page)).toEqual([
-    ["Shams", "2"],
-    ["Hasan Rizvi", "2"],
-    ["Shams called Priya Natarajan and Hasan Rizvi", "1"],
-  ]);
-});
-
-test("Merge says why it can't merge: one finding, two sections or two pages; a plain click clears the pick", async ({ page }) => {
-  await reviewOf(page);
-  await expect(sectionRows(page, "Pattern")).toHaveCount(1);
-  await linkOf(page, "Shams").click({ modifiers: ["ControlOrMeta"] });
-  await expect(mergeButton(page)).toBeDisabled();
-  await expect(mergeButton(page)).toHaveAccessibleDescription("Pick at least two findings to merge.");
-  await expect(mergeButton(page)).toHaveAttribute("title", "Pick at least two findings to merge.");
-
-  await linkOf(page, card).click({ modifiers: ["ControlOrMeta"] });
-  await expect(mergeButton(page)).toHaveAccessibleDescription("Pick findings of one section.");
-  await linkOf(page, card).click({ modifiers: ["ControlOrMeta"] });
-  // "Shams" is picked at its first place, on page 1; this "Hasan Rizvi" is on page 3.
-  await toPageThree(page);
-  await foundAt(page, "Hasan Rizvi", 2).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await expect(mergeButton(page)).toHaveAccessibleDescription("Pick findings on one page.");
-
-  await linkOf(page, "Priya Natarajan").click();
-  await expect(valuesPanel(page)).not.toContainText("picked");
-  await expect(foundAt(page, "Shams", 0)).not.toHaveAttribute("data-picked");
-
-  await linkOf(page, "Shams").click({ modifiers: ["ControlOrMeta"] });
-  await clearButton(page).click();
-  await expect(valuesPanel(page)).not.toContainText("picked");
-  await expect(valuesPanel(page).getByRole("heading", { name: "Values", exact: true })).toBeFocused();
-});
-
-test("findings merge while the model still reads, and the pages it reads after take the merge too", async ({ page }) => {
-  const model = await openWithModel(page, { pages: { 1: "hold" }, hits: { 0: [shams, hasan], 1: [shams, hasan], 2: [shams, priya, hasan] } });
-  await openPdf(page, namesPdf);
-  await chooseProfile(page, []);
-  await runButton(page).click();
-  await expect(sectionRows(page, "Model")).toHaveCount(2);
-  await pickAndMerge(page);
-  // The parts stay rows, for their places on pages not read yet.
-  await expect.poll(() => modelRows(page)).toEqual([["Shams Hasan Rizvi", "1"], ["Shams", "0"], ["Hasan Rizvi", "0"]]);
-
-  await model.release();
-  await expect(stageText(page, "Model")).toHaveText(/^\d+$/);
-  await expect.poll(() => modelRows(page)).toEqual(merged);
-});
-
-test("Merge says why it can't merge a finding with one that lies inside it", async ({ page }) => {
-  await reviewOf(page, { 0: [{ ...hasan, text: "Shams Hasan Rizvi" }, { ...shams, identifier: "company" }] });
-  await linkOf(page, "Shams Hasan Rizvi").click({ modifiers: ["ControlOrMeta"] });
-  await linkOf(page, "Shams").click({ modifiers: ["ControlOrMeta"] });
-  await expect(mergeButton(page)).toHaveAccessibleDescription("These findings lie inside one another.");
-});
-
-test("undo takes a merge back as one step and selects its first part; redo puts it back; a reload keeps it", async ({ page }) => {
-  await reviewOf(page);
-  await mergeName(page);
   await expect(undoButton(page)).toHaveAttribute("title", "Undo: merge of Shams Hasan Rizvi");
-
   await undoButton(page).click();
-  await expect.poll(() => modelRows(page)).toEqual(asFound);
-  await expect(announced(page, "Undone: merge of Shams Hasan Rizvi")).toBeAttached();
-  await expect(linkOf(page, "Shams")).toHaveAttribute("aria-current", "true");
-  await expect(rowOf(page, "Shams")).toContainText("1 of 3");
+  await expect(rowOf(page, shams)).toContainText("3 places");
+  await expect(linkOf(page, shams)).toHaveAttribute("aria-current", "true");
   await redoButton(page).click();
-  await expect.poll(() => modelRows(page)).toEqual(merged);
-  await expect(linkOf(page, "Shams Hasan Rizvi")).toHaveAttribute("aria-current", "true");
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("2 places");
+});
 
+test("with the text between, everything from the first to the last is hidden, whatever its type; Split makes only that text readable again", async ({ page }) => {
+  await runOn(page, [statement], { ...statementHits, 0: [person(shams), person(hasan), { ...person(priya), identifier: "company", label: "company" }] });
+  await clickPlace(page, statement, shams, 1, true);
+  await clickPlace(page, statement, hasan, 1);
+  // What is hidden already between the values is shown lighter.
+  await expect(way(page, "Only the values").locator("[data-hides]")).toHaveText([shams, hasan]);
+  await expect(way(page, "Only the values").locator("[data-picture]")).toHaveText(/^1\. Shams called Priya Natarajan and Hasan Rizvi on 3 March/);
+  await expect(way(page, "With the text between").locator("[data-hides]")).toHaveText(["Shams called Priya Natarajan and Hasan Rizvi"]);
+  await way(page, "With the text between").click();
+
+  const between = "Shams called Priya Natarajan and Hasan Rizvi";
+  await expect(rowOf(page, between)).toContainText("1 place");
+  // The company between them stands nowhere else, so it is in no row now.
+  await expect(rowOf(page, priya)).toHaveCount(0);
+  await expect(rowOf(page, shams)).toContainText("2 places");
+  const gone = [...regions(statement, between), ...regions(statement, shams), ...regions(statement, hasan), ...regions(statement, "Dev")];
+  await lostOnly(statement, await approveAndDownload(page), gone);
+
+  // Under the merged value everything is as it was, also after the approval and a reload.
+  await newVersion(page);
   await saved(page);
   await page.reload();
-  await expect.poll(() => modelRows(page)).toEqual(merged);
-  await expect(rowOf(page, "Shams Hasan Rizvi").getByRole("checkbox")).toBeChecked();
+  await split(page, rowOf(page, between));
+  await expect(rowOf(page, priya)).toContainText("1 place");
+  await expect(rowOf(page, shams)).toContainText("3 places");
+  await lostOnly(statement, await approveAndDownload(page), [...regions(statement, shams), ...regions(statement, hasan), ...regions(statement, priya), ...regions(statement, "Dev")]);
 });
 
-test("approving makes one mark value of the merged name at both its places, removed from the file; a later run offers neither part", async ({ page }) => {
-  await reviewOf(page);
-  await mergeName(page);
-  await rowOf(page, "Shams").getByRole("checkbox").uncheck();
-  await rowOf(page, "Hasan Rizvi").getByRole("checkbox").uncheck();
-  const output = await applyAndDownload(page);
-  await expect(marks(page).filter({ hasText: "Shams Hasan Rizvi" })).toHaveText([/^Shams Hasan Rizvi.*2 places/]);
-  await judge(namesPdf, output, [
-    { check: "absent", values: ["Shams Hasan Rizvi", "by Shams", "Hasan Rizvi in", "Priya Natarajan", card] },
-    { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called"] },
+test("only the values: one row with each value under the other, every place of both, and nothing between them hidden; the approval says nothing changed", async ({ page }) => {
+  await runOn(page, [statement], statementHits);
+  await approve(page, /9 values hidden/);
+  await newVersion(page);
+  await mergeApart(page, "Only the values");
+  await expect(rowOf(page, shams, hasan)).toContainText("7 places");
+  await expect(linkOf(page, shams, hasan).locator("span")).toHaveText([shams, hasan]);
+  await expect(rowOf(page, shams, hasan)).toContainText("Merged");
+  await expect(linkOf(page, shams, hasan)).not.toContainText("…");
+  const hidden = [shams, hasan, priya, "Leela", "Fernandes", "Mehta Rao", "MEERA K", "Dev Malhotra"].flatMap((text) => regions(statement, text));
+  await approve(page, /Nothing has changed\./);
+  await newVersion(page);
+  // Its one box and its one type are for every place.
+  await rowOf(page, shams, hasan).getByRole("checkbox").first().uncheck();
+  await expect(rowOf(page, shams, hasan)).toContainText("7 places, left visible");
+  await undoButton(page).click();
+  await split(page, rowOf(page, shams, hasan));
+  await expect(rowOf(page, shams)).toContainText("3 places");
+  await expect(rowOf(page, hasan)).toContainText("4 places");
+  await approve(page, /Nothing has changed\./);
+  await newVersion(page);
+  await lostOnly(statement, await approveAndDownload(page), [...hidden, ...regions(statement, "Dev", 1)]);
+});
+
+test("a value of each section merges with one marked by hand, over the pages; the row takes the first one's type and section", async ({ page }) => {
+  await openWithModel(page, { hits: { 2: [person(priya)] } });
+  await openPdf(page, names);
+  await chooseProfile(page, []);
+  const [road] = wordPlaces(names, "14 Park Road");
+  if (road === undefined) throw new Error("No road");
+  await markText(page, road.page, road.box, "Address");
+  await runAuto(page);
+  // Manual, Pattern and Model.
+  await mergeWith(page, rowOf(page, "14 Park Road"));
+  await linkOf(page, "4111 1111 1111 1111").click();
+  await rowOf(page, priya).click();
+  await expect(mergeCard(page).locator("[data-picture]")).toContainText("p. 1 14 Park Road");
+  await expect(mergeCard(page).locator("[data-hides]")).toHaveText(["14 Park Road", priya, "4111 1111 1111 1111"]);
+  await way(page, "Merge into one").click();
+  const merged = rowOf(page, "14 Park Road", priya, "4111 1111 1111 1111");
+  await expect(merged).toContainText("3 places");
+  const manual = valuesPanel(page).getByRole("group", { name: "Manual" });
+  await expect(manual.locator("li[data-row]")).toHaveCount(1);
+  await expect(manual).toContainText("Address · 1");
+  await expect(findingRows(page)).toHaveCount(0);
+  await lostOnly(names, await approveAndDownload(page), ["14 Park Road", priya, "4111 1111 1111 1111"].flatMap((text) => regions(names, text)));
+});
+
+test("three values, the third while two are picked; one picked again is taken out; Escape and the cross cancel; a drawn box can't be picked", async ({ page }) => {
+  await runOn(page, [statement], statementHits);
+  await drawBox(page, 1, [300, 400, 360, 440], "Redacted");
+  await linkOf(page, shams).click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, "Box").click();
+  await expect(announced(page, "A drawn box can't be merged.")).toBeAttached();
+  await expect(mergeCard(page)).toContainText("Merge Shams with…");
+  await linkOf(page, priya).click();
+  // Above the card, which stands under the value picked last.
+  await clickPlace(page, statement, hasan);
+  await expect(mergeCard(page)).toContainText("Merge 3 values");
+  await linkOf(page, priya).click();
+  await expect(mergeCard(page)).toContainText("Merge 2 values");
+  await page.keyboard.press("Escape");
+  await expect(mergeCard(page)).toHaveCount(0);
+  await expect(page.locator("[data-picked]")).toHaveCount(0);
+
+  await clickPlace(page, statement, hasan, 1, true);
+  await clickPlace(page, statement, hasan, 3);
+  await expect(mergeCard(page)).toContainText("These are one value already.");
+  await mergeCard(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values", exact: true })).toBeFocused();
+
+  // A value picked in the list stands for the place gone to last in it.
+  await rowOf(page, hasan).getByRole("button", { name: "Next place of Hasan Rizvi" }).click();
+  await rowOf(page, hasan).getByRole("button", { name: "Next place of Hasan Rizvi" }).click();
+  await linkOf(page, hasan).click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, priya).click();
+  await expect(way(page, "With the text between").locator("[data-hides]")).toHaveText(["Priya Natarajan and Hasan Rizvi"]);
+});
+
+test("by the keyboard alone: from the menu, plain Enter picks, Tab reaches the card, and a screen reader hears each step", async ({ page }) => {
+  await runOn(page, [statement], statementHits);
+  await rowOf(page, shams).getByRole("button", { name: "More for Shams" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Spread" })).toBeFocused();
+  for (let press = 0; press < 3; press++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(announced(page, "Shams picked, 1 picked")).toBeAttached();
+  await expect(linkOf(page, shams)).toBeFocused();
+  await expect(linkOf(page, hasan)).toHaveAccessibleDescription("Enter picks it to merge, or takes it out. Escape cancels.");
+  await linkOf(page, hasan).focus();
+  await page.keyboard.press("Enter");
+  await expect(announced(page, "Hasan Rizvi picked, 2 picked")).toBeAttached();
+  await way(page, "Merge into one").focus();
+  await page.keyboard.press("Enter");
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("2 places");
+  await expect(page.getByRole("slider", { name: /^Start of the mark, place 1/ })).toBeFocused();
+
+  await linkOf(page, priya).focus();
+  await expect(linkOf(page, priya)).toHaveAccessibleDescription("Control+Enter, or Command+Enter on a Mac, picks it to merge with other values.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(mergeCard(page)).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(announced(page, "Priya Natarajan taken out, 0 picked")).toBeAttached();
+  await expect(mergeCard(page)).toHaveCount(0);
+
+  // The focus is left somewhere once the card, or the row split, goes.
+  await linkOf(page, priya).press("ControlOrMeta+Enter");
+  await mergeCard(page).getByRole("button", { name: "Cancel" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(mergeCard(page)).toHaveCount(0);
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values", exact: true })).toBeFocused();
+  await rowOf(page, "Shams Hasan Rizvi").getByRole("button", { name: /^More for / }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: /^Split / }).press("Enter");
+  await expect(rowOf(page, shams)).toContainText("3 places");
+  await expect(valuesPanel(page).locator("li[data-row] a:focus")).toHaveCount(1);
+});
+
+test("a merge holds through a reload, a later run, Discard draft and an update of the app, and Split works after each", async ({ page }) => {
+  await runOn(page, [statement], statementHits);
+  await mergeApart(page, "Only the values");
+  const merged = rowOf(page, shams, hasan);
+  await expect(merged).toContainText("7 places");
+  await saved(page);
+  await page.reload();
+  await expect(merged).toContainText("7 places");
+  // A run that finds the parts again offers neither.
+  await runButton(page).click();
+  await expect(messageWith(page, nothingNewText)).toBeVisible();
+  await expect(merged).toContainText("7 places");
+
+  await approve(page, /8 values hidden/);
+  await newVersion(page);
+  await split(page, merged);
+  await expect(rowOf(page, shams)).toContainText("3 places");
+  await phaseBand(page).getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
+  await newVersion(page);
+  await expect(merged).toContainText("7 places");
+
+  // The stretch over "Leela" and "Fernandes", broken over two lines, is placed again by the update too.
+  await clickPlace(page, statement, "Leela", 0, true);
+  await clickPlace(page, statement, "Fernandes");
+  await way(page, "Merge into one").click();
+  await expect(rowOf(page, "Leela Fernandes")).toContainText("1 place");
+  await saved(page);
+  await documentId(page, firstProject, "merge-statement.pdf");
+  await storeUnderOlderReader(page, firstProject);
+  await page.reload();
+  await expect(merged).toContainText("7 places");
+  await split(page, rowOf(page, "Leela Fernandes"));
+  await expect(rowOf(page, "Leela")).toContainText("1 place");
+  await split(page, merged);
+  await expect(rowOf(page, hasan)).toContainText("4 places");
+  await approve(page, /Nothing has changed\./);
+});
+
+test("a merge an earlier build stored with its findings opens as a merged row, which comes apart", async ({ page }) => {
+  await runOn(page, [names], { 0: [person(shams), person(hasan)] });
+  await saved(page);
+  const state = `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings-4/${await documentId(page, firstProject, "merge-names.pdf")}.model.state.json`;
+  const stored = Object(await storedJson(page, state));
+  await writeStored(page, state, JSON.stringify({ ...stored, changes: { "shams hasan rizvi": { joins: [["shams", "hasan rizvi"]], ticked: true, type: "person" } } }));
+  await page.reload();
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("Merged");
+  await split(page, rowOf(page, "Shams Hasan Rizvi"));
+  await expect(rowOf(page, shams)).toContainText("3 places");
+});
+
+test("another document is asked about a merged value once: Hide makes the row there, Undo asks again, and Keep visible answers for each", async ({ page }) => {
+  await openWithModel(page, { hits: statementHits });
+  await openPdf(page, statement, letter);
+  await chooseProfile(page, []);
+  await review(page, "merge-letter.pdf");
+  await show(page, "merge-statement.pdf");
+  await runAuto(page);
+  await mergeApart(page, "Only the values");
+  await approve(page, asks());
+  await expect(inExplorer(page, "merge-letter.pdf")).toContainText("2 to check");
+  await show(page, "merge-letter.pdf");
+  const question = proposalGate(page).getByRole("listitem").filter({ hasText: shams });
+  await expect(question).toHaveCount(1);
+  await expect(question.locator("button").first().locator("span")).toHaveText([shams, hasan]);
+  await expect(question).toContainText("3 places");
+  await question.getByRole("button", { name: "Hide Shams and Hasan Rizvi" }).click();
+  await expect(rowOf(page, shams, hasan)).toContainText("3 places");
+  await expect(rowOf(page, shams, hasan)).toContainText("From another document");
+  await undoButton(page).click();
+  await expect(question).toHaveCount(1);
+  await question.getByRole("button", { name: "Keep Shams and Hasan Rizvi visible" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(valuesPanel(page).locator("li[data-row]")).toHaveCount(0);
+  await undoButton(page).click();
+  await question.getByRole("button", { name: "Hide Shams and Hasan Rizvi" }).click();
+  await proposalGate(page).getByRole("button", { name: `Keep ${priya} visible` }).click();
+  await lostOnly(letter, await approveAndDownload(page), [...regions(letter, shams), ...regions(letter, hasan)]);
+});
+
+test("a value found and ticked there joins the row Hide makes: a click on its place finds the row, and both are written with one stand-in", async ({ page }) => {
+  await openWithModel(page, { hits: statementHits });
+  await openPdf(page, statement, letter);
+  await chooseProfile(page, []);
+  await show(page, "merge-letter.pdf");
+  await runAuto(page);
+  await rowOf(page, hasan).getByRole("checkbox").first().uncheck();
+  await show(page, "merge-statement.pdf");
+  await runAuto(page);
+  await mergeApart(page, "Only the values");
+  await approve(page, asks());
+  await show(page, "merge-letter.pdf");
+  // Keep visible is an answer about "Hasan Rizvi", the one readable here: "Shams" stays hidden.
+  await proposalGate(page).getByRole("button", { name: "Keep Shams and Hasan Rizvi visible" }).click();
+  await expect(rowOf(page, shams).getByRole("checkbox").first()).toBeChecked();
+  await undoButton(page).click();
+  await proposalGate(page).getByRole("button", { name: "Hide Shams and Hasan Rizvi" }).click();
+  const merged = rowOf(page, shams, hasan);
+  await expect(merged).toContainText("3 places");
+  await clickPlace(page, letter, shams, 1);
+  await expect(linkOf(page, shams, hasan)).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: "Untick Shams", exact: true }).first().press("Enter");
+  await expect(merged.getByRole("checkbox").first()).toBeFocused();
+  await undoButton(page).click();
+  await setMode(page, "Pseudonymise");
+  await approveAndDownload(page);
+  await openStandIns(page);
+  expect((await standInRows(page)).filter(([, text]) => text?.includes(shams))).toHaveLength(1);
+});
+
+test("a document that holds only one of the values is asked too, by both names; hidden there, a stand-in says the whole", async ({ page }) => {
+  const ageLease = fixturePath("fixtures/age-lease.pdf");
+  await openWithModel(page, { hits: { 0: [person("Dana Whitlock"), person("Invoice")] } });
+  await openPdf(page, fixturePath("fixtures/age-invoice.pdf"), ageLease);
+  await chooseProfile(page, []);
+  await review(page, "age-lease.pdf");
+  await show(page, "age-invoice.pdf");
+  await runAuto(page);
+  await linkOf(page, "Dana Whitlock").click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, "Invoice").click();
+  await way(page, "Only the values").click();
+  await approve(page, asks());
+  await show(page, "age-lease.pdf");
+  // "Dana Whitlock" stands once in the lease, "Invoice" nowhere.
+  const question = proposalGate(page).getByRole("listitem");
+  await expect(question).toHaveCount(1);
+  await expect(question.locator("button").first().locator("span")).toHaveText(["Invoice", "Dana Whitlock"]);
+  await expect(question).toContainText("1 place");
+  await question.getByRole("button", { name: /^Hide / }).click();
+  await expect(rowOf(page, "Dana Whitlock")).toContainText("1 place");
+  await setMode(page, "Pseudonymise");
+  const output = await approveAndDownload(page);
+  await judge(ageLease, output, [{ check: "absent", values: ["Dana Whitlock"] }, { check: "stand-in", region: regions(ageLease, "Dana Whitlock")[0] ?? regionOf([0, 0, 1, 1], 1), standIn: "PERSON_1" }, { check: "metadata" }]);
+  await openStandIns(page);
+  expect((await standInRows(page))[0]?.slice(0, 2)).toEqual(["PERSON_1", "Invoice Dana Whitlock"]);
+});
+
+test("pseudonymised, each value of a merge has one stand-in, one for two side by side, which Restore gives the whole name; the parts' own stand-ins stay", async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [person(shams), person(hasan)] } });
+  await openPdf(page, statement);
+  await chooseProfile(page, []);
+  await runAuto(page);
+  // A file made before the merge gave each part a stand-in of its own.
+  await setMode(page, "Pseudonymise");
+  await approve(page, /2 values hidden/);
+  await downloadIn(page, "Pseudonymise");
+  await showOriginal(page);
+  await newVersion(page);
+  await mergeApart(page, "Only the values");
+  const output = await approveAndDownload(page);
+  const third = "PERSON_3";
+  expect(placesOf(output, third)).toHaveLength(3);
+  expect(placesOf(output, "PERSON_1")).toHaveLength(0);
+  await judge(statement, output, [
+    { check: "absent", values: [shams, hasan] },
+    // "I, Shams Hasan Rizvi," is one stand-in; "Shams called … and Hasan Rizvi" is two.
+    { check: "stand-in", region: regions(statement, "Shams Hasan Rizvi", 0)[0] ?? regionOf([0, 0, 1, 1], 1), standIn: third },
+    { check: "stand-in", region: regions(statement, shams, 1)[0] ?? regionOf([0, 0, 1, 1], 1), standIn: third },
+    { check: "stand-in", region: regions(statement, hasan, 1)[0] ?? regionOf([0, 0, 1, 1], 1), standIn: third },
+    { check: "kept", values: ["called Priya Natarajan and"] },
     { check: "metadata" },
   ]);
-
-  await showOriginal(page);
-  // A file is had by approving, so the later run is in a draft of version 2.
-  await newVersion(page);
-  await runButton(page).click();
-  // The parts' places on page 3 were left visible.
-  await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingRows(page)).toHaveCount(0);
+  await openStandIns(page);
+  expect((await standInRows(page)).map((cells) => cells.slice(0, 2))).toEqual([[third, "Shams Hasan Rizvi"]]);
+  // A reply to either file restores: the first stand-ins say what they said.
+  await restorePasted(page, "PERSON_3 called. PERSON_1 and PERSON_2 did not.");
+  await expect(restoreResult(page)).toContainText("Shams Hasan Rizvi called. Shams and Hasan Rizvi did not.");
 });
 
-test("a part inside a mark of another type is listed with its value's other places, and a later run does not offer it", async ({ page }) => {
-  await reviewOf(page);
-  await mergeName(page);
-  const row = rowOf(page, "Shams Hasan Rizvi");
-  await changeType(row, /^Change type of Shams Hasan Rizvi/);
-  await page.getByRole("combobox", { name: "Type for Shams Hasan Rizvi" }).fill("Redacted");
-  await page.keyboard.press("Enter");
-  await expect(row).toHaveAttribute("data-identifier", "other");
-  await settle(page);
-
-  // Each part stands inside the merged name on pages 1 and 2, and alone on page 3.
-  await expect(marks(page).filter({ hasText: /^Shams(?! Hasan)/ })).toContainText("3 places");
-  await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingRows(page)).toHaveCount(0);
+test("a merge is one document's: Shams keeps its own stand-in in another, and Link others into this and Split off work on the merged one", async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [person(shams), person(hasan)] } });
+  await openPdf(page, statement, letter);
+  await chooseProfile(page, []);
+  await show(page, "merge-letter.pdf");
+  const [first] = wordPlaces(letter, shams);
+  if (first === undefined) throw new Error("No Shams");
+  await markText(page, first.page, first.box, "Person");
+  await setMode(page, "Pseudonymise");
+  await downloadIn(page, "Pseudonymise");
+  await show(page, "merge-statement.pdf");
+  await runAuto(page);
+  await mergeApart(page, "Only the values");
+  await approveAndDownload(page);
+  await openStandIns(page);
+  const table = async () => (await standInRows(page)).map((cells) => cells.slice(0, 2));
+  expect(await table()).toEqual([["PERSON_1", shams], ["PERSON_2", "Shams Hasan Rizvi"]]);
+  await linkStandIns(page, "PERSON_2", ["PERSON_1"]);
+  expect(await table()).toEqual([["PERSON_2", `Shams Hasan Rizvi | ${shams}`]]);
+  await splitOff(page, shams);
+  expect(await table()).toEqual([["PERSON_1", shams], ["PERSON_2", "Shams Hasan Rizvi"]]);
 });

@@ -109,7 +109,7 @@ export function withWholeSteps<M, F, S, U, T, V>(marks: HistoryPart<M, S, T>, re
 /**
  * Wraps `inner` with per-document undo and redo, kept as `keeping` says. An undoable change
  * records a snapshot from before it and clears redo, unless it joins the newest step: then that
- * step's snapshot stays, and so it takes both back. `counter` is the Session's count of steps
+ * step's snapshot and words stay, and so it takes both back. `counter` is the Session's count of steps
  * before the change (undoOrder.ts): a new step takes the next number, and a change joins the
  * newest step only while no step of any document has been made, undone or redone since.
  */
@@ -128,7 +128,7 @@ export function history<P, S, T>(inner: (part: P, change: SessionChange) => P, k
     const newest = past.at(-1);
     const withPast = (steps: readonly Step<S, T>[]) => ({ present, steps: new Map(part.steps).set(document, { past: steps, future: [] }) });
     if (newest !== undefined && join !== undefined && join === newest.join && newest.number === counter) {
-      return { part: withPast([...past.slice(0, -1), { ...newest, tag }]) };
+      return { part: withPast(past) };
     }
     const made = { number: isHalf ? counter : counter + 1, snapshot: keeping.snapshot(part.present, document), tag, ...(join !== undefined && { join }), ...(isHalf && { isHalf: true as const }) };
     return { part: withPast([...past, made].slice(-HISTORY_LIMIT)), step: { document, isNew: true, ...(isHalf && { isHalf: true as const }) } };

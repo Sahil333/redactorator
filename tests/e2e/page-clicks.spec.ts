@@ -381,7 +381,7 @@ test("a selected found value shows its cross above its end edge handle: a drag a
   await foundAt(page, 0).click(throughSurface);
   await page.mouse.move(0, 0);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
-  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  const end = page.getByRole("slider", { name: /^End of the (?:finding|mark), place 1 of/ });
   await expect(end).toBeVisible();
   await expect(untick).toHaveCSS("opacity", "1");
   const [handle, area] = await Promise.all([end.boundingBox(), untick.boundingBox()]);
@@ -395,16 +395,17 @@ test("a selected found value shows its cross above its end edge handle: a drag a
   await page.mouse.move(handle.x + handle.width / 2 - (letter / 9) * 1.5, handle.y + 4, { steps: 4 });
   await page.mouse.up();
   await expect(end).toHaveAttribute("aria-valuetext", "7788 221");
-  await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
+  const moved = valuesPanel(page).locator("li[data-row]");
+  await expect(moved.getByRole("checkbox")).toBeChecked();
 
-  await untick.click(throughSurface);
-  await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
+  await page.getByRole("button", { name: "Untick 7788 221", exact: true }).first().click(throughSurface);
+  await expect(moved.getByRole("checkbox")).not.toBeChecked();
 });
 
 test("an edge handle takes the pointer where the cross of a place on the line below reaches it", async ({ page }) => {
   await accountReview(page);
   await foundAt(page, 0).click(throughSurface);
-  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  const end = page.getByRole("slider", { name: /^End of the (?:finding|mark), place 1 of/ });
   const [handle, below] = await Promise.all([end.boundingBox(), page.getByRole("button", { name: `Untick ${account}`, exact: true }).nth(1).boundingBox()]);
   if (handle === null || below === null) throw new Error("The end handle or the cross is not on screen");
   // A point in both.
@@ -416,15 +417,15 @@ test("an edge handle takes the pointer where the cross of a place on the line be
   await page.mouse.move(x + 30, y, { steps: 4 });
   await page.mouse.up();
   await expect(end).not.toHaveAttribute("aria-valuetext", account);
-  await expect(findingRows(page).getByRole("checkbox")).toBeChecked();
+  await expect(valuesPanel(page).getByRole("checkbox", { name: "Hide every value" })).toBeChecked();
 });
 
 test("a selected found value's cross hides while an edge is dragged, until the release", async ({ page }) => {
   await accountReview(page);
   await foundAt(page, 0).click(throughSurface);
   await page.mouse.move(0, 0);
-  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
-  const end = page.getByRole("slider", { name: "End of the finding, place 1 of 3", exact: true });
+  const untick = page.getByRole("button", { name: `Untick ${account}` }).first();
+  const end = page.getByRole("slider", { name: /^End of the (?:finding|mark), place 1 of/ });
   await expect(untick).toHaveCSS("opacity", "1");
   const handle = await end.boundingBox();
   if (handle === null) throw new Error("The end handle is not on screen");
@@ -481,14 +482,13 @@ test("a found value unticked from its row under the pointer, which then moves aw
   for (const each of await untick.all()) await expect(each).toHaveCSS("opacity", "0");
 });
 
-test("a found value picked to merge has a blue cross, as its outline is", async ({ page }) => {
+test("a found value picked to merge is outlined in blue, and shows no cross, as a click picks", async ({ page }) => {
   await accountReview(page);
   await foundAt(page, 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
   await expect(foundAt(page, 0)).toHaveAttribute("data-picked");
+  await expect(foundAt(page, 0)).toHaveCSS("outline-color", BLUE);
   await foundAt(page, 0).hover(throughSurface);
-  const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
-  await expect(untick).toHaveCSS("opacity", "1");
-  await expect(circle(untick)).toHaveCSS("background-color", BLUE);
+  await expect(page.getByRole("button", { name: `Untick ${account}`, exact: true }).first()).toHaveCSS("opacity", "0");
 });
 
 test("Tab reaches a found value's cross, which selects its row at that place; Enter unticks it", async ({ page }) => {

@@ -21,13 +21,13 @@ type Parts = Pick<SessionParts, "record" | "documents" | "findings">;
 
 /**
  * `document`'s open findings settled on `texts`, its page texts as stored now; undefined when it has
- * none open. A stage whose hits no longer read there settles nothing, and is named `unreadable`.
+ * none open. With `only`, the rows of those keys alone settle. A stage whose hits no longer read there settles nothing, and is named `unreadable`.
  */
 export function settledOn(
   parts: Parts,
   document: ProjectDocument,
   texts: readonly PageText[],
-  { project = parts.record.present.project, others }: { readonly project?: Project; readonly others?: KeyPlaces } = {},
+  { project = parts.record.present.project, others, only }: { readonly project?: Project; readonly others?: KeyPlaces; readonly only?: ReadonlySet<string> } = {},
 ): SettledFindings | undefined {
   const reviews = parts.findings.present.get(document.id);
   if (reviews === undefined) return undefined;
@@ -35,9 +35,9 @@ export function settledOn(
     const review = reviews[stage];
     return review === undefined ? [] : [{ stage, ...review }];
   });
-  const { marks, visible, shown, rejected } = document;
+  const { marks, visible, merges, shown, rejected } = document;
   const lost = new Set(parts.documents.get(document.id)?.lost);
-  const settled = settle({ texts, stages: open, marks, visible, shown, rejected, lost, asked: askedHere(project, document), ...(others && { others }) });
+  const settled = settle({ texts, stages: open, marks, visible, merges, shown, rejected, lost, asked: askedHere(project, document), ...(others && { others }), ...(only && { only }) });
   return { settled, document: withSettled(document, settled) };
 }
 

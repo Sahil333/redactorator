@@ -38,12 +38,13 @@ limit this folder to importing [engine/model](../model/README.md) and
   `EngineState` (appendix D, D-11).
 - `Session` is one open, locked project. It has these groups:
   - `marks`: `add`, with an optional `reach` ("here" hides the one place), `addAll`,
-    `setHidden`, which ticks or unticks places, `setEdges`, which moves a mark's edges, and `places`, how many other places a value has in
+    `setHidden`, which ticks or unticks places, and `places`, how many other places a value has in
     the open document (docs/designs/phased-workbench.md, slice 3). A mark id names a mark or a
     visible place, which share one run of ids (`facade.ts:Session.marks`)
   - `review`: the list's rows, each named by its value's key: `setTicked` (of some rows, or `"all"`), `retype`,
     `setReach`, which sets how far a row reaches, and `remove`, which takes it away until the next run finds it, each on
-    its marks and its findings together, as one step of undo; and `skip`, which takes a document past its Auto
+    its marks and its findings together, as one step of undo; `setEdges`, which moves the edges of one place, found or
+    marked (`RowPlaceRef`), and splits and joins rows so that each says what it hides, `merge` and `split`; and `skip`, which takes a document past its Auto
     phase with no run (docs/designs/phased-workbench.md, sections 2 and 3)
   - `proposals`: `answer(document, keys, answer)` and `search(document)`, the
     values hidden in other documents that stand readable in a document
@@ -77,11 +78,10 @@ limit this folder to importing [engine/model](../model/README.md) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
     started, or with its refusal, after the document's stored page texts are
     read
-  - `findings`: `setPlaces` (some of its places, or its more places), `setEdges`, `merge` and
+  - `findings`: `setPlaces` (some of its places, or its more places) and
     `dismissNotice`, per document, stage (`"patterns"` or `"model"`) and
     finding key: that stage's findings review, each change one undo step of
-    the review (`setEdges` with `nudged` joins the press before it on the same
-    edge, while no step of any document came between)
+    the review
   - `choices`: `save`, what Auto looks for in the project, its own from then on: the patterns, whether the
     model runs and its kinds
   - `project`: `rename`, the open project's name, saved with the next save.

@@ -57,9 +57,11 @@ const tickOf = (page: Page, text: string): Locator => rowOf(page, text).getByRol
 const linkOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("link", { name: text, exact: true });
 const tickAll = (page: Page): Locator => valuesPanel(page).getByRole("checkbox", { name: "Hide every value", exact: true });
 
-/** The edge handle `edge` at the `place`th of the selected finding's places, whose number a moved edge can change. */
+/** The edge handle `edge` at the `place`th of the selected value's places, whose number a moved edge can change. */
 const handle = (page: Page, edge: "Start" | "End", place: number): Locator =>
-  page.getByRole("slider", { name: new RegExp(`^${edge} of the finding, place ${place} of`) });
+  page.getByRole("slider", { name: new RegExp(`^${edge} of the (?:finding|mark), place ${place} of`) });
+/** The row of a value whose edges were moved. */
+const markRow = (page: Page, text: string): Locator => marks(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
 
 /** Undo and Redo say what they act on: their hover text, and their description. */
 async function saysStep(button: Locator, label: "Undo" | "Redo", step: string): Promise<void> {
@@ -182,9 +184,11 @@ test("an edge moved letter by letter from the keyboard is one step; a drag, or a
   await expect(end).toHaveAttribute("aria-valuetext", "4471-2290");
   const start = handle(page, "Start", 1);
   await start.focus();
+  await expect(marks(page)).toContainText(["3 places"]);
+  await expect(start).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(start).toHaveAttribute("aria-valuetext", "471-2290");
-  await saysStep(undoButton(page), "Undo", `edges of ${member}`);
+  await saysStep(undoButton(page), "Undo", "edges of 4471-2290");
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect(handle(page, "Start", 1)).toHaveAttribute("aria-valuetext", "4471-2290");
@@ -192,7 +196,7 @@ test("an edge moved letter by letter from the keyboard is one step; a drag, or a
   await expect(handle(page, "Start", 1)).toHaveAttribute("aria-valuetext", member);
   await expect(undoButton(page)).toBeDisabled();
   const undone = (await said()).filter((text) => text.startsWith("Undone"));
-  expect(undone.map((text) => text.trim())).toEqual([`Undone: edges of ${member}`, `Undone: edges of ${member}`]);
+  expect(undone.map((text) => text.trim())).toEqual(["Undone: edges of 4471-2290", `Undone: edges of ${member}`]);
 
   // After an undo, the next press is a step of its own.
   await page.keyboard.press("ControlOrMeta+Shift+z");
@@ -344,18 +348,18 @@ test("the redo of a mark undone before the run is there again once the run is ov
 test("presses on an edge with a mark in another document between them are two steps", async ({ page }) => {
   await edgesAndCopy(page);
   await runButton(page).click();
-  const press = async () => {
-    await linkOf(page, member).click();
+  const press = async (row: Locator) => {
+    await row.getByRole("link").click();
     await handle(page, "End", 1).focus();
     await page.keyboard.press("ArrowLeft");
   };
-  await press();
-  await expect(handle(page, "End", 1)).toHaveAttribute("aria-valuetext", "4471-2290-553");
+  await press(rowOf(page, member));
+  await expect(markRow(page, "4471-2290-553")).toContainText("2 places");
   await show(page, "edges-copy.pdf");
   await markText(page, 1, acct, "Redacted");
   await show(page, "auto-edges.pdf");
-  await press();
-  await expect(handle(page, "End", 1)).toHaveAttribute("aria-valuetext", "4471-2290-55");
+  await press(markRow(page, "4471-2290-553"));
+  await expect(markRow(page, "4471-2290-55")).toContainText("2 places");
 
   await undoButton(page).click();
   await expect(handle(page, "End", 1)).toHaveAttribute("aria-valuetext", "4471-2290-553");

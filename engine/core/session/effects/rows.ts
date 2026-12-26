@@ -4,8 +4,8 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { itemKey, type Mark } from "../../../model/marks";
+import { valuesOfRow, type Rows } from "../../../model/merges";
 import type { MarkType } from "../../../model/markTypes";
-import type { Places } from "../../../model/places";
 import { everyDocument, type DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
@@ -23,50 +23,53 @@ interface RowsHost {
 const done: Result<void> = { ok: true, value: undefined };
 const unknownRow: Result<never> = { ok: false, error: { code: "unknown-row" } };
 
-/** A mark or visible place of the row `key`, if it has one. */
-const markOf = ({ marks, visible }: Places, key: string): Mark | undefined => [...marks, ...visible].find((each) => itemKey(each) === key);
+/** Whether the values `keys` have a mark or a visible place. */
+const isMarked = ({ marks, visible }: Rows, keys: readonly string[]): boolean => [...marks, ...visible].some((each) => keys.includes(itemKey(each)));
 
-export function rowsOf({ allowed, change, findings, rememberType }: RowsHost): Session["review"] {
+export function rowsOf({ allowed, change, findings, rememberType }: RowsHost): Omit<Session["review"], "setEdges" | "merge" | "split"> {
   /** The document's places, once the gate allows a change to them. */
-  function placesOf(document: DocumentId): Result<Places> {
+  function placesOf(document: DocumentId): Result<Rows> {
     const at = allowed("mark", document);
     if (!at.ok) return at;
     const found = everyDocument(at.value.parts.record.present.project).find(({ id }) => id === document);
-    return { ok: true, value: found ?? { marks: [], visible: [] } };
+    return { ok: true, value: found ?? { marks: [], visible: [], merges: [] } };
   }
 
-  /** Changes the row `key`: its marks as `onMarks` says, when it has any, and its findings as `onFindings` says. */
-  function onRow(document: DocumentId, key: string, onMarks: (one: Mark) => SessionChange, onFindings: RowChange): Result<void> {
+  /** Changes the row `row`, every value of it: its marks as `onMarks` says, when it has any, and its findings as `onFindings` says. */
+  function onRow(document: DocumentId, row: string, onMarks: (keys: readonly string[]) => SessionChange, onFindings: RowChange): Result<void> {
     const places = placesOf(document);
     if (!places.ok) return places;
-    const mark = markOf(places.value, key);
-    if (mark !== undefined) change(onMarks(mark));
-    return findings.changeRows(document, [key], onFindings, mark !== undefined) || mark !== undefined ? done : unknownRow;
+    const keys = valuesOfRow(places.value.merges, row);
+    const marked = isMarked(places.value, keys);
+    if (marked) change(onMarks(keys));
+    return findings.changeRows(document, keys, onFindings, marked) || marked ? done : unknownRow;
   }
 
   return {
     setTicked(document, rows, ticked) {
       const at = placesOf(document);
       if (!at.ok) return at;
-      const { marks, visible } = at.value;
-      const isAsked = (mark: Mark) => rows === "all" || rows.includes(itemKey(mark));
+      const { marks, visible, merges } = at.value;
+      const keys = rows === "all" ? rows : rows.flatMap((row) => valuesOfRow(merges, row));
+      const isAsked = (mark: Mark) => keys === "all" || keys.includes(itemKey(mark));
       const places = (ticked ? visible : marks).filter(isAsked).map(({ id }) => id);
       if (places.length > 0) change({ type: "placesHidden", document, places, hidden: ticked, ...(rows === "all" && { isAll: true as const }) });
-      const isFound = findings.changeRows(document, rows, { ticked }, places.length > 0);
+      const isFound = findings.changeRows(document, keys, { ticked }, places.length > 0);
       return isFound || [...marks, ...visible].some(isAsked) ? done : unknownRow;
     },
     retype(document, row, type) {
-      const retyped = onRow(document, row, ({ id }) => ({ type: "markRetyped", document, markId: id, markType: type }), { type });
+      const retyped = onRow(document, row, (keys) => ({ type: "markRetyped", document, keys, markType: type }), { type });
       if (retyped.ok) rememberType(type);
       return retyped;
     },
-    setReach: (document, row, reach) => onRow(document, row, () => ({ type: "reachSet", document, key: row, reach }), { reach }),
+    setReach: (document, row, reach) => onRow(document, row, (keys) => ({ type: "reachSet", document, keys, reach }), { reach }),
     remove(document, row) {
       const places = placesOf(document);
       if (!places.ok) return places;
-      const mark = markOf(places.value, row);
-      if (mark !== undefined) change({ type: "markRemoved", document, markId: mark.id });
-      return findings.removeRow(document, row, mark !== undefined) || mark !== undefined ? done : unknownRow;
+      const keys = valuesOfRow(places.value.merges, row);
+      const isHalf = isMarked(places.value, keys);
+      if (isHalf) change({ type: "markRemoved", document, keys });
+      return findings.removeRow(document, row, keys, { isHalf }) || isHalf ? done : unknownRow;
     },
     skip(document) {
       const at = allowed("skip", document);

@@ -61,10 +61,16 @@ export const rowSource = ({ marks, visible }: Places, key: string): MarkSource |
   [...marks, ...visible].filter((mark) => itemKey(mark) === key).toSorted((a, b) => a.id - b.id)[0]?.source;
 
 /** `mark` reaching only here, or every place. */
-function reaching(mark: Mark, reach: RowReach): Mark {
+export function reaching(mark: Mark, reach: RowReach): Mark {
   if (reach === "here") return mark.reach === "here" ? mark : { ...mark, reach: "here" };
   const { reach: _here, ...every } = mark;
   return mark.reach === undefined ? mark : every;
+}
+
+/** `mark` once its value is answered at the gate, by a tick of it or by Keep visible. */
+export function withoutAsking(mark: Mark): Mark {
+  const { asks: _asks, ...answered } = mark;
+  return mark.asks === undefined ? mark : answered;
 }
 
 /** Whether a place of `list` holds the whole of `target`: for text, a place of the same value over each of its pieces; for a box, one that covers it. */
@@ -73,6 +79,12 @@ export function holds(list: readonly Mark[], target: MarkTarget): boolean {
   const key = markKey({ target });
   return key !== undefined && target.pieces.every((piece) => markedText(list, { key, ...piece }));
 }
+
+const isWithin = (inner: MarkTarget, outer: MarkTarget): boolean =>
+  inner.kind === "text" && outer.kind === "text" && inner.pieces.every((one) => outer.pieces.some((piece) => piece.page === one.page && piece.start <= one.start && one.end <= piece.end));
+
+/** Whether one of two places of one text holds the other. */
+export const isOnePlace = (a: MarkTarget, b: MarkTarget): boolean => isWithin(a, b) || isWithin(b, a);
 
 /** The mark of `marks` that already hides the whole of `target`, if one does. */
 export const hiddenAt = (marks: readonly Mark[], target: MarkTarget): Mark | undefined => marks.find((mark) => holds([mark], target));
@@ -85,7 +97,7 @@ export function withHidden({ marks, visible }: Places, ids: readonly Mark["id"][
   const moving = new Set(ids);
   if (ids.length === 0 || ids.some((id) => ![...marks, ...visible].some((mark) => mark.id === id))) return undefined;
   const from = hidden ? visible : marks;
-  const moved = from.filter(({ id }) => moving.has(id));
+  const moved = from.filter(({ id }) => moving.has(id)).map((mark) => (hidden ? withoutAsking(mark) : mark));
   const stays = from.filter(({ id }) => !moving.has(id));
   return hidden ? { marks: [...marks, ...moved], visible: stays } : { marks: stays, visible: [...visible, ...moved] };
 }
@@ -94,32 +106,33 @@ export function withHidden({ marks, visible }: Places, ids: readonly Mark["id"][
  * Rules 3 and 5: the row of `key` reaching every place, every place of it ticked, those left
  * visible before too; or reaching only here, with no tick changed. Undefined when there is no such row.
  */
-export function withReach({ marks, visible }: Places, key: string, reach: RowReach): Places | undefined {
+export function withReach<T extends Places>(rows: T, key: string, reach: RowReach): T | undefined {
+  const { marks, visible } = rows;
   const isOne = (mark: Mark) => itemKey(mark) === key;
   if (!listed({ marks, visible }, key)) return undefined;
   const reached = (list: readonly Mark[]) => list.map((mark) => (isOne(mark) ? reaching(mark, reach) : mark));
-  if (reach === "here") return { marks: reached(marks), visible: reached(visible) };
-  return { marks: [...reached(marks), ...visible.filter(isOne).map((mark) => reaching(mark, "every"))], visible: visible.filter((mark) => !isOne(mark)) };
+  if (reach === "here") return { ...rows, marks: reached(marks), visible: reached(visible) };
+  return { ...rows, marks: [...reached(marks), ...visible.filter(isOne).map((mark) => withoutAsking(reaching(mark, "every")))], visible: visible.filter((mark) => !isOne(mark)) };
 }
 
 /**
  * New marks by hand. By a type's name (`every`), rules 1 and 3: every place of their values is
- * ticked and the rows reach every place; a visible place a new mark holds goes, as the mark takes
- * its place. By "Only here", rule 4: each ticks its one place and unticks nothing, and reaches only
+ * ticked and the rows reach every place; a place of theirs that a new mark holds goes, as the mark takes
+ * its stand. By "Only here", rule 4: each ticks its one place and unticks nothing, and reaches only
  * here unless its value is listed reaching every place, which stays so. The other places of a value
  * not listed before join as its spread finds them.
  */
-export function withMarked(places: Places, made: readonly Mark[], reach: RowReach): Places {
+export function withMarked<T extends Places>(places: T, made: readonly Mark[], reach: RowReach): T {
   const keys = new Set(made.map(itemKey));
-  const takenOver = (mark: Mark) => keys.has(itemKey(mark)) && made.some((each) => holds([each], mark.target));
-  const visible = places.visible.filter((mark) => !takenOver(mark));
+  const takenOver = (mark: Mark) => keys.has(itemKey(mark)) && made.some((each) => holds([each], mark.target) || (each.target.kind === "text" && itemKey(each) === itemKey(mark) && holds([mark], each.target)));
+  const before = { ...places, marks: places.marks.filter((mark) => !takenOver(mark)), visible: places.visible.filter((mark) => !takenOver(mark)) };
   if (reach === "every") {
-    let every: Places = { marks: places.marks, visible };
+    let every: T = before;
     for (const key of keys) every = withReach(every, key, "every") ?? every;
-    return { marks: [...every.marks, ...made], visible: every.visible };
+    return { ...every, marks: [...every.marks, ...made] };
   }
   const here = (mark: Mark) => !listed(places, itemKey(mark)) || reachesHere(places, itemKey(mark));
-  return { marks: [...places.marks, ...made.map((mark) => reaching(mark, here(mark) ? "here" : "every"))], visible };
+  return { ...before, marks: [...before.marks, ...made.map((mark) => reaching(mark, here(mark) ? "here" : "every"))] };
 }
 
 /**

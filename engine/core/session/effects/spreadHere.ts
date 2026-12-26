@@ -1,8 +1,8 @@
 import type { Result } from "../../../api/errors";
-import { itemKey, markKey, type Mark, type MarkTarget } from "../../../model/marks";
+import { markKey, type Mark, type MarkTarget } from "../../../model/marks";
 import { nextPlaceId, type Places } from "../../../model/places";
 import { everyDocument, phaseOf, type DocumentId, type ProjectDocument } from "../../../model/project";
-import { keysOfTargets, otherPlaces, spreadHere, type MovedFrom, type SpreadHere } from "../../../model/spread";
+import { keysOfTargets, otherPlaces, spreadHere, type SpreadHere } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
@@ -19,19 +19,10 @@ interface SpreadHost {
   change(change: SessionChange): void;
 }
 
-/** The keys a spread looks for: those of its marks, and of what a moved one was still spreading as. */
-const keysOf = ({ marks, moved }: Made): string[] => {
-  const targets = marks.map(({ target }) => target);
-  for (let at = moved; at?.pending !== undefined; at = at.pending.moved) targets.push(...at.pending.made);
-  return keysOfTargets(targets);
-};
-
 /** New marks of one step, as they were made in `document`. */
 interface Made {
   readonly document: DocumentId;
   readonly marks: readonly Mark[];
-  /** For a mark whose edges moved. */
-  readonly moved?: MovedFrom;
 }
 
 /**
@@ -75,11 +66,11 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
     const id = made.document;
     const reading = (await documentReadings(source, [before.document])).get(id);
     if (reading === undefined) return failed(made);
-    const places = await findPlaces(source.client, keysOf(made), [{ id, texts: reading.texts }]);
+    const places = await findPlaces(source.client, keysOfTargets(made.marks.map(({ target }) => target)), [{ id, texts: reading.texts }]);
     const now = ready(made);
     if (now === undefined) return;
     const firstId = Math.max(...now.steps.map(nextPlaceId));
-    const found: SpreadHere = { document: id, made: made.marks.map(({ target }) => target), reading, places, firstId, ...(made.moved && { moved: made.moved }) };
+    const found: SpreadHere = { document: id, made: made.marks.map(({ target }) => target), reading, places, firstId };
     if (now.steps.some((places) => spreadHere(places, found) !== undefined)) change({ type: "markSpread", ...found });
   }
 
@@ -96,16 +87,15 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
     running.set(made, run);
   }
 
-  /** What the mark `was` was still spreading as, before its edges moved. */
-  const pendingFor = (document: DocumentId, was: Mark) => [...running.keys(), ...waiting].findLast((made) => made.document === document && made.marks.some(({ target }) => target === was.target));
+  async function settled(): Promise<void> {
+    while (running.size > 0) await Promise.all(running.values());
+  }
 
   return {
-    /** Spreads the new marks `marks` of `document`, their other places hidden, or left visible where their row reaches only here; `was`: the one mark before its edges moved, whose row's other places follow, as if a spread of it still under way had landed first. */
-    spread(document: DocumentId, marks: readonly Mark[], was?: Mark) {
-      const earlier = was && pendingFor(document, was);
-      const pending = earlier && { made: earlier.marks.map(({ target }) => target), ...(earlier.moved && { moved: earlier.moved }) };
-      start({ document, marks, ...(was && { moved: { target: was.target, key: itemKey(was), ...(pending && { pending }) } }) });
-    },
+    /** Spreads the new marks `marks` of `document`, their other places hidden, or left visible where their row reaches only here. */
+    spread: (document: DocumentId, marks: readonly Mark[]) => start({ document, marks }),
+    /** Resolves once no spread is under way, but for those waiting; undefined when none is. */
+    underWay: () => (running.size === 0 ? undefined : settled()),
     /**
      * How many other places of the value at `target` `document` has; undefined when its reading
      * can't be had or searched. A question only: a reading missing here starts no update, which
@@ -123,8 +113,6 @@ export function spreaderOf({ source, view, allowed, dispatch, change }: SpreadHo
     landed() {
       for (const made of waiting.splice(0)) start(made);
     },
-    async settled() {
-      while (running.size > 0) await Promise.all(running.values());
-    },
+    settled,
   };
 }

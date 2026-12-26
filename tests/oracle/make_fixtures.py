@@ -1690,6 +1690,30 @@ def merge_names() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(lines)) for lines in MERGE_NAMES_PAGES])
 
 
+# merge-statement.pdf and merge-letter.pdf: the documents the owner merged values and moved edges in
+# (docs/designs/phased-workbench.md, section 5). In the statement: a name in two parts, side by side,
+# apart, over two lines and on two pages; "MEERA K" with ". S." after it at two of its three places;
+# "Dev Malhotra", whose first name stands alone too. The letter holds the statement's names, in part.
+MERGE_STATEMENT_PAGES = [["I, Shams Hasan Rizvi, of 14 Park Road, Pune 411001, make this statement.",
+                          "1. Shams called Priya Natarajan and Hasan Rizvi on 3 March 2027.",
+                          "2. The flat is let to Ms Leela", "Fernandes, who signed for it.",
+                          "3. Arjun Mehta Rao paid the deposit at Harbour Bank.",
+                          "4. The clerk, MEERA K. S., took the receipt.", "5. Dev Malhotra was not there."],
+                         ["6. Read over to Shams Hasan Rizvi by MEERA K. S. on 4 March 2027.",
+                          "7. MEERA K keeps the file, and Dev has a copy.",
+                          "8. Hasan Rizvi lives at 3 Dock Lane, Kochi 682001.", "9. Signed: Arjun Mehta Rao."]]
+MERGE_LETTER_LINES = ["Shams asked me to write. Please send the papers to Hasan Rizvi,",
+                      "with a copy to Priya Natarajan.", "Shams will call you on Monday."]
+
+
+def merge_statement() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(lines)) for lines in MERGE_STATEMENT_PAGES])
+
+
+def merge_letter() -> bytes:
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(MERGE_LETTER_LINES))])
+
+
 # age-lease.pdf and age-invoice.pdf: an age that also stands elsewhere as an ordinary number, for
 # hiding one place only (docs/designs/phased-workbench.md, slice 3, CUJ 2). "30" four times in the
 # lease, the first the tenant's age; "Whitlock" alone, and inside "Dana Whitlock"; the invoice
@@ -1735,16 +1759,6 @@ AUTO_EDGES_LINES = ["Acct No. 7788 2211 opened", "Acct No. 7788 2211 closed", "R
 
 def auto_edges() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AUTO_EDGES_LINES))])
-
-
-# auto-moves.pdf: a card number at three places with different words around it, and a member ID
-# written with and without its prefix, for moving one place's edges and seeing the others.
-AUTO_MOVES_LINES = ["Card No. 4000 0566 5566 5556 active", "Card No. 4000 0566 5566 5556 closed", "Ref 4000 0566 5566 5556 held",
-                    "Member ID: MBR-44718290", "Member No: 44718290"]
-
-
-def auto_moves() -> bytes:
-    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(AUTO_MOVES_LINES))])
 
 
 # The pseudonym-*.pdf files: inputs for Phase 5's writer (docs/designs/pseudonyms-and-restore.md,
@@ -3455,7 +3469,7 @@ if __name__ == "__main__":
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
-                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("auto-moves", auto_moves), ("merge-names", merge_names), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
+                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("merge-names", merge_names), ("merge-statement", merge_statement), ("merge-letter", merge_letter), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
                         *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:

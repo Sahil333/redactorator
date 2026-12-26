@@ -10,14 +10,15 @@ import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
 import { coveredBox, itemKey, markedText, markKey, markName, type Mark, type MarkSource, type MarkTarget, type TextTarget } from "./marks";
 import { joinUnticked, nextPlaceId, reachesHere, type Places } from "./places";
-import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
+import { mergedKey, type Merge } from "./merges";
+import { everyDocument, joined, type DocumentId, type HiddenMerge, type HiddenValue, type Project, type ProjectDocument } from "./project";
+import { listedMarks } from "./rows";
 
 /** How far a stand-in reaches in the project: the places it is written, and the documents they are in. */
 export interface Reach {
   readonly places: number;
   readonly documents: number;
 }
-
 
 /** Where a key was found in one document's stored text. */
 export interface TextPlace {
@@ -144,6 +145,27 @@ function withPlaces(
 }
 
 /**
+ * The project's merged values once document `id` is approved with `merges`, hiding `spreads`: it joins
+ * each merge it hides a value of, in the type it marks it with, those approved last at the end, and leaves every other, by the
+ * rules of the hidden values.
+ */
+function mergedAfter(merged: readonly HiddenMerge[], id: DocumentId, merges: readonly Merge[], spreads: ReadonlyMap<string, HiddenValue>): HiddenMerge[] {
+  const own = merges.flatMap(({ parts }): HiddenMerge[] => {
+    const type = parts.flatMap(({ key }) => spreads.get(key) ?? [])[0]?.type;
+    return type === undefined ? [] : [{ values: parts.map(({ key, text }) => ({ key, text })), type, hiddenBy: [id] }];
+  });
+  const nameOf = ({ values }: HiddenMerge) => mergedKey(values.map(({ key }) => key));
+  const joining = new Set(own.map(nameOf));
+  const others = merged.flatMap((merge): HiddenMerge[] => {
+    if (joining.has(nameOf(merge))) return [];
+    const hiddenBy = merge.hiddenBy.filter((each) => each !== id);
+    return hiddenBy.length > 0 || !merge.hiddenBy.includes(id) ? [hiddenBy.length === merge.hiddenBy.length ? merge : { ...merge, hiddenBy }] : [];
+  });
+  const known = new Map(merged.map((merge) => [nameOf(merge), merge.hiddenBy.filter((each) => each !== id)]));
+  return [...others, ...own.map((merge) => ({ ...merge, hiddenBy: [...(known.get(nameOf(merge)) ?? []), id] }))];
+}
+
+/**
  * The project's hidden values once document `id` is approved hiding `spreads`: it joins each of
  * them, in the type it marks it with, and leaves every other. An entry goes only when this
  * approval takes the last document off it, never because its list was already empty.
@@ -170,7 +192,7 @@ export interface Approval {
 
 /**
  * Approves document `id`, changing it and the project's hidden values only. It never removes a
- * mark. Each value whose row reaches every place, and the parts of images its boxes lie mostly on,
+ * mark. Each listed value (`rows.ts`) whose row reaches every place, and the parts of images its boxes lie mostly on,
  * is hidden at every place of it in the document that the user did not leave visible, and spreads:
  * the document joins each one's entry in `project.hidden`, and leaves every other. A value that
  * reaches only here keeps its marks and nothing more (docs/designs/phased-workbench.md, section 1).
@@ -192,7 +214,7 @@ export function approve(
   if (found === undefined) return undefined;
   const reading = readings.get(id);
   const marks = anchored(found.marks, reading);
-  const spreads = ownValues({ id, marks: marks.filter((mark) => !reachesHere({ marks, visible: found.visible }, itemKey(mark))) });
+  const spreads = ownValues({ id, marks: listedMarks({ marks, lost }).filter((mark) => !reachesHere({ marks, visible: found.visible }, itemKey(mark))) });
   const places: Place[] = [...textPlaces.filter((place) => place.document === id), ...imagePlaces(spreads.values(), new Map(reading && [[id, reading]]))];
   const unticked = joinUnticked({ marks, visible: found.visible }, lost);
   const completed = withPlaces({ marks, visible: found.visible }, spreads, reading?.texts ?? [], places, unticked);
@@ -200,7 +222,7 @@ export function approve(
   const seen = new Set(found.removedSeen);
   const documents = everyDocument(project).map((each): ProjectDocument => (each.id === id ? { ...each, marks: spread, visible: completed.visible, removedSeen: removed } : each));
   return {
-    project: { ...project, hidden: hiddenAfter(project.hidden, id, spreads), documents },
+    project: { ...project, hidden: hiddenAfter(project.hidden, id, spreads), merged: mergedAfter(project.merged, id, found.merges, spreads), documents },
     hidden: spread.length - marks.length,
     removed: removed.filter((kind) => !seen.has(kind)),
   };
@@ -208,17 +230,6 @@ export function approve(
 
 /** The text keys of new marks, by their targets: what their spread within their document looks for. */
 export const keysOfTargets = (targets: readonly MarkTarget[]): string[] => [...new Set(targets.flatMap((target) => (target.kind === "text" ? (markKey({ target }) ?? []) : [])))];
-
-/**
- * What a mark was before its edges moved (`markEdges.ts`): the place of its row that can read as
- * its new value moves too. `pending`: a spread of it that had not landed as it moved, which this
- * one does first.
- */
-export interface MovedFrom {
-  readonly target: MarkTarget;
-  readonly key: string;
-  readonly pending?: Pick<SpreadHere, "made" | "moved">;
-}
 
 /** What spreads new marks within their document: the marks' targets, the document's reading, and where the marks' keys were found in it. */
 export interface SpreadHere {
@@ -228,62 +239,6 @@ export interface SpreadHere {
   readonly places: readonly TextPlace[];
   /** The first place's mark id; each place has its own after it, the same in every step of undo. */
   readonly firstId: Mark["id"];
-  /** For one mark whose edges moved. */
-  readonly moved?: MovedFrom;
-}
-
-const isWithin = (inner: Pick<TextPlace, "start" | "end">, outer: Pick<TextPlace, "start" | "end">) => outer.start <= inner.start && inner.end <= outer.end;
-
-/** The places of a row whose value moved, while its new value's places are gone through. */
-interface Following {
-  readonly from: string;
-  readonly made: readonly MarkTarget[];
-  readonly texts: readonly PageText[];
-}
-
-/** Whether `mark` is another place of the row that moved, on one page, and holds `place` or lies inside it. */
-function isFollower({ target }: Mark, place: TextPlace, { from, made }: Following): boolean {
-  if (target.kind !== "text" || target.pieces.length > 1 || made.includes(target) || markKey({ target }) !== from) return false;
-  const [piece] = target.pieces;
-  return piece.page === place.page && (isWithin(piece, place) || isWithin(place, piece));
-}
-
-/**
- * Moves the place of the row that lies at `place`, where its new value `value` stands, to it, in
- * its own list; or, where a mark hides the new value there already, drops the one it takes in. Where
- * the user left the new value visible, the row's place stays as it is. Whether anything changed.
- */
-function follow(marks: Mark[], visible: Mark[], place: Place, value: HiddenValue, following: Following): boolean {
-  if ("box" in place) return false;
-  const at = (list: readonly Mark[]) => list.findIndex((mark) => isFollower(mark, place, following));
-  if (leftVisible(visible, place)) return false;
-  if (heldAt(marks, place)) {
-    const taken = marks[at(marks)]?.target;
-    if (taken?.kind !== "text" || !isWithin(taken.pieces[0], place)) return false;
-    marks.splice(at(marks), 1);
-    return true;
-  }
-  const list = at(marks) === -1 ? visible : marks;
-  const was = list[at(list)];
-  const target = targetAt(following.texts, place, undefined);
-  if (was === undefined || target === undefined) return false;
-  list[at(list)] = { ...was, type: value.type, target };
-  return true;
-}
-
-/** `places` as if the spread of a mark that had not landed as its edges moved had: spread as it was, then moved again. */
-function withPending(places: Places, spread: SpreadHere): Places {
-  const { made, moved } = spread;
-  const [target] = made;
-  // A step of undo from before the move holds the mark as it was, and gets the pending spread itself.
-  if (moved?.pending === undefined || target === undefined || ![...places.marks, ...places.visible].some((mark) => mark.target === target)) return places;
-  const { moved: _now, ...plain } = spread;
-  const swapped = ({ marks, visible }: Places, from: MarkTarget, to: MarkTarget): Places => {
-    const swap = (list: readonly Mark[]) => list.map((mark) => (mark.target === from ? { ...mark, target: to } : mark));
-    return { marks: swap(marks), visible: swap(visible) };
-  };
-  const before = swapped(places, target, moved.target);
-  return swapped(spreadHere(before, { ...plain, ...moved.pending }) ?? before, moved.target, target);
 }
 
 /**
@@ -296,9 +251,7 @@ function withPending(places: Places, spread: SpreadHere): Places {
  * again; one the user unticked meanwhile still spreads. Undefined when nothing changes, as when
  * none of them is among the places. The other documents get the values only when this one is approved.
  */
-export function spreadHere(before: Places, spread: SpreadHere): Places | undefined {
-  const { document, made, reading, places: textPlaces, firstId, moved } = spread;
-  const places = withPending(before, spread);
+export function spreadHere<T extends Places>(places: T, { document, made, reading, places: textPlaces, firstId }: SpreadHere): T | undefined {
   const own = [...places.marks, ...places.visible].filter((mark) => made.includes(mark.target));
   const sources = new Map(anchored(own, reading).map((mark) => [mark.id, mark]));
   const values = ownValues({ id: document, marks: [...sources.values()] });
@@ -309,10 +262,6 @@ export function spreadHere(before: Places, spread: SpreadHere): Places | undefin
   let added = 0;
   for (const [at, place] of found.entries()) {
     const value = values.get(place.key);
-    if (moved !== undefined && moved.key !== place.key && value !== undefined && follow(marks, visible, place, value, { from: moved.key, made, texts: reading.texts })) {
-      added += 1;
-      continue;
-    }
     const mark = value && placeMark(marks, visible, value, reading.texts, place, madeBy.get(place.key));
     if (mark === undefined) continue;
     added += 1;
@@ -320,7 +269,7 @@ export function spreadHere(before: Places, spread: SpreadHere): Places | undefin
     if (reachesHere({ marks, visible }, place.key)) visible.push({ ...mark, id: firstId + at, reach: "here" });
     else marks.push({ ...mark, id: firstId + at });
   }
-  return added > 0 || places !== before || own.some((mark) => sources.get(mark.id) !== mark) ? { marks, visible } : undefined;
+  return added > 0 || own.some((mark) => sources.get(mark.id) !== mark) ? { ...places, marks, visible } : undefined;
 }
 
 /**

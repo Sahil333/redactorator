@@ -30,10 +30,11 @@ write project folders.
     `redactorator-project`, version 4, the project's record
     (docs/designs/phased-workbench.md, section 10): `{ project, reader }`,
     `Project4`, the reader tag it was last written with. Every field of section
-    10's shapes is read and written, those later slices fill included: a
-    document's `visible`, `draft`, `versions` and `lastVersion`, a mark's
-    `source`, `reach` and `merged`, a removed file's `lastVersion`, and the
-    project's `takenFrom`. A field it does not know is dropped; one it knows and
+    10's shapes is read and written: a
+    document's `visible`, `merges`, `draft`, `versions` and `lastVersion`, a mark's
+    `source`, `reach`, `merged`, `edged` and `asks`, a removed file's `lastVersion`, and the
+    project's `merged` and `takenFrom`. The released build drops `merges`, `merged` of the project, `edged` and
+    `asks`; what they shape is in marks it reads (`tests/e2e/earlier-release.spec.ts`). A field it does not know is dropped; one it knows and
     can't read makes the file `"damaged"`. It holds no review or download state,
     and a hidden value's list is `documents`, with no `from`.
   - `parseProject(text)`: format `redactorator-project`, versions 1 to 3, as
@@ -96,7 +97,8 @@ write project folders.
   - `parseState(text)` and `stateJson(state)`: format
     `redactorator-findings-state`, version 1, `FindingsState`: `{ kind:
     "open", run, changes }`, the user's changes by finding key (`ticked`,
-    `type` and `moves`, each move `{ edge, adds }` or `{ edge, removes }`, and
+    `type`, and `moves`, each `{ edge, adds }` or `{ edge, removes }`, and `joins`, which earlier builds wrote and
+    this one settles as the review opens and never writes; `gone`, set on a value that is out of the review whole, wherever a run finds it later; and
     `unticked`, the places unticked alone, by where they stand; `removed`, the places taken away with a
     row removed, each with that row's key; `reach`, "here" for a row that does not spread; `more` is read and kept,
     and nothing fills it), or

@@ -55,9 +55,29 @@ export interface Mark {
   readonly source?: MarkSource;
   /** Set when its row reaches only this place (filled from slice 3 of docs/designs/phased-workbench.md). */
   readonly reach?: "here";
-  /** Set on a mark a merge made over a stretch (filled from slice 7). */
+  /** Set on a mark a merge made over a stretch, whose values stay under it (docs/designs/phased-workbench.md, section 5). */
   readonly merged?: true;
+  /** What moved edges made of it (`rowEdges.ts`); absent on a place no move has touched. */
+  readonly edged?: Edged;
+  /** On a place left visible by an untick that did not answer the gate: its value is still asked about here. */
+  readonly asks?: true;
 }
+
+/**
+ * A place that took part in the move of an edge. `by`, the id of the place first moved, names the
+ * rows that were one row then. `role`: it `moved` along, was `left` with what it hid, or `joined`
+ * because the new text stands there. `was`: the texts the moved row had before, oldest first; for a
+ * joined place, those before it joined. `own`: its row was ticked, typed or spread since, so it
+ * follows no more moves.
+ */
+export interface Edged {
+  readonly by: number;
+  readonly role: (typeof edgedRoles)[number];
+  readonly was: readonly string[];
+  readonly own?: true;
+}
+
+export const edgedRoles = ["moved", "left", "joined"] as const;
 
 export const nextId = (marks: readonly Mark[]) => Math.max(0, ...marks.map((mark) => mark.id)) + 1;
 

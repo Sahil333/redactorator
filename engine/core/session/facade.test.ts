@@ -6,8 +6,9 @@ import type { PackId, Profile } from "../../model/detection";
 import type { PageChar, PageModel, PageText } from "../../model/document";
 import { everyPlace, type Evidence, type Hit } from "../../model/findings";
 import { isPageIndex, isPoints, pointBox, type Box, type PageIndex } from "../../model/geometry";
-import type { Mark } from "../../model/marks";
+import { itemKey, type Mark } from "../../model/marks";
 import { keyOf } from "../../model/match";
+import { coveredPlaces } from "../../model/rows";
 import { rangeText } from "../../model/pageText";
 import { textTarget } from "../../model/selection";
 import { defaultSettings, newDocumentId, type Project, type ProjectDocument } from "../../model/project";
@@ -69,8 +70,8 @@ const PDF_SHA256 = "315d429b7714cedb6ad04ac31240145257692630457f3c88253c5beceac7
 
 /** A project of one one-page document, "a.pdf", with `marks`; and that document. */
 function projectWith(marks: ProjectDocument["marks"]): { readonly project: Project; readonly document: ProjectDocument } {
-  const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, shown: [], removedSeen: [], rejected: [], visible: [], versions: [] };
-  return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], documents: [document] }, document };
+  const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, shown: [], removedSeen: [], rejected: [], visible: [], merges: [], versions: [] };
+  return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], merged: [], documents: [document] }, document };
 }
 
 /** `text` as a stand-in, failing the test when it is not one. */
@@ -495,7 +496,8 @@ describe("Auto mode", () => {
 
   /** A review of `line`, open in the viewer, with `texts` found where each first stands from. */
   async function reviewOf(line: string, ...found: readonly (readonly [text: string, start: number])[]) {
-    const opened = await autoSession({ lines: [line], answer: () => found.map(([text, start]) => hit(text, start)) });
+    let match: PdfClient["match"] = nothing;
+    const opened = await autoSession({ pdf: { ...client, match: (...asked) => match(...asked) }, lines: [line], answer: () => found.map(([text, start]) => hit(text, start)) });
     await opened.session.detection.run(opened.id);
     await opened.ended();
     const handle: DocumentHandle = { document: opened.id, pages: [page] };
@@ -506,8 +508,20 @@ describe("Auto mode", () => {
       ...opened,
       handle,
       findings,
+      /** Has the PDF worker answer where texts stand as `answer` does. */
+      matching: (answer: PdfClient["match"]) => {
+        match = answer;
+      },
       /** Each row Auto found, as "text at starts of its places". */
       listed: () => findings().map((finding) => [finding.key, everyPlace(finding).map(({ span }) => span.start)]),
+      /** Each row of the marks and places left visible, but those of longer ones: its key, where it is hidden, and where it is visible. */
+      rows: () => {
+        const document = opened.parts().record.present.project.documents[0];
+        const [marks, visible] = [document?.marks ?? [], document?.visible ?? []];
+        const covered = coveredPlaces({ marks, visible });
+        const startsOf = (list: readonly Mark[], key: string) => list.flatMap((mark) => (itemKey(mark) === key && !covered.has(mark.id) && mark.target.kind === "text" ? [mark.target.pieces[0].start] : [])).toSorted((a, b) => a - b);
+        return [...new Set([...marks, ...visible].filter(({ id }) => !covered.has(id)).map(itemKey))].map((key) => [key, startsOf(marks, key), startsOf(visible, key)]);
+      },
       /** What an approval would hide: where, and as what. */
       hidden: () =>
         opened
@@ -519,69 +533,85 @@ describe("Auto mode", () => {
     };
   }
 
-  test("a row whose edges were moved is removed with every place its value reads at, and nothing of it is hidden", async () => {
-    const { session, id, listed, hidden } = await reviewOf("Mr Dana met Dana and Dana again", ["Mr Dana", 0]);
-    session.findings.setEdges(id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
-    expect(listed()).toEqual([["mr dana", [3, 12, 21]]]);
-    expect(session.review.remove(id, "mr dana").ok).toBe(true);
+  /** Moves the place of `key` that starts at `start` to [from, to), as it stands found or marked. */
+  function moveEdges({ session, id, parts, findings }: Awaited<ReturnType<typeof reviewOf>>, key: string, start: number, [from, to]: readonly [number, number], nudged = false) {
+    const lists = parts().record.present.project.documents.flatMap(({ marks, visible }) => [...marks, ...visible]);
+    const mark = lists.find((each) => itemKey(each) === key && each.target.kind === "text" && each.target.pieces[0].start === start);
+    const found = findings().filter((each) => each.key === key).flatMap(everyPlace).find(({ place }) => place.start === start);
+    return session.review.setEdges(id, mark === undefined ? { key, place: found?.place ?? hit("", start) } : { mark: mark.id }, from, to, nudged);
+  }
+
+  test("a found row whose edge moves settles in the same step: its places are marks, it leaves the review, and undo brings it back", async () => {
+    const review = await reviewOf("Mr Dana met Dana and Dana again", ["Mr Dana", 0]);
+    const { session, id, listed, hidden, rows } = review;
+    void moveEdges(review, "mr dana", 0, [3, 7]);
+    // At once, with nothing searched afterwards.
+    expect(rows()).toEqual([["dana", [3, 12, 21], []]]);
     expect(listed()).toEqual([]);
+    expect(session.review.remove(id, "dana").ok).toBe(true);
     expect(hidden()).toEqual([]);
     session.history.undo(id);
-    expect(listed()).toEqual([["mr dana", [3, 12, 21]]]);
+    expect(rows()).toEqual([["dana", [3, 12, 21], []]]);
+    session.history.undo(id);
+    expect([rows(), listed()]).toEqual([[], [["mr dana", [0]]]]);
     session.history.redo(id);
-    expect(hidden()).toEqual([]);
+    session.history.redo(id);
+    expect([hidden(), listed()]).toEqual([[], []]);
   });
 
-  test("a value removed leaves the other rows that read as it too", async () => {
-    const { session, id, listed, hidden } = await reviewOf("Mr Dana met Dana again", ["Mr Dana", 0], ["Dana", 12]);
-    session.findings.setEdges(id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
-    expect(session.review.remove(id, "dana").ok).toBe(true);
-    expect(listed()).toEqual([]);
-    expect(hidden()).toEqual([]);
+  test("moves of one edge from the keyboard are one step of undo, back to the row as it was found", async () => {
+    const review = await reviewOf("Dana Rao met Dana", ["Dana Rao", 0]);
+    await moveEdges(review, "dana rao", 0, [0, 4], true);
+    await moveEdges(review, "dana", 0, [0, 8], true);
+    expect(review.rows()).toEqual([["dana rao", [0], []]]);
+    review.session.history.undo(review.id);
+    expect([review.rows(), review.listed()]).toEqual([[], [["dana rao", [0]]]]);
   });
 
-  test("a row removed leaves another row's value to that row, also once the removed one reads as it", async () => {
-    const trimmed = await reviewOf("Mr Dana met Dana and Dana again", ["Mr Dana", 0], ["Dana", 12], ["Dana", 21]);
-    trimmed.session.findings.setEdges(trimmed.id, "patterns", keyOf("Mr Dana"), 0, 3, 7, false);
-    expect(trimmed.session.review.remove(trimmed.id, "mr dana").ok).toBe(true);
-    // The value is still hidden, so the place it leaves is listed there, ticked.
-    expect(trimmed.listed()).toEqual([["dana", [12, 21, 3]]]);
-    expect(trimmed.hidden().map(([start]) => start)).toEqual([3, 12, 21]);
-
-    const widened = await reviewOf("Dana Whitlock met Dana, and Dana Whitlock", ["Dana", 18], ["Dana Whitlock", 28]);
-    widened.session.findings.setEdges(widened.id, "patterns", "dana", 0, 14, 22, false);
-    expect(widened.session.review.remove(widened.id, "dana").ok).toBe(true);
-    expect(widened.listed().map(([key]) => key)).toEqual(["dana whitlock"]);
+  test("undo of a moved edge gives back a value that began unticked as it began", async () => {
+    const review = await reviewOf("Dana Rao met Dana", ["Dana Rao", 0]);
+    const { session, id, land, findings } = review;
+    land({ type: "rowsShaped", document: id, rows: { marks: [], visible: [], merges: [], shown: [], rejected: ["dana rao"] } });
+    session.review.setTicked(id, ["dana rao"], true);
+    expect(findings().map(({ ticked }) => ticked)).toEqual([true]);
+    await moveEdges(review, "dana rao", 0, [0, 4]);
+    session.history.undo(id);
+    session.history.undo(id);
+    expect(findings().map(({ ticked }) => ticked)).toEqual([false]);
   });
 
-  test("a place listed inside a longer value unticks, and stays unticked while the longer one goes off and on", async () => {
-    const marked = await reviewOf("SHAJI P one SHAJI two SHAJI P three", ["SHAJI", 12], ["SHAJI P", 22]);
-    marked.mark(0, 7, "company", "here");
-    const place = (start: number) => ({ page: page.index, start, end: start + 5 });
-    const ticks = ({ findings }: typeof marked) => findings().map((finding) => [finding.key, everyPlace(finding).flatMap(({ span, ticked }) => (ticked ? [span.start] : []))]);
-    expect(marked.listed()).toEqual([["shaji", [12, 0]], ["shaji p", [22]]]);
-    expect(marked.session.findings.setPlaces(marked.id, "patterns", "shaji", [place(0)], false).ok).toBe(true);
-    expect(ticks(marked)).toEqual([["shaji", [12]], ["shaji p", [22]]]);
-
-    const two = await reviewOf("SHAJI P one SHAJI two SHAJI three", ["SHAJI P", 0], ["SHAJI", 12]);
-    const longer = (ticked: boolean) => two.session.review.setTicked(two.id, ["shaji p"], ticked);
-    longer(false);
-    two.session.findings.setPlaces(two.id, "patterns", "shaji", [place(0)], false);
-    longer(true);
-    expect(two.listed()).toEqual([["shaji p", [0]], ["shaji", [12, 22]]]);
-    two.session.findings.setPlaces(two.id, "patterns", "shaji", [place(22)], false);
-    longer(false);
-    expect(ticks(two)).toEqual([["shaji p", []], ["shaji", [12]]]);
-    two.session.review.setTicked(two.id, "all", false);
-    expect(two.hidden()).toEqual([]);
+  test("a place joins the found row that reads as it does now, whose own ticks stay", async () => {
+    const review = await reviewOf("Mr Dana met Dana and Dana", ["Mr Dana", 0], ["Dana", 12], ["Dana", 21]);
+    review.session.review.setTicked(review.id, ["dana"], false);
+    await moveEdges(review, "mr dana", 0, [3, 7]);
+    expect(review.hidden().map(([start]) => start)).toEqual([3]);
+    expect(review.listed()).toEqual([["dana", [12, 21]]]);
   });
 
-  test("a row removed leaves a value whose only place is inside a longer one to be listed once that one is unticked", async () => {
-    const { session, id, listed } = await reviewOf("Kumar SHAJI one SHAJI P two", ["Kumar SHAJI", 0], ["SHAJI P", 16], ["SHAJI", 16]);
-    session.findings.setEdges(id, "patterns", "kumar shaji", 0, 6, 11, false);
-    expect(session.review.remove(id, "kumar shaji").ok).toBe(true);
-    session.review.setTicked(id, ["shaji p"], false);
-    expect(listed()).toContainEqual(["shaji", expect.arrayContaining([16])]);
+  test("two quick moves, the first while a new mark still spreads, both count, in their order", async () => {
+    const review = await reviewOf("Shams Hasan Rizvi, Shams Hasan Rizvi", ["Rizvi", 12]);
+    const answered = Promise.withResolvers<{ document: number; key: number; page: PageIndex; start: number; end: number }[]>();
+    review.matching(() => answered.promise);
+    review.mark(0, 5, "person", "every");
+    const moves = [moveEdges(review, "shams", 0, [0, 11]), moveEdges(review, "shams", 0, [0, 17])];
+    answered.resolve([0, 19].map((start) => ({ document: 0, key: 0, page: page.index, start, end: start + 5 })));
+    expect((await Promise.all(moves)).map(({ ok }) => ok)).toEqual([true, true]);
+    expect(review.rows()).toEqual([["shams hasan rizvi", [0, 19], []]]);
+  });
+
+  test("only the values merged at any two of their places is one row over every place of both, and hides nothing else", async () => {
+    const line = "Shams met Rizvi as Shams and Rizvi";
+    const [shams, rizvi] = [[0, 19], [10, 29]];
+    for (const first of shams) for (const second of rizvi) {
+      const { session, id, parts, hidden } = await reviewOf(line, ["Shams", 0], ["Rizvi", 10]);
+      const at = (key: string, start: number) => ({ key, place: { page: page.index, start, end: start + 5 } });
+      const before = hidden();
+      expect(await session.review.merge(id, [at("rizvi", second), at("shams", first)], "values")).toMatchObject({ ok: true });
+      expect(hidden()).toEqual(before);
+      const [document] = parts().record.present.project.documents;
+      // In the order they stand on the page.
+      expect(document?.merges.map(({ parts: merged }) => merged.map(({ key }) => key))).toEqual([first < second ? ["shams", "rizvi"] : ["rizvi", "shams"]]);
+    }
   });
 
   /** The ranges a drag over "Kulkar" in the "Kulkarni" that starts at `start` selects. */
