@@ -78,6 +78,21 @@ test("findings open say how many wait to be accepted or closed", async ({ page }
   await expect(currentStep(page)).toContainText("1 finding to accept or close");
 });
 
+test("a run saves the draft it starts and what it did: after a reload Auto is still done, also once a mark is made by hand", async ({ page }) => {
+  await fakeDetection(page, preparedHits, []);
+  await openApp(page);
+  await openPdf(page, letterB);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(currentStep(page)).toContainText("In review");
+  await saved(page);
+  await page.reload();
+  await expect(currentStep(page)).toContainText("In review");
+  await markText(page, 1, bStatement, "Company");
+  await expect(currentStep(page)).toContainText("1 value");
+  await expect(steps(page).first()).toContainText("Auto, done");
+});
+
 test("values to answer, a failed check, and a lost place hold In review, with Approve off and its reason", async ({ page }) => {
   await openApp(page);
   await openPdf(page, letterA, letterB);

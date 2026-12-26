@@ -284,7 +284,7 @@ export function openSession(
   const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
-  const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
+  const detection = detectionOf({ source, allowed, dispatch, change, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
   const profile = profileOf({ allowed, change });
 
   /**
