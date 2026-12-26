@@ -20,7 +20,7 @@
   --color-mark-wash: light-dark(#b3261e29, #f2938a33);
   --color-pass: light-dark(#2f6b3a, #8ccb98);
   --color-pass-wash: light-dark(#e4efe2, #1d2e21);
-  /* A finished step, Approve and Download: filled, with white on it, which reaches 4.5:1 in both. */
+  /* A finished step, Approve, Download and Save for this project: filled, with white on it, which reaches 4.5:1 in both. */
   --color-done: light-dark(#2f6b3a, #3a7f48);
   /* The step the document is at: yellow, with a dot and a ring that reach 3:1 on it and on the band. */
   --color-now: light-dark(#a06c00, #f0cd6b);

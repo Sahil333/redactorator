@@ -267,7 +267,7 @@ function Card({
             if (refused === undefined) close();
             else setRefusal(refused);
           }}
-          className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85"
+          className="rounded-md bg-done px-3.5 py-1.5 text-white hover:bg-done/85"
         >
           Save for this project
         </button>
