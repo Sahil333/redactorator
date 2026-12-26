@@ -24,8 +24,9 @@ import {
   damageOlderText,
   writeStored,
   READER,
+  valuesPanel,
 } from "./app";
-import { chooseProfile, nothingNewText, findingRows, findingsPanel, runButton, settle } from "./auto";
+import { chooseProfile, nothingNewText, findingRows, runButton, settle } from "./auto";
 import { test } from "./coverage";
 import { failWrites, holdWrites } from "./fakes";
 
@@ -50,7 +51,7 @@ const findingsFile = async (page: Page, project: string, document: string, file:
 
 const droppedNotice = (page: Page): Locator => notifications(page).getByRole("listitem").filter({ hasText: "of this document were dropped" });
 
-const marksPanel = (page: Page): Locator => page.getByRole("complementary", { name: "Marks" });
+const marksPanel = (page: Page): Locator => valuesPanel(page);
 
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByText(text, { exact: true }) });
 
@@ -143,7 +144,7 @@ test("after an approval and a reload, a later run offers neither the marked valu
   await newVersion(page);
   await runButton(page).click();
   await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
 });
 
 test("a second run cut short after the first one's findings were saved as marks, before their files were deleted, opens again with those marks, their ticks and no findings", async ({ page }) => {
@@ -158,8 +159,8 @@ test("a second run cut short after the first one's findings were saved as marks,
   for (const [at, file] of files.entries()) await writeStored(page, file, before[at] ?? "");
   await page.reload();
 
-  await expect(marks(page)).toHaveText([pageCards[0], pageCards[2], middleCard].map((card) => new RegExp(`${card}.*1 place${card === middleCard ? ", left visible" : ""}`)));
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveText([pageCards[0], middleCard, pageCards[2]].map((card) => new RegExp(`${card}.*1 place${card === middleCard ? ", left visible" : ""}`)));
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(approveButton(page)).toBeEnabled();
   await approve(page, /2 values hidden/);
   await saved(page);
@@ -206,7 +207,7 @@ test("a reader change whose older text can't be read drops each findings review 
   await openProject(page, firstProject);
   await show(page, "auto-pages.pdf");
   await expect(droppedNotice(page)).toHaveText(new RegExp(readerChanged.replaceAll(".", "\\.")));
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marksPanel(page)).toBeVisible();
   expect(await storedText(page, await findingsFile(page, firstProject, pages, "hits"))).toBeUndefined();
   await droppedNotice(page).getByRole("button", { name: "Dismiss" }).click();
@@ -257,13 +258,13 @@ test("a project renamed after a reader change whose older text can't be read sti
   await openProject(page, "Statements");
 
   await expect(droppedNotice(page)).toContainText(readerChanged);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   expect(await storedText(page, await findingsFile(page, "Statements", document, "run"))).toBeUndefined();
   expect(field(await storedJson(page, await findingsFile(page, "Statements", document, "state")), "kind")).toBe("dropped");
 
   await droppedNotice(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(droppedNotice(page)).toHaveCount(0);
-  await expect(marksPanel(page).getByRole("heading", { name: "Marks" })).toBeFocused();
+  await expect(marksPanel(page).getByRole("heading", { name: "Values" })).toBeFocused();
   await saved(page);
   expect(await storedText(page, await findingsFile(page, "Statements", document, "state"))).toBeUndefined();
 });
@@ -292,7 +293,7 @@ test("a stored hit whose text no longer reads at its place drops the findings re
 
   await openProject(page, firstProject);
   await expect(droppedNotice(page)).toContainText(textChanged);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await saved(page);
   expect(await storedText(page, hitsFile)).toBeUndefined();
   expect(await storedJson(page, await findingsFile(page, firstProject, document, "state"))).toMatchObject({ kind: "dropped", reason: "text-changed" });
@@ -311,7 +312,7 @@ for (const damaged of ["hits", "state"] as const) {
 
     await openProject(page, firstProject);
     await expect(droppedNotice(page)).toContainText(unreadable);
-    await expect(findingsPanel(page)).toHaveCount(0);
+    await expect(findingRows(page)).toHaveCount(0);
     await expect(marks(page)).toHaveCount(0);
     await saved(page);
     expect(await storedText(page, file)).toBe("not JSON");
@@ -322,7 +323,7 @@ for (const damaged of ["hits", "state"] as const) {
     await page.reload();
     await expect(marksPanel(page)).toBeVisible();
     await expect(droppedNotice(page)).toHaveCount(0);
-    await expect(findingsPanel(page)).toHaveCount(0);
+    await expect(findingRows(page)).toHaveCount(0);
   });
 }
 

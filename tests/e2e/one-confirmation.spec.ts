@@ -25,7 +25,6 @@ import {
   notifications,
   openPdf,
   openApp,
-  openSettings,
   openStandIns,
   phaseBand,
   projectFolder,
@@ -43,8 +42,10 @@ import {
   toScreen,
   writeStored,
   type PointBox,
+  valuesPanel,
+  review,
 } from "./app";
-import { chooseProfile, nothingNewText, field, findingRows, findingsFile, findingsPanel, openWithModel, runAuto, runButton, section, stopButton } from "./auto";
+import { chooseProfile, nothingNewText, field, findingRows, findingsFile, openWithModel, runAuto, runButton, section, stopButton, openProfileChooser } from "./auto";
 import { failWritesTo, fakeDetection, type DetectionWorkerScope, type FakeModelHit, type FakeModelPlan } from "./fakes";
 import { judge, regionOf, type Region } from "./oracle";
 import { wordPlaces } from "./places";
@@ -57,13 +58,12 @@ const person = (text: string): FakeModelHit => ({ text, identifier: "person", la
 /** What the fake model finds in will-lease.pdf: "Will" at two places, "Flat 2", "Dana Whitlock" and "Hasan Rizvi". */
 const leaseHits = { 0: [person("Will"), person("Flat 2")], 2: [person("Will"), person("Dana Whitlock"), person("Hasan Rizvi")] };
 
-const finding = (page: Page, text: string): Locator => findingsPanel(page).locator(`[data-text="${text}"]`);
+const finding = (page: Page, text: string): Locator => valuesPanel(page).locator(`[data-text="${text}"]`);
 const rowBox = (page: Page, text: string): Locator => finding(page, text).getByRole("checkbox").first();
 const moreBox = (page: Page, text: string): Locator => finding(page, text).getByRole("checkbox", { name: / more places? of / });
 /** The row of the Marks panel that lists `value`. */
 const row = (page: Page, value: string): Locator => marks(page).filter({ has: page.getByRole("link", { name: value, exact: true }) });
 const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
-const tab = (page: Page, name: "Findings" | "Marks"): Locator => page.getByRole("tab", { name: new RegExp(`^${name} \\d+$`) });
 
 const at = (input: string, ...texts: readonly string[]): Region[] => texts.flatMap((text) => wordPlaces(input, text).map(({ page, box }) => regionOf(box, page)));
 
@@ -105,7 +105,7 @@ test("CUJ 1: from a new file to a download, with one confirmation: Auto, a wrong
   await expect(approvalDialog(page)).toContainText("3 values hidden");
   await approvalLands(page, undefined);
   await expect(currentStep(page)).toContainText("Version 1");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(row(page, "Flat 2")).toContainText("left visible");
   await lostOnly(lease, await downloadVersionFile(page), at(lease, "Will", "will", "Dana Whitlock", "Hasan Rizvi"));
 });
@@ -129,17 +129,18 @@ test("CUJ 10: a second run with the model off, which does not find a name, keeps
   await runAuto(page);
   await rowBox(page, "Flat 2").uncheck();
   await moreBox(page, "Will").uncheck();
-  await openSettings(page, "Auto").then((settings) => settings.getByRole("radio", { name: "Patterns only", exact: true }).check());
-  await page.keyboard.press("Escape");
+  const chooser = await openProfileChooser(page);
+  await chooser.getByRole("switch", { name: "Model" }).uncheck();
+  await chooser.getByRole("button", { name: "Save for this project" }).click();
   await runAuto(page);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(row(page, "Dana Whitlock").getByRole("checkbox").first()).toBeChecked();
   await expect(row(page, "Will")).toContainText("2 of 11 places");
   await expect(row(page, "Flat 2")).toContainText("left visible");
   await saved(page);
   await page.reload();
   await expect(row(page, "Dana Whitlock").getByRole("checkbox").first()).toBeChecked();
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Will", "Dana Whitlock", "Hasan Rizvi"));
 });
 
@@ -201,9 +202,8 @@ for (const { what, second, ends, keeps } of secondRuns) {
     await ends(page);
     await expect(runButton(page)).toBeEnabled();
     if (keeps) await expect(findingRows(page)).toHaveCount(1);
-    else await expect(findingsPanel(page)).toHaveCount(0);
+    else await expect(findingRows(page)).toHaveCount(0);
 
-    if (keeps) await tab(page, "Marks").click();
     await expect(marks(page)).toHaveCount(3);
     // Again as the project opens.
     await saved(page);
@@ -239,7 +239,7 @@ test("a second run settles nothing and does not start when what the first found 
 
 /** What the findings panel shows, every box's tick among it. */
 const panelNow = (page: Page) =>
-  findingsPanel(page).evaluate((panel) => ({
+  valuesPanel(page).evaluate((panel) => ({
     text: panel.textContent,
     ticks: [...panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map((box) => (box.indeterminate ? "some" : box.checked)),
   }));
@@ -254,7 +254,7 @@ test("Cancel in the approval's dialog changes nothing: ticks, a type, an edge, a
   await page.keyboard.press("ArrowRight");
   await finding(page, "Whitlock").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
   await finding(page, "Hasan Rizvi").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
-  await findingsPanel(page).getByRole("button", { name: "Merge", exact: true }).click();
+  await valuesPanel(page).getByRole("button", { name: "Merge", exact: true }).click();
   await saved(page);
   const state = await findingsFile(page, await documentId(page, firstProject, "will-lease.pdf"), "model.state");
   const [shown, stored, record, undo] = [await panelNow(page), await storedText(page, state), await storedDocument(page, "will-lease.pdf"), await undoButton(page).getAttribute("title")];
@@ -279,26 +279,22 @@ test("a value hidden in another document: found here and ticked, it answers the 
   await show(page, "will-note.pdf");
   await markWord(page, note, "Will");
   await approve(page, asks());
-  await show(page, "will-lease.pdf");
+  await review(page, "will-lease.pdf");
   await expect(proposalGate(page)).toContainText("11 places");
   await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
 
   await runAuto(page);
-  await tab(page, "Marks").click();
   await expect(proposalGate(page)).toHaveCount(0);
   await expect(approveButton(page)).toBeEnabled();
   // Each tick is answered at once.
-  await tab(page, "Findings").click();
   await rowBox(page, "Will").uncheck();
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
   await expect(currentStep(page)).toContainText("1 to answer");
-  await tab(page, "Marks").click();
   await expect(proposalGate(page)).toContainText("11 places");
   await undoButton(page).click();
   await expect(approveButton(page)).toBeEnabled();
   // One of its places ticked hides the value here, and the others are left visible by the user's untick.
-  await tab(page, "Findings").click();
   await moreBox(page, "Will").uncheck();
   await expect(approveButton(page)).toBeEnabled();
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Will", "Flat 2", "Dana Whitlock", "Hasan Rizvi"));
@@ -310,12 +306,11 @@ test("Hide at the gate hides a found value that was unticked, at every place", a
   await show(page, "will-note.pdf");
   await markWord(page, note, "Will");
   await approve(page, asks());
-  await show(page, "will-lease.pdf");
+  await review(page, "will-lease.pdf");
   await runAuto(page);
   await rowBox(page, "Will").uncheck();
-  await tab(page, "Marks").click();
   await proposalGate(page).getByRole("button", { name: /^Hide Will/ }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(row(page, "Will")).toContainText("11 places");
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Will", "will"));
 });
@@ -350,7 +345,7 @@ test("the preview hides what is ticked, in both modes, and is made again after a
   await expect.poll(() => isBlack(page, 1, will.box)).toBe(true);
   expect(await isBlack(page, 1, flat.box)).toBe(false);
   expect(await isBlack(page, 1, word.box)).toBe(false);
-  await expect(findingsPanel(page)).toContainText("Findings can be changed on the original pages.");
+  await expect(valuesPanel(page)).toContainText("Values can be changed on the original pages.");
 
   await showOriginal(page);
   await rowBox(page, "Flat 2").check();
@@ -412,7 +407,7 @@ test("an approved document opens no findings a tab that closed too soon left beh
   await page.reload();
   await expect(currentStep(page)).toContainText("Version 1");
   await saved(page);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   for (const file of files) await expect.poll(() => storedText(page, file)).toBeUndefined();
 });
 
@@ -437,8 +432,8 @@ test("an empty Findings tab goes away once the run has ended, with a line that s
   await openLease(page, { hits: { 2: [person("Dana Whitlock")] } });
   await markWord(page, lease, "Dana Whitlock");
   await runAuto(page);
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: /^Findings/ })).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(messageWith(page, nothingNewText)).toHaveCount(1);
   await undoButton(page).click();
   await expect(finding(page, "Dana Whitlock")).toBeVisible();
@@ -450,11 +445,11 @@ test("Remove under Marks takes a value Auto found away for good: it is no findin
   await rowBox(page, "Dana Whitlock").uncheck();
   await runAuto(page);
   await expect(row(page, "Dana Whitlock")).toContainText("1 place, left visible");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
 
   await removeMark(row(page, "Dana Whitlock"), /^Remove /);
   await expect(row(page, "Dana Whitlock")).toHaveCount(0);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await undoButton(page).click();
   await expect(row(page, "Dana Whitlock")).toContainText("left visible");
   await page.getByRole("banner").getByRole("button", { name: "Redo", exact: true }).click();
@@ -462,7 +457,7 @@ test("Remove under Marks takes a value Auto found away for good: it is no findin
   await saved(page);
   await page.reload();
   await expect(row(page, "Hasan Rizvi")).toBeVisible();
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await runAuto(page);
   await expect(finding(page, "Dana Whitlock")).toBeVisible();
 });
@@ -472,16 +467,15 @@ test("Keep visible lists the value nowhere: no row under Marks, no finding, also
   await show(page, "will-note.pdf");
   await markWord(page, note, "Will");
   await approve(page, asks());
-  await show(page, "will-lease.pdf");
+  await review(page, "will-lease.pdf");
   await runAuto(page);
   // As the owner met it: the only value left in Findings is unticked and hidden in another document.
   await rowBox(page, "Will").uncheck();
   await runAuto(page);
   await expect(findingRows(page)).toHaveCount(1);
-  await tab(page, "Marks").click();
   const isListedNowhere = async () => {
     await expect(proposalGate(page)).toHaveCount(0);
-    await expect(findingsPanel(page)).toHaveCount(0);
+    await expect(findingRows(page)).toHaveCount(0);
     await expect(marks(page)).toHaveCount(3);
     await expect(row(page, "Will")).toHaveCount(0);
     await expect(approveButton(page)).toBeEnabled();
@@ -490,7 +484,6 @@ test("Keep visible lists the value nowhere: no row under Marks, no finding, also
   await isListedNowhere();
   await undoButton(page).click();
   await expect(finding(page, "Will")).toBeVisible();
-  await tab(page, "Marks").click();
   await expect(proposalGate(page)).toContainText("11 places");
   await page.getByRole("banner").getByRole("button", { name: "Redo", exact: true }).click();
   await isListedNowhere();
@@ -513,7 +506,7 @@ test("a value kept visible is hidden at every place once it is marked by hand", 
   await show(page, "will-note.pdf");
   await markWord(page, note, "Will");
   await approve(page, asks());
-  await show(page, "will-lease.pdf");
+  await review(page, "will-lease.pdf");
   await proposalGate(page).getByRole("button", { name: "Keep Will visible" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
   await markWord(page, lease, "Will");
@@ -525,9 +518,7 @@ test("a value marked by hand that Auto found too is not hidden once its row is r
   await openLease(page);
   await markWord(page, lease, "Hasan Rizvi");
   await runAuto(page);
-  await tab(page, "Marks").click();
   await removeMark(row(page, "Hasan Rizvi"), /^Remove /);
-  await tab(page, "Findings").click();
   await expect(finding(page, "Hasan Rizvi")).toHaveCount(0);
   await expect(findingRows(page)).toHaveCount(3);
   await approve(page, /3 values hidden/);
@@ -537,7 +528,7 @@ test("a value marked by hand that Auto found too is not hidden once its row is r
 test("the box above the list says none of what Auto found: every value stays listed, unticked, after approving, and nothing is hidden", async ({ page }) => {
   await openLease(page);
   await runAuto(page);
-  await findingsPanel(page).getByRole("checkbox", { name: "All findings" }).uncheck();
+  await valuesPanel(page).getByRole("checkbox", { name: "Hide every value" }).uncheck();
   await expect(findingRows(page)).toHaveCount(4);
   await approve(page, /Nothing is hidden\./);
   await expect(marks(page)).toHaveCount(4);
@@ -563,7 +554,7 @@ async function lose(page: Page, text: string): Promise<void> {
   await page.reload();
 }
 
-test("a lost mark whose text a ticked finding marks again holds back neither the preview nor Approve; unticked, it does", async ({ page }) => {
+test("a lost mark whose text a ticked finding marks again holds back neither the preview nor Approve; unticked with it, the lost place asks nothing", async ({ page }) => {
   await openLease(page, { hits: { 2: [person("Dana Whitlock")] } });
   await markWord(page, lease, "Dana Whitlock");
   await saved(page);
@@ -575,7 +566,7 @@ test("a lost mark whose text a ticked finding marks again holds back neither the
   await expect(currentStep(page)).toContainText("1 value");
   await expect(approveButton(page)).toBeEnabled();
   await rowBox(page, "Dana Whitlock").uncheck();
-  await expect(approveButton(page)).toHaveAccessibleDescription("A place no longer matches the page.");
+  await expect(approveButton(page)).toBeEnabled();
   await rowBox(page, "Dana Whitlock").check();
   await showCleaned(page);
   await expect(messageWith(page, "Checked: no text is left under the mark")).toBeVisible();
@@ -605,7 +596,7 @@ test("findings that no longer read in the document's text stop Approve with the 
   await expect(messageWith(page, "The findings of this document were dropped, because its text changed.")).toHaveCount(1);
   await expect(notifications(page)).not.toContainText("Whitlock");
   await expect(approvalDialog(page)).toHaveCount(0);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await approve(page, /1 value hidden/);
   await lostOnly(lease, await downloadVersionFile(page), at(lease, "Hasan Rizvi"));
 });
@@ -621,7 +612,7 @@ for (const damaged of ["model.hits", "model.state"] as const) {
     await page.reload();
     const notice = messageWith(page, "The findings of this document were dropped, because they can't be read.");
     await expect(notice).toHaveCount(1);
-    await expect(findingsPanel(page)).toHaveCount(0);
+    await expect(findingRows(page)).toHaveCount(0);
     await notice.getByRole("button", { name: /^Dismiss/ }).click();
     await saved(page);
     await page.reload();
@@ -642,16 +633,16 @@ test("Discard draft works with findings open, and ends them with their files", a
   await saved(page);
   await page.reload();
   await expect(currentStep(page)).toContainText("Version 1");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
 });
 
-test("a run going on the document holds Approve back, with its reason", async ({ page }) => {
+test("a run going on the document takes Approve away until it ends", async ({ page }) => {
   const model = await openLease(page, { hits: leaseHits, pages: { 1: "hold" } });
   await runButton(page).click();
   await expect(section(page, "Model")).toContainText("reading page 2 of 3");
-  await expect(approveButton(page)).toBeDisabled();
-  await expect(approveButton(page)).toHaveAccessibleDescription("Auto is still running. Wait for it to finish, or press Stop.");
+  await expect(stopButton(page)).toBeVisible();
+  await expect(approveButton(page)).toHaveCount(0);
   await model.release();
   await expect(approveButton(page)).toBeEnabled();
 });

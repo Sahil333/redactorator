@@ -1,12 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, pickerIds, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn, READER } from "./app";
+import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, pickerIds, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn, valuesPanel } from "./app";
 
 const card = (page: Page, title: string) => page.getByRole("region", { name: title });
 const keepInFolder = (page: Page) => card(page, "Keep your projects in a folder on this computer");
 const projectName = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" });
 const openProject = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
-const marks = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("listitem");
+const marks = (page: Page) => valuesPanel(page).getByRole("listitem");
 const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 /** The path of `path` in the shared account's subfolder of the picked folder "Picked", where the app keeps its projects. */
 const inPicked = (path = "") => `Picked/${inAccount(path)}`;

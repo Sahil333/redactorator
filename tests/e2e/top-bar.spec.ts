@@ -1,6 +1,6 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, restorePasted, saved, showCleaned, showOriginal, storedText, tabTo } from "./app";
+import { eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, restorePasted, saved, showCleaned, showOriginal, storedText, tabTo, valuesPanel, pastAuto } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { countWrites, fakeDetection, holdWrites, type DetectionWorkerScope } from "./fakes";
@@ -43,25 +43,24 @@ const contrastOf = (control: Locator) =>
     return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
   });
 
-test("the Auto button keeps its size and place during a run, reads Stop, and nothing in the top bar moves", async ({ page }) => {
+test("Stop stands where Run Auto stood, right after the band's steps", async ({ page }) => {
   await fakeDetection(page, neverAnswers);
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
-  await saved(page);
-  const idle = await placesOf(page);
+  const leftOf = async (button: Locator) => (await button.boundingBox())?.x;
+  const idle = await leftOf(runButton(page));
 
   await runButton(page).click();
 
   await expect(stopButton(page)).toBeVisible();
   await expect(runButton(page)).toHaveCount(0);
-  expect(await placesOf(page)).toEqual(idle);
+  expect(await leftOf(stopButton(page))).toBe(idle);
   await stopButton(page).click();
   await expect(runButton(page)).toBeVisible();
-  expect(await placesOf(page)).toEqual(idle);
 });
 
-test("the Auto button keeps little room around its star and its word, while it reads Auto and while it reads Stop", async ({ page }) => {
+test("Run Auto and Stop keep little room around their icon and their words", async ({ page }) => {
   await fakeDetection(page, neverAnswers);
   await openApp(page);
   await openPdf(page, cardPdf);
@@ -71,13 +70,13 @@ test("the Auto button keeps little room around its star and its word, while it r
     button.evaluate((element) => {
       const edges = element.getBoundingClientRect();
       const icon = element.querySelector("svg")?.getBoundingClientRect();
-      const word = [...element.querySelectorAll("span")].find((span) => getComputedStyle(span).visibility === "visible" && span.children.length === 0);
+      const words = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
       const letters = document.createRange();
-      if (word !== undefined) letters.selectNodeContents(word);
+      if (words !== undefined) letters.selectNodeContents(words);
       return [(icon?.left ?? edges.right) - edges.left, edges.right - letters.getBoundingClientRect().right].map(Math.round);
     });
 
-  // The padding and the border are 11 pixels; the shorter word may leave a pixel or so more.
+  // The padding and the border are 13 pixels.
   expect(Math.max(...(await room(runButton(page))))).toBeLessThanOrEqual(13);
   await runButton(page).click();
   expect(Math.max(...(await room(stopButton(page))))).toBeLessThanOrEqual(13);
@@ -119,6 +118,7 @@ test("a run under way can still be stopped while the cleaned pages show, and no 
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
+  await pastAuto(page);
   await runButton(page).click();
   await expect(stopButton(page)).toBeVisible();
   await showCleaned(page);
@@ -134,6 +134,7 @@ test("a run under way can still be stopped while the cleaned pages show, and no 
 test("the eye shows the app's outline under keyboard focus", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
+  await pastAuto(page);
   await tabTo(page, eyeButton(page));
   expect(await eyeButton(page).evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("solid");
 });
@@ -152,7 +153,7 @@ test("Settings shows while a project is open with no document open, and not on t
   await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
 });
 
-test("the Auto button's green text and the chip's muted text reach 4.5:1 against their backgrounds", async ({ page }) => {
+test("Run Auto's text and the muted text of what Auto looks for reach 4.5:1 against their backgrounds", async ({ page }) => {
   await openApp(page);
   await openPdf(page, oneWordPdf);
   expect(await contrastOf(runButton(page))).toBeGreaterThanOrEqual(4.5);
@@ -219,13 +220,10 @@ test("the settings panel opens in the middle of the window with Appearance, Auto
   await expect(section.getByRole("heading", { name: "Patterns", exact: true })).toBeVisible();
   await expect(section.getByRole("group", { name: "Countries" }).getByRole("checkbox")).toHaveCount(5);
   await expect(section.getByRole("checkbox", { name: "United Kingdom" })).toHaveAccessibleDescription(/^Adds: National Insurance number/);
-  // What Auto runs comes first, then the patterns.
-  await page.keyboard.press("Tab");
-  await expect(section.getByRole("radio", { checked: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(section.getByRole("checkbox", { name: "United States" })).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(profileEntry(page)).toHaveText("US");
+  await expect(profileEntry(page)).toHaveText("US, India +2 · Model off");
 
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
@@ -290,7 +288,7 @@ test("Escape, leaving the field, or an empty name keeps the project's name as it
 
   await name.click();
   await field.fill("Elsewhere");
-  await page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" }).click();
+  await valuesPanel(page).getByRole("heading", { name: "Values" }).click();
 
   await expect(name).toHaveText(firstProject);
   expect(await storedUnder(page, firstProject)).toBe(firstProject);
@@ -421,7 +419,7 @@ test("the project's name field shows its border and no focus outline while it is
   await expect(field).toHaveCSS("border-top-style", "solid");
   await expect(field).toHaveCSS("border-top-color", "rgb(133, 122, 105)");
   await page.keyboard.press("Escape");
-  await page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" }).click();
+  await valuesPanel(page).getByRole("heading", { name: "Values" }).click();
   await tabTo(page, name);
   await expect(name).toHaveCSS("outline-style", "solid");
 });
@@ -490,7 +488,7 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
   const order = [
     ["Projects", `Rename ${firstProject}`],
     ["Add documents"],
-    ["Auto", "Patterns: Universal only", "Select text", "Draw box", "Undo", "Redo"],
+    ["Run Auto", "What Auto looks for: India, Finance +1 · Model off", "Select text", "Draw box", "Undo", "Redo"],
     // Approve stands in the phase band under the bar (docs/designs/phased-workbench.md, section 2).
     ["Redact", "Pseudonymise", "Show cleaned pages"],
     ["Restore"],

@@ -7,8 +7,8 @@
 // fake (fakes.ts, fakeModel), which finds each value where it first appears on a page.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { keyOf } from "../../engine/model/match";
-import { applyAndDownload, fixturePath, marks, notifications, openPdf, saved, showOriginal, newVersion } from "./app";
-import { announced, chooseProfile, nothingNewText, findingsPanel, openWithModel, runButton, sectionHeader, sectionRows, settle, throughSurface } from "./auto";
+import { applyAndDownload, fixturePath, marks, notifications, openPdf, saved, showOriginal, newVersion, valuesPanel, changeType } from "./app";
+import { announced, chooseProfile, nothingNewText, openWithModel, runButton, stageText, sectionRows, settle, throughSurface, findingRows } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 import { judge } from "./oracle";
@@ -21,7 +21,7 @@ const hasan: FakeModelHit = { text: "Hasan Rizvi", identifier: "person", label: 
 const priya: FakeModelHit = { text: "Priya Natarajan", identifier: "person", label: "full_name" };
 const card = "4111 1111 1111 1111";
 
-const rowOf = (page: Page, text: string): Locator => findingsPanel(page).getByRole("listitem").filter({ has: page.getByRole("link", { name: text, exact: true }) });
+const rowOf = (page: Page, text: string): Locator => valuesPanel(page).getByRole("listitem").filter({ has: page.getByRole("link", { name: text, exact: true }) });
 const linkOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("link", { name: text, exact: true });
 /** The found value `text` on the page, at the `place`th of its places. */
 const foundAt = (page: Page, text: string, place: number): Locator => page.locator(`[id="finding-${place}-${keyOf(text)}"]`);
@@ -31,8 +31,8 @@ async function toPageThree(page: Page): Promise<void> {
   await page.locator("#page-3").scrollIntoViewIfNeeded();
   await expect(page.locator("#page-3 [data-finding]").first()).toBeVisible();
 }
-const mergeButton = (page: Page): Locator => findingsPanel(page).getByRole("button", { name: "Merge", exact: true });
-const clearButton = (page: Page): Locator => findingsPanel(page).getByRole("button", { name: "Clear", exact: true });
+const mergeButton = (page: Page): Locator => valuesPanel(page).getByRole("button", { name: "Merge", exact: true });
+const clearButton = (page: Page): Locator => valuesPanel(page).getByRole("button", { name: "Clear", exact: true });
 const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
 const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
 const firstHandle = (page: Page, places: number): Locator => page.getByRole("slider", { name: `Start of the finding, place 1 of ${places}`, exact: true });
@@ -59,7 +59,7 @@ async function reviewOf(page: Page, hits: Readonly<Record<number, readonly FakeM
   await openPdf(page, namesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText(/^Model · \d+$/);
+  await expect(stageText(page, "Model")).toHaveText(/^\d+$/);
 }
 
 /** Picks "Shams" and "Hasan Rizvi" where they first stand, on page 1, by Cmd or Ctrl with a click on each found value, and presses Merge. */
@@ -80,11 +80,11 @@ test("Cmd or Ctrl with a click picks findings on the page and in the panel; Merg
   expect(await modelRows(page)).toEqual(asFound);
 
   await foundAt(page, "Shams", 0).click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await expect(findingsPanel(page)).toContainText("1 picked");
+  await expect(valuesPanel(page)).toContainText("1 picked");
   await expect(rowOf(page, "Shams")).toContainText("Picked");
   await expect(foundAt(page, "Shams", 0)).toHaveAttribute("data-picked", "");
   await linkOf(page, "Hasan Rizvi").click({ modifiers: ["ControlOrMeta"] });
-  await expect(findingsPanel(page)).toContainText("2 picked");
+  await expect(valuesPanel(page)).toContainText("2 picked");
   await expect(foundAt(page, "Hasan Rizvi", 0)).toHaveAttribute("data-picked", "");
   // A pick from the panel moves nothing: no row is selected and no handle shows.
   await expect(page.getByRole("slider")).toHaveCount(0);
@@ -106,7 +106,7 @@ test("by keyboard alone, Cmd or Ctrl with Enter picks a row, Escape clears the p
   await expect(announced(page, "Shams picked, 1 picked")).toBeAttached();
   await expect(linkOf(page, "Shams")).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(findingsPanel(page)).not.toContainText("picked");
+  await expect(valuesPanel(page)).not.toContainText("picked");
 
   await page.keyboard.press("ControlOrMeta+Enter");
   await linkOf(page, "Hasan Rizvi").focus();
@@ -140,7 +140,7 @@ test("two findings with another between them merge with all the text between, an
 
 test("Merge says why it can't merge: one finding, two sections or two pages; a plain click clears the pick", async ({ page }) => {
   await reviewOf(page);
-  await expect(sectionRows(page, "Patterns")).toHaveCount(1);
+  await expect(sectionRows(page, "Pattern")).toHaveCount(1);
   await linkOf(page, "Shams").click({ modifiers: ["ControlOrMeta"] });
   await expect(mergeButton(page)).toBeDisabled();
   await expect(mergeButton(page)).toHaveAccessibleDescription("Pick at least two findings to merge.");
@@ -155,13 +155,13 @@ test("Merge says why it can't merge: one finding, two sections or two pages; a p
   await expect(mergeButton(page)).toHaveAccessibleDescription("Pick findings on one page.");
 
   await linkOf(page, "Priya Natarajan").click();
-  await expect(findingsPanel(page)).not.toContainText("picked");
+  await expect(valuesPanel(page)).not.toContainText("picked");
   await expect(foundAt(page, "Shams", 0)).not.toHaveAttribute("data-picked");
 
   await linkOf(page, "Shams").click({ modifiers: ["ControlOrMeta"] });
   await clearButton(page).click();
-  await expect(findingsPanel(page)).not.toContainText("picked");
-  await expect(findingsPanel(page).getByRole("heading", { name: "Findings", exact: true })).toBeFocused();
+  await expect(valuesPanel(page)).not.toContainText("picked");
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values", exact: true })).toBeFocused();
 });
 
 test("findings merge while the model still reads, and the pages it reads after take the merge too", async ({ page }) => {
@@ -175,7 +175,7 @@ test("findings merge while the model still reads, and the pages it reads after t
   await expect.poll(() => modelRows(page)).toEqual([["Shams Hasan Rizvi", "1"], ["Shams", "0"], ["Hasan Rizvi", "0"]]);
 
   await model.release();
-  await expect(sectionHeader(page, "Model")).toHaveText(/^Model · \d+$/);
+  await expect(stageText(page, "Model")).toHaveText(/^\d+$/);
   await expect.poll(() => modelRows(page)).toEqual(merged);
 });
 
@@ -225,15 +225,14 @@ test("approving makes one mark value of the merged name at both its places, remo
   await runButton(page).click();
   // The parts' places on page 3 were left visible.
   await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
 });
 
 test("a part inside a mark of another type is listed with its value's other places, and a later run does not offer it", async ({ page }) => {
   await reviewOf(page);
   await mergeName(page);
   const row = rowOf(page, "Shams Hasan Rizvi");
-  await row.hover();
-  await row.getByRole("button", { name: "Change the type of Shams Hasan Rizvi" }).click();
+  await changeType(row, /^Change type of Shams Hasan Rizvi/);
   await page.getByRole("combobox", { name: "Type for Shams Hasan Rizvi" }).fill("Redacted");
   await page.keyboard.press("Enter");
   await expect(row).toHaveAttribute("data-identifier", "other");
@@ -242,5 +241,5 @@ test("a part inside a mark of another type is listed with its value's other plac
   // Each part stands inside the merged name on pages 1 and 2, and alone on page 3.
   await expect(marks(page).filter({ hasText: /^Shams(?! Hasan)/ })).toContainText("3 places");
   await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
 });

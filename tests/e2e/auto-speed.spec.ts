@@ -5,8 +5,8 @@
 import { expect } from "@playwright/test";
 import { packOrder } from "../../engine/model/detection";
 import { keyOf } from "../../engine/model/match";
-import { fixturePath, openApp, openPdf } from "./app";
-import { choiceOf, chooseProfile, findingRows, findingsPanel, plantedKeys, recordProgress, runButton } from "./auto";
+import { fixturePath, openApp, openPdf, valuesPanel } from "./app";
+import { choiceOf, chooseProfile, findingRows, plantedKeys, recordProgress, runButton } from "./auto";
 import { test } from "./coverage";
 
 const limit = 30_000;
@@ -23,13 +23,13 @@ test("a run with every pack loaded searches the 100 pages and offers their findi
 
   const started = Date.now();
   await runButton(page).click();
-  await expect(findingsPanel(page)).toBeVisible({ timeout: 4 * limit });
+  await expect(valuesPanel(page)).toBeVisible({ timeout: 4 * limit });
   const took = Date.now() - started;
   test.info().annotations.push({ type: "run took", description: `${took} ms` });
 
   // The Stop button's line grew with the pages searched.
   expect((await grown()).some((share) => share > 0 && share < 1)).toBe(true);
-  await expect(findingsPanel(page)).not.toContainText("not searched");
+  await expect(valuesPanel(page)).not.toContainText("not searched");
   const texts = await findingRows(page).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-text") ?? ""));
   test.info().annotations.push({ type: "found values", description: String(texts.length) });
   const found = new Set(texts.map(keyOf));

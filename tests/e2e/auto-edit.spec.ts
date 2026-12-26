@@ -3,8 +3,8 @@
 // and every change is stored (docs/designs/auto-mode.md, slice R3; docs/designs/auto-mode-polish.md,
 // piece 1). The downloads are judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, approve, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER, newVersion } from "./app";
-import { checked, chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, settle, type Prepared } from "./auto";
+import { applyAndDownload, approve, changeType, documentId, firstProject, fixturePath, marks, openApp, openPdf, pickType, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER, newVersion, valuesPanel } from "./app";
+import { checked, chooseProfile, findingOf, findingRows, labelled, preparedHits, runButton, settle, type Prepared } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 import { judge } from "./oracle";
@@ -19,8 +19,6 @@ const shortMember = "4471.2290";
 
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
 
-/** The side panel's tab `name`, while the findings panel stands beside the marks. */
-const tab = (page: Page, name: "Findings" | "Marks"): Locator => page.getByRole("tab", { name: new RegExp(`^${name} \\d+$`) });
 
 const picker = (row: Locator): Locator => row.getByRole("combobox");
 
@@ -84,6 +82,7 @@ test("the type picker lists the candidates, nearest label first, then Another ty
 
   await picker(row).selectOption({ label: "Bank account number (India)" });
   await expect(row).toHaveAttribute("data-identifier", "in-bank-account");
+  await row.getByRole("link").click();
   await expect(row).toContainText("next to the label Acct");
   await settle(page);
 
@@ -97,6 +96,7 @@ test("Another type… opens the full type picker; a type no candidate has says C
   await page.getByRole("combobox", { name: `Type for ${account}` }).fill("Person");
   await page.keyboard.press("Enter");
   await expect(row).toHaveAttribute("data-identifier", "person");
+  await row.getByRole("link").click();
   await expect(row).toContainText("Chosen by user");
   await expect(picker(row).locator("option")).toHaveText(["Bank account number (US)", "Phone", "Person", "Another type…"]);
   await settle(page);
@@ -123,74 +123,44 @@ test("a type picked with the pointer leaves the picker without an outline; the k
   await expect(picker(row)).toHaveCSS("outline-style", "solid");
 });
 
-test("a value with one candidate shows its type and a pencil that opens the type picker, Redacted first", async ({ page }) => {
+test("a value with one candidate has its type in its group's heading, and Change type in its menu opens the type picker, Redacted first", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked]], 1);
   const row = rowOf(page, account);
   await expect(picker(row)).toHaveCount(0);
-  await expect(row).toContainText("Bank account number (US)");
-  const pencil = row.getByRole("button", { name: `Change the type of ${account}` });
-  await expect(pencil).toHaveCSS("opacity", "0");
-  await row.hover();
-  await expect(pencil).toHaveCSS("opacity", "1");
-  await pencil.click();
+  await expect(valuesPanel(page).getByRole("heading", { name: "Bank account number (US) · 1" })).toBeVisible();
+  await changeType(row, /^Change type of /);
   await expect(page.getByRole("listbox", { name: "Types" }).getByRole("option").first()).toHaveText("Redacted");
-  await page.getByRole("combobox", { name: `Type for ${account}` }).fill("Redacted");
-  await page.keyboard.press("Enter");
+  await pickType(page, "Redacted");
   await expect(row).toHaveAttribute("data-identifier", "other");
+  await expect(row.getByRole("button", { name: `More for ${account}` })).toBeFocused();
+  await row.getByRole("link").click();
   await expect(row).toContainText("Chosen by user");
-  await expect(pencil).toBeFocused();
   await settle(page);
 
   await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Redacted · 3 places`)]);
 });
 
-test("a value with one candidate shows its type next to its places; its pencil shows at the end of the line above, and nothing moves when it does", async ({ page }) => {
-  await reviewOf(page, [[account, "us-bank-account", checked]], 1);
-  const row = rowOf(page, account);
-  const pencil = row.getByRole("button", { name: `Change the type of ${account}` });
-  const type = row.getByText("Bank account number (US)", { exact: true });
-  const places = row.getByRole("button", { name: `3 places, places of ${account}` });
-  const lefts = () => Promise.all([type, places, pencil].map(async (each) => (await each.boundingBox())?.x));
-  const [typeBox, placesBox] = await Promise.all([type.boundingBox(), places.boundingBox()]);
-  if (typeBox === null || placesBox === null) throw new Error("The row's type or places are not on screen");
-  // The dot between them and the line's gaps, with no room kept there for the pencil.
-  expect(placesBox.x - (typeBox.x + typeBox.width)).toBeLessThanOrEqual(12);
-  await expect(pencil).toHaveCSS("opacity", "0");
-  const hidden = await lefts();
-  expect(hidden[2]).toBeGreaterThan(placesBox.x + placesBox.width - 1);
-
-  await row.hover();
-  await expect(pencil).toHaveCSS("opacity", "1");
-  expect(await lefts()).toEqual(hidden);
-  await page.mouse.move(0, 0);
-  await expect(pencil).toHaveCSS("opacity", "0");
-  await pencil.focus();
-  await expect(pencil).toHaveCSS("opacity", "1");
-  expect(await lefts()).toEqual(hidden);
-});
-
-test("a row whose places run long keeps its pencil inside the row, in the narrowest Findings panel", async ({ page }) => {
-  // auto-pages.pdf has "Statement page N" on each of its twelve pages: "12 places", with the step arrows and the pencil after it.
+test("a row whose places run long keeps its menu inside the row, in the narrowest panel", async ({ page }) => {
+  // auto-pages.pdf has "Statement page N" on each of its twelve pages: "12 places", with the arrows after it.
   await fakeDetection(page, preparedHits, [["Statement", "us-bank-account", checked]]);
   await openApp(page);
   await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
   await chooseProfile(page, []);
   await runAuto(page, 1);
-  await page.getByRole("separator", { name: "Resize the findings panel" }).press("Home");
+  await page.getByRole("separator", { name: "Resize the values" }).press("Home");
   const row = rowOf(page, "Statement");
-  const pencil = row.getByRole("button", { name: "Change the type of Statement" });
   await row.hover();
 
-  const [rowBox, pencilBox] = await Promise.all([row.boundingBox(), pencil.boundingBox()]);
-  if (rowBox === null || pencilBox === null) throw new Error("The row or its pencil is not on screen");
-  expect(pencilBox.x + pencilBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+  const [rowBox, menuBox, nextBox] = await Promise.all([row, row.getByRole("button", { name: "More for Statement" }), row.getByRole("button", { name: "Next place of Statement" })].map((each) => each.boundingBox()));
+  if (rowBox == null || menuBox == null || nextBox == null) throw new Error("The row or its controls are not on screen");
+  for (const { x, width } of [menuBox, nextBox]) expect(x + width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
 });
 
 test("a lengthened edge marks the wider text where it is present, and the value as found elsewhere: edges moved in 2 of 3 places", async ({ page }) => {
   await reviewOf(page, [[account, "us-bank-account", checked]], 1);
   await lengthenAccount(page);
 
-  await expect(findingsPanel(page)).toContainText("Edges moved in 2 of 3 places");
+  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 3 places");
   await expect(rowOf(page, account)).toHaveAttribute("data-text", account);
   expect(await spanTexts(page)).toEqual([`No. ${account}`, `No. ${account}`, account]);
   await settle(page);
@@ -214,7 +184,7 @@ test("a shortened edge, dragged with the pointer, applies at every place; a late
   await page.mouse.up();
 
   expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290"]);
-  await expect(findingsPanel(page)).toContainText("Edges moved in 2 of 2 places");
+  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 2 places");
   // From the keyboard the end passes the dash between digits, and comes back.
   await end.focus();
   await page.keyboard.press("ArrowRight");
@@ -225,9 +195,7 @@ test("a shortened edge, dragged with the pointer, applies at every place; a late
   await runButton(page).click();
   // The shorter value stands at one more place, "Card 4471.2290 issued".
   await expect(findingRows(page).filter({ hasNotText: "Edges moved" })).toHaveCount(1);
-  await tab(page, "Marks").click();
   await expect(marks(page)).toHaveText([/^4471-2290.* · 3 places/]);
-  await tab(page, "Findings").click();
   expect(await findingOf(findingRows(page).first())).toEqual({ text: member[0], identifier: "us-bank-account", places: 2 });
   await expect(findingRows(page).first().getByRole("checkbox")).toBeChecked();
 });
@@ -269,7 +237,7 @@ test("a chosen type and the moves are stored: a reload shows both, with the titl
   await page.reload();
   const row = rowOf(page, account);
   await expect(row).toHaveAttribute("data-identifier", "phone");
-  await expect(findingsPanel(page)).toContainText("Edges moved in 2 of 3 places");
+  await expect(valuesPanel(page)).toContainText("Edges moved in 2 of 3 places");
   await select(page, account, 3);
   expect(await spanTexts(page)).toEqual([`No. ${account}`, `No. ${account}`, account]);
   expect(field(await storedJson(page, `${findings}.run.json`), "run")).toEqual(run);

@@ -4,8 +4,8 @@
 // left visible, and the document's undo ends, since an older step would bring back marks without
 // them. The model worker is a fake (fakes.ts, fakeModel).
 import { expect, type Page } from "@playwright/test";
-import { approve, asks, firstProject, fixturePath, hideAll, markText, marks, openPdf, projectFile, saved, show, type PointBox } from "./app";
-import { chooseProfile, field, marksStored, openWithModel, runButton, sectionHeader, sectionHeaders, sectionRows, settle, statement } from "./auto";
+import { approve, asks, firstProject, fixturePath, hideAll, markText, marks, openPdf, projectFile, saved, show, type PointBox, review } from "./app";
+import { chooseProfile, field, marksStored, openWithModel, runButton, stageText, sectionHeaders, sectionRows, settle, statement } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 
@@ -28,7 +28,7 @@ async function nothingToUndo(page: Page): Promise<void> {
 /** Runs Auto on auto-card.pdf, whose pattern stage finds its one card number, and waits for the end of the run. */
 async function runToEnd(page: Page): Promise<void> {
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText(/^Model · \d+$/);
+  await expect(stageText(page, "Model")).toHaveText(/^\d+$/);
 }
 
 /** The first document's rejected values, as last saved. */
@@ -77,11 +77,11 @@ test("after a reload during the run, an approval takes the stored findings of bo
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
+  await expect(stageText(page, "Model")).toHaveText(/(^| · )reading page 5 of 12$/);
   await saved(page);
 
   await page.reload();
-  await expect(sectionHeaders(page)).toHaveText(["Patterns · 3", "Model · 1"]);
+  await expect(sectionHeaders(page)).toHaveText(["Pattern3", "Model1"]);
   await approve(page, /4 values hidden/);
   await expect(marks(page)).toHaveCount(4);
   // "Statement" stands on each of the 12 pages.
@@ -101,8 +101,7 @@ test("Hide of a value another document's approval proposes, while this one's fin
   await show(page, "auto-pages.pdf");
   await markText(page, 1, statementOnPages, "Redacted");
   await approve(page, asks());
-  await show(page, "auto-card.pdf");
-  await page.getByRole("tablist", { name: "Findings and marks" }).getByRole("tab", { name: /^Marks/ }).click();
+  await review(page, "auto-card.pdf");
   await hideAll(page);
   await expect.poll(() => marksStored(page)).toBe(1);
   await expect(undoButton(page)).toHaveAccessibleDescription("hide Statement");

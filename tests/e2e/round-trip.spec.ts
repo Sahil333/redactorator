@@ -35,6 +35,7 @@ import {
   approveAndDownload,
   removeMark,
   changeType,
+  review,
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -136,7 +137,7 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await show(page, "letter-a.pdf");
   await markText(page, 1, janeRoe, "Person");
   await approve(page, asks());
-  await show(page, spellings);
+  await review(page, spellings);
   await hideAll(page);
   await markText(page, 1, jRoe, "Person");
   await markText(page, 1, phone, "Phone");
@@ -163,7 +164,7 @@ test("round trip 3: a reply to document A restores to the same text after a type
   await pickType(page, "Address");
   // CUJ 10: "J. Roe" unmarked and marked again.
   await show(page, spellings);
-  await removeMark(marks(page).filter({ hasText: "J. Roe" }), /^Remove mark /);
+  await removeMark(marks(page).filter({ hasText: "J. Roe" }), /^Remove /);
   await markText(page, 1, jRoe, "Person");
   // CUJ 12: "Ms Roe" marked and given PERSON_3; then "J. Roe" linked into it.
   await markText(page, 1, msRoe, "Person");

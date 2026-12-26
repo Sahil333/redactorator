@@ -1,7 +1,8 @@
+import { profileEntry, findingRows, runButton, sectionRows } from "./auto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { accountButton, countedFor, newIdentity, signedOut, signInAs } from "./account";
-import { marks, oneWordPdf, openPdf } from "./app";
+import { marks, oneWordPdf, openPdf, valuesPanel } from "./app";
 
 // The tour of the workbench (docs/designs/walkthrough.md). Every test signs in an account of its
 // own, as a person who has not answered the tour's offer, so none sees another's answer.
@@ -12,14 +13,15 @@ test.describe.configure({ timeout: 120_000 });
 /** Every step's text, in order, as section 3 of the design gives them. */
 const texts = [
   "A project groups related documents. Hide a name in one, and the others ask about it.",
-  "With Select text, drag across a name, then choose what it is.",
-  "Every value you hide is listed here.",
   "Tell Auto which countries' ID numbers to look for.",
   "Auto finds emails, phone and ID numbers. Download our AI model to find names too.",
   "Untick anything that should stay, like the firm's own email and phone.",
-  "Drag the edges to adjust the findings.",
+  "Drag the edges to adjust what Auto found.",
+  "Auto missed a name? Drag across it, then choose what it is.",
+  "Everything found or marked is in this list. Ticked values are hidden.",
   "Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1.",
-  "Approve when you're done: the project's other documents then ask whether to hide these values. Download saves the cleaned file.",
+  "Approve when you're done. It saves this version for good.",
+  "Download the cleaned file. To change something later, start a new version.",
 ] as const;
 const endText = "That's it. The demo is deleted when you finish. Take the tour again from your account menu.";
 
@@ -28,11 +30,10 @@ const offer = (page: Page) => page.getByRole("dialog", { name: "Take a 2-minute 
 const callout = (page: Page) => page.getByRole("group", { name: "Tour" });
 const next = (page: Page) => callout(page).getByRole("button", { name: "Next" });
 /** What a screen reader is told of the step in view: the tour's live region. */
-const said = (page: Page) => page.locator('p[aria-live="polite"]').filter({ hasText: /^(Step \d+ of 9: |That's it)/ });
+const said = (page: Page) => page.locator('p[aria-live="polite"]').filter({ hasText: /^(Step \d+ of 10: |That's it)/ });
 const projectsHeading = (page: Page) => page.getByRole("heading", { name: /^(Projects|Hide personal data)/ });
 const demoProject = (page: Page) => page.getByRole("button", { name: "Demo project", exact: true });
-const findings = (page: Page) => page.getByRole("complementary", { name: "Findings" }).getByRole("listitem");
-const findingRow = (page: Page, text: string) => page.getByRole("complementary", { name: "Findings" }).locator(`li[data-text="${text}"]`);
+const findingRow = (page: Page, text: string) => valuesPanel(page).locator(`li[data-text="${text}"]`);
 
 /** Signs a new account in, which has not answered the offer, and waits for the projects page. */
 async function newAccount(page: Page, person = newIdentity("email")) {
@@ -42,7 +43,7 @@ async function newAccount(page: Page, person = newIdentity("email")) {
 }
 
 /** Waits for step `n`, counted from 1, to be in view; a step that makes the demo or runs Auto takes some seconds. */
-const atStep = (page: Page, n: number) => expect(said(page)).toHaveText(`Step ${n} of 9: ${texts[n - 1] ?? ""}`, { timeout: 30_000 });
+const atStep = (page: Page, n: number) => expect(said(page)).toHaveText(`Step ${n} of 10: ${texts[n - 1] ?? ""}`, { timeout: 30_000 });
 
 /** Answers the offer with Start, and waits for the first step. */
 async function started(page: Page) {
@@ -57,21 +58,21 @@ const acted = expect.configure({ timeout: 15_000 });
 const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
   2: async (page) => {
     await acted(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Demo project");
-    await acted(marks(page)).toHaveCount(1);
-    await acted(marks(page).first()).toContainText("Amara Okafor");
-    await acted(marks(page).first()).toContainText("Person");
+    await acted(profileEntry(page)).toHaveText("UK, India +2 · 7 kinds");
   },
-  4: async (page) => acted(page.getByRole("button", { name: "Patterns: UK" })).toBeVisible(),
-  5: async (page) => {
-    await acted(findings(page)).toHaveCount(5);
-    await acted(page.getByRole("banner").getByRole("button", { name: "Auto", exact: true })).toBeVisible();
+  3: async (page) => {
+    await acted(findingRows(page)).toHaveCount(5);
+    await acted(runButton(page)).toBeVisible();
   },
-  6: async (page) => {
+  4: async (page) => {
     await acted(findingRow(page, "office@example.org").getByRole("checkbox")).not.toBeChecked();
     await acted(findingRow(page, "+44 161 496 0000").getByRole("checkbox")).not.toBeChecked();
     await acted(findingRow(page, "amara.okafor@example.com").getByRole("checkbox")).toBeChecked();
   },
-  7: async (page) => acted(page.getByRole("slider", { name: /^End / })).toHaveAttribute("aria-valuetext", /ext\. 214$/),
+  5: async (page) => acted(page.getByRole("slider", { name: /^End / })).toHaveAttribute("aria-valuetext", /ext\. 214$/),
+  6: async (page) => {
+    await acted(sectionRows(page, "Manual")).toHaveText([/Amara Okafor.*Person/]);
+  },
   8: async (page) => {
     await acted(page.getByRole("button", { name: "Show original pages" })).toHaveAttribute("aria-pressed", "true");
     await acted(page.getByRole("radio", { name: "Pseudonymise" })).toBeChecked();
@@ -80,7 +81,8 @@ const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
     await acted(page.getByRole("region", { name: "Phase" }).locator('li[aria-current="step"]').filter({ hasText: "Approved" })).toBeVisible();
     // Approving took what Auto found with it, the firm's own email and phone left visible.
     await acted(marks(page)).toHaveCount(6);
-    await acted(marks(page)).toContainText(["Amara Okafor", "amara.okafor@example.com", "+44 20 7946 0123 ext. 214", "CE 29 48 61 B"]);
+    for (const value of ["Amara Okafor", "amara.okafor@example.com", "+44 20 7946 0123 ext. 214", "CE 29 48 61 B"]) await acted(marks(page).filter({ hasText: value })).not.toContainText("left visible");
+    await acted(marks(page).filter({ hasText: "left visible" })).toHaveCount(2);
   },
 };
 
@@ -162,7 +164,7 @@ test("Start plays every step on a demo project with real drags, waits for Next a
   await started(page);
   await expect(next(page)).toBeFocused();
   await expect(callout(page)).toContainText(texts[0]);
-  await expect(callout(page)).toContainText("1 of 9");
+  await expect(callout(page)).toContainText("1 of 10");
   await expect(callout(page).getByRole("button", { name: /^(Pause|Play)$/ })).toHaveCount(0);
   // Nothing moves on by itself.
   await page.waitForTimeout(6000);
@@ -172,7 +174,7 @@ test("Start plays every step on a demo project with real drags, waits for Next a
   await expect(page.getByRole("dialog", { name: "Download the model?" })).toHaveCount(0);
   await expect(callout(page)).toContainText(endText);
   // The end has no step count of its own.
-  await expect(callout(page)).not.toContainText(" of 9");
+  await expect(callout(page)).not.toContainText(" of 10");
 
   await callout(page).getByRole("button", { name: "Finish" }).click();
   await expect(callout(page)).toHaveCount(0);

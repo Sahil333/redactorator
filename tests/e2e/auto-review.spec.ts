@@ -33,14 +33,14 @@ import {
   proposalGate,
   approvalLands,
   newVersion,
+  valuesPanel,
+  review,
 } from "./app";
-import { chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, settle, throughSurface } from "./auto";
+import { chooseProfile, nothingNewText, findingOf, findingRows, labelled, preparedHits, runButton, settle, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
 
-/** The side panel's tab `name`, while the findings panel stands beside the marks. */
-const tab = (page: Page, name: "Findings" | "Marks"): Locator => page.getByRole("tablist", { name: "Findings and marks" }).getByRole("tab", { name: new RegExp(`^${name} \\d+$`) });
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
 const offsetPdf = fixturePath("fixtures/auto-offset.pdf");
@@ -175,8 +175,8 @@ test("approving with the findings open hides every place of each ticked value wi
   for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeEnabled();
   await approve(page, /2 values hidden/);
 
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(marks(page)).toHaveText([firstCard, lastCard, middleCard].map((card) => new RegExp(`${card}.*Payment card · 1 place${card === middleCard ? ", left visible" : ""}`)));
+  await expect(findingRows(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveText([firstCard, middleCard, lastCard].map((card) => new RegExp(`${card}.*Payment card · 1 place${card === middleCard ? ", left visible" : ""}`)));
   expect(await storedField(page, firstProject, "rejected")).toEqual([]);
   expect(await storedField(page, firstProject, "visible")).toHaveLength(1);
   const output = await applyAndDownload(page);
@@ -187,7 +187,7 @@ test("approving with the findings open hides every place of each ticked value wi
 
   await runButton(page).click();
   await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(3);
 });
 
@@ -235,7 +235,9 @@ test("hits no regular expression made, with edges inside words, are listed under
     { text: card, identifier: "payment-card", places: 1 },
   ]);
   // A model's finding says "strong match" when it is, and nothing of the model otherwise (docs/designs/model-stage.md, appendix C, C-6).
+  await rowOf(page, "ne 20").getByRole("link").click();
   await expect(rowOf(page, "ne 20")).toContainText("strong match");
+  await rowOf(page, "ement f").getByRole("link").click();
   await expect(rowOf(page, "ement f")).not.toContainText("model");
 
   const output = await applyAndDownload(page);
@@ -256,7 +258,7 @@ test("a value kept visible gets no row, and a run does not offer it (docs/design
   await show(page, "card-copy.pdf");
   await markText(page, 1, wholeCard, "Payment card");
   await approve(page, asks());
-  await show(page, "auto-card.pdf");
+  await review(page, "auto-card.pdf");
   await proposalGate(page).getByRole("button", { name: `Keep ${card} visible` }).click();
   await expect(proposalGate(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
@@ -264,7 +266,7 @@ test("a value kept visible gets no row, and a run does not offer it (docs/design
 
   await runButton(page).click();
   await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
   expect(await storedField(page, firstProject, "visible")).toEqual([]);
 });
@@ -282,7 +284,7 @@ test("a run again turns the ticked values into marks and lists the unticked one 
   await expect(undo).toBeEnabled();
 
   await settle(page);
-  await expect(marks(page)).toHaveText([firstCard, lastCard, middleCard].map((card) => new RegExp(`${card}.*1 place${card === middleCard ? ", left visible" : ""}`)));
+  await expect(marks(page)).toHaveText([firstCard, middleCard, lastCard].map((card) => new RegExp(`${card}.*1 place${card === middleCard ? ", left visible" : ""}`)));
   expect(await storedField(page, firstProject, "rejected")).toEqual([]);
   expect(await storedField(page, firstProject, "visible")).toHaveLength(1);
   await expect(undo).toBeDisabled();
@@ -329,7 +331,7 @@ test("Approve is on with the findings open, says nothing of them, and takes them
   await expect(approveButton(page)).not.toHaveAttribute("title");
   await approve(page, /1 value hidden/);
   await expect(inExplorer(page, "auto-card.pdf")).toContainText("Approved");
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(1);
 });
 
@@ -350,10 +352,9 @@ test("Hide of a value approved in another document that marks the only found val
   await approveButton(page).click();
   await approvalLands(page, asks());
 
-  await show(page, "auto-card.pdf");
-  await tab(page, "Marks").click();
+  await review(page, "auto-card.pdf");
   await hideAll(page);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "Findings and marks" })).toHaveCount(0);
   await expect(marks(page)).toHaveText([new RegExp(card)]);
   await expect(approveButton(page)).toBeEnabled();
@@ -362,13 +363,13 @@ test("Hide of a value approved in another document that marks the only found val
   await page.reload();
   await show(page, "auto-card.pdf");
   await expect(marks(page)).toHaveText([new RegExp(card)]);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
 
   // Everything the next run finds is marked too.
   await runButton(page).click();
   await expect(notifications(page)).toContainText(nothingNewText);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveText([new RegExp(card)]);
   await approve(page, undefined);
 });
@@ -393,14 +394,12 @@ test("a finding widened to a full name stays when Hide of a value approved in an
 
   await show(page, "names-copy.pdf");
   await approve(page, asks());
-  await show(page, "merge-names.pdf");
-  await tab(page, "Marks").click();
+  await review(page, "merge-names.pdf");
   await hideAll(page);
-  await tab(page, "Findings").click();
   expect(await findingOf(findingRows(page).first())).toEqual({ text: "Rizvi", identifier: "person", places: 3 });
   await findingRows(page).first().getByRole("checkbox").check();
   await approve(page, asks());
-  await expect(marks(page)).toHaveText([/^Rizvi.* · 3 places/, /^Hasan Rizvi.* · 3 places/]);
+  await expect(marks(page)).toHaveText([/^Hasan Rizvi.* · 3 places/, /^Rizvi.* · 3 places/]);
   await judge(namesPdf, await applyAndDownload(page), [
     { check: "absent", values: ["Rizvi", "Hasan"] },
     { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called Priya Natarajan and"] },
@@ -466,12 +465,13 @@ test("a finding selected at its last place, which leaves it again, is selected a
   await expect(findingRows(page).first()).toContainText("3 of 3");
   // From its row, as on the page the hand mark inside the widened value is the smaller of the two, and takes the click.
   await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click({ modifiers: ["ControlOrMeta"] });
-  await expect(findingsPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(1);
+  await expect(valuesPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(1);
   await page.getByRole("slider", { name: "Start of the finding, place 3 of 3", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(findingRows(page).first()).toContainText("2 of 2");
+  // The hand mark is still at the third place, so the row still lists it.
+  await expect(findingRows(page).first()).toContainText("2 of 3");
   await expect(page.locator("[data-picked]")).toHaveCount(0);
-  await expect(findingsPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
+  await expect(valuesPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
   await release();
 });
 
@@ -483,7 +483,7 @@ test("approving with nothing ticked hides nothing and lists the value as left vi
   await findingRows(page).first().getByRole("checkbox").uncheck();
   await approve(page, /Nothing is hidden\./);
 
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(0);
   await expect(marks(page)).toHaveText([/1 place, left visible/]);
   expect(await storedField(page, firstProject, "rejected")).toEqual([]);
   await judge(cardPdf, await approveAndDownload(page), [{ check: "kept", values: [card, nearMiss] }, { check: "structure" }]);
@@ -499,7 +499,7 @@ test("one checkbox ticks or unticks every finding, and shows a dash when some ar
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 3);
-  const all = findingsPanel(page).getByRole("checkbox", { name: "All findings" });
+  const all = valuesPanel(page).getByRole("checkbox", { name: "Hide every value" });
   const ticks = findingRows(page).getByRole("checkbox");
   await expect(all).toBeChecked();
 
@@ -551,7 +551,7 @@ test("a found value that runs across a line end is removed on both lines", async
   await expect(marks(page)).toHaveText([/4333 3333 3333 3339.*Payment card/]);
 });
 
-test("once an approval takes the findings panel away, focus is on the marks panel's heading", async ({ page }) => {
+test("once an approval takes its button away, focus is on the panel's heading", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
@@ -562,5 +562,5 @@ test("once an approval takes the findings panel away, focus is on the marks pane
   await expect(agree).not.toHaveAttribute("aria-disabled", "true");
   await agree.press("Enter");
   await expect(currentStep(page)).toContainText("Approved");
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" })).toBeFocused();
+  await expect(valuesPanel(page).getByRole("heading", { name: "Values" })).toBeFocused();
 });

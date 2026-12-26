@@ -34,12 +34,17 @@ import {
   asks,
   flagNew,
   hideAll,
+  valuesPanel,
+  expectMarks,
+  review,
+  marks,
+  pastAuto,
 } from "./app";
-import { checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton, settle, throughSurface } from "./auto";
+import { checked, chooseProfile, findingRows, preparedHits, runButton, settle, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { delayApplied, fakeDetection, stopWorkerAfter } from "./fakes";
 
-const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
+const marksPanel = (page: Page) => valuesPanel(page);
 const row = (page: Page, text: string) => marksPanel(page).getByRole("listitem").filter({ hasText: text });
 const NOTHING = "rgba(0, 0, 0, 0)";
 const background = (element: Locator) => element.evaluate((each) => getComputedStyle(each).backgroundColor);
@@ -175,7 +180,7 @@ test("the cross of a new mark, which an earlier build's approval of another docu
   await openPdf(page, letterA, letterB);
   await markText(page, 1, aJaneRoe, "Person");
   await approve(page, asks());
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await hideAll(page);
   await flagNew(page, "letter-b.pdf");
   await show(page, "letter-b.pdf");
@@ -200,7 +205,7 @@ test("the hand over a mark's cross goes once the mark goes another way, with the
   await page.keyboard.press("Enter");
   // The menu focuses its first item once it is open, which would take the focus back from Remove.
   await expect(page.getByRole("menuitemcheckbox", { name: "Spread" })).toBeFocused();
-  await page.getByRole("menuitem", { name: "Remove mark Jane Roe on page 1" }).focus();
+  await page.getByRole("menuitem", { name: "Remove Jane Roe on page 1" }).focus();
   await page.keyboard.press("Enter");
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
   await expect(surface).toHaveCSS("cursor", "text");
@@ -489,7 +494,7 @@ test("a found value picked to merge has a blue cross, as its outline is", async 
 test("Tab reaches a found value's cross, which selects its row at that place; Enter unticks it", async ({ page }) => {
   await accountReview(page);
   const untick = page.getByRole("button", { name: `Untick ${account}`, exact: true }).first();
-  await findingsPanel(page).getByRole("heading", { name: "Findings" }).focus();
+  await valuesPanel(page).getByRole("heading", { name: "Values" }).focus();
   await page.keyboard.press("Shift+Tab");
   await tabTo(page, untick);
 
@@ -635,12 +640,12 @@ test("a click away from the found values unselects the selected one, on the page
   await expect(handles).toHaveCount(0);
 });
 
-/** How far the top of `row` is from the top of the list it scrolls in, in CSS pixels. */
+/** How far the top of `row` is from the foot of the line at the top of the list it scrolls in, which says where in the list it is, in CSS pixels. */
 const fromListTop = (row: Locator) =>
   row.evaluate((element) => {
     let list = element.parentElement;
     while (list !== null && getComputedStyle(list).overflowY !== "auto") list = list.parentElement;
-    return Math.abs(element.getBoundingClientRect().top - (list?.getBoundingClientRect().top ?? Number.NaN));
+    return Math.abs(element.getBoundingClientRect().top - (list?.querySelector("[data-where-line]")?.getBoundingClientRect().bottom ?? Number.NaN));
   });
 
 test("a click on a found value, and on a mark, scrolls its row to the top of its panel, also when the row was in view or its group folded", async ({ page }) => {
@@ -660,7 +665,7 @@ test("a click on a found value, and on a mark, scrolls its row to the top of its
   await found.nth(41).click(throughSurface);
   await expect.poll(() => fromListTop(chosen)).toBeLessThanOrEqual(1.5);
   // The same one again, its group folded since.
-  await findingsPanel(page).getByRole("button", { name: /^Payment card · / }).click();
+  await valuesPanel(page).getByRole("button", { name: /^Payment card · / }).click();
   await expect(chosen).toHaveCount(0);
   await found.nth(41).click(throughSurface);
   await expect.poll(() => fromListTop(chosen)).toBeLessThanOrEqual(1.5);
@@ -729,7 +734,7 @@ test("with Select text, a drag from outside a found value over it marks it", asy
   // From "Ref", before the third place, to its end.
   await selectText(page, 1, [72, 139.1, 151, 155.6]);
   await pickType(page, "Person");
-  await expect(page.getByRole("tab", { name: "Marks 1" })).toBeVisible();
+  await expectMarks(page, 1);
 });
 
 test("with Draw box, a box can start on a found value and on its cross, and a click on the value selects it", async ({ page }) => {
@@ -792,9 +797,8 @@ test("of a mark and a found value over each other the smaller counts, and one th
   // A box over the whole first line, with the found value inside it.
   await drawBox(page, 1, [60, 70, 400, 100], "Redacted");
   const found = findingRows(page).getByRole("link", { name: account, exact: true });
-  const tab = (name: "Findings" | "Marks") => page.getByRole("tab", { name: new RegExp(`^${name} `) });
   // An item's row, tinted while its mark is selected and nothing points at it.
-  const boxTint = () => background(page.locator("#marks-panel li[data-item]"));
+  const boxTint = () => background(marks(page).filter({ hasText: "Box" }));
   await page.mouse.click(...(await middleOfFound(page, 0)));
   await expect(found).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("slider")).toHaveCount(6);
@@ -804,15 +808,12 @@ test("of a mark and a found value over each other the smaller counts, and one th
   await page.mouse.move(0, 0);
   await expect(page.getByRole("slider")).toHaveCount(0);
   await expect.poll(boxTint).not.toBe(NOTHING);
-  // The click brought Marks forward.
-  await tab("Findings").click();
   await expect(found).not.toHaveAttribute("aria-current");
 
   await found.click();
   await expect(page.getByRole("slider")).toHaveCount(6);
   await expect.poll(boxTint).toBe(NOTHING);
-  await tab("Marks").click();
-  await page.locator("#marks-panel").getByRole("link", { name: "Box" }).click();
+  await valuesPanel(page).getByRole("link", { name: "Box" }).click();
   await page.mouse.move(0, 0);
   await expect(page.getByRole("slider")).toHaveCount(0);
 
@@ -820,7 +821,6 @@ test("of a mark and a found value over each other the smaller counts, and one th
   await page.mouse.click(...(await toScreen(page, 1, 400, 500)));
   await page.mouse.move(0, 0);
   await expect.poll(boxTint).toBe(NOTHING);
-  await tab("Findings").click();
   await expect(found).not.toHaveAttribute("aria-current");
 });
 
@@ -834,7 +834,7 @@ test("while a cleaned file is made a found value can be selected and unticked on
   await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click(throughSurface);
   await expect(findingRows(page).getByRole("checkbox")).not.toBeChecked();
   await markText(page, 1, [72, 139.1, 90.7, 155.6], "Redacted");
-  await expect(page.getByRole("tab", { name: "Marks 1" })).toBeVisible();
+  await expectMarks(page, 1);
   // The file made meanwhile is without the mark, so it is made again and then shown.
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
   await expect(notifications(page)).toContainText("Checked: no text is left under the mark");
@@ -844,6 +844,7 @@ test("a type being typed for a new mark as the cleaned file lands is kept, and t
   await delayApplied(page, 2000);
   await openApp(page);
   await openPdf(page, oneWordPdf);
+  await pastAuto(page);
   await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
   await eyeButton(page).click();
   await selectText(page, 1, janeRoe);

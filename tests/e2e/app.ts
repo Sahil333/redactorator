@@ -100,8 +100,21 @@ export const documentButtons = (page: Page) => explorer(page).getByRole("button"
 /** A document's entry in the explorer, with its review state. */
 export const inExplorer = (page: Page, file: string) => explorer(page).getByRole("button", { name: new RegExp(`^${literally(file)}`) });
 
-/** The open document's marks, in the marks panel. */
-export const marks = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("listitem").and(page.locator(":not(#proposal-gate li)"));
+/** The panel that lists the open document's values. */
+export const valuesPanel = (page: Page) => page.getByRole("complementary", { name: "Values" });
+
+/** Every row of the list: one for each value. */
+export const valueRows = (page: Page) => valuesPanel(page).locator("li[data-row]");
+
+/** The rows of the list that have marks, or places left visible: those the project's record holds. */
+export const marks = (page: Page) => valuesPanel(page).locator("li[data-marked]");
+
+/** Expects the document in front to have `count` marks, places hidden by its record, as the documents list counts them. */
+export async function expectMarks(page: Page, count: number): Promise<void> {
+  const document = explorer(page).locator('button[aria-current="true"]');
+  if (count === 0) await expect(document).not.toContainText(/\d+ marks?/);
+  else await expect(document).toContainText(new RegExp(`· ${count} marks?(?!\\d)`));
+}
 
 /** The messages at the bottom-right of the pages. */
 export const notifications = (page: Page) => page.getByRole("list", { name: "Notifications" });
@@ -162,6 +175,22 @@ export const currentStep = (page: Page) => phaseBand(page).locator('li[aria-curr
 
 export const approveButton = (page: Page) => phaseBand(page).getByRole("button", { name: "Approve", exact: true });
 
+export const skipButton = (page: Page) => phaseBand(page).getByRole("button", { name: "Skip", exact: true });
+
+/** Opens each of `files`, leaves its Auto phase with Skip and leaves the last in front: only from review on does a document say what waits at its gate. */
+export async function review(page: Page, ...files: readonly string[]): Promise<void> {
+  for (const file of files) {
+    await show(page, file);
+    await pastAuto(page);
+  }
+}
+
+/** Takes a document still in its Auto phase on to review, as a user does with Skip: at Auto there is no Approve, no switch and no preview. */
+export async function pastAuto(page: Page): Promise<void> {
+  await expect(phaseBand(page).getByRole("button").first()).toBeVisible();
+  if (await skipButton(page).isVisible()) await skipButton(page).click();
+}
+
 /** The approval's dialog. */
 export const approvalDialog = (page: Page) => page.getByRole("dialog", { name: /^Approve “.+” as version \d+\?$/ });
 
@@ -170,6 +199,7 @@ export const approvalDialog = (page: Page) => page.getByRole("dialog", { name: /
  * made and checked. `headsUp`, when given, is what the dialog must say.
  */
 export async function approve(page: Page, headsUp: RegExp | undefined): Promise<void> {
+  await pastAuto(page);
   await approveButton(page).click();
   await approvalLands(page, headsUp);
 }
@@ -193,10 +223,10 @@ export async function approvalLands(page: Page, headsUp: RegExp | undefined): Pr
 }
 
 /**
- * The gate at the top of the Marks panel: the values hidden in other documents that the open one
+ * The gate at the top of the list: the values hidden in other documents that the open one
  * shows (docs/designs/phased-workbench.md, section 9).
  */
-export const proposalGate = (page: Page) => page.getByRole("complementary", { name: "Marks" }).getByRole("region", { name: "These values are hidden in other documents" });
+export const proposalGate = (page: Page) => valuesPanel(page).getByRole("region", { name: "These values are hidden in other documents" });
 
 /** Answers every proposal of the open document with Hide all, and waits for the gate to go. */
 export async function hideAll(page: Page): Promise<void> {
@@ -435,7 +465,7 @@ export async function markText(page: Page, pageNumber: number, box: PointBox, ty
   await pickType(page, type);
 }
 
-/** Presses the item named `name` of a marks row's ⋯ menu, such as "Remove mark Dear on page 1". */
+/** Presses the item named `name` of a row's ⋯ menu, such as "Remove Dear on page 1". */
 async function inRowMenu(within: Page | Locator, name: string | RegExp): Promise<void> {
   const item = within.getByRole("menuitem", { name, includeHidden: true }).first();
   const menu = await item.locator("xpath=..").getAttribute("id");
@@ -443,7 +473,7 @@ async function inRowMenu(within: Page | Locator, name: string | RegExp): Promise
   await item.click();
 }
 
-/** Takes a row away with Remove in its ⋯ menu; `name` is the item's name, "Remove mark Dear on page 1". */
+/** Takes a row away with Remove in its ⋯ menu; `name` is the item's name, "Remove Dear on page 1". */
 export const removeMark = inRowMenu;
 
 /** Opens the type picker of a row from its ⋯ menu; `name` is the item's name, "Change type of Dear on page 1". */
@@ -543,7 +573,7 @@ export async function saveFile(page: Page, start: () => Promise<void>): Promise<
 }
 
 export async function pickType(page: Page, type: string): Promise<void> {
-  const picker = page.getByRole("combobox", { name: "Type for this mark" });
+  const picker = page.getByRole("combobox", { name: /^Type for / });
   await picker.fill(type);
   await picker.press("Enter");
   await expect(picker).toHaveCount(0);
@@ -551,7 +581,7 @@ export async function pickType(page: Page, type: string): Promise<void> {
 
 /** Adds `name` as a new type through its own row, which a name that is part of a built-in type's name needs. */
 export async function addType(page: Page, name: string): Promise<void> {
-  const picker = page.getByRole("combobox", { name: "Type for this mark" });
+  const picker = page.getByRole("combobox", { name: /^Type for / });
   await picker.fill(name);
   await page.getByRole("listbox", { name: "Types" }).getByRole("option", { name: `Add “${name}” as a new type` }).click();
   await expect(picker).toHaveCount(0);
@@ -618,12 +648,14 @@ export async function pickFromVersions(page: Page, number: number, file: Version
 
 /** Approves the open document, unless it is approved already. */
 async function approveIfNeeded(page: Page): Promise<void> {
+  await pastAuto(page);
   await expect(approveButton(page).or(downloadButton(page))).toBeVisible();
   if (await approveButton(page).isVisible()) await approve(page, undefined);
 }
 
 /** Turns the eye on and waits for the cleaned file to be made, checked and shown. */
 export async function showCleaned(page: Page): Promise<void> {
+  await pastAuto(page);
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
   await eyeButton(page).click();
   await expect(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
@@ -675,6 +707,7 @@ export async function approveAndDownload(page: Page): Promise<string> {
 
 /** Turns the eye on, unless it is on already, and waits for the cleaned pages. */
 async function eyeOn(page: Page): Promise<void> {
+  await pastAuto(page);
   if ((await eyeButton(page).getAttribute("aria-pressed")) !== "true") await showCleaned(page);
 }
 
@@ -702,6 +735,7 @@ export const modeButton = (page: Page, mode: "Redact" | "Pseudonymise"): Locator
 
 /** Sets the top bar's switch to `mode`, by clicking its icon, as a user does. */
 export async function setMode(page: Page, mode: "Redact" | "Pseudonymise"): Promise<void> {
+  if (!(await page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).isVisible())) await pastAuto(page);
   await page.getByRole("banner").getByRole("radiogroup", { name: "Output" }).getByTitle(mode, { exact: true }).click();
   await expect(modeButton(page, mode)).toBeChecked();
 }

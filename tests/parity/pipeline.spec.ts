@@ -16,7 +16,7 @@ import { isName, isOffset, isRecord, parseAll } from "../../engine/model/guards"
 import { modelSpec, type KindId } from "../../engine/model/modelSpec";
 import { resolve } from "../../engine/model/resolver";
 import { addDocuments, documentId, firstProject, openApp, openPdf, saved, show, storedText } from "../e2e/app";
-import { choiceOf, chooseProfile, findingsFile, runButton, sectionHeader } from "../e2e/auto";
+import { choiceOf, chooseProfile, findingsFile, runButton, stageText } from "../e2e/auto";
 
 const data = process.env.REDACTORATOR_DATA ?? join(homedir(), "redactorator-data", "phase-6");
 const rowsFile = join(data, "runs", "settled-rows.jsonl");
@@ -71,14 +71,13 @@ interface HeaderText {
 const parseHeaderText = (value: unknown): HeaderText | undefined =>
   isRecord(value) && typeof value.at === "number" && typeof value.name === "string" ? { at: value.at, name: value.name } : undefined;
 
-/** Records, from now on, each text the header of the model stage's section takes; `takeHeaderTexts` gives those since its last call. */
+/** Records, from now on, each text the header of the model stage's section takes after its name; `takeHeaderTexts` gives those since its last call. */
 async function recordHeaderTexts(page: Page): Promise<void> {
   await page.evaluate(() => {
     const seen: HeaderText[] = [];
     Reflect.set(globalThis, "modelHeaderTexts", seen);
     new MutationObserver(() => {
-      const headers = document.querySelectorAll('[aria-label="Findings"] h3');
-      const name = [...headers].map((header) => header.textContent).find((text) => text.startsWith("Model · "));
+      const name = document.querySelector('[data-section="Model"] h3 > span')?.textContent;
       if (name && name !== seen.at(-1)?.name) seen.push({ at: Date.now(), name });
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
@@ -104,11 +103,11 @@ interface Timing {
 }
 
 /** A text of the model stage's header once the stage has ended, however it ended (docs/designs/model-stage.md, appendix C, C5). */
-const ended = /^Model · (?!waiting$|starting$|reading page )/;
+const ended = /^(\d+|nothing found)$/;
 
 function timingOf(document: string, pages: number, pressed: number, names: readonly HeaderText[]): Timing {
-  const starting = names.find(({ name }) => name === "Model · starting")?.at;
-  const reading = names.find(({ name }) => name.startsWith("Model · reading page 1 of "))?.at;
+  const starting = names.find(({ name }) => name === "starting")?.at;
+  const reading = names.find(({ name }) => /(^| · )reading page 1 of /.test(name))?.at;
   const end = names.findLast(({ name }) => ended.test(name))?.at;
   if (starting === undefined || reading === undefined || end === undefined) throw new Error(`${document}: the model stage's header did not show its start, its first page and its end`);
   return { document, pages, seconds: (end - pressed) / 1000, loadSeconds: (reading - starting) / 1000 };
@@ -139,20 +138,20 @@ async function runDocument(page: Page, document: string): Promise<{ readonly row
   const pressed = Date.now();
   await runButton(page).click();
   // The stage's files are written through a queue: they are read once its end is shown and saved.
-  await expect(sectionHeader(page, "Model")).toHaveText(ended, { timeout: 15 * 60_000 });
+  await expect(stageText(page, "Model")).toHaveText(ended, { timeout: 15 * 60_000 });
   await saved(page);
   const record = parseModelRun((await storedText(page, runFile)) ?? "");
   expect(record && { ended: record.ended, code: record.code, notRead: record.notRead }, `${document}: the model stage did not read every page`).toEqual({ ended: "finished", code: undefined, notRead: [] });
   const pages = record?.pages ?? 0;
   const hitsText = await storedText(page, await findingsFile(page, id, "model.hits"));
   if (hitsText === undefined) {
-    await expect(sectionHeader(page, "Model")).toHaveText("Model · nothing found");
+    await expect(stageText(page, "Model")).toHaveText("nothing found");
     return { rows: [], stage: { document, dropped: record?.dropped ?? 0 }, timing: timingOf(document, pages, pressed, await takeHeaderTexts(page)) };
   }
   const stored = parseModelHits(hitsText);
   if (stored === undefined) throw new Error(`${document}: the stored model hits could not be read`);
   const findings = resolve({ hits: stored.hits, owned: stored.owned, marks: [], rejected: [], changes: new Map<string, FindingChange>(), pages: new Map<PageIndex, string[]>() });
-  await expect(sectionHeader(page, "Model")).toHaveText(`Model · ${findings.length}`);
+  await expect(stageText(page, "Model")).toHaveText(String(findings.length));
   const rows = findings.flatMap(({ type, places }) => places.map(({ page: at, start, end }) => ({ document, page: at, type, start, end })));
   const hits = stored.hits.map(({ page: at, start, end, identifier, rule }) => ({ page: at, start, end, type: identifier, label: rule }));
   const stage = { document, dropped: stored.dropped, owned: stored.owned.places, hits };

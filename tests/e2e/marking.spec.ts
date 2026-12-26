@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, dear, drawBox, eyeButton, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox, approveButton, changeType } from "./app";
+import { addType, dear, drawBox, eyeButton, janeRoe, markText, oneWordPdf, openApp, openPdf, pickType, selectText, toScreen, type PointBox, approveButton, changeType, valuesPanel } from "./app";
 
 const picker = (page: Page) => page.getByRole("combobox", { name: "Type for this mark" });
-const marksPanel = (page: Page) => page.getByRole("complementary", { name: "Marks" });
+const marksPanel = (page: Page) => valuesPanel(page);
 const row = (page: Page, text: string) => marksPanel(page).getByRole("listitem").filter({ hasText: text });
 const NOTHING = "rgba(0, 0, 0, 0)";
 
@@ -40,7 +40,7 @@ test("clicking outside the type picker, or tabbing out of it, makes no mark", as
   await picker(page).press("Tab");
   await expect(picker(page)).toHaveCount(0);
 
-  await expect(marksPanel(page)).toContainText("Select text or draw a box");
+  await expect(marksPanel(page)).toContainText("Run Auto, or select text to mark it.");
   // With no marks, the eye still checks the file, and the document can be approved as preparation left it.
   await expect(eyeButton(page)).toBeEnabled();
   await expect(approveButton(page)).toBeEnabled();
@@ -261,7 +261,7 @@ test("clicking away from a mark's type picker keeps its type", async ({ page }) 
   await open(page);
   await markText(page, 1, janeRoe, "Person");
   await changeType(marksPanel(page), "Change type of Jane Roe on page 1");
-  await expect(picker(page)).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Type for Jane Roe" })).toBeFocused();
 
   await page.locator("#page-1").click({ position: { x: 400, y: 600 } });
 

@@ -31,11 +31,17 @@ import {
   writeStored,
   READER,
   RECORD,
+  openSettings,
+  review,
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { fakeDetection } from "./fakes";
 
 const earlierNotice = "This project was changed in an earlier version. Those changes aren't shown here.";
+
+// The fields the build released before slice 6 (f60a079) reads and writes. It drops any other, so what this build adds must be one.
+const releasedProjectFields = new Set(["format", "version", "reader", "id", "name", "created", "archived", "documents", "hidden", "profile", "held", "takenFrom"]);
+const releasedSettingsFields = new Set(["format", "version", "appearance", "customTypes", "auto", "kinds", "ocr"]);
 
 /** Goes to the projects page. */
 async function goHome(page: Page): Promise<void> {
@@ -178,4 +184,29 @@ test("a record a later slice writes keeps every field it filled when this build 
   expect(after.documents[0]).toEqual(later.documents[0]);
   expect(after.held).toEqual(later.held);
   expect(after.takenFrom).toEqual(later.takenFrom);
+});
+
+test("the choices and a skipped Auto that this build stores are fields of their own, which the released build drops, and every field it reads is as it knows it", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, letterA, letterB);
+  const settings = await openSettings(page, "Auto");
+  await settings.getByRole("checkbox", { name: "Canada" }).check();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  await chooseProfile(page, ["United Kingdom"]);
+  await review(page, "letter-b.pdf");
+  await saved(page);
+
+  const record = Object(await storedJson(page, await recordPath(page)));
+  const settingsFile = Object(await storedJson(page, ".localguard/settings.json"));
+  const { model, ...project } = record;
+  expect(model).toMatchObject({ auto: "patterns", kinds: { person: true } });
+  // The project's patterns are where the released build reads them.
+  expect(project.profile).toEqual({ countries: ["uk"], industries: [] });
+  expect(Object.keys(project).filter((name) => !releasedProjectFields.has(name))).toEqual([]);
+  const skipped = project.documents.find(({ file }: { file: string }) => file === "letter-b.pdf").draft;
+  expect(skipped).toEqual({ start: { marks: [], visible: [], shown: [] }, runs: [], skipped: true });
+  const { profile, ...rest } = settingsFile;
+  expect(profile.countries).toContain("ca");
+  expect(Object.keys(rest).filter((name) => !releasedSettingsFields.has(name))).toEqual([]);
 });

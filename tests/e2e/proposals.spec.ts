@@ -1,6 +1,6 @@
 // Proposals (docs/designs/phased-workbench.md, slice 1): approving a document changes no other
 // document; its values are proposed in each other document that shows them, at a gate at the top
-// of the Marks panel, and a file that shows one warns before it is downloaded.
+// of the Values panel, and a file that shows one warns before it is downloaded.
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import {
@@ -41,6 +41,8 @@ import {
   approveAndDownload,
   pickDownload,
   removeMark,
+  review,
+  pastAuto,
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { failReadFromStart, fakeDetection, fakeOcrEngine, holdApprovalSearch, holdReadFromStart, readAs } from "./fakes";
@@ -49,8 +51,6 @@ import { judge } from "./oracle";
 
 // "1234 5678" in letter-a.pdf (tests/oracle/README.md), in the app's box convention.
 const aAccount: PointBox = [72, 99.1, 128.7, 115.6];
-// "Statement" in letter-b.pdf (tests/oracle/README.md).
-const bStatement: PointBox = [72, 79.1, 126.7, 95.6];
 
 /** The row of the gate that proposes `value`. */
 const gateRow = (page: Page, value: string | RegExp) => proposalGate(page).getByRole("listitem").filter({ hasText: value });
@@ -130,8 +130,7 @@ test("CUJ 5: approving one document leaves another approved, which says it has v
 test("Hide marks every place of the value as one step of undo, and the document then approves and downloads, hiding it", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
-  await show(page, "letter-b.pdf");
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
+  await review(page, "letter-b.pdf");
   // It can't be approved, so had, while the value waits.
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
@@ -139,8 +138,6 @@ test("Hide marks every place of the value as one step of undo, and the document 
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Hide Jane Roe" }).click();
   await expect(proposalGate(page)).toHaveCount(0);
   await expect(marks(page)).toHaveText([/JANE ROE.*· 2 places/]);
-  // Holding only values taken from other documents, it is still at Auto.
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(marks(page)).toHaveCount(0);
@@ -160,7 +157,7 @@ test("Hide marks every place of the value as one step of undo, and the document 
 
 test("Hide on an approved document takes it back to In review", async ({ page }) => {
   await approveBThenA(page);
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Approved");
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Hide Jane Roe" }).click();
   await expect(marks(page)).toHaveText([/JANE ROE.*· 2 places/]);
@@ -172,9 +169,8 @@ test("Hide all answers every value at once, in one step of undo", async ({ page 
   await markText(page, 1, aJaneRoe, "Person");
   await markText(page, 1, aAccount, "Financial account");
   await approve(page, asks());
+  await review(page, "letter-b.pdf");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("2 to check");
-
-  await show(page, "letter-b.pdf");
   await hideAll(page);
   await expect(marks(page)).toHaveText([/JANE ROE.*· 2 places/, /1234-5678.*· 2 places/]);
   await expect(page.getByRole("button", { name: "Undo" })).toHaveAccessibleDescription(/hide 2 values/);
@@ -186,12 +182,11 @@ test("Hide all answers every value at once, in one step of undo", async ({ page 
 test("Approve is refused while a proposal waits, and its button says why", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
 
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Keep Jane Roe visible" }).click();
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
   await approve(page, undefined);
   await expect(notifications(page)).toContainText("letter-b.pdf is approved.");
 });
@@ -202,7 +197,7 @@ test("while a document is still checked, Approve is off, and says why", async ({
   await saved(page);
   const release = await holdApprovalSearch(page);
   await page.reload();
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await expect(approveButton(page)).toBeDisabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("Checking for hidden values");
   // The list says nothing while the check goes.
@@ -216,7 +211,7 @@ test("each row's arrows step through its value's places in page order, and the p
   await markText(page, 1, aJaneRoe, "Person");
   await markText(page, 1, aAccount, "Financial account");
   await approve(page, asks());
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   const drawn = page.locator("#page-1 [data-proposed]");
   const current = page.locator('#page-1 [data-proposed="current"]');
   // Four places, "Jane / Roe" across a line drawn in two parts; none is shown yet.
@@ -278,7 +273,7 @@ test("a part of an image is proposed with its picture, and Hide covers every cop
   await drawBox(page, 1, mostOfLogo, "Redacted");
   await approve(page, asks());
 
-  await show(page, "logo-b.pdf");
+  await review(page, "logo-b.pdf");
   // The only row: its name is the picture.
   const row = proposalGate(page).getByRole("listitem");
   await expect(row).toContainText("Redacted · 3 places");
@@ -307,7 +302,7 @@ test("a value whose document was removed is still proposed", async ({ page }) =>
   await page.getByRole("dialog", { name: "Remove letter-a.pdf from this project?" }).getByRole("button", { name: "Remove" }).click();
   await expect(inExplorer(page, "letter-a.pdf")).toHaveCount(0);
 
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
 });
@@ -321,20 +316,21 @@ test("a document added later, and one that joins after its pictures are read, jo
 
   await addDocuments(page, letterB);
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
+  await review(page, "letter-b.pdf");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
-  await show(page, "letter-b.pdf");
   await expect(marks(page)).toHaveCount(0);
   await expect(gateRow(page, "Jane Roe")).toContainText("2 places");
 
   await addDocuments(page, fixturePath("fixtures/ocr-scan.pdf"));
-  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("1 to check", { timeout: 15000 });
-  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Not started");
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("Not started", { timeout: 15000 });
+  await review(page, "ocr-scan.pdf");
+  await expect(inExplorer(page, "ocr-scan.pdf")).toContainText("1 to check");
 });
 
 /** Approves letter-b.pdf with nothing marked, then letter-a.pdf with "Jane Roe" marked, so letter-b.pdf is approved and asked. */
 async function approveBThenA(page: Page): Promise<void> {
   await openLetters(page);
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await approve(page, undefined);
   await approveJaneInA(page);
   await saved(page);
@@ -351,7 +347,7 @@ test("a document not yet approved can't be approved before its check has started
   await saved(page);
   const release = await holdReadFromStart(page, `${await documentId(page, firstProject, "letter-b.pdf")}.json`, 1);
   await page.reload();
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await expect(approveButton(page)).toBeDisabled();
   await release();
   await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
@@ -363,9 +359,8 @@ test("a document not yet approved whose check fails says so, and Try again check
   await saved(page);
   await failCheckOfB(page);
   await page.reload();
+  await review(page, "letter-b.pdf");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Couldn't check");
-
-  await show(page, "letter-b.pdf");
   await explorer(page).getByRole("button", { name: "Check letter-b.pdf again" }).click();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
@@ -377,7 +372,7 @@ test("an approved document whose check fails still downloads, after one line wit
   await page.reload();
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Couldn't check");
 
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await pressDownload(page);
   await expect(downloadWarning(page)).toHaveAccessibleName("Couldn't check against your other documents.");
   await downloadWarning(page).getByRole("button", { name: "Try again" }).click();
@@ -388,7 +383,7 @@ test("an approved document's download waits while it is still checked, then asks
   await approveBThenA(page);
   const release = await holdApprovalSearch(page);
   await page.reload();
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await pressDownload(page);
   await expect(downloadWarning(page)).toHaveCount(0);
   await release();
@@ -399,7 +394,7 @@ test("a download waiting for its document's check is dropped when another docume
   await approveBThenA(page);
   const release = await holdApprovalSearch(page);
   await page.reload();
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await pressDownload(page);
   await showOriginal(page);
   await show(page, "letter-a.pdf");
@@ -414,7 +409,7 @@ test("a download waiting for its document's check is dropped when the document s
   await approveBThenA(page);
   const release = await holdApprovalSearch(page);
   await page.reload();
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await pressDownload(page);
   await showOriginal(page);
   // New version starts a draft: the document stops being approved.
@@ -428,7 +423,7 @@ test("a download waiting for its document's check is dropped when the document s
 test("a value that one document stops hiding stays hidden while another hides it; its row removed is asked about again, and unticked it is not", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
-  await show(page, "letter-b.pdf");
+  await review(page, "letter-b.pdf");
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Hide Jane Roe" }).click();
   await approve(page, undefined);
 
@@ -436,7 +431,7 @@ test("a value that one document stops hiding stays hidden while another hides it
   await newVersion(page);
   // Removing its row takes every place off the list, so the value hidden in letter-b.pdf is asked
   // about again; unticking keeps it listed and readable, which answers it (docs/designs/phased-workbench.md, section 3).
-  await removeMark(page, "Remove mark Jane Roe on page 1");
+  await removeMark(page, "Remove Jane Roe on page 1");
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await marks(page).getByRole("checkbox", { name: "Hide Jane Roe on page 1" }).uncheck();
@@ -445,6 +440,7 @@ test("a value that one document stops hiding stays hidden while another hides it
 
   // Still hidden across the project: a document added now is asked.
   await addDocuments(page, oneWordPdf);
+  await review(page, "one-word.pdf");
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
 });
 
@@ -456,12 +452,13 @@ test("a document removed and added again is asked about its own old values, and 
   await expect(inExplorer(page, "letter-a.pdf")).toHaveCount(0);
 
   await addDocuments(page, letterA);
-  await expect(inExplorer(page, "letter-a.pdf")).toContainText("Not started");
+  await review(page, "letter-a.pdf");
   await expect(marks(page)).toHaveCount(0);
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Keep Jane Roe visible" }).click();
   await approve(page, undefined);
 
+  await review(page, "letter-b.pdf");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("1 to check");
 });
 
@@ -470,7 +467,7 @@ for (const order of ["before", "after"] as const) {
     await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
     await openLetters(page);
     const findInB = async () => {
-      await show(page, "letter-b.pdf");
+      await review(page, "letter-b.pdf");
       await chooseProfile(page, []);
       await runButton(page).click();
       await expect(findingRows(page)).toContainText("1 more place");
@@ -485,7 +482,7 @@ for (const order of ["before", "after"] as const) {
     await approvalLands(page, undefined);
     if (order === "after") await findInB();
 
-    await show(page, "letter-b.pdf");
+    await review(page, "letter-b.pdf");
     await expect(proposalGate(page)).toHaveCount(0);
     await approve(page, /1 value hidden/);
     await showCleaned(page);
@@ -494,13 +491,18 @@ for (const order of ["before", "after"] as const) {
   });
 }
 
-test("a document not started shows the gate, and Keep visible leaves it not started", async ({ page }) => {
+test("a document not started says nothing of the values hidden in others; Skip brings the gate, and Undo takes a Keep visible back", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
   await show(page, "letter-b.pdf");
   await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
+  await expect(inExplorer(page, "letter-b.pdf")).not.toContainText("to check");
+  await expect(proposalGate(page)).toHaveCount(0);
+  await pastAuto(page);
   await expect(gateRow(page, "Jane Roe")).toBeVisible();
   await gateRow(page, "Jane Roe").getByRole("button", { name: "Keep Jane Roe visible" }).click();
-  await expect(inExplorer(page, "letter-b.pdf")).toContainText("Not started");
-  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(proposalGate(page)).toHaveCount(0);
+  await expect(inExplorer(page, "letter-b.pdf")).toContainText("In review");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(gateRow(page, "Jane Roe")).toBeVisible();
 });
