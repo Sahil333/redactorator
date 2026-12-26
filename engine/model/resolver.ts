@@ -394,9 +394,9 @@ function followed(steps: readonly Stepped[], fresh: readonly Standing[]): Steppe
 /**
  * `stands` once `move` was made: at every place where it fits, and at one that can follow it
  * (`followed`). Any other place keeps its span, so no move at one place leaves another readable.
- * What the moved places read as stands at other places too, which join, and so does a place the move
- * left where a value of the row still stands. One of those goes again once a place reads as found, or
- * as it did before that one joined, unless an edge of it moved or a place of the row still reads as it.
+ * What the moved places read as stands at other places too, which join. One of those goes again
+ * once a place reads as found, or as it did before that one joined, unless an edge of it moved or a
+ * place of the row still reads as it.
  */
 function movedBy({ found, others }: Stands, move: EdgeMove, key: string, search: KeyPlaces, pageOf: ReturnType<typeof edgePages>): Stands {
   const first = [...found, ...others].map((each) => steppedBy(each, move, pageOf));
@@ -413,8 +413,7 @@ function movedBy({ found, others }: Stands, move: EdgeMove, key: string, search:
   const kept = othersNow.filter((each) => stays(each) || reads.has(each.span.key));
   const held = Map.groupBy([...foundNow, ...kept], pageOfSpan);
   const joinedFrom = new Set(moved.map(({ was }) => was));
-  const left = [...reads].flatMap((value) => (now.has(value) ? [] : standingAt(search, value))).filter(({ span }) => movedOn.has(span.page));
-  const joining = [...fresh, ...left].filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span))).map((each) => ({ ...each, joinedFrom }));
+  const joining = fresh.filter(({ span }) => !held.get(span.page)?.some((each) => overlaps(each.span, span))).map((each) => ({ ...each, joinedFrom }));
   return { found: foundNow, others: [...kept, ...joining] };
 }
 
@@ -605,7 +604,9 @@ function withPlaces(finding: Finding, isKept: (span: FindingPlace) => boolean): 
  */
 function withoutInner(findings: readonly Finding[]): Finding[] {
   const spans = new Map<MarkType, Map<PageIndex, FindingPlace[]>>();
-  for (const finding of agreed(findings)) {
+  // With one tick for each place first: a row left out here can hold a place of another visible.
+  const rows = agreed(findings);
+  for (const finding of rows) {
     const pages = spans.get(foundAsOf(finding)) ?? new Map<PageIndex, FindingPlace[]>();
     spans.set(foundAsOf(finding), pages);
     for (const { span, ticked } of everyPlace(finding)) {
@@ -617,7 +618,7 @@ function withoutInner(findings: readonly Finding[]): Finding[] {
   }
   const isInner = (type: MarkType, { page, start, end }: FindingPlace) =>
     spans.get(type)?.get(page)?.some((other) => other.start <= start && end <= other.end && other.end - other.start > end - start) ?? false;
-  return findings.flatMap((finding) => withPlaces(finding, (span) => !isInner(foundAsOf(finding), span)) ?? []);
+  return rows.flatMap((finding) => withPlaces(finding, (span) => !isInner(foundAsOf(finding), span)) ?? []);
 }
 
 /** The findings of `input`, in an order no change of the user's alters. */

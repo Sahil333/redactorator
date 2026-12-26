@@ -216,7 +216,7 @@ describe("settle", () => {
     const texts = [line("Dana Whitlock signed.")];
     const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock")];
     const after = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })]);
-    expect([after.marks, said(after.visible)]).toEqual([[], [...saidOf(texts, "Whitlock", 0), ...saidOf(texts, "Dana Whitlock", 0)]]);
+    expect([after.marks, said(after.visible).toSorted()]).toEqual([[], ["0:0 Dana Whitlock", "0:5 Whitlock"]]);
     // Hidden in another document, it still waits at the gate.
     const asked = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })], { asked: new Set(["whitlock"]) });
     expect([said(asked.visible), asked.rejected]).toEqual([saidOf(texts, "Dana Whitlock", 0), ["whitlock"]]);
@@ -421,12 +421,18 @@ describe("a row's more places", () => {
       expect(reads(texts, [hitOf(texts, "John Smith Invoice")], "john smith invoice", removes("end", " invoice"), adds("start", "mr "), adds("end", " invoice"))).toEqual(["+1:0 Mr John Smith"]);
     });
 
-    test("a row can widen over a place another row's edge has left, and lists a place its own edge left while its value is still hidden", () => {
+    test("a row can widen over a place another row's edge has left", () => {
       const kumar = [line("Mr Kumar Shaji here"), line("Shaji there")];
       const listed = rows(kumar, [hitOf(kumar, "Kumar Shaji"), hitOf(kumar, "Shaji", 1)], { "kumar shaji": { moves: [removes("end", " shaji")] }, shaji: { moves: [adds("start", "kumar ")] } });
       expect(listed.find(({ key }) => key === "shaji")).toEqual({ key: "shaji", places: 1, more: ["+0:3 Kumar Shaji"] });
-      const nair = [line("Nair Shaji here"), line("Shaji there")];
-      expect(rows(nair, [hitOf(nair, "Shaji", 0), hitOf(nair, "Shaji", 1)], { shaji: { moves: [adds("start", "nair "), removes("end", " shaji")] } })).toEqual([{ key: "shaji", places: 2, more: ["+0:5 Shaji"] }]);
+    });
+
+    test("a place is listed unticked while a row left out for a longer value keeps it visible", () => {
+      const texts = [line("Mr Ed Shaji Rao now")];
+      const hits = ["Ed Shaji Rao", "Ed Shaji", "Rao"].map((text) => hitOf(texts, text));
+      const changes = { "ed shaji rao": { ticked: false, moves: [removes("end", " shaji rao")] }, rao: { moves: [adds("start", "ed shaji ")] } };
+      const listed = resolve({ hits, marks: [], rejected: [], changes: new Map(Object.entries(changes)), pages: pageChars(texts), others: placesFinder(texts, searchChars) });
+      expect(listed.map(({ key, ticks }) => [key, ticks])).toEqual([["ed shaji", [true]], ["rao", [false]]]);
     });
 
     test("every place an approval hides is listed, also where the value as found was left visible or is another row's", () => {
