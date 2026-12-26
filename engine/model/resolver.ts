@@ -6,10 +6,10 @@
 // always gives the same output.
 import { packOrder } from "./detection";
 import { edgePage, spanOf, type EdgePage } from "./edges";
-import type { Candidate, EdgeMove, Evidence, EvidenceLevel, Finding, FindingChange, FindingPlace, Hit, Join } from "./findings";
-import type { PageIndex } from "./geometry";
+import { overlaps, type Candidate, type EdgeMove, type Evidence, type EvidenceLevel, type Finding, type FindingChange, type FindingPlace, type Hit, type Join } from "./findings";
+import { isPageIndex, type PageIndex } from "./geometry";
 import { identifierPacks } from "./identifiers";
-import { kept, keyOf } from "./match";
+import { kept, keyOf, type KeyPlaces } from "./match";
 import { markKey, type Mark } from "./marks";
 import { stretchText } from "./merges";
 import type { MarkType } from "./markTypes";
@@ -37,6 +37,11 @@ export interface ResolverInput {
   readonly pages: ReadonlyMap<PageIndex, readonly string[]>;
   /** Given when the model stage's hits are resolved; the pattern stage's are resolved without it. */
   readonly owned?: Owned;
+  /**
+   * Where a value's key stands in the document's text, by the rules of spreading: each row's "more
+   * places" come from it (docs/designs/phased-workbench.md, section 3). Without it, a row has none.
+   */
+  readonly others?: KeyPlaces;
 }
 
 const strength: Readonly<Record<EvidenceLevel, number>> = { checked: 0, labelled: 1, format: 2 };
@@ -99,6 +104,8 @@ interface Span {
   readonly text: string;
   readonly key: string;
   readonly readings: ReadonlyMap<MarkType, Reading>;
+  /** The places as found of the spans a merge took in here; empty for a span no merge made. */
+  readonly parts: readonly FindingPlace[];
 }
 
 function evidenceId(evidence: Evidence): string {
@@ -182,7 +189,7 @@ function spansOf({ hits, owned }: ResolverInput): Span[] {
     if (isOwned(hit, key)) return;
     const place: FindingPlace = { page: hit.page, start: hit.start, end: hit.end };
     const id = `${place.page}:${place.start}:${place.end}`;
-    const span = spans.get(id) ?? { place, text: hit.text, key, readings: new Map() };
+    const span = spans.get(id) ?? { place, text: hit.text, key, readings: new Map(), parts: [] };
     spans.set(id, span);
     span.readings.set(hit.identifier, joined(span.readings.get(hit.identifier), { identifier: hit.identifier, evidence: hit.evidence, order }));
   });
@@ -248,10 +255,12 @@ function mergedSpans(spans: readonly Span[], { changes, pages }: ResolverInput):
     const { merge, place } = found;
     const inside = (span: Span) => span.place.page === place.page && place.start <= span.place.start && span.place.end <= place.end;
     const readings = new Map<MarkType, Reading>();
-    for (const span of now.filter(inside)) for (const [identifier, reading] of span.readings) readings.set(identifier, joined(readings.get(identifier), reading));
+    const taken = now.filter(inside);
+    for (const span of taken) for (const [identifier, reading] of span.readings) readings.set(identifier, joined(readings.get(identifier), reading));
+    const parts = taken.flatMap((span) => (span.parts.length === 0 ? [span.place] : span.parts));
     const chars = pages.get(place.page);
     const text = chars === undefined ? "" : stretchText(chars, place.start, place.end);
-    now = [...now.filter((span) => !inside(span)), { place, text, key: merge.key, readings }].sort((a, b) => byPlace(a.place, b.place));
+    now = [...now.filter((span) => !inside(span)), { place, text, key: merge.key, readings, parts }].sort((a, b) => byPlace(a.place, b.place));
   }
   return now;
 }
@@ -261,7 +270,11 @@ interface Found {
   readonly key: string;
   readonly text: string;
   readonly places: readonly [FindingPlace, ...FindingPlace[]];
+  /** For each place, what a merge took in there. */
+  readonly parts: readonly (readonly FindingPlace[])[];
   readonly candidates: readonly Candidate[];
+  /** Every place of it was taken into a merge: it is a row only while other places of its value are left. */
+  readonly taken?: true;
 }
 
 const candidateOf = ({ identifier, evidence }: Reading): Candidate => ({ identifier, level: strongest(evidence), reasons: evidence });
@@ -275,17 +288,34 @@ const rank = ({ candidates: [best] }: Found): number => strength[best?.level ?? 
  * the first place.
  */
 function foundOf(spans: readonly Span[]): Found[] {
-  const byKey = new Map<string, { text: string; places: [FindingPlace, ...FindingPlace[]]; readings: Map<MarkType, Reading> }>();
-  for (const { key, text, place, readings } of spans) {
+  const byKey = new Map<string, { text: string; places: [FindingPlace, ...FindingPlace[]]; parts: (readonly FindingPlace[])[]; readings: Map<MarkType, Reading> }>();
+  for (const { key, text, place, readings, parts } of spans) {
     const found = byKey.get(key);
-    if (found === undefined) byKey.set(key, { text, places: [place], readings: new Map(readings) });
+    if (found === undefined) byKey.set(key, { text, places: [place], parts: [parts], readings: new Map(readings) });
     else {
       found.places.push(place);
+      found.parts.push(parts);
       for (const [identifier, reading] of readings) found.readings.set(identifier, joined(found.readings.get(identifier), reading));
     }
   }
-  const rows = [...byKey].map(([key, { text, places, readings }]): Found => ({ key, text, places, candidates: [...readings.values()].sort(byDefault).map(candidateOf) }));
-  return rows.sort((a, b) => rank(a) - rank(b) || byPlace(a.places[0], b.places[0]));
+  return [...byKey].map(([key, { text, places, parts, readings }]): Found => ({ key, text, places, parts, candidates: [...readings.values()].sort(byDefault).map(candidateOf) }));
+}
+
+const byRank = (a: Found, b: Found): number => rank(a) - rank(b) || byPlace(a.places[0], b.places[0]);
+
+/**
+ * The rows of `spans` once the user's merges are applied, and those whose every place a merge took
+ * in, which stay rows while other places of their value are left (docs/designs/phased-workbench.md,
+ * section 3); and the stretches the merges made.
+ */
+function rowsOf(input: ResolverInput): { readonly rows: readonly Found[]; readonly stretches: readonly FindingPlace[] } {
+  const spans = spansOf(input);
+  const merged = mergedSpans(spans, input);
+  const rows = foundOf(merged);
+  const left = new Set(rows.map(({ key }) => key));
+  const taken = foundOf(spans).flatMap((row): Found[] => (left.has(row.key) ? [] : [{ ...row, taken: true }]));
+  const stretches = merged.flatMap((span) => (span.parts.length === 0 ? [] : [span.place]));
+  return { rows: [...rows, ...taken].sort(byRank), stretches };
 }
 
 /** Reads each page's characters into its normalised view once, as the edges need it. */
@@ -308,46 +338,129 @@ function spanAt(key: string, place: FindingPlace, moves: readonly EdgeMove[], pa
   return { span, value: span === place ? key : keyOf(page.chars.slice(span.start, span.end).join("")) };
 }
 
+/** One place of a row with the user's moves applied: the place as found, the span it marks, the key that span reads as, and what a merge took in there. */
+interface Placed {
+  readonly place: FindingPlace;
+  readonly span: FindingPlace;
+  readonly value: string;
+  readonly parts: readonly FindingPlace[];
+}
+
+function placedOf(found: Found, moves: readonly EdgeMove[], pageOf: ReturnType<typeof edgePages>): Placed[] {
+  return found.places.map((place, at) => ({ ...spanAt(found.key, place, moves, pageOf), place, parts: found.parts[at] ?? [] }));
+}
+
+/** What keeps a place off a row: the marks by value and by type, the visible places by value, the stretches merges made, and the places rows found, by the key each reads as there. */
+interface Covers {
+  readonly marked: Marked;
+  readonly typed: Typed;
+  readonly visible: Marked;
+  readonly stretches: readonly FindingPlace[];
+  /** Each row's more places join it as the row is made, so of two rows of one value the first lists them. */
+  readonly claimed: Map<string, FindingPlace[]>;
+}
+
+function claim(claimed: Covers["claimed"], key: string, place: FindingPlace) {
+  const places = claimed.get(key) ?? [];
+  claimed.set(key, places);
+  places.push(place);
+}
+
+/** Where the rows' places stand, by the key each reads as there: as found, under the row's key, and as moved, under its span's. */
+function claimedBy(rows: readonly { readonly found: Found; readonly placed: readonly Placed[] }[]): Map<string, FindingPlace[]> {
+  const claimed = new Map<string, FindingPlace[]>();
+  for (const { found, placed } of rows) {
+    for (const { place, span, value } of placed) {
+      claim(claimed, found.key, place);
+      claim(claimed, value, span);
+    }
+  }
+  return claimed;
+}
+
+const insideAny = (stretches: readonly FindingPlace[], place: FindingPlace): boolean =>
+  stretches.some(({ page, start, end }) => page === place.page && start <= place.start && place.end <= end);
+
 /**
- * Step 4: a row with the user's changes: its type, its tick, and at each place the span its moves
- * reach there. A row starts ticked unless its value was rejected. A place where its value, or its
- * span's own value, is already marked is left out, and so is one the user left visible for its
- * value, and one lying wholly inside a text mark of
- * the type it was found as; but only where that mark hides the whole span, or what the user
- * widened the value over would stay visible with nothing said. The row is undefined when no place
- * is left.
+ * A row's more places (docs/designs/phased-workbench.md, section 3): where each of `values`, its
+ * value as its places read now, stands in the text, but for a place any row has for that value,
+ * one a mark of it hides, one the user left visible for it, one lying wholly inside a text mark of
+ * the type the row was found as that hides it, and one a merge took in. In page order.
  */
-function findingOf(
-  found: Found,
-  { changes, pages }: ResolverInput,
-  rejected: ReadonlySet<string>,
-  marks: { readonly marked: Marked; readonly typed: Typed; readonly visible: Marked },
-  pageOf: ReturnType<typeof edgePages>,
-): Finding | undefined {
-  const change = changes.get(found.key);
-  const moves = change?.moves ?? [];
+function moreOf(values: ReadonlySet<string>, foundAs: MarkType, { others, pages }: ResolverInput, covers: Covers): FindingPlace[] {
+  if (others === undefined) return [];
+  const more: FindingPlace[] = [];
+  for (const value of values) {
+    for (const at of others(value)) {
+      if (!isPageIndex(at.page)) continue;
+      const place: FindingPlace = { page: at.page, start: at.start, end: at.end };
+      const hidden = (mark: FindingPlace) => hides(mark, place, pages.get(place.page));
+      if (covers.claimed.get(value)?.some((claim) => overlaps(claim, place)) || isMarked(covers.visible, value, place, () => true)) continue;
+      if (isMarked(covers.marked, value, place, hidden) || isInsideType(covers.typed, foundAs, place, hidden) || insideAny(covers.stretches, place)) continue;
+      more.push(place);
+      claim(covers.claimed, value, place);
+    }
+  }
+  return more.sort(byPlace);
+}
+
+/**
+ * Step 4: a row with the user's changes: its type, its ticks, and at each place the span its moves
+ * reach there. A place where its value, or its span's own value, is already marked is left out,
+ * and so is one the user left visible for its value, and one lying wholly inside a text mark of
+ * the type it was found as; but only where that mark hides the whole span, or what the user
+ * widened the value over would stay visible with nothing said. Then its more places. Every place
+ * starts ticked unless the row's value was rejected or the user unticked the row; one that overlaps
+ * a place the user unticked is unticked. The row is undefined when no place is left
+ * (docs/designs/phased-workbench.md, section 3).
+ */
+function findingOf(found: Found, placed: readonly Placed[], input: ResolverInput, rejected: ReadonlySet<string>, covers: Covers): Finding | undefined {
+  const change = input.changes.get(found.key);
   // Judged by the type it was found as, so that retyping a row never hides it.
   const foundAs = found.candidates[0]?.identifier ?? "other";
   const type = change?.type ?? foundAs;
-  const places: FindingPlace[] = [];
-  const spans: FindingPlace[] = [];
-  for (const place of found.places) {
-    const { span, value } = spanAt(found.key, place, moves, pageOf);
-    const hidden = (mark: FindingPlace) => hides(mark, span, pages.get(place.page));
-    if (isMarked(marks.visible, found.key, place, () => true) || isMarked(marks.visible, value, span, () => true)) continue;
-    if (isMarked(marks.marked, found.key, place, hidden) || isMarked(marks.marked, value, span, hidden) || isInsideType(marks.typed, foundAs, place, hidden)) continue;
-    places.push(place);
-    spans.push(span);
-  }
-  if (places.length === 0) return undefined;
+  const kept = placed.filter(({ place, span, value }) => {
+    if (found.taken === true) return false;
+    const hidden = (mark: FindingPlace) => hides(mark, span, input.pages.get(place.page));
+    if (isMarked(covers.visible, found.key, place, () => true) || isMarked(covers.visible, value, span, () => true)) return false;
+    return !(isMarked(covers.marked, found.key, place, hidden) || isMarked(covers.marked, value, span, hidden) || isInsideType(covers.typed, foundAs, place, hidden));
+  });
+  const more = moreOf(new Set(placed.map(({ value }) => value)), foundAs, input, covers);
+  if (kept.length === 0 && more.length === 0) return undefined;
+  const ticked = change?.ticked ?? !rejected.has(found.key);
+  const unticked = change?.unticked ?? [];
+  const tickOf = (...at: readonly FindingPlace[]) => ticked && !unticked.some((each) => at.some((place) => overlaps(each, place)));
+  const ticks = kept.map(({ place, span }) => tickOf(place, span));
+  const moreTicks = more.map((place) => tickOf(place));
   const reasons = found.candidates.find(({ identifier }) => identifier === type)?.reasons ?? [];
-  return { key: found.key, text: found.text, places, spans, candidates: found.candidates, type, reasons, ticked: change?.ticked ?? !rejected.has(found.key) };
+  return {
+    key: found.key,
+    text: found.text,
+    places: kept.map(({ place }) => place),
+    spans: kept.map(({ span }) => span),
+    parts: kept.map(({ parts }) => parts),
+    candidates: found.candidates,
+    type,
+    reasons,
+    ticked: [...ticks, ...moreTicks].some(Boolean),
+    ticks,
+    more,
+    moreTicks,
+  };
 }
 
 /** The findings of `input`, in an order no change of the user's alters. */
 export function resolve(input: ResolverInput): Finding[] {
   const rejected = new Set(input.rejected);
-  const marks = { marked: marksBy(input.marks, markKey), typed: marksBy(input.marks, ({ type }) => type), visible: marksBy(input.visible ?? [], markKey) };
   const pageOf = edgePages(input.pages);
-  return foundOf(mergedSpans(spansOf(input), input)).flatMap((found) => findingOf(found, input, rejected, marks, pageOf) ?? []);
+  const { rows, stretches } = rowsOf(input);
+  const placed = rows.map((found) => ({ found, placed: placedOf(found, input.changes.get(found.key)?.moves ?? [], pageOf) }));
+  const covers: Covers = {
+    marked: marksBy(input.marks, markKey),
+    typed: marksBy(input.marks, ({ type }) => type),
+    visible: marksBy(input.visible ?? [], markKey),
+    stretches,
+    claimed: claimedBy(placed),
+  };
+  return placed.flatMap(({ found, placed: places }) => findingOf(found, places, input, rejected, covers) ?? []);
 }

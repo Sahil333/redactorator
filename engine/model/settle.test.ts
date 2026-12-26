@@ -1,0 +1,226 @@
+import { describe, expect, test } from "vitest";
+import type { PageChar, PageText } from "./document";
+import type { FindingChange, FindingPlace, Hit } from "./findings";
+import { isPageIndex, pointBox, type PageIndex } from "./geometry";
+import { itemKey, type Mark } from "./marks";
+import { findAll, placesFinder } from "./match";
+import { rangeText, searchChars } from "./pageText";
+import { newDocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
+import { resolve } from "./resolver";
+import { askedHere, settle, type SettleInput, type StageFindings } from "./settle";
+import { edgePagesOf } from "./edges";
+import { approve } from "./spread";
+import { textTarget } from "./selection";
+
+function pageAt(index: number): PageIndex {
+  if (!isPageIndex(index)) throw new Error("A bad page");
+  return index;
+}
+
+/** One line of 6 pt letters. */
+const line = (text: string): PageText => ({
+  chars: [...text].map((c, at): PageChar => {
+    const box = pointBox(72 + at * 6, 80, 78 + at * 6, 96);
+    if (box === undefined) throw new Error("A bad box");
+    return { c, box };
+  }),
+});
+
+/** The `nth` place where `text` stands in `texts`, by its letters as written. */
+function placeOf(texts: readonly PageText[], text: string, nth = 0): FindingPlace {
+  const all = texts.flatMap(({ chars }, page) => {
+    const whole = chars.map(({ c }) => c).join("");
+    return [...whole.matchAll(new RegExp(text, "g"))].map(({ index }) => ({ page: pageAt(page), start: index, end: index + text.length }));
+  });
+  const place = all[nth];
+  if (place === undefined) throw new Error(`No place ${nth} of ${text}`);
+  return place;
+}
+
+const hitOf = (texts: readonly PageText[], text: string, nth = 0): Hit => ({
+  ...placeOf(texts, text, nth),
+  text,
+  identifier: "person",
+  evidence: [{ kind: "model", level: "labelled" }],
+  rule: "person",
+  recognizer: "model",
+});
+
+function markOf(texts: readonly PageText[], id: number, text: string, nth = 0, more: Partial<Mark> = {}): Mark {
+  const target = textTarget(new Map(texts.map((page, index) => [pageAt(index), page])), [placeOf(texts, text, nth)]);
+  if (typeof target === "string") throw new Error(target);
+  return { id, type: "person", linkId: "", isNew: false, target, ...more };
+}
+
+const stage = (hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>> = {}): StageFindings => ({ stage: "model", hits, changes: new Map(Object.entries(changes)) });
+
+const settled = (texts: readonly PageText[], stages: readonly StageFindings[], more: Partial<SettleInput> = {}) =>
+  settle({ texts, stages, marks: [], visible: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
+
+/** Each place as "page:start text". */
+const said = (marks: readonly Mark[]) => marks.map(({ target }) => (target.kind === "text" ? `${target.pieces[0].page}:${target.pieces[0].start} ${target.text}` : "box"));
+
+const saidOf = (texts: readonly PageText[], text: string, ...nths: readonly number[]) => nths.map((nth) => said([markOf(texts, 0, text, nth)])[0]);
+
+/** What the text reads as once a document with `marks` and `visible` is approved: each hidden letter as "█". */
+function approvedText(texts: readonly PageText[], marks: readonly Mark[], visible: readonly Mark[], lost: ReadonlySet<number> = new Set()): string[] {
+  const id = newDocumentId();
+  const document: ProjectDocument = { id, file: "a.pdf", sha256: "00", pages: texts.length, marks, visible, shown: [], removedSeen: [], rejected: [], versions: [] };
+  const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, hidden: [], documents: [document] };
+  const keys = [...new Set(marks.map(itemKey))];
+  const places = findAll(texts.map(searchChars), keys).map(({ key, page, start, end }) => ({ document: id, key: keys[key] ?? "", page: pageAt(page), start, end }));
+  const [first, ...rest] = texts;
+  if (first === undefined) throw new Error("No page");
+  const after = approve(project, id, new Map([[id, { texts: [first, ...rest], images: [] }]]), places, [], lost)?.project.documents[0];
+  const pieces = (after?.marks ?? []).flatMap(({ target }) => (target.kind === "text" ? target.pieces : []));
+  return texts.map((text, page) => text.chars.map(({ c }, at) => (pieces.some((piece) => piece.page === page && piece.start <= at && at < piece.end) ? "█" : c)).join(""));
+}
+
+const will = [line("Will will pay. He will sign."), line("Ask Will. It will do.")];
+const willHits = [hitOf(will, "Will", 0), hitOf(will, "Will", 1)];
+const everyWill = ["will", "will", "will"].map((text, nth) => placeOf(will, text, nth));
+
+describe("settle", () => {
+  test("every place of a value is hidden, found or not, with ids after the highest of both lists", () => {
+    const { marks, visible, accepted } = settled(will, [stage(willHits)], { visible: [markOf(will, 7, "sign")] });
+    expect(said(marks)).toEqual([...saidOf(will, "Will", 0, 1), ...saidOf(will, "will", 0, 1, 2)]);
+    expect(marks.map(({ id }) => id)).toEqual([8, 9, 10, 11, 12]);
+    expect([visible, accepted]).toEqual([[], ["will"]]);
+  });
+
+  test("CUJ 3: with more places unticked, an approval hides the found places alone", () => {
+    const { marks, visible } = settled(will, [stage(willHits, { will: { ticked: true, unticked: everyWill } })]);
+    expect(said(visible)).toEqual(saidOf(will, "will", 0, 1, 2));
+    expect(approvedText(will, marks, visible)).toEqual(["████ will pay. He will sign.", "Ask ████. It will do."]);
+  });
+
+  test("a place that joins once more places were unticked joins unticked, and joins ticked where one place alone was", () => {
+    const longer = [...will, line("Then will too.")];
+    const off = settled(will, [stage(willHits, { will: { ticked: true, unticked: everyWill } })]);
+    expect(approvedText(longer, off.marks, off.visible)[2]).toBe("Then will too.");
+    const one = settled(will, [stage(willHits, { will: { ticked: true, unticked: everyWill.slice(0, 1) } })]);
+    expect(approvedText(longer, one.marks, one.visible)[2]).toBe("Then ████ too.");
+  });
+
+  test("a later run starts a value unticked once it was left visible whole, or its more places were", () => {
+    const longer = [...will, line("Then will too.")];
+    const again = (marks: readonly Mark[], visible: readonly Mark[]) => settled(longer, [stage([hitOf(longer, "will", 3)])], { marks, visible });
+    const whole = settled(will, [stage(willHits, { will: { ticked: false, unticked: [] } })]);
+    expect(said(again(whole.marks, whole.visible).visible)).toEqual(saidOf(longer, "will", 3));
+    const off = settled(will, [stage(willHits, { will: { ticked: true, unticked: everyWill } })]);
+    expect(said(again(off.marks, off.visible).visible)).toEqual(saidOf(longer, "will", 3));
+  });
+
+  test("an unticked value with moved edges settles as found, so the next run does not offer it", () => {
+    const texts = [line("Hasan Rizvi met Hasan Rizvi.")];
+    const hits = [hitOf(texts, "Rizvi", 0), hitOf(texts, "Rizvi", 1)];
+    const { marks, visible } = settled(texts, [stage(hits, { rizvi: { moves: [{ edge: "start", adds: "hasan " }], ticked: false } })]);
+    expect([marks, said(visible)]).toEqual([[], saidOf(texts, "Rizvi", 0, 1)]);
+    expect(settled(texts, [stage(hits)], { visible })).toMatchObject({ marks: [], visible: [] });
+  });
+
+  test("one place unticked in a row with moved edges is left out by the approval that hides the others", () => {
+    const texts = [line("Hasan Rizvi met Hasan Rizvi.")];
+    const hits = [hitOf(texts, "Rizvi", 0), hitOf(texts, "Rizvi", 1)];
+    const { marks, visible } = settled(texts, [stage(hits, { rizvi: { moves: [{ edge: "start", adds: "hasan " }], unticked: [placeOf(texts, "Rizvi", 1)] } })]);
+    expect(approvedText(texts, marks, visible)).toEqual(["███████████ met Hasan Rizvi."]);
+    expect(settled(texts, [stage(hits)], { marks, visible })).toMatchObject({ marks: [], visible: [] });
+  });
+
+  test("a value shortened by a moved edge is hidden where the shorter text stands", () => {
+    const texts = [line("John Smith Invoice"), line("Pay John Smith")];
+    const { marks } = settled(texts, [stage([hitOf(texts, "John Smith Invoice")], { "john smith invoice": { moves: [{ edge: "end", removes: " invoice" }] } })]);
+    expect(approvedText(texts, marks, [])).toEqual(["██████████ Invoice", "Pay ██████████"]);
+  });
+
+  test("an unticked merge settles as its parts, and a part's other places keep their own ticks", () => {
+    const texts = [line("Shams Hasan Rizvi signed."), line("Ask Shams.")];
+    const hits = [hitOf(texts, "Shams", 0), hitOf(texts, "Hasan Rizvi")];
+    const joins = [["shams", "hasan rizvi"]] as const;
+    const off = settled(texts, [stage(hits, { "shams hasan rizvi": { joins, ticked: false } })]);
+    expect(said(off.visible)).toEqual([...saidOf(texts, "Shams", 0), ...saidOf(texts, "Hasan Rizvi", 0)]);
+    expect(approvedText(texts, off.marks, off.visible)).toEqual(["Shams Hasan Rizvi signed.", "Ask █████."]);
+    const on = settled(texts, [stage(hits, { "shams hasan rizvi": { joins, ticked: true } })]);
+    expect(approvedText(texts, on.marks, on.visible)).toEqual(["█████████████████ signed.", "Ask █████."]);
+  });
+
+  test("a hand mark over the found place leaves the value's other places to be hidden", () => {
+    const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
+    const { marks, visible } = settled(texts, [stage([hitOf(texts, "Whitlock", 0)])], { marks: [markOf(texts, 1, "Dana Whitlock")] });
+    expect([said(marks), visible]).toEqual([saidOf(texts, "Whitlock", 1), []]);
+  });
+
+  test("an unticked value that waits at the gate leaves it asking; one hidden here at another place is left visible", () => {
+    const asked = new Set(["will"]);
+    const off = { will: { ticked: false } };
+    expect(settled(will, [stage(willHits, off)], { asked })).toMatchObject({ marks: [], visible: [], rejected: ["will"], accepted: [] });
+    // An approval would hide the unticked places of a value it hides, so they have to be left visible.
+    const some = settled(will, [stage(willHits, { will: { ticked: true, unticked: everyWill } })], { asked });
+    expect([some.rejected, approvedText(will, some.marks, some.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask ████. It will do."]]);
+    const hand = settled(will, [stage(willHits.slice(1), off)], { asked, marks: [markOf(will, 1, "Will", 0)] });
+    expect([hand.rejected, approvedText(will, [markOf(will, 1, "Will", 0)], hand.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask Will. It will do."]]);
+  });
+
+  test("a lost mark holds nothing: the found place is marked, and takes its place", () => {
+    const lost = markOf(will, 3, "Will", 0);
+    const { marks, replaces } = settled(will, [stage(willHits)], { marks: [lost], lost: new Set([3]) });
+    expect([said(marks), replaces]).toEqual([[...saidOf(will, "Will", 0, 1), ...saidOf(will, "will", 0, 1, 2)], [3]]);
+  });
+
+  test("a value the user left visible stays so, and joins no list twice", () => {
+    const visible = [markOf(will, 1, "will", 0)];
+    const after = settled(will, [stage(willHits, { will: { ticked: true } })], { visible });
+    expect([said(after.marks), after.visible]).toEqual([[...saidOf(will, "Will", 0, 1), ...saidOf(will, "will", 1, 2)], []]);
+    expect(approvedText(will, after.marks, visible)).toEqual(["████ will pay. He ████ sign.", "Ask ████. It ████ do."]);
+  });
+
+  test("a stage whose hits no longer read settles nothing, and the other does", () => {
+    const wrong = { ...hitOf(will, "Will", 0), text: "Bill" };
+    const patterns: StageFindings = { ...stage([hitOf(will, "sign")]), stage: "patterns" };
+    const after = settled(will, [patterns, stage([wrong])]);
+    expect([after.unreadable, said(after.marks), after.marks[0]?.source]).toEqual([["model"], saidOf(will, "sign", 0), "pattern"]);
+  });
+
+  test("the gate asks about the values another document hides, and not about those kept visible before", () => {
+    const [here, other] = [newDocumentId(), newDocumentId()];
+    const value = (key: string, hiddenBy: HiddenValue["hiddenBy"]): HiddenValue => ({ key, text: key, type: "person", hiddenBy });
+    const project: Project = { id: "p", name: "", created: "", archived: false, documents: [], hidden: [value("a", [here]), value("b", [here, other]), value("c", []), value("d", [other])] };
+    expect([...askedHere(project, { id: here, shown: ["d"] })]).toEqual(["b", "c"]);
+  });
+});
+
+describe("a row's more places", () => {
+  const rows = (texts: readonly PageText[], hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>> = {}, marks: readonly Mark[] = []) =>
+    resolve({ hits, marks, rejected: [], changes: new Map(Object.entries(changes)), pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) }).map(({ key, places, more, moreTicks }) => ({
+      key,
+      places: places.length,
+      more: more.map(({ page, start, end }, at) => `${moreTicks[at] === true ? "+" : "-"}${page}:${start} ${rangeText(texts[page] ?? line(""), start, end)}`),
+    }));
+
+  test("a place unticked as one of the more places stays unticked once the model finds it", () => {
+    const changes = { will: { ticked: true, unticked: everyWill } };
+    const [before] = resolve({ hits: willHits, marks: [], rejected: [], changes: new Map(Object.entries(changes)), pages: new Map(), others: placesFinder(will, searchChars) });
+    const [after] = resolve({ hits: [...willHits, hitOf(will, "will", 2)], marks: [], rejected: [], changes: new Map(Object.entries(changes)), pages: new Map(), others: placesFinder(will, searchChars) });
+    expect([before?.ticks, before?.moreTicks]).toEqual([[true, true], [false, false, false]]);
+    expect([after?.ticks, after?.moreTicks]).toEqual([[true, true, false], [false, false]]);
+  });
+
+  test("the row stays while other places are left, with its found place under a hand mark or in a merge", () => {
+    const texts = [line("Shams Hasan Rizvi signed."), line("Ask Shams.")];
+    const hits = [hitOf(texts, "Shams", 0), hitOf(texts, "Hasan Rizvi")];
+    expect(rows(texts, [hits[0]].flatMap((each) => each ?? []), {}, [markOf(texts, 1, "Shams Hasan Rizvi")])).toEqual([{ key: "shams", places: 0, more: ["+1:4 Shams"] }]);
+    expect(rows(texts, hits, { "shams hasan rizvi": { joins: [["shams", "hasan rizvi"]], ticked: true } })).toEqual([
+      { key: "shams", places: 0, more: ["+1:4 Shams"] },
+      { key: "shams hasan rizvi", places: 1, more: [] },
+    ]);
+  });
+
+  test("a place one row found is never another row's, when a moved edge makes them one value", () => {
+    const texts = [line("Jane Roe saw Jane."), line("Jane left.")];
+    const hits = [hitOf(texts, "Jane Roe"), hitOf(texts, "Jane", 1)];
+    expect(rows(texts, hits, { "jane roe": { moves: [{ edge: "end", removes: " roe" }] } })).toEqual([
+      { key: "jane roe", places: 1, more: ["+1:0 Jane"] },
+      { key: "jane", places: 1, more: [] },
+    ]);
+  });
+});

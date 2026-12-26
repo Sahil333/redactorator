@@ -2,13 +2,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { MarkTypeOption } from "../engine/model/markTypes";
 import { CloseFindingsDialog } from "./CloseFindingsDialog";
 import { ConfirmFindingsDialog } from "./ConfirmFindingsDialog";
+import type { PageTexts } from "./FindingPlaces";
 import { FindingRow } from "./FindingRow";
+import { isAllTicked } from "./foundPlaces";
 import { headingFocus } from "./PanelTabs";
 import { PanelNotice } from "./RunNotices";
+import { TickBox } from "./TickBox";
 import { groupByType, TypeGroups, useFolded, type GroupHeading } from "./TypeGroups";
 import type { OpenReview, PanelSection, ReviewPanel } from "./useFindings";
 
-interface FindingsPanelProps {
+interface FindingsPanelProps extends PageTexts {
   readonly id: string;
   /** Whether the Marks tab is in front of it. */
   readonly behind: boolean;
@@ -19,26 +22,6 @@ interface FindingsPanelProps {
   readonly onAccept: () => void;
   /** Why no finding can be changed now, such as while the cleaned pages show: said under the heading, with every control of the review disabled. */
   readonly locked?: string;
-}
-
-/** One checkbox for every row of the panel: ticked when all are, empty when none is, a dash when some are. A click ticks all, or unticks all when all are ticked. */
-function SelectAll({ ticked, all, onTicked }: { readonly ticked: number; readonly all: number; readonly onTicked: (ticked: boolean) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const some = ticked > 0 && ticked < all;
-  useEffect(() => {
-    if (ref.current !== null) ref.current.indeterminate = some;
-  }, [some]);
-  return (
-    <input
-      ref={ref}
-      type="checkbox"
-      aria-label="All findings"
-      checked={all > 0 && ticked === all}
-      disabled={all === 0}
-      onChange={() => onTicked(ticked !== all)}
-      className="size-4 shrink-0 accent-accent"
-    />
-  );
 }
 
 /**
@@ -82,7 +65,7 @@ function MergeBar({ review, onCleared }: { readonly review: OpenReview; readonly
  * pattern stage alone has one section and no header, as in phase 4. The tab names it, so its
  * heading is for screen readers.
  */
-export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked }: FindingsPanelProps) {
+export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked, texts, onNeedText }: FindingsPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -92,13 +75,21 @@ export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked
   }, []);
 
   const { review } = panel;
-  const ticked = review.findings.filter((finding) => finding.ticked).length;
+  const { findings } = review;
+  const rows = { review, typeOptions, texts, onNeedText };
   const [only] = panel.sections;
   return (
     <aside id={id} aria-label="Findings" data-tour="findings" hidden={behind} className="flex min-h-0 flex-1 flex-col">
       <fieldset disabled={locked !== undefined} className="contents">
         <div className={`flex items-center gap-2 px-4 pt-3 pb-2 ${headingFocus}`}>
-          <SelectAll ticked={ticked} all={review.findings.length} onTicked={review.setAllTicked} />
+          <TickBox
+            aria-label="All findings"
+            all={findings.length > 0 && findings.every(isAllTicked)}
+            some={findings.some(({ ticked }) => ticked)}
+            disabled={findings.length === 0}
+            onTick={review.setAllTicked}
+            className="size-4 shrink-0 accent-accent"
+          />
           <h2 ref={headingRef} tabIndex={-1} className="sr-only">
             Findings
           </h2>
@@ -119,9 +110,9 @@ export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked
           {panel.empty !== undefined && <p className="px-4 pt-3 text-ink-muted">{panel.empty}</p>}
           <MergeBar review={review} onCleared={() => headingRef.current?.focus()} />
           {panel.headed ? (
-            panel.sections.map((section) => <Section key={section.stage} section={section} review={review} typeOptions={typeOptions} />)
+            panel.sections.map((section) => <Section key={section.stage} section={section} {...rows} />)
           ) : (
-            <Rows findings={only?.findings ?? []} review={review} typeOptions={typeOptions} heading="h3" />
+            <Rows findings={only?.findings ?? []} {...rows} heading="h3" />
           )}
         </div>
       </fieldset>
@@ -130,7 +121,7 @@ export function FindingsPanel({ id, behind, panel, typeOptions, onAccept, locked
   );
 }
 
-interface RowsProps {
+interface RowsProps extends PageTexts {
   readonly findings: PanelSection["findings"];
   readonly review: OpenReview;
   readonly typeOptions: readonly MarkTypeOption[];
@@ -143,7 +134,7 @@ interface RowsProps {
  * them, to tick or untick, retype, or select to move their edges on the pages. A retyped row moves
  * to its new type's group, and focus goes with it to its type control.
  */
-function Rows({ findings, review, typeOptions, heading }: RowsProps) {
+function Rows({ findings, review, typeOptions, heading, texts, onNeedText }: RowsProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const retyped = useRef<string>(undefined);
   const [pointerPick, setPointerPick] = useState<string>();
@@ -171,6 +162,9 @@ function Rows({ findings, review, typeOptions, heading }: RowsProps) {
                 picked={picked.has(finding.key)}
                 onPick={() => review.pick(finding.key)}
                 onTicked={(on) => review.setTicked(finding.key, on)}
+                onPlaces={(places, on) => review.setPlaces(finding.key, places, on)}
+                texts={texts}
+                onNeedText={onNeedText}
                 onSelect={() => review.select(finding.key)}
                 onShow={(place) => review.show(finding.key, place)}
                 onChoose={(type, byPointer) => {
@@ -192,7 +186,7 @@ function Rows({ findings, review, typeOptions, heading }: RowsProps) {
 }
 
 /** A stage's section: its header, its notice, and its rows. */
-function Section({ section, review, typeOptions }: { readonly section: PanelSection } & Omit<RowsProps, "findings" | "heading">) {
+function Section({ section, ...rows }: { readonly section: PanelSection } & Omit<RowsProps, "findings" | "heading">) {
   const headerId = useId();
   return (
     <div role="group" aria-labelledby={headerId}>
@@ -200,7 +194,7 @@ function Section({ section, review, typeOptions }: { readonly section: PanelSect
         {section.header}
       </h3>
       {section.notice !== undefined && <PanelNotice line={section.notice} />}
-      <Rows findings={section.findings} review={review} typeOptions={typeOptions} heading="h4" />
+      <Rows findings={section.findings} {...rows} heading="h4" />
     </div>
   );
 }

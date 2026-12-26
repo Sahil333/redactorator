@@ -207,7 +207,7 @@ export const earlierStepsText = "Earlier steps can be undone once the findings a
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
 
 /** What an empty findings review says (docs/designs/mark-during-review.md, section 2). */
-export const everythingMarked = "Everything Auto found is marked.";
+export const everythingMarked = "Everything Auto found is already in Marks.";
 
 /**
  * What the visually hidden live region tells a screen reader of a run, each once: that it started,

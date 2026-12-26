@@ -194,12 +194,14 @@ export type RunNotice =
 
 /**
  * A step of an open findings review (docs/designs/review-undo.md): the user ticked or unticked
- * the finding `key`, whose value reads `text`, changed its type or moved its edges; merged
+ * the finding `key`, whose value reads `text`, or `places` of its places alone, changed its type
+ * or moved its edges; merged
  * findings into the value `key`, which reads `text`, its first part `first`
  * (docs/designs/merge-findings.md); or ticked or unticked every finding of every stage's review.
  */
 export type ReviewStep =
   | { readonly kind: "review"; readonly change: "ticked" | "unticked" | "type" | "edges"; readonly key: string; readonly text: string }
+  | { readonly kind: "review"; readonly change: "placesTicked" | "placesUnticked"; readonly key: string; readonly text: string; readonly places: number }
   | { readonly kind: "review"; readonly change: "merged"; readonly key: string; readonly text: string; readonly first: string }
   | { readonly kind: "review"; readonly change: "allTicked" | "allUnticked" };
 

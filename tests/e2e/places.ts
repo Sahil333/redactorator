@@ -2,6 +2,7 @@
 // outside checker's regions. Restore's tests use it to say where a stand-in was.
 import { readFileSync } from "node:fs";
 import * as mupdf from "mupdf";
+import type { PointBox } from "./app";
 import type { Region } from "./oracle";
 
 /** The text of the first page of the PDF at `file`, as MuPDF reads it. */
@@ -46,4 +47,22 @@ export function placesOf(input: string, standIn: string): Region[] {
     regions.push({ page: 1, box: [first.quad[0], height - bottom, next?.quad[0] ?? width, height - top] });
   }
   return regions;
+}
+
+/** Every place of the whole word or words `text`, written so, in the PDF at `file`: its 1-based page and its box in the app's convention. */
+export function wordPlaces(file: string, text: string): { readonly page: number; readonly box: PointBox }[] {
+  const document = new mupdf.PDFDocument(readFileSync(file));
+  return Array.from({ length: document.countPages() }, (_, index) => index).flatMap((index) => {
+    const chars: { c: string; quad: mupdf.Quad }[] = [];
+    const read = document.loadPage(index).toStructuredText("preserve-whitespace");
+    read.walk({ onChar: (c, _origin, _font, _size, quad) => chars.push({ c, quad }), endLine: () => chars.push({ c: "\n", quad: [0, 0, 0, 0, 0, 0, 0, 0] }) });
+    read.destroy();
+    const isWord = (at: number) => /[\p{L}\p{N}]/u.test(chars[at]?.c ?? "");
+    const all = chars.map(({ c }) => c).join("");
+    return [...all.matchAll(new RegExp(text, "g"))].flatMap(({ index: at }) => {
+      const quads = chars.slice(at, at + text.length).map(({ quad }) => quad);
+      const box: PointBox = [Math.min(...quads.map((quad) => quad[0])), Math.min(...quads.map((quad) => quad[1])), Math.max(...quads.map((quad) => quad[2])), Math.max(...quads.map((quad) => quad[5]))];
+      return isWord(at - 1) || isWord(at + text.length) ? [] : [{ page: index + 1, box }];
+    });
+  });
 }

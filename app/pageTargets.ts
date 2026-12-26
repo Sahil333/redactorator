@@ -6,14 +6,16 @@ import type { Finding } from "../engine/model/findings";
 import type { Box, PageIndex } from "../engine/model/geometry";
 import { boxesOn, type Mark } from "../engine/model/marks";
 import { contains, rangeBoxes } from "../engine/model/pageText";
+import { numberedPlaces } from "./foundPlaces";
 import { onCross } from "./PlaceCross";
 
-/** One place of a ticked found value on a page, and its boxes there. */
+/** One place of a found value on a page, one of its more places too, and its boxes there. */
 export interface FoundPlace {
   readonly kind: "found";
   readonly finding: Finding;
-  /** Its number among the finding's places. */
+  /** Its number among the finding's places (foundPlaces.ts). */
   readonly place: number;
+  readonly ticked: boolean;
   readonly boxes: readonly Box[];
 }
 
@@ -37,15 +39,14 @@ export interface PageTargets {
   readonly crosses: ReadonlySet<CrossId>;
 }
 
-/** The places of the ticked `findings` on `page`, whose text is `text`. An unticked value is not on the page: it is ticked again from its row, or by Undo. */
+/** The places of `findings` on `page`, whose text is `text`, ticked and unticked. */
 export function foundOn(page: PageIndex, text: PageText, findings: readonly Finding[]): FoundPlace[] {
-  return findings.flatMap((finding) => {
-    if (!finding.ticked) return [];
-    return finding.spans.flatMap((span, place) => {
+  return findings.flatMap((finding) =>
+    numberedPlaces(finding).flatMap(({ number, span, ticked }) => {
       const boxes = span.page === page ? rangeBoxes(text, span.start, span.end) : [];
-      return boxes.length === 0 ? [] : [{ kind: "found", finding, place, boxes }];
-    });
-  });
+      return boxes.length === 0 ? [] : [{ kind: "found" as const, finding, place: number, ticked, boxes }];
+    }),
+  );
 }
 
 const areaOf = ({ x0, y0, x1, y1 }: Box) => (x1 - x0) * (y1 - y0);

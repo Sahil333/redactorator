@@ -171,7 +171,8 @@ test("findings merge while the model still reads, and the pages it reads after t
   await runButton(page).click();
   await expect(sectionRows(page, "Model")).toHaveCount(2);
   await pickAndMerge(page);
-  await expect.poll(() => modelRows(page)).toEqual([["Shams Hasan Rizvi", "1"]]);
+  // The parts stay rows, for their places on pages not read yet.
+  await expect.poll(() => modelRows(page)).toEqual([["Shams Hasan Rizvi", "1"], ["Shams", "0"], ["Hasan Rizvi", "0"]]);
 
   await model.release();
   await expect(sectionHeader(page, "Model")).toHaveText(/^Model · \d+$/);
@@ -205,7 +206,7 @@ test("undo takes a merge back as one step and selects its first part; redo puts 
   await expect(rowOf(page, "Shams Hasan Rizvi").getByRole("checkbox")).toBeChecked();
 });
 
-test("Accept makes one mark value of the merged name at both its places, removed from the file; a later run offers neither part inside it", async ({ page }) => {
+test("Accept makes one mark value of the merged name at both its places, removed from the file; a later run offers neither part", async ({ page }) => {
   await reviewOf(page);
   await mergeName(page);
   await rowOf(page, "Shams").getByRole("checkbox").uncheck();
@@ -224,12 +225,8 @@ test("Accept makes one mark value of the merged name at both its places, removed
   // A file is had by approving, so the later run is in a draft of version 2.
   await newVersion(page);
   await runButton(page).click();
-  // The parts are offered at page 3 only, unticked, as values the last Accept rejected.
-  await expect.poll(() => modelRows(page)).toEqual([
-    ["Shams", "1"],
-    ["Hasan Rizvi", "1"],
-  ]);
-  await expect(rowOf(page, "Shams").getByRole("checkbox")).not.toBeChecked();
+  // The parts' places on page 3 were left visible.
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · 0");
   await expect(sectionHeader(page, "Patterns")).toHaveText("Patterns · 0");
 });
 

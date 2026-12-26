@@ -91,7 +91,7 @@ const undoButton = (page: Page): Locator => banner(page).getByRole("button", { n
 const redoButton = (page: Page): Locator => banner(page).getByRole("button", { name: "Redo", exact: true });
 const tab = (page: Page, name: "Findings" | "Marks"): Locator => page.getByRole("tablist", { name: "Findings and marks" }).getByRole("tab", { name: new RegExp(`^${name} \\d+$`) });
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
-const tickOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("checkbox");
+const tickOf = (page: Page, text: string): Locator => rowOf(page, text).getByRole("checkbox").first();
 const markRow = (page: Page, text: string): Locator => marks(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
 const startEdge = (page: Page, place: number, of: number): Locator => page.getByRole("slider", { name: `Start of the finding, place ${place} of ${of}`, exact: true });
 
@@ -182,7 +182,8 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
   await expect(stopButton(page)).toHaveCount(0);
   await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-places", "3");
   await accept(page, 2);
-  await expect(marks(page)).toHaveCount(3);
+  // The card number is listed too, left visible.
+  await expect(marks(page)).toHaveCount(4);
   await approve(page, undefined);
   await judge(namesPdf, await applyAndDownload(page), [
     { check: "absent", values: ["Rizvi", "Hasan", "Park Road", "Priya", "Natarajan"] },
@@ -483,8 +484,8 @@ test("a value marked by hand while Accept works keeps its marks and type, and Ac
   await release();
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(markRow(page, account)).toContainText("Person · 3 places");
-  await expect(markRow(page, member)).toContainText("1 place");
-  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("4 marks");
+  await expect(markRow(page, member)).toContainText("2 places");
+  await expect(page.getByRole("complementary", { name: "Marks" })).toContainText("5 marks");
 });
 
 test("marking by hand never moves the pages: not as it takes a place off the finding selected, nor as a place is unticked", async ({ page }) => {

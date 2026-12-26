@@ -140,8 +140,9 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
         const tag = answerStep(change, before);
         return tag && { document: change.document, tag };
       }
+      // An Accept that changes the marks or the visible places is one step, whose undo takes both back.
       case "findingsApplied":
-        return change.marks.length === 0
+        return change.marks.length === 0 && change.visible.length === 0
           ? undefined
           : { document: change.document, tag: { kind: "findings", run: change.run, values: change.accepted.length, marks: change.marks.length } };
       default:

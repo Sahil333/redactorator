@@ -250,10 +250,11 @@ export type SessionChange =
   /** Confirming the document's findings reviews began: the operation `marking`. */
   | { readonly type: "findingsApplying"; readonly document: DocumentId }
   /**
-   * The confirmed findings reviews of `stages`, which it ends: their marks, made for the values
-   * the user ticked, the lost marks they take the place of, and the keys of the values the user
-   * ticked and of those the user unticked; `run`, the id of the run the reviews came from. With
-   * marks it is one edit, and one undo step.
+   * The confirmed findings reviews of `stages`, which it ends: the marks and visible places they
+   * settled to (docs/designs/phased-workbench.md, section 6), the lost marks the marks take the place
+   * of, and the keys of the values the user ticked and of those unticked whole that wait at the
+   * gate; `run`, the id of the run the reviews came from. With marks or visible places it is one
+   * edit, and one undo step.
    */
   | {
       readonly type: "findingsApplied";
@@ -261,6 +262,7 @@ export type SessionChange =
       readonly stages: readonly Stage[];
       readonly run: string;
       readonly marks: readonly Mark[];
+      readonly visible: readonly Mark[];
       readonly replaces: readonly Mark["id"][];
       readonly accepted: readonly string[];
       readonly rejected: readonly string[];

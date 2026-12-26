@@ -424,6 +424,7 @@ export function openSession(
     detection: { run: detection.run, stop: detection.stop },
     findings: {
       setTicked: findings.setTicked,
+      setPlaces: findings.setPlaces,
       setAllTicked: findings.setAllTicked,
       choose: findings.choose,
       setEdges: findings.setEdges,

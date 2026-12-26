@@ -129,7 +129,8 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
     case "findingsApplied": {
       const kept = marks.filter((each) => !change.replaces.includes(each.id));
       // Accept's marks reach every place, so a row that reached only here reaches every place again.
-      return { edits: { marks: [...kept, ...change.marks], visible, shown }, kind: change.marks.length > 0 ? "edit" : "note", accepted: change.accepted, rejected: change.rejected };
+      const kind = change.marks.length > 0 || change.visible.length > 0 ? "edit" : "note";
+      return { edits: { marks: [...kept, ...change.marks], visible: [...visible, ...change.visible], shown }, kind, accepted: change.accepted, rejected: change.rejected };
     }
     default:
       return undefined;

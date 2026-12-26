@@ -154,12 +154,12 @@ test("a value with one candidate shows its type next to its places; its pencil s
   const row = rowOf(page, account);
   const pencil = row.getByRole("button", { name: `Change the type of ${account}` });
   const type = row.getByText("Bank account number (US)", { exact: true });
-  const places = row.getByText("· 3 places", { exact: true });
+  const places = row.getByRole("button", { name: `3 places, places of ${account}` });
   const lefts = () => Promise.all([type, places, pencil].map(async (each) => (await each.boundingBox())?.x));
   const [typeBox, placesBox] = await Promise.all([type.boundingBox(), places.boundingBox()]);
   if (typeBox === null || placesBox === null) throw new Error("The row's type or places are not on screen");
-  // The line's gap, with no room kept between them for the pencil.
-  expect(placesBox.x - (typeBox.x + typeBox.width)).toBeLessThanOrEqual(4.5);
+  // The dot between them and the line's gaps, with no room kept there for the pencil.
+  expect(placesBox.x - (typeBox.x + typeBox.width)).toBeLessThanOrEqual(12);
   await expect(pencil).toHaveCSS("opacity", "0");
   const hidden = await lefts();
   expect(hidden[2]).toBeGreaterThan(placesBox.x + placesBox.width - 1);
@@ -226,7 +226,8 @@ test("a shortened edge, dragged with the pointer, applies at every place; a late
   await page.keyboard.press("ArrowLeft");
   await expect(end).toHaveAttribute("aria-valuetext", "4471-2290");
   await confirmFindings(page, "Accept 1 finding?");
-  await expect(marks(page)).toHaveText([/^4471-2290.* · 2 places/]);
+  // The shorter value stands at one more place, "Card 4471.2290 issued".
+  await expect(marks(page)).toHaveText([/^4471-2290.* · 3 places/]);
 
   await runAuto(page, 1);
   expect(await findingOf(findingRows(page).first())).toEqual({ text: member[0], identifier: "us-bank-account", places: 2 });

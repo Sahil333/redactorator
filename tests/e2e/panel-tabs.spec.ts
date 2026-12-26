@@ -85,7 +85,8 @@ test("in a review the findings and the marks are two tabs with their counts, Fin
 
   await accept(page, 1);
   await expect(tabs(page)).toHaveCount(0);
-  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(2);
+  // The hand mark, the value accepted, and the one left visible.
+  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(3);
   await expect(marksPanel(page).getByRole("heading", { name: "Marks", exact: true })).toBeFocused();
   await expect(page.getByRole("separator", { name: "Resize the marks panel" })).toHaveCount(1);
 });

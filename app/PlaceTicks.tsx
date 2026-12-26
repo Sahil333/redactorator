@@ -1,16 +1,17 @@
-// A row of the Marks panel, its parts (docs/designs/phased-workbench.md, section 3): its own box,
-// which ticks or unticks every place of its value; its places, which open as a list, each with a
-// box of its own; the arrows that go through them; and its ⋯ menu, with Spread. A ticked place is
-// hidden; an unticked one is left visible, and stays in the list.
-import { useEffect, useId, useRef } from "react";
+// The parts of a row that lists the places of a value, in the Marks panel, the Findings panel and
+// the gate (docs/designs/phased-workbench.md, section 3): its places, which open as a list, each
+// with a box of its own; the arrows that go through them; and a marks row's own box and its ⋯ menu,
+// with Spread. A ticked place is hidden; an unticked one is left visible, and stays in the list.
+import { useEffect, useId } from "react";
 import type { PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
-import { firstPage, markName, type Mark } from "../engine/model/marks";
+import type { TextPieceRange } from "../engine/model/selection";
 import type { RowReach } from "../engine/model/places";
 import { plural } from "./marks";
 import { Menu, MenuItem, MenuSwitch } from "./Menu";
 import { stepFrom } from "./PlaceSteps";
 import { surroundings } from "./surroundings";
+import { TickBox } from "./TickBox";
 
 interface RowTickProps {
   /** What the row's controls name it by. */
@@ -22,28 +23,15 @@ interface RowTickProps {
   readonly onTick: (hidden: boolean) => void;
 }
 
-/** The row's box: ticked while every place is hidden, mixed while some are. */
+/** The row's box: ticked while every place is hidden, a dash while some are. */
 export function RowTick({ where, hidden, count, disabled, onTick }: RowTickProps) {
-  const ref = useRef<HTMLInputElement>(null);
-  const mixed = hidden > 0 && hidden < count;
-  useEffect(() => {
-    if (ref.current !== null) ref.current.indeterminate = mixed;
-  }, [mixed]);
   return (
-    <input
-      ref={ref}
-      type="checkbox"
-      aria-label={`Hide ${where}`}
-      checked={hidden === count}
-      disabled={disabled}
-      onChange={() => onTick(hidden < count)}
-      className="mt-1 size-4 shrink-0 accent-mark disabled:opacity-40"
-    />
+    <TickBox aria-label={`Hide ${where}`} all={hidden === count} some={hidden > 0} disabled={disabled} onTick={onTick} className="mt-1 size-4 shrink-0 accent-mark disabled:opacity-40" />
   );
 }
 
 /** "3 places", "1 of 3 places" while some are left visible, or "3 places, left visible" while none is hidden. */
-function hiddenText(count: number, hidden: number): string {
+export function hiddenText(count: number, hidden: number): string {
   if (hidden === count) return plural(count, "place");
   return hidden === 0 ? `${plural(count, "place")}, left visible` : `${hidden} of ${plural(count, "place")}`;
 }
@@ -75,54 +63,40 @@ function SpreadIcon({ off = false }: { readonly off?: boolean }) {
   );
 }
 
-interface PlacesLineProps {
+interface PlacesToggleProps {
   readonly name: string;
-  readonly type: string;
-  /** The row's places in page order. */
-  readonly places: readonly Mark[];
-  readonly hidden: number;
-  /** Whether the value reaches only its ticked places: "Not spread". */
-  readonly here: boolean;
-  /** The place selected, while one is. */
-  readonly selected: Mark | undefined;
+  /** How many places the row has and hides. */
+  readonly words: string;
   /** Whether the list of places is shown, and the press that opens and closes it; undefined where the row has no list. */
   readonly list: { readonly open: boolean; readonly onToggle: () => void } | undefined;
-  readonly onStep: (place: Mark) => void;
 }
 
-/**
- * How many places the row has and hides, which opens their list; that its value isn't spread; and
- * at the line's end, the arrows that go through its places. The words give way when room is short, so the arrows never move.
- */
-export function PlacesLine({ name, type, places, hidden, here, selected, list, onStep }: PlacesLineProps) {
-  const words = hiddenText(places.length, hidden);
+/** How many places the row has and hides, which opens their list. The words give way when room is short. */
+export function PlacesToggle({ name, words, list }: PlacesToggleProps) {
+  if (list === undefined) return <span className="min-w-0 truncate">{words}</span>;
   return (
-    <div className="flex min-h-6 items-center gap-x-1 text-xs text-ink-muted">
-      <span className="sr-only">{type} · </span>
-      {list === undefined ? (
-        <span className="min-w-0 truncate">{words}</span>
-      ) : (
-        <button
-          type="button"
-          aria-expanded={list.open}
-          aria-label={`${words}, places of ${name}`}
-          title={words}
-          onClick={list.onToggle}
-          className="-ml-1 inline-flex min-h-6 min-w-0 items-center gap-0.5 rounded px-1 hover:bg-paper-sunk hover:text-ink"
-        >
-          <span className="truncate">{words}</span>
-          <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-3.5 shrink-0 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round] ${list.open ? "rotate-180" : ""}`}>
-            <path d="m4 6 4 4 4-4" />
-          </svg>
-        </button>
-      )}
-      {here && (
-        <span role="img" aria-label="Not spread" title="Not spread: only the ticked places" className="shrink-0 text-accent">
-          <SpreadIcon off />
-        </span>
-      )}
-      {places.length > 1 && <PlaceArrows name={name} places={places} selected={selected} onStep={onStep} />}
-    </div>
+    <button
+      type="button"
+      aria-expanded={list.open}
+      aria-label={`${words}, places of ${name}`}
+      title={words}
+      onClick={list.onToggle}
+      className="-ml-1 inline-flex min-h-6 min-w-0 items-center gap-0.5 rounded px-1 hover:bg-paper-sunk hover:text-ink"
+    >
+      <span className="truncate">{words}</span>
+      <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-3.5 shrink-0 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round] ${list.open ? "rotate-180" : ""}`}>
+        <path d="m4 6 4 4 4-4" />
+      </svg>
+    </button>
+  );
+}
+
+/** That a row's value isn't spread. */
+export function NotSpread() {
+  return (
+    <span role="img" aria-label="Not spread" title="Not spread: only the ticked places" className="shrink-0 text-accent">
+      <SpreadIcon off />
+    </span>
   );
 }
 
@@ -131,19 +105,30 @@ const arrows = [
   { label: "Next", path: "m6 4 4 4-4 4", by: 1 },
 ] as const;
 
-/** "‹ 2 / 4 ›": goes through a row's places, round from either end. Shown while the row is pointed at, selected or holds focus, and always in the tab order. */
-function PlaceArrows({ name, places, selected, onStep }: Pick<PlacesLineProps, "name" | "places" | "selected" | "onStep">) {
-  const at = selected && places.indexOf(selected);
+interface PlaceArrowsProps {
+  readonly name: string;
+  readonly count: number;
+  /** The place selected, by its order in the row, while one is. */
+  readonly at: number | undefined;
+  /** Its page, said to a screen reader with the place. */
+  readonly page: PageIndex | undefined;
+  readonly onStep: (at: number) => void;
+}
+
+/**
+ * "‹ 2 / 4 ›", at the end of the row's line: goes through its places, round from either end; none
+ * for a row with one place. Shown while the row is pointed at, selected or holds focus, and always
+ * in the tab order.
+ */
+export function PlaceArrows({ name, count, at, page, onStep }: PlaceArrowsProps) {
+  if (count < 2) return null;
   const [previous, next] = arrows.map((arrow) => (
     <button
       key={arrow.label}
       type="button"
       aria-label={`${arrow.label} place of ${name}`}
       title={`${arrow.label} place`}
-      onClick={() => {
-        const to = places[stepFrom(at, arrow.by, places.length)];
-        if (to !== undefined) onStep(to);
-      }}
+      onClick={() => onStep(stepFrom(at, arrow.by, count))}
       className="inline-flex size-6 items-center justify-center rounded hover:bg-paper-sunk hover:text-ink"
     >
       <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]">
@@ -151,16 +136,16 @@ function PlaceArrows({ name, places, selected, onStep }: Pick<PlacesLineProps, "
       </svg>
     </button>
   ));
-  const digits = String(places.length).length;
+  const digits = String(count).length;
   return (
-    <span className={`ml-auto inline-flex shrink-0 items-center ${selected === undefined ? "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" : ""}`}>
+    <span className={`ml-auto inline-flex shrink-0 items-center ${at === undefined ? "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" : ""}`}>
       {previous}
       <span aria-hidden="true" className="text-center whitespace-nowrap tabular-nums" style={{ minWidth: `${2 * digits + 3}ch` }}>
-        {at === undefined ? "–" : at + 1} / {places.length}
+        {at === undefined ? "–" : at + 1} / {count}
       </span>
       {next}
       <span aria-live="polite" className="sr-only">
-        {at === undefined || selected === undefined ? "" : `Place ${at + 1} of ${places.length}, page ${firstPage(selected.target) + 1}`}
+        {at === undefined || page === undefined ? "" : `Place ${at + 1} of ${count}, page ${page + 1}`}
       </span>
     </span>
   );
@@ -203,49 +188,60 @@ export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype
   );
 }
 
+/** One place as its row lists it. */
+export interface ListedPlace {
+  readonly id: string | number;
+  readonly page: PageIndex;
+  /** Its letters as the page has them. */
+  readonly text: string;
+  /** Where it stands in the text; undefined for a box, and for a lost place, whose offsets point at other letters. */
+  readonly pieces: readonly [TextPieceRange, ...TextPieceRange[]] | undefined;
+  readonly ticked: boolean;
+  readonly lost: boolean;
+}
+
 interface PlaceListProps {
   readonly name: string;
   /** The row's places in page order. */
-  readonly places: readonly Mark[];
-  readonly visible: ReadonlySet<Mark["id"]>;
-  readonly lost: ReadonlySet<Mark["id"]>;
-  /** The place selected, while one is: its line is tinted. */
-  readonly selected: Mark | undefined;
+  readonly places: readonly ListedPlace[];
+  /** The place selected, by its order, while one is: its line is tinted. */
+  readonly at: number | undefined;
   readonly texts: ReadonlyMap<PageIndex, PageText>;
   /** Asks for a page's text, once. */
   readonly onNeedText: (page: PageIndex) => void;
   readonly disabled: boolean;
-  readonly onToggle: (place: Mark) => void;
+  /** The colour of the boxes. */
+  readonly accent: string;
+  readonly onToggle: (at: number) => void;
   /** Shows the place on its page and selects it. */
-  readonly onShow: (place: Mark) => void;
+  readonly onShow: (at: number) => void;
 }
 
 /** Each place of the row with its own box, and the words around it, or its page while they are not here. */
-export function PlaceList({ name, places, visible, lost, selected, texts, onNeedText, disabled, onToggle, onShow }: PlaceListProps) {
+export function PlaceList({ name, places, at: selected, texts, onNeedText, disabled, accent, onToggle, onShow }: PlaceListProps) {
   useEffect(() => {
-    for (const { target } of places) if (target.kind === "text") for (const { page } of target.pieces) if (!texts.has(page)) onNeedText(page);
+    for (const { pieces = [] } of places) for (const { page } of pieces) if (!texts.has(page)) onNeedText(page);
   }, [places, texts, onNeedText]);
   return (
     <ul aria-label={`Places of ${name}`} className="flex flex-col pt-0.5 pb-1 text-xs text-ink-muted">
       {places.map((place, at) => {
-        const page = `page ${firstPage(place.target) + 1}`;
-        // A lost place's offsets point at other letters.
-        const around = place.target.kind === "text" && !lost.has(place.id) ? surroundings(place.target, texts) : undefined;
+        const page = `page ${place.page + 1}`;
+        const around = place.pieces && surroundings(place.pieces, texts);
         return (
           <li key={place.id} className="flex items-center gap-1.5">
             <input
               type="checkbox"
               aria-label={`Hide ${name}, Place ${at + 1}, ${page}`}
-              checked={!visible.has(place.id)}
+              checked={place.ticked}
               disabled={disabled}
-              onChange={() => onToggle(place)}
-              className="size-3.5 shrink-0 accent-mark disabled:opacity-40"
+              onChange={() => onToggle(at)}
+              className={`size-3.5 shrink-0 disabled:opacity-40 ${accent}`}
             />
             <button
               type="button"
               title={`Place ${at + 1}, ${page}`}
-              aria-current={place === selected || undefined}
-              onClick={() => onShow(place)}
+              aria-current={at === selected || undefined}
+              onClick={() => onShow(at)}
               className="min-h-6 min-w-0 flex-1 truncate rounded px-1 text-left hover:bg-paper-sunk hover:text-ink aria-current:bg-paper-sunk aria-current:text-ink"
             >
               {around === undefined ? (
@@ -253,12 +249,12 @@ export function PlaceList({ name, places, visible, lost, selected, texts, onNeed
               ) : (
                 <>
                   {around.before}
-                  <b className="font-semibold text-ink">{markName(place)}</b>
+                  <b className="font-semibold text-ink">{place.text}</b>
                   {around.after}
                 </>
               )}
             </button>
-            {lost.has(place.id) && <span className="shrink-0">lost</span>}
+            {place.lost && <span className="shrink-0">lost</span>}
           </li>
         );
       })}

@@ -63,19 +63,19 @@ test("one undo after the one Accept removes both stages' marks, after a dialog w
   await expect(marks(page)).toHaveCount(0);
 });
 
-test("a value unticked in the model's section is rejected at the Accept, and stays rejected after the undo of its marks", async ({ page }) => {
+test("a value unticked in the model's section is left visible at the Accept, and the undo of its marks takes that back too", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement, reference] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runToEnd(page);
   await sectionRows(page, "Model").filter({ hasText: "Reference" }).getByRole("checkbox").uncheck();
   await accept(page, 2);
-  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page)).toHaveCount(3);
 
   await undoAfterDialog(page, "2 marks for 2 values.");
 
   await expect(marks(page)).toHaveCount(0);
-  expect(await rejectedStored(page)).toEqual([keyOf("Reference")]);
+  expect(await rejectedStored(page)).toEqual([]);
 });
 
 test("an Accept whose marks all come from one section is one step too: the dialog counts them alone", async ({ page }) => {
@@ -85,13 +85,13 @@ test("an Accept whose marks all come from one section is one step too: the dialo
   await runToEnd(page);
   await sectionRows(page, "Model").getByRole("checkbox").uncheck();
   await accept(page, 1);
-  await expect(marks(page)).toHaveCount(1);
+  await expect(marks(page)).toHaveCount(2);
 
   await undoAfterDialog(page, "1 mark for 1 value.");
 
   await expect(marks(page)).toHaveCount(0);
   await expect(undoButton(page)).toBeDisabled();
-  expect(await rejectedStored(page)).toEqual([keyOf("Reference")]);
+  expect(await rejectedStored(page)).toEqual([]);
 });
 
 test("after a reload during the run, the one Accept of the stored reviews is one undo step that removes the marks of both sections", async ({ page }) => {
@@ -107,7 +107,8 @@ test("after a reload during the run, the one Accept of the stored reviews is one
   await accept(page, 4);
   await expect(marks(page)).toHaveCount(4);
 
-  await undoAfterDialog(page, "4 marks for 4 values.");
+  // "Statement" stands on each of the 12 pages.
+  await undoAfterDialog(page, "15 marks for 4 values.");
 
   await expect(marks(page)).toHaveCount(0);
   await expect(undoButton(page)).toBeDisabled();

@@ -961,13 +961,19 @@ export async function storeUnderOlderReader(page: Page, project: string): Promis
     }
     await copy(await records.getDirectoryHandle(tags.reader), await records.getDirectoryHandle(tags.older, { create: true }));
     await records.removeEntry(tags.reader, { recursive: true });
-    const file = await records.getFileHandle(record);
+    // A format-3 project's record is in the folder just moved.
+    const file = await records.getFileHandle(record).catch(() => undefined);
+    if (file === undefined) return;
     const stored = JSON.parse(await (await file.getFile()).text());
     const writable = await file.createWritable();
     await writable.write(JSON.stringify({ ...stored, reader: tags.older }));
     await writable.close();
   }, { path: inAccount(`${await projectFolder(page, project)}/.localguard`), tags: { reader: READER, older: OLDER_READER }, record: RECORD });
 }
+
+/** Makes the text the older reader stored for `file` of the project named `project` unreadable, once `storeUnderOlderReader` moved it. `document`: its id. */
+export const damageOlderText = async (page: Page, project: string, document: string): Promise<void> =>
+  writeStored(page, `${await projectFolder(page, project)}/.localguard/${OLDER_READER}/text/${document}.json`, "damaged");
 
 /** Every file in the shared account's subfolder of the browser's private storage, by path inside it. */
 export async function storedFiles(page: Page): Promise<Map<string, Uint8Array>> {

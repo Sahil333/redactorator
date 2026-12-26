@@ -4,10 +4,11 @@
 // (docs/designs/pdf-leak-suite.md, parts 3 and 4).
 import type { PageText, RemovalKind } from "../../../model/document";
 import { readerErrorCodes, type ReaderErrorCode } from "../../../model/errors";
-import { isPageIndex, type PageIndex } from "../../../model/geometry";
+import type { PageIndex } from "../../../model/geometry";
 import type { Mark } from "../../../model/marks";
 import { everyDocument, type DocumentId, type ProjectDocument } from "../../../model/project";
 import { reanchor } from "../../../model/textAnchor";
+import { textsByPage } from "../../../model/pageText";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
 import { sha256 } from "../../hash";
@@ -44,12 +45,9 @@ interface UpdateHost {
   modelStage(): Promise<void> | undefined;
 }
 
-export const pagesOf = (texts: readonly PageText[]): ReadonlyMap<PageIndex, PageText> =>
-  new Map(texts.flatMap((text, index) => (isPageIndex(index) ? [[index, text] as const] : [])));
-
 /** A document's marks placed again on `texts`, and the ids of those that could not be; the same array when none moved. */
 function placed(marks: readonly Mark[], texts: readonly PageText[]): { readonly marks: readonly Mark[]; readonly lost: readonly number[] } {
-  const pages = pagesOf(texts);
+  const pages = textsByPage(texts);
   const lost: number[] = [];
   let moved = false;
   const again = marks.map((mark): Mark => {
