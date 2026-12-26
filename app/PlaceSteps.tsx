@@ -1,4 +1,5 @@
 // Stepping through places: which comes next, and the up and down arrows of the search bar and of new marks.
+
 /** The place a step of `by` from `at` goes to among `count`, round from either end; the first step goes to the first place, or back to the last. */
 export const stepFrom = (at: number | undefined, by: number, count: number) => (at === undefined ? (by > 0 ? 0 : count - 1) : (at + by + count) % count);
 

@@ -32,7 +32,7 @@ export const reachingEvery = ({ marks, visible }: Places): ReadonlySet<string> =
 /**
  * The item keys of the values a place joins unticked when it turns up later, in a run or at an
  * approval, so that nothing the user left visible is hidden again by itself (docs/designs/
- * phased-workbench.md, section 3, rule 9). In a row that reaches every place: no place of it is
+ * phased-workbench.md, section 3, rule 10). In a row that reaches every place: no place of it is
  * ticked; one it left visible is among `lost`; or its more places were unticked at Accept, which
  * says so by `reach: "here"` on each (`settle.ts`). A row that reaches only here decides nothing.
  */

@@ -1,9 +1,10 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { profilePacks, stages, type ModelRunRecord, type Profile, type RunRecord, type Stage } from "../../../model/detection";
+import { searchedPages } from "../../../model/edges";
 import type { DetectionErrorCode } from "../../../model/errors";
 import type { Hit } from "../../../model/findings";
-import { isPageIndex, type PageIndex } from "../../../model/geometry";
+import type { PageIndex } from "../../../model/geometry";
 import { modelKinds } from "../../../model/kinds";
 import { keyOf } from "../../../model/match";
 import { modelSpec, type KindId } from "../../../model/modelSpec";
@@ -17,7 +18,6 @@ import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import type { FindingsReview } from "./findings";
 import { storedReading, type ReadingSource } from "./readings";
-import { workerChars } from "../../../model/pageText";
 
 /**
  * What a run of Auto mode uses: the Session's gate, its project's stored page texts, how changes
@@ -63,8 +63,8 @@ const checkedAfter = new Set<DetectionErrorCode>(["model-missing", "model-damage
 async function storedPages(source: ReadingSource, document: ProjectDocument): Promise<Result<{ readonly texts: readonly PageText[]; readonly pages: Pages; readonly pictures: readonly (readonly Picture[])[] }>> {
   const read = await storedReading(source, document);
   if (read.ok) {
-    const pages = read.value.pages.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : []));
-    return { ok: true, value: { texts: read.value.pages, pages, pictures: read.value.pictures ?? [] } };
+    const { pages: texts, pictures = [] } = read.value;
+    return { ok: true, value: { texts, pages: searchedPages(texts), pictures } };
   }
   if (read.error.code === "busy-updating") source.unavailable();
   return read;

@@ -22,6 +22,7 @@ import {
   projectFolder,
   proposalGate,
   RECORD,
+  removeMark,
   saved,
   show,
   storedJson,
@@ -180,6 +181,27 @@ test("a hand mark over the found place leaves the row with its other places, whi
   await expect(rowBox(page, "Whitlock")).toBeChecked();
   await accept(page, 1);
   await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Dana Whitlock"), ...at(lease, "Whitlock")]);
+});
+
+test("a place unticked and then covered by a hand mark comes back unticked once the mark goes, whatever was ticked meanwhile", async ({ page }) => {
+  await runOn(page, [lease], { hits: willHits });
+  await runButton(page).click();
+  await listButton(page, "Will").click();
+  await inList(page, "Will").first().getByRole("checkbox").uncheck();
+  // A mark over the found place and the words before it, so its value is another.
+  const [will] = wordPlaces(lease, "Ask Will");
+  if (will === undefined) throw new Error("No Ask Will");
+  await markText(page, will.page, will.box, "Person");
+  await page.getByRole("tab", { name: /^Findings / }).click();
+  await expect(finding(page, "Will")).toContainText("· 1 place");
+  await moreBox(page, "Will", 9).uncheck();
+  await moreBox(page, "Will", 9).check();
+  await page.getByRole("tab", { name: /^Marks / }).click();
+  await removeMark(row(page, "Ask Will"), /^Remove mark Ask Will/);
+  await page.getByRole("tab", { name: /^Findings / }).click();
+  await expect(finding(page, "Will")).toContainText("1 of 2 places");
+  await accept(page, 1);
+  await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Will").slice(1), ...at(lease, "will")]);
 });
 
 test("a merge that takes in a value's found place leaves its other places a row; unticked, the merge settles as its parts", async ({ page }) => {

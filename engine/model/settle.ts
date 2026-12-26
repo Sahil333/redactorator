@@ -4,7 +4,7 @@
 import type { Stage } from "./detection";
 import type { PageText } from "./document";
 import { edgePagesOf } from "./edges";
-import { overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
+import { moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { itemKey, markedAgain, markKey, type Mark, type MarkSource, type TextTarget } from "./marks";
 import { placesFinder, type KeyPlaces } from "./match";
 import { searchChars, textsByPage } from "./pageText";
@@ -77,7 +77,7 @@ interface StagePlaces {
   readonly shown: readonly Unticked[];
 }
 
-/** Every place of `findings` by its tick; undefined when one can't be built from `pages`. An unticked one is as found, and a merged one is its parts (rule 5 of slice 4). */
+/** Every place of `findings` by its tick; undefined when one can't be built from `pages`. An unticked one is as found, and a merged one is its parts (docs/designs/phased-workbench.md, section 6). */
 function stagePlaces(pages: Texts, findings: readonly Finding[], source: MarkSource): StagePlaces | undefined {
   const hidden: Settling[] = [];
   const shown: Unticked[] = [];
@@ -100,10 +100,9 @@ function stagePlaces(pages: Texts, findings: readonly Finding[], source: MarkSou
       const [now] = isAsFound ? [] : at(span);
       for (const each of (parts.length === 0 ? [place] : parts).flatMap(at)) shown.push({ ...each, moreOff: false, ...(now && { now }) });
     }
-    const moreOff = finding.ticked && !finding.moreTicks.some(Boolean);
     for (const [index, place] of finding.more.entries()) {
       if (finding.moreTicks[index] === true) hidden.push(...at(place));
-      else shown.push(...at(place).map((each) => ({ ...each, moreOff })));
+      else shown.push(...at(place).map((each) => ({ ...each, moreOff: moreOff(finding) })));
     }
   }
   return whole ? { hidden, shown } : undefined;

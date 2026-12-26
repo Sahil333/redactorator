@@ -207,7 +207,7 @@ export const saveProject = (store: Store, { folder, project }: StoredProject, ta
 
 /** Each page's text a document's record at `source` holds; undefined when it is missing or damaged. */
 async function oldTexts(store: Store, folder: string, source: ProjectSource, document: ProjectDocument): Promise<readonly PageText[] | undefined> {
-  const file = await store.read(textFile(folder, source, document.id)).catch(() => undefined);
+  const file = await store.read(textFile(folder, source, document.id));
   const stored = file === undefined ? undefined : parseTexts(decoder.decode(file), document.pages);
   return stored === undefined || typeof stored === "string" ? undefined : stored.pages;
 }

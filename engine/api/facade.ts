@@ -247,7 +247,7 @@ export interface Session {
     setTicked(document: DocumentId, stage: Stage, key: string, ticked: boolean): Result<void>;
     /**
      * Ticks, or unticks, the finding's `places` and no other, as one undo step: each named as it
-     * stands, a found one as found or as its span, never by index; or "more", its more places
+     * stands, a found one as found, never by index; or "more", its more places
      * (docs/designs/phased-workbench.md, section 3).
      */
     setPlaces(document: DocumentId, stage: Stage, key: string, places: readonly FindingPlace[] | "more", ticked: boolean): Result<void>;

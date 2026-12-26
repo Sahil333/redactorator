@@ -338,8 +338,8 @@ records that the [slices](../slices/README.md) reduce.
     moves the range makes at that place (`edges.ts:movesAt`), read from the
     page characters the review keeps (`OpenFindings.pages`), to the finding's
     moves; where the row's more places are unticked, so are those of the text
-    it then reads. `setPlaces` lists what it unticks by where it stands, and for
-    "more" the places a mark covers now too (`moreAnywhere`). `modelRead` writes the model stage's hits file after each page and
+    it then reads. `setPlaces` lists what it unticks by where it stands, and with
+    the places a mark covers now too, which come back as they were left (`uncovered`). `modelRead` writes the model stage's hits file after each page and
     resolves its hits so far without what the pattern stage owns
     (`OpenFindings.owned`), opening its review, with no ending, once it has a
     hit the pattern stage does not own (`foundOwn`), or giving it the page's

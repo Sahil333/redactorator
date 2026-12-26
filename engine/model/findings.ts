@@ -157,5 +157,8 @@ export interface FindingChange {
   readonly more?: false;
 }
 
+/** Whether the user unticked "more places" of a finding that has a ticked place: a place that joins it later joins unticked too. */
+export const moreOff = ({ ticked, more, moreTicks }: Finding): boolean => ticked && more.length > 0 && !moreTicks.some(Boolean);
+
 /** Whether `a` and `b` share a character of one page. */
 export const overlaps = (a: FindingPlace, b: FindingPlace): boolean => a.page === b.page && a.start < b.end && b.start < a.end;
