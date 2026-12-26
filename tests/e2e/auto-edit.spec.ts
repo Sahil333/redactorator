@@ -201,7 +201,8 @@ test("a lengthened edge marks the wider text where it is present, and the value 
   await confirmFindings(page, "Accept 1 finding?");
 
   // The marks panel lists a value's marks as one row.
-  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}.*Bank account number \\(US\\) · 1 place`)]);
+  // The value as found stands inside the wider text too, so its row lists all 3 places.
+  await expect(marks(page)).toHaveText([new RegExp(`^No. ${account}.* · 2 places`), new RegExp(`^${account}.*Bank account number \\(US\\) · 3 places`)]);
 });
 
 test("a shortened edge, dragged with the pointer, applies at every place; a later run offers the whole value again, ticked", async ({ page }) => {
