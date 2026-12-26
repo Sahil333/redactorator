@@ -7,6 +7,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import {
   aJaneRoe,
+  approve,
   asTodaysBuild,
   currentStep,
   documentId,
@@ -31,7 +32,7 @@ import {
   READER,
   RECORD,
 } from "./app";
-import { checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
+import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { fakeDetection } from "./fakes";
 
 const earlierNotice = "This project was changed in an earlier version. Those changes aren't shown here.";
@@ -110,15 +111,14 @@ test("a rename from the home page takes the project over first, and leaves proje
   await expect(inExplorer(page, "letter-a.pdf")).toContainText("In review");
 });
 
-test("ticking or closing findings, with no other change, writes only format 4's files", async ({ page }) => {
+test("ticking findings, and approving with them open, writes only format 4's files", async ({ page }) => {
   const written = await todaysProject(page);
   await page.reload();
   await show(page, "letter-b.pdf");
   await findingRows(page).first().getByRole("checkbox").first().click();
   await saved(page);
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  const asking = page.getByRole("dialog");
-  if (await asking.isVisible()) await asking.getByRole("button", { name: /^Close/ }).click();
+  expect(await storedText(page, await oldPath(page))).toBe(written);
+  await approve(page, undefined);
   await saved(page);
   expect(await storedText(page, await oldPath(page))).toBe(written);
   await page.reload();

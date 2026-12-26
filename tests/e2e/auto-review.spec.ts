@@ -1,14 +1,18 @@
-// A findings review ends in marks: Confirm marks the ticked values and rejects the unticked ones,
-// which a later run offers again unticked, one undo takes the marks back, Close keeps nothing, and approving is a separate act
-// (docs/designs/auto-mode.md, slice R1). Every download is judged by the outside checker.
+// A findings review ends as its document is approved, or as Auto runs again: the ticked values become
+// marks and the unticked ones are listed as left visible, which no later run offers
+// (docs/designs/auto-mode.md, slice R1; docs/designs/phased-workbench.md, slice 5). Every download is
+// judged by the outside checker.
 import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   applyAndDownload,
+  approvalDialog,
   approve,
+  approveAndDownload,
   approveButton,
+  currentStep,
   firstProject,
   fixturePath,
   inExplorer,
@@ -30,7 +34,7 @@ import {
   approvalLands,
   newVersion,
 } from "./app";
-import { chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, throughSurface } from "./auto";
+import { chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, settle, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
@@ -49,7 +53,6 @@ const nearMiss = "4111 1111 1111 1112";
 // auto-pages.pdf's cards, on pages 1, 5 and 12 (tests/oracle/README.md).
 const pageCards = ["4666 6666 6666 6669", "4777 7777 7777 7778", "4888 8888 8888 8887"] as const;
 const [firstCard, middleCard, lastCard] = pageCards;
-const middleKey = "4777777777777778";
 // auto-shapes.pdf: two cards that touch on page 1, one across a line end there, and 300 on page 2.
 const touching = ["4222222222222220", "4555555555555550"] as const;
 const acrossLines = ["4333 3333", "3333 3339"] as const;
@@ -78,22 +81,12 @@ function luhnDigit(body: string): number {
   return (10 - (sum % 10)) % 10;
 }
 
-const confirmButton = (page: Page): Locator => findingsPanel(page).getByRole("button", { name: /^Accept$/ });
-
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByText(text, { exact: true }) });
 
 /** Runs Auto mode on the open document with no country or industry chosen, and waits for `rows` found values. */
 async function runAuto(page: Page, rows: number): Promise<void> {
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(rows);
-}
-
-/** Presses the confirm button and agrees to its dialog, which must be titled `title`. */
-async function confirmFindings(page: Page, title: string): Promise<void> {
-  await confirmButton(page).click();
-  const dialog = page.getByRole("dialog", { name: title });
-  await dialog.getByRole("button", { name: "Accept" }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
 }
 
 /** A stored document's field, from the project file the Session last saved. */
@@ -172,26 +165,18 @@ function acrossLineHit(scope: DetectionWorkerScope, acted: () => void) {
   });
 }
 
-test("confirm marks every place of each ticked value with its identifier, after a dialog that counts both; the unticked value is listed as left visible, and a later run does not offer it", async ({ page }) => {
+test("approving with the findings open hides every place of each ticked value with its identifier; the unticked value is listed as left visible, and a later run does not offer it", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 3);
 
   await rowOf(page, middleCard).getByRole("checkbox").uncheck();
-  await expect(confirmButton(page)).toHaveText("Accept");
-  await confirmButton(page).click();
-  const dialog = page.getByRole("dialog", { name: "Accept 2 findings?" });
-  await expect(dialog.locator("p")).toHaveText(["1 unticked value stays readable."]);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(findingRows(page)).toHaveCount(3);
-  await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();
-
-  await confirmFindings(page, "Accept 2 findings?");
-
-  await expect(marks(page)).toHaveText([firstCard, lastCard, middleCard].map((card) => new RegExp(`${card}.*Payment card · 1 place${card === middleCard ? ", left visible" : ""}`)));
   for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeEnabled();
+  await approve(page, /2 values hidden/);
+
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveText([firstCard, lastCard, middleCard].map((card) => new RegExp(`${card}.*Payment card · 1 place${card === middleCard ? ", left visible" : ""}`)));
   expect(await storedField(page, firstProject, "rejected")).toEqual([]);
   expect(await storedField(page, firstProject, "visible")).toHaveLength(1);
   const output = await applyAndDownload(page);
@@ -201,11 +186,12 @@ test("confirm marks every place of each ticked value with its identifier, after 
   await newVersion(page);
 
   await runButton(page).click();
-  await endEmptyReview(page, "Accept");
+  await expect(notifications(page)).toContainText(nothingNewText);
+  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(3);
 });
 
-test("a value a hand mark covers in part is offered, and confirming adds its own mark beside the hand mark", async ({ page }) => {
+test("a value a hand mark covers in part is offered, and approving adds its own mark beside the hand mark", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -214,13 +200,11 @@ test("a value a hand mark covers in part is offered, and confirming adds its own
 
   await runAuto(page, 1);
   expect(await findingOf(findingRows(page).first())).toEqual({ text: card, identifier: "payment-card", places: 1 });
-  await confirmFindings(page, "Accept 1 finding?");
-
-  await expect(marks(page)).toHaveCount(2);
   await judgedWithAndWithoutTypes(page, cardPdf, [{ check: "absent", values: [card] }, { check: "kept", values: [nearMiss] }, { check: "structure" }]);
+  await expect(marks(page)).toHaveCount(2);
 });
 
-test("two prepared hits that overlap are two rows, and confirming makes two overlapping marks that the writer removes, with and without types printed", async ({ page }) => {
+test("two prepared hits that overlap are two rows, and approving makes two overlapping marks that the writer removes, with and without types printed", async ({ page }) => {
   await fakeDetection(page, overlappingHits);
   await openApp(page);
   await openPdf(page, cardPdf);
@@ -228,18 +212,16 @@ test("two prepared hits that overlap are two rows, and confirming makes two over
   await runAuto(page, 2);
   for (const row of await findingRows(page).all()) await expect(row.getByRole("checkbox")).toBeChecked();
 
-  await confirmFindings(page, "Accept 2 findings?");
-
-  // Payment card is a general type, which comes before the identifiers.
-  await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card`), /Card number 4111 1111.*Bank account/]);
   await judgedWithAndWithoutTypes(page, cardPdf, [
     { check: "absent", values: ["Card number", card] },
     { check: "kept", values: [nearMiss, "Statement for June 2026"] },
     { check: "structure" },
   ]);
+  // Payment card is a general type, which comes before the identifiers.
+  await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card`), /Card number 4111 1111.*Bank account/]);
 });
 
-test("hits no regular expression made, with edges inside words, are listed under their types, accepted and removed", async ({ page }) => {
+test("hits no regular expression made, with edges inside words, are listed under their types, and removed once approved", async ({ page }) => {
   await fakeDetection(page, modelHits);
   await openApp(page);
   await openPdf(page, cardPdf);
@@ -256,10 +238,8 @@ test("hits no regular expression made, with edges inside words, are listed under
   await expect(rowOf(page, "ne 20")).toContainText("strong match");
   await expect(rowOf(page, "ement f")).not.toContainText("model");
 
-  await confirmFindings(page, "Accept 3 findings?");
-
-  await expect(marks(page)).toHaveCount(3);
   const output = await applyAndDownload(page);
+  await expect(marks(page)).toHaveCount(3);
   await judge(cardPdf, output, [
     { check: "absent", values: ["ement f", "ne 20", card] },
     { check: "kept", values: ["Stat", "or Ju", "26", nearMiss] },
@@ -267,7 +247,7 @@ test("hits no regular expression made, with edges inside words, are listed under
   ]);
 });
 
-test("a value kept visible is listed with its place unticked, and a run does not offer it again (docs/designs/phased-workbench.md, section 3)", async ({ page }) => {
+test("a value kept visible gets no row, and a run does not offer it (docs/designs/phased-workbench.md, section 9)", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
   await copyFile(cardPdf, copy);
   await openApp(page);
@@ -278,106 +258,82 @@ test("a value kept visible is listed with its place unticked, and a run does not
   await approve(page, asks());
   await show(page, "auto-card.pdf");
   await proposalGate(page).getByRole("button", { name: `Keep ${card} visible` }).click();
-  await expect(marks(page)).toHaveText([new RegExp(`${card}.*Payment card · 1 place, left visible`)]);
-  expect(await storedField(page, firstProject, "shown")).toEqual([]);
+  await expect(proposalGate(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(0);
+  expect(await storedField(page, firstProject, "shown")).toHaveLength(1);
 
-  await runAuto(page, 0);
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
-  expect(await storedField(page, firstProject, "visible")).toHaveLength(1);
-});
-
-test("one undo, after a dialog, removes every mark the confirm made, and the value left visible; redo and undo again ask again", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, pagesPdf);
-  await chooseProfile(page, []);
-  await runAuto(page, 3);
-  await rowOf(page, middleCard).getByRole("checkbox").uncheck();
-  await confirmFindings(page, "Accept 2 findings?");
-  await expect(marks(page)).toHaveCount(3);
-
-  const undo = page.getByRole("button", { name: "Undo" });
-  const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
-  await undo.click();
-  await expect(asking.locator("p")).toHaveText(["2 marks for 2 values. The findings do not come back."]);
-  await asking.getByRole("button", { name: "Cancel" }).click();
-  await expect(asking).toHaveCount(0);
-  await expect(marks(page)).toHaveCount(3);
-
-  await page.keyboard.press("ControlOrMeta+z");
-  await asking.getByRole("button", { name: "Remove marks" }).click();
+  await runButton(page).click();
+  await expect(notifications(page)).toContainText(nothingNewText);
+  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(0);
   expect(await storedField(page, firstProject, "visible")).toEqual([]);
-
-  await page.getByRole("button", { name: "Redo" }).click();
-  await expect(marks(page)).toHaveCount(3);
-  await undo.click();
-  await expect(asking).toBeVisible();
-  await asking.getByRole("button", { name: "Remove marks" }).click();
-  await expect(marks(page)).toHaveCount(0);
 });
 
-test("a value unticked at an Accept is offered ticked again once that Accept is undone", async ({ page }) => {
+// auto-pages.pdf's "Statement page 1" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
+const statement: PointBox = [72, 79.1, 126.7, 95.6];
+
+test("a run again turns the ticked values into marks and lists the unticked one as left visible; undo reaches none of it, and takes back only what comes after", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 3);
   await rowOf(page, middleCard).getByRole("checkbox").uncheck();
-  await confirmFindings(page, "Accept 2 findings?");
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeEnabled();
 
-  await page.getByRole("button", { name: "Undo" }).click();
-  await page.getByRole("dialog", { name: "Undo Auto's marks?" }).getByRole("button", { name: "Remove marks" }).click();
-  await expect(marks(page)).toHaveCount(0);
-  await runAuto(page, 3);
-  await expect(rowOf(page, middleCard).getByRole("checkbox")).toBeChecked();
+  await settle(page);
+  await expect(marks(page)).toHaveText([firstCard, lastCard, middleCard].map((card) => new RegExp(`${card}.*1 place${card === middleCard ? ", left visible" : ""}`)));
+  expect(await storedField(page, firstProject, "rejected")).toEqual([]);
+  expect(await storedField(page, firstProject, "visible")).toHaveLength(1);
+  await expect(undo).toBeDisabled();
+
+  await markText(page, 1, statement, "Redacted");
+  await expect(marks(page)).toHaveCount(4);
+  await undo.click();
+  await expect(marks(page)).toHaveCount(3);
+  await expect(undo).toBeDisabled();
 });
 
-test("while the undo dialog asks, the undo and redo keys do nothing behind it", async ({ page }) => {
-  // auto-pages.pdf's "Statement page 1" is at x 72, y 700, in 12 pt Helvetica: "Statement" ends at x 126.7.
-  const statement: PointBox = [72, 79.1, 126.7, 95.6];
+test("while the approval's dialog is open, the undo and redo keys do nothing behind it, and Cancel leaves the ticks and undo as they were", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 3);
-  await confirmFindings(page, "Accept 3 findings?");
-  await markText(page, 1, statement, "Redacted");
-  await expect(marks(page)).toHaveCount(4);
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(marks(page)).toHaveCount(3);
+  await rowOf(page, middleCard).getByRole("checkbox").uncheck();
+  await rowOf(page, lastCard).getByRole("checkbox").uncheck();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(rowOf(page, lastCard).getByRole("checkbox")).toBeChecked();
 
+  await approveButton(page).click();
+  await expect(approvalDialog(page)).toContainText("2 values hidden");
   await page.keyboard.press("ControlOrMeta+z");
-  const asking = page.getByRole("dialog", { name: "Undo Auto's marks?" });
-  await expect(asking.locator("p")).toHaveText(["3 marks for 3 values. The findings do not come back."]);
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await asking.getByRole("button", { name: "Remove marks" }).click();
+  await approvalDialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(approvalDialog(page)).toHaveCount(0);
 
   await expect(marks(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Redo" }).click();
-  await expect(marks(page)).toHaveCount(3);
+  await expect(rowOf(page, middleCard).getByRole("checkbox")).not.toBeChecked();
+  await expect(rowOf(page, lastCard).getByRole("checkbox")).toBeChecked();
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expect(rowOf(page, lastCard).getByRole("checkbox")).not.toBeChecked();
 });
 
-test("approving with the findings panel open is refused: Approve is disabled and says why until the findings are accepted", async ({ page }) => {
+test("Approve is on with the findings open, says nothing of them, and takes them with it", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runAuto(page, 1);
-  const why = "Accept or close this document's findings before you approve.";
-
-  await expect(approveButton(page)).toBeDisabled();
-  await expect(approveButton(page)).toHaveAccessibleDescription(why);
-  await expect(approveButton(page)).toHaveAttribute("title", why);
-  await expect(notifications(page)).not.toContainText(why);
-
-  await confirmFindings(page, "Accept 1 finding?");
 
   await expect(approveButton(page)).toBeEnabled();
   await expect(approveButton(page)).toHaveAccessibleDescription("");
   await expect(approveButton(page)).not.toHaveAttribute("title");
-  await approve(page, undefined);
+  await approve(page, /1 value hidden/);
   await expect(inExplorer(page, "auto-card.pdf")).toContainText("Approved");
+  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(1);
 });
 
-test("Hide of a value approved in another document that marks the only found value leaves an empty findings review, also after a reload, which Accept or Close ends without asking", async ({ page }) => {
+test("Hide of a value approved in another document that marks the only found value, unticked here, takes the Findings tab away, also after a reload", async ({ page }) => {
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "card-copy.pdf");
   await copyFile(cardPdf, copy);
   await openApp(page);
@@ -387,7 +343,8 @@ test("Hide of a value approved in another document that marks the only found val
   await markText(page, 1, wholeCard, "Payment card");
   await show(page, "auto-card.pdf");
   await runAuto(page, 1);
-  await expect(inExplorer(page, "auto-card.pdf")).toContainText("Findings to review");
+  // Ticked, it would answer the gate by itself.
+  await findingRows(page).first().getByRole("checkbox").uncheck();
 
   await show(page, "card-copy.pdf");
   await approveButton(page).click();
@@ -396,32 +353,23 @@ test("Hide of a value approved in another document that marks the only found val
   await show(page, "auto-card.pdf");
   await tab(page, "Marks").click();
   await hideAll(page);
-  await tab(page, "Findings").click();
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
-  await expect(findingsPanel(page)).toContainText("0 findings");
-  await expect(findingRows(page)).toHaveCount(0);
-  await expect(inExplorer(page, "auto-card.pdf")).not.toContainText("Findings to review");
-  await expect(approveButton(page)).toBeDisabled();
-
-  await saved(page);
-  await page.reload();
-  await show(page, "auto-card.pdf");
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
-  await expect(inExplorer(page, "auto-card.pdf")).not.toContainText("Findings to review");
-  await endEmptyReview(page, "Accept");
-  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" })).toBeFocused();
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "Findings and marks" })).toHaveCount(0);
   await expect(marks(page)).toHaveText([new RegExp(card)]);
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+  await expect(approveButton(page)).toBeEnabled();
 
-  // Everything the next run finds is marked too.
-  await runButton(page).click();
-  await endEmptyReview(page, "Close");
-  await expect(marks(page)).toHaveText([new RegExp(card)]);
   await saved(page);
   await page.reload();
   await show(page, "auto-card.pdf");
   await expect(marks(page)).toHaveText([new RegExp(card)]);
   await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
+
+  // Everything the next run finds is marked too.
+  await runButton(page).click();
+  await expect(notifications(page)).toContainText(nothingNewText);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveText([new RegExp(card)]);
   await approve(page, undefined);
 });
 
@@ -440,6 +388,8 @@ test("a finding widened to a full name stays when Hide of a value approved in an
   await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toBeFocused();
   for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
   await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
+  // Ticked, it hides the short value too, so the gate would not ask.
+  await findingRows(page).first().getByRole("checkbox").uncheck();
 
   await show(page, "names-copy.pdf");
   await approve(page, asks());
@@ -448,9 +398,9 @@ test("a finding widened to a full name stays when Hide of a value approved in an
   await hideAll(page);
   await tab(page, "Findings").click();
   expect(await findingOf(findingRows(page).first())).toEqual({ text: "Rizvi", identifier: "person", places: 3 });
-  await confirmFindings(page, "Accept 1 finding?");
-  await expect(marks(page)).toHaveText([/^Rizvi.* · 3 places/, /^Hasan Rizvi.* · 3 places/]);
+  await findingRows(page).first().getByRole("checkbox").check();
   await approve(page, asks());
+  await expect(marks(page)).toHaveText([/^Rizvi.* · 3 places/, /^Hasan Rizvi.* · 3 places/]);
   await judge(namesPdf, await applyAndDownload(page), [
     { check: "absent", values: ["Rizvi", "Hasan"] },
     { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called Priya Natarajan and"] },
@@ -495,7 +445,6 @@ test("a marked place whose value is widened comes back into the finding, and foc
   for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
   await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
 
-  await confirmFindings(page, "Accept 1 finding?");
   await release();
   await judge(namesPdf, await applyAndDownload(page), [{ check: "absent", values: ["Rizvi", "Hasan"] }, { check: "structure" }]);
 });
@@ -526,60 +475,32 @@ test("a finding selected at its last place, which leaves it again, is selected a
   await release();
 });
 
-test("Close, after a dialog, ends the findings review and keeps nothing: a later run offers the value again, ticked", async ({ page }) => {
+test("approving with nothing ticked hides nothing and lists the value as left visible, and a later run does not offer it", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runAuto(page, 1);
   await findingRows(page).first().getByRole("checkbox").uncheck();
-  await expect(confirmButton(page)).toHaveText("Accept");
-
-  await findingsPanel(page).getByRole("button", { name: "Close" }).click();
-  const dialog = page.getByRole("dialog", { name: "Close without accepting?" });
-  await expect(dialog).toContainText("1 finding stays in the file. Your unticks and edits will not be kept. Marks you made by hand are kept.");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(findingRows(page)).toHaveCount(1);
-  await findingsPanel(page).getByRole("button", { name: "Close" }).click();
-  await dialog.getByRole("button", { name: "Close" }).click();
-
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(marks(page)).toHaveCount(0);
-  for (const tool of await page.getByRole("group", { name: "Tool" }).getByRole("button").all()) await expect(tool).toBeEnabled();
-  expect(await storedField(page, firstProject, "rejected")).toEqual([]);
-  await runAuto(page, 1);
-  await expect(findingRows(page).first().getByRole("checkbox")).toBeChecked();
-});
-
-test("a confirm with nothing ticked marks nothing and lists the value as left visible; its undo, after a dialog, takes that back", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, cardPdf);
-  await chooseProfile(page, []);
-  await runAuto(page, 1);
-  await findingRows(page).first().getByRole("checkbox").uncheck();
-
-  await confirmButton(page).click();
-  const dialog = page.getByRole("dialog", { name: "Accept with nothing ticked?" });
-  await expect(dialog.locator("p")).toHaveText(["1 unticked value stays readable."]);
-  await dialog.getByRole("button", { name: "Accept" }).click();
+  await approve(page, /Nothing is hidden\./);
 
   await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveText([/1 place, left visible/]);
-  // The run started a first draft (docs/designs/phased-workbench.md, section 2), which stays.
-  await expect(inExplorer(page, "auto-card.pdf")).toContainText("In review");
   expect(await storedField(page, firstProject, "rejected")).toEqual([]);
-  await page.getByRole("button", { name: "Undo" }).click();
-  await page.getByRole("dialog", { name: "Undo Accept?" }).getByRole("button", { name: "Undo" }).click();
-  await expect(marks(page)).toHaveCount(0);
+  await judge(cardPdf, await approveAndDownload(page), [{ check: "kept", values: [card, nearMiss] }, { check: "structure" }]);
+
+  await newVersion(page);
+  await runButton(page).click();
+  await expect(notifications(page)).toContainText(nothingNewText);
+  await expect(marks(page)).toHaveText([/1 place, left visible/]);
 });
 
-test("one checkbox ticks or unticks every finding, and shows a dash when some are ticked; Accept keeps its word and its size", async ({ page }) => {
+test("one checkbox ticks or unticks every finding, and shows a dash when some are ticked", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 3);
   const all = findingsPanel(page).getByRole("checkbox", { name: "All findings" });
   const ticks = findingRows(page).getByRole("checkbox");
-  const size = await confirmButton(page).boundingBox();
   await expect(all).toBeChecked();
 
   await rowOf(page, middleCard).getByRole("checkbox").uncheck();
@@ -590,15 +511,10 @@ test("one checkbox ticks or unticks every finding, and shows a dash when some ar
   await all.click();
   for (const tick of await ticks.all()) await expect(tick).not.toBeChecked();
   expect(await all.evaluate((box) => box instanceof HTMLInputElement && box.indeterminate)).toBe(false);
-  await expect(confirmButton(page)).toHaveText("Accept");
-  expect(await confirmButton(page).boundingBox()).toEqual(size);
-
-  await confirmButton(page).click();
-  const dialog = page.getByRole("dialog", { name: "Accept with nothing ticked?" });
-  await expect(dialog.locator("p")).toHaveText(["3 unticked values stay readable."]);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(currentStep(page)).toContainText("0 values");
   await all.click();
-  await confirmFindings(page, "Accept 3 findings?");
+  await expect(currentStep(page)).toContainText("3 values");
+  await approve(page, /3 values hidden/);
   await expect(marks(page)).toHaveCount(3);
 });
 
@@ -607,7 +523,6 @@ test("a card number after a character stored as two units and a ligature is remo
   await openPdf(page, offsetPdf);
   await chooseProfile(page, []);
   await runAuto(page, 1);
-  await confirmFindings(page, "Accept 1 finding?");
 
   const output = await applyAndDownload(page);
   await judge(offsetPdf, output, [{ check: "absent", values: ["4000 0000 0000 0002"] }, { check: "kept", values: ["in full"] }, { check: "structure" }]);
@@ -618,7 +533,6 @@ test("cards that touch and 300 cards on one page are all removed, with and witho
   await openPdf(page, shapesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 302);
-  await confirmFindings(page, "Accept 302 findings?");
 
   await judgedWithAndWithoutTypes(page, shapesPdf, [
     { check: "absent", values: [...touching, ...hundreds] },
@@ -633,28 +547,20 @@ test("a found value that runs across a line end is removed on both lines", async
   await openPdf(page, shapesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 1);
-  await confirmFindings(page, "Accept 1 finding?");
-
-  await expect(marks(page)).toHaveText([/4333 3333 3333 3339.*Payment card/]);
   await judgedWithAndWithoutTypes(page, shapesPdf, [{ check: "absent", values: [...acrossLines] }, { check: "kept", values: ["Paid with card", "on 3 May"] }, { check: "structure" }]);
+  await expect(marks(page)).toHaveText([/4333 3333 3333 3339.*Payment card/]);
 });
 
-test("once Confirm or Close takes the findings panel away, focus is on the marks panel's heading", async ({ page }) => {
-  const marksHeading = page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" });
+test("once an approval takes the findings panel away, focus is on the marks panel's heading", async ({ page }) => {
   await openApp(page);
   await openPdf(page, pagesPdf);
   await chooseProfile(page, []);
   await runAuto(page, 3);
-  await confirmButton(page).focus();
+  await approveButton(page).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Accept 3 findings?" }).getByRole("button", { name: "Accept" }).press("Enter");
-  await expect(marksHeading).toBeFocused();
-
-  await page.getByRole("button", { name: "Undo" }).click();
-  await page.getByRole("dialog", { name: "Undo Auto's marks?" }).getByRole("button", { name: "Remove marks" }).click();
-  await runAuto(page, 3);
-  await findingsPanel(page).getByRole("button", { name: "Close" }).focus();
-  await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).press("Enter");
-  await expect(marksHeading).toBeFocused();
+  const agree = approvalDialog(page).getByRole("button", { name: "Approve" });
+  await expect(agree).not.toHaveAttribute("aria-disabled", "true");
+  await agree.press("Enter");
+  await expect(currentStep(page)).toContainText("Approved");
+  await expect(page.getByRole("complementary", { name: "Marks" }).getByRole("heading", { name: "Marks" })).toBeFocused();
 });

@@ -27,8 +27,8 @@ export class TourStopped extends Error {}
 export interface Hands {
   /** Makes the demo project of the demo letter and opens it. */
   readonly makeDemo: () => Promise<void>;
-  /** The open demo project's Session and its letter, once it is open and its letter joined. */
-  readonly demo: () => { readonly session: Session; readonly letter: DocumentId } | undefined;
+  /** The open demo project's Session, its letter, and whether Auto runs on it now, once it is open and its letter joined. */
+  readonly demo: () => { readonly session: Session; readonly letter: DocumentId; readonly running: boolean } | undefined;
   /** Waits `ms`, or less once Next is pressed. Throws once the tour has ended. */
   readonly wait: (ms: number) => Promise<void>;
   /** What `find` gives, once it gives something; the tour stops when it gives nothing for long. */
@@ -226,10 +226,7 @@ export const tourSteps: readonly TourStep[] = [
       // The demo looks for patterns alone, whatever the settings say, and never asks about the model.
       const ran = await demo.session.detection.run(demo.letter, undefined, { patternsOnly: true });
       if (!ran.ok) throw new TourStopped();
-      await hands.until(() => {
-        const accept = target("accept");
-        return accept instanceof HTMLButtonElement && !accept.disabled ? accept : undefined;
-      });
+      await hands.until(() => (hands.demo()?.running === false ? row(firmEmail) : undefined));
     },
   },
   {
@@ -256,20 +253,6 @@ export const tourSteps: readonly TourStep[] = [
       const to = await hands.until(() => middleOf(onLetter(extensionEnd)));
       await drag(hands, end, from, to);
       await hands.until(() => (end.getAttribute("aria-valuetext")?.endsWith(extension) === true ? true : undefined));
-    },
-  },
-  {
-    text: "Accept turns the ticked findings into marks.",
-    // Once Accept has gone, the marks it made are lit, and the text stays beside where it was.
-    lit: () => rectOf(target("accept")) ?? rectOf(target("marks")),
-    beside: lit("accept"),
-    side: "above",
-    act: async (hands) => {
-      await clickOn(hands, () => target("accept"));
-      hands.raise();
-      await hands.wait(600);
-      await clickOn(hands, () => inDialog("Accept"));
-      await hands.until(() => (target("accept") === undefined ? true : undefined));
     },
   },
   {

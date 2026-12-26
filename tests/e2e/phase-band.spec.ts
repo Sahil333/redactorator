@@ -6,6 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import {
   aJaneRoe,
+  approvalDialog,
   approve,
   approveButton,
   asks,
@@ -69,14 +70,37 @@ test("a document not started, then its first run, says so on Auto; the steps are
   await expect(announced(page)).toHaveText("letter-b.pdf: In review, Nothing listed.");
 });
 
-test("findings open say how many wait to be accepted or closed", async ({ page }) => {
+test("findings open are no reason to wait: the band counts the values that will be hidden, in marks and ticked findings together, and the document list says nothing of them", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
   await openApp(page);
   await openPdf(page, letterB);
   await chooseProfile(page, []);
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(1);
-  await expect(currentStep(page)).toContainText("1 finding to accept or close");
+  await expect(currentStep(page)).toContainText("1 value");
+  await markText(page, 1, bStatement, "Company");
+  await expect(currentStep(page)).toContainText("2 values");
+  await expect(approveButton(page)).toBeEnabled();
+  await expect(inExplorer(page, "letter-b.pdf")).toHaveText(/In review$/);
+  await findingRows(page).getByRole("checkbox").first().uncheck();
+  await expect(currentStep(page)).toContainText("1 value");
+  await approveButton(page).click();
+  await expect(approvalDialog(page)).toContainText("1 value hidden");
+});
+
+test("a run saves the draft it starts and what it did: after a reload Auto is still done, also once a mark is made by hand", async ({ page }) => {
+  await fakeDetection(page, preparedHits, []);
+  await openApp(page);
+  await openPdf(page, letterB);
+  await chooseProfile(page, []);
+  await runButton(page).click();
+  await expect(currentStep(page)).toContainText("In review");
+  await saved(page);
+  await page.reload();
+  await expect(currentStep(page)).toContainText("In review");
+  await markText(page, 1, bStatement, "Company");
+  await expect(currentStep(page)).toContainText("1 value");
+  await expect(steps(page).first()).toContainText("Auto, done");
 });
 
 test("values to answer, a failed check, and a lost place hold In review, with Approve off and its reason", async ({ page }) => {

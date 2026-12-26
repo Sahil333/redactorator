@@ -29,7 +29,7 @@ const changesRecord = new Set<SessionChange["type"]>([
   "versionFileKept",
   "documentsAdded",
   "reanchored",
-  "findingsApplied",
+  "findingsSettled",
   "profileSet",
   "projectRenamed",
   "documentJoined",
@@ -49,9 +49,6 @@ const operationAfter: Partial<Record<SessionChange["type"], SessionState["operat
   applyFailed: "idle",
   updateStarted: "updating",
   updateFinished: "idle",
-  findingsApplying: "marking",
-  findingsApplied: "idle",
-  findingsNotApplied: "idle",
   joinStarted: "joining",
   versionWriting: "applying",
 };

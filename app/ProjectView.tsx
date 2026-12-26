@@ -18,7 +18,7 @@ import { notAddedMessages } from "./NotAdded";
 import { everyDocument, joined, phaseOf, type DocumentId, type OcrSetting, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
-import type { DocumentDetection, DocumentHandle, EngineState, SessionState } from "../engine/api/state";
+import type { DocumentHandle, EngineState, SessionState, UndoStep } from "../engine/api/state";
 import type { Appearance, Mode } from "../engine/model/document";
 import type { ModelControls } from "./AutoControls";
 import type { AutoSettings } from "./SettingsPanel";
@@ -39,15 +39,14 @@ import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } f
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { earlierStepsText, errorText, lockText, marksOnOriginal, reviewWaits, type Lock } from "./errors";
+import { earlierStepsText, errorText, lockText, marksOnOriginal, type Lock } from "./errors";
 import { useDownloadRules } from "./DownloadWarning";
 import { focusGate } from "./ProposalGate";
 import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
-import { namedStepOf, showStepped, steppedText, stepText, type NamedStep } from "./undoSteps";
+import { showStepped, steppedText, stepText } from "./undoSteps";
 import { useMessages } from "./useMessages";
-import { useNotAccepted } from "./useNotAccepted";
 import { useSelected } from "./useSelected";
 import { useFileWarnings, useWarnings } from "./useWarnings";
 import type { FileWarnings } from "../engine/model/check";
@@ -55,7 +54,6 @@ import { useTabs, type Tab } from "./useTabs";
 import { StandInsTab } from "./StandInsTab";
 import { isRemoval } from "../engine/model/stretches";
 import type { StandInsShown } from "./PageList";
-import { UndoFindingsDialog } from "./UndoFindingsDialog";
 import { usePanelTab, type PanelTabs } from "./usePanelTab";
 import { useSaid } from "./useSaid";
 import { useUndoKeys } from "./useUndoKeys";
@@ -157,28 +155,22 @@ const approvedText = (file: string) => `${file} is approved.`;
 
 const documentOf = (project: Project, id: DocumentId | undefined) => joined(project).find((document) => document.id === id);
 
-/** An undo that would remove the marks a run's Accept made, waiting for its dialog. */
-type FindingsUndo = Extract<DocumentDetection["nextUndo"], { kind: "findings" }> & { readonly document: DocumentId };
-
 /**
  * Undo and redo on the tab's record, which need no document open, or on its open findings review.
- * `held`: a mark waits for its type, or the cleaned pages show. An undo of a confirmed findings
- * review asks first, through `onAsk`; any other step, once undone or redone, is passed to
- * `onStepped`.
+ * `held`: a mark waits for its type, or the cleaned pages show. A step, once undone or redone, is
+ * passed to `onStepped`.
  */
 function historyOf(
   session: Session,
   { can, detection }: Pick<SessionState, "can" | "detection">,
   active: DocumentId,
   held: boolean,
-  { onAsk, onStepped }: { readonly onAsk: (undo: FindingsUndo) => void; readonly onStepped: (step: NamedStep, direction: "undo" | "redo") => void },
+  onStepped: (step: UndoStep, direction: "undo" | "redo") => void,
 ): History {
-  const { nextUndo: next, nextRedo, earlierSteps = false } = detection.get(active) ?? {};
-  const undoing = namedStepOf(next);
-  const redoing = namedStepOf(nextRedo);
+  const { nextUndo: undoing, nextRedo: redoing, earlierSteps = false } = detection.get(active) ?? {};
   const canUndo = !held && can.undo.has(active);
   const canRedo = !held && can.redo.has(active);
-  const stepped = (direction: "undo" | "redo", step: NamedStep | undefined) => {
+  const stepped = (direction: "undo" | "redo", step: UndoStep | undefined) => {
     if (session.history[direction](active).ok && step !== undefined) onStepped(step, direction);
   };
   return {
@@ -186,33 +178,15 @@ function historyOf(
     canRedo,
     ...(canUndo && undoing !== undefined && { undoStep: stepText(undoing) }),
     ...(canRedo && redoing !== undefined && { redoStep: stepText(redoing) }),
-    ...(next === undefined && earlierSteps && { undoWaits: earlierStepsText }),
-    onUndo: () => (next?.kind === "findings" ? onAsk({ ...next, document: active }) : stepped("undo", undoing)),
+    ...(undoing === undefined && earlierSteps && { undoWaits: earlierStepsText }),
+    onUndo: () => stepped("undo", undoing),
     onRedo: () => stepped("redo", redoing),
   };
 }
 
-/** The undo of a confirmed findings review, which asks first, and its dialog while it does; the undo keys wait while it is open (`useUndoKeys`). */
-function useFindingsUndo(session: Session) {
-  const [undoing, setUndoing] = useState<FindingsUndo | undefined>(undefined);
-  const dialog = undoing && (
-    <UndoFindingsDialog
-      values={undoing.values}
-      marks={undoing.marks}
-      onUndo={() => {
-        setUndoing(undefined);
-        session.history.undo(undoing.document);
-      }}
-      onCancel={() => setUndoing(undefined)}
-    />
-  );
-  return { ask: setUndoing, dialog };
-}
-
 /**
- * Undo and redo of the open document, from the top bar and the keys, and the dialog an undo of a
- * confirmed findings review asks with. `say` tells a screen reader of each other step, whose row or
- * mark `shows` then selects.
+ * Undo and redo of the open document, from the top bar and the keys. `say` tells a screen reader of
+ * each step, whose row or mark `shows` then selects.
  */
 function useHistory(
   session: Session,
@@ -221,14 +195,13 @@ function useHistory(
   held: boolean,
   { say, ...shows }: Parameters<typeof showStepped>[2] & { readonly say: (text: string) => void },
 ) {
-  const findingsUndo = useFindingsUndo(session);
-  const onStepped = (step: NamedStep, direction: "undo" | "redo") => {
+  const onStepped = (step: UndoStep, direction: "undo" | "redo") => {
     say(steppedText(step, direction));
     showStepped(step, direction, shows);
   };
-  const history = active && historyOf(session, state, active, held, { onAsk: findingsUndo.ask, onStepped });
+  const history = active && historyOf(session, state, active, held, onStepped);
   useUndoKeys(history);
-  return { history, dialog: findingsUndo.dialog };
+  return history;
 }
 
 /** Labelling mode's export of the open document's ground truth: its dialog, while it is open, and what opens it. */
@@ -353,7 +326,7 @@ function useEditing(
   const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
-  const { history, dialog: undo } = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { say, review: findings.review, select: marking.select, showSelected: panelTabs.showSelected });
+  const history = useHistory(session, { can, detection }, active, waiting || cleaned.shown || away, { say, review: findings.review, select: marking.select, showSelected: panelTabs.showSelected });
   const find = useFindBar(active, { away, shown: shown !== undefined });
   const proposing = useProposals(session, opened, active, { panelTabs, cleaned, refuse });
   const { downloading } = proposing;
@@ -368,7 +341,6 @@ function useEditing(
     tool,
     cleaned,
     labels: labels.dialog,
-    undo,
     warning: proposing.warnings,
     band,
     said,
@@ -409,7 +381,7 @@ function bandOf(
     approve: { off, ...(why !== undefined && { why }), onApprove: proposing.onApprove },
     download: { ...downloading, making },
     versionDownload: proposing.versionDownload,
-    discardWhy: lock?.kind === "running" ? reviewWaits : undefined,
+    discardWhy: lockText("discard", lock),
   };
 }
 
@@ -542,8 +514,8 @@ function useProjectMessages(
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
     readonly findings: Findings;
-    /** Whether the cleaned pages are in front, whether a Download runs, and why the last saved nothing. */
-    readonly cleaned: { readonly shown: boolean; readonly saving: boolean; readonly saveProblem: SaveProblem | undefined; readonly versionWarnings: FileWarnings | undefined };
+    /** Why the last Download saved nothing, and what the check found in the version's file shown. */
+    readonly cleaned: { readonly saveProblem: SaveProblem | undefined; readonly versionWarnings: FileWarnings | undefined };
     readonly unreadableRefusals: number;
     readonly restore: Parameters<typeof useMessages>[0]["restore"];
     readonly closeTab: (tab: Tab) => void;
@@ -555,7 +527,6 @@ function useProjectMessages(
   const { output } = opened;
   const warnings = useWarnings(opened.warnings, activeDocument?.id);
   const versionWarnings = useFileWarnings(cleaned.versionWarnings);
-  const notAccepted = useNotAccepted(findings.review?.findings.length ?? 0, { ...cleaned, output: output?.document === activeDocument?.id ? output : undefined });
   const modelReady = useModelReady(model.state);
   const messages = useMessages({
     findings,
@@ -565,8 +536,7 @@ function useProjectMessages(
     mode: opened.mode,
     // The line that every check passed is not said of a file the check found anything in: the output's own document's.
     // The engine's output is always a preview: an approved document shows its version's kept file.
-    checked: output && !opened.warnings.has(output.document) ? { output, from: checkedFrom(opened, activeDocument) } : undefined,
-    notAccepted,
+    checked: output && !opened.warnings.has(output.document) ? { output, from: checkedFrom(opened) } : undefined,
     missing,
     saveProblem: cleaned.saveProblem,
     saveFailed: opened.save === "failed",
@@ -598,8 +568,7 @@ function useProjectMessages(
 }
 
 /** What the open document's checked file was written from, for the line after the check. */
-function checkedFrom({ mode, writtenStandIns = [] }: SessionState, document: ProjectDocument | undefined): Checked {
-  const marks = document?.marks ?? [];
+function checkedFrom({ mode, writtenMarks: marks = [], writtenStandIns = [] }: SessionState): Checked {
   return mode === "redact" ? { mode, marks: marks.length } : { mode, replaced: writtenStandIns.length, boxes: marks.filter(isRemoval).length };
 }
 
@@ -695,9 +664,6 @@ function useDiscard(session: Session, document: ProjectDocument | undefined, ref
   return { ask: () => setAsking(true), dialog };
 }
 
-/** What the messages know of the cleaned pages: shown only while the document's tab is in front. */
-const cleanedInFront = ({ shown, saving, saveProblem, versionWarnings }: ReturnType<typeof useCleanedView>, away: boolean) => ({ shown: shown && !away, saving, saveProblem, versionWarnings });
-
 /** The line that a document was approved, said once its approval lands. */
 function useApprovedNotice(documents: readonly ProjectDocument[]) {
   const [approved, setApproved] = useState<{ readonly text: string } | undefined>(undefined);
@@ -718,7 +684,7 @@ function DocumentBand({
   onDiscard,
 }: {
   readonly document: ProjectDocument | undefined;
-  readonly opened: Pick<SessionState, "detection" | "proposals" | "documentStatus" | "standIns">;
+  readonly opened: Pick<SessionState, "detection" | "proposals" | "toApprove" | "standIns">;
   readonly band: Band | undefined;
   /** Its pages show, so its buttons do. */
   readonly shown: boolean;
@@ -736,10 +702,10 @@ function DocumentBand({
 }
 
 /** What the band knows of the document beyond its record. */
-const bandFacts = ({ detection, proposals, documentStatus }: Pick<SessionState, "detection" | "proposals" | "documentStatus">, id: DocumentId): BandFacts => ({
+const bandFacts = ({ detection, proposals, toApprove }: Pick<SessionState, "detection" | "proposals" | "toApprove">, id: DocumentId): BandFacts => ({
   detection: detection.get(id),
   proposals: proposals.get(id),
-  lost: documentStatus.get(id)?.lost.length ?? 0,
+  toApprove: toApprove.get(id) ?? { values: 0, lost: 0 },
 });
 
 /** The top bar's versions menu of `document`, once it has a version: New version in Approved, and each version's download, the latest asking first as the band's Download does. */
@@ -776,7 +742,7 @@ export function ProjectView(props: ProjectViewProps) {
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
   const { approved, onApproved } = useApprovedNotice(documents);
-  const { findings, marking, history, editing, panelTabs, tool, cleaned, labels, undo, warning, said, images, autoOff, find, locked, band } = useEditing(
+  const { findings, marking, history, editing, panelTabs, tool, cleaned, labels, warning, said, images, autoOff, find, locked, band } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents, refuse: failure.failed },
     settings,
@@ -791,7 +757,7 @@ export function ProjectView(props: ProjectViewProps) {
     missing,
     activeDocument,
     findings,
-    cleaned: cleanedInFront(cleaned, away),
+    cleaned,
     unreadableRefusals: cleaned.unreadable,
     restore: { notice: restoring.notice, problem: restoring.problem },
     closeTab: tabs.close,
@@ -833,7 +799,6 @@ export function ProjectView(props: ProjectViewProps) {
       </p>
       {restoreView.dialog}
       {labels}
-      {undo}
       {removal.dialog}
       {discarding.dialog}
       {warning}

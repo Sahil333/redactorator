@@ -1,13 +1,16 @@
 // A findings review is stored in the reader folder: it survives a reload and a duplicate, a later
-// run offers nothing already marked and a rejected value unticked, a reader change or a text
-// change drops it with a notice, and a file this build can't read is left alone
-// (docs/designs/auto-mode.md, slice R2).
+// run offers nothing already marked or left visible, and a rejected value unticked, a reader change or
+// a text change drops it with a notice, and a file this build can't read is said to be dropped and
+// left alone (docs/designs/auto-mode.md, slice R2; docs/designs/phased-workbench.md, slice 5).
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
+  approve,
+  approveButton,
   documentId,
   firstProject,
   fixturePath,
   marks,
+  newVersion,
   notifications,
   openApp,
   openPdf,
@@ -22,7 +25,7 @@ import {
   writeStored,
   READER,
 } from "./app";
-import { accept, chooseProfile, endEmptyReview, findingRows, findingsPanel, runButton } from "./auto";
+import { chooseProfile, nothingNewText, findingRows, findingsPanel, runButton, settle } from "./auto";
 import { test } from "./coverage";
 import { failWrites, holdWrites } from "./fakes";
 
@@ -36,6 +39,7 @@ const middleKey = "4777777777777778";
 
 const readerChanged =
   "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
+const unreadable = "The findings of this document were dropped, because they can't be read. Run Auto mode to find them again.";
 const textChanged = "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.";
 
 type FindingsFile = "hits" | "state" | "run";
@@ -118,16 +122,9 @@ test("a reload brings back the same findings and unticks, and runs nothing; the 
   expect(await storedRun(page, firstProject, document)).toEqual(run);
 });
 
-test("after a confirm and a reload, a later run offers neither the marked values nor the one left visible; the run record stays and holds no value", async ({ page }) => {
+test("after an approval and a reload, a later run offers neither the marked values nor the one left visible; the run record holds no value, and no findings file is left", async ({ page }) => {
   await reviewWithOneUntick(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
-  await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
-  await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
-  await expect(marks(page)).toHaveCount(3);
-  await saved(page);
-  expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeUndefined();
-  expect(await storedText(page, await findingsFile(page, firstProject, document, "state"))).toBeUndefined();
-
   const record = await storedText(page, await findingsFile(page, firstProject, document, "run"));
   expect(JSON.parse(record ?? "null")).toMatchObject({ format: "redactorator-run", version: 1, ended: "finished", pages: 12, notSearched: [], errors: 0 });
   for (const card of pageCards) {
@@ -136,29 +133,35 @@ test("after a confirm and a reload, a later run offers neither the marked values
   }
   expect(record).not.toContain("Statement");
 
+  await approve(page, /2 values hidden/);
+  await expect(marks(page)).toHaveCount(3);
+  await saved(page);
+  for (const file of ["hits", "state", "run"] as const) expect(await storedText(page, await findingsFile(page, firstProject, document, file))).toBeUndefined();
+
   await page.reload();
   await expect(marks(page)).toHaveCount(3);
+  await newVersion(page);
   await runButton(page).click();
-  await endEmptyReview(page, "Accept");
+  await expect(notifications(page)).toContainText(nothingNewText);
+  await expect(findingsPanel(page)).toHaveCount(0);
 });
 
-test("an Accept cut short after its marks were saved opens again as an empty review, ended with one press", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, pagesPdf);
-  await chooseProfile(page, []);
-  await runAuto(page, 3);
-  await saved(page);
+test("a second run cut short after the first one's findings were saved as marks, before their files were deleted, opens again with those marks, their ticks and no findings", async ({ page }) => {
+  await reviewWithOneUntick(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
   const files = await Promise.all((["hits", "state"] as const).map((file) => findingsFile(page, firstProject, document, file)));
   const before = await Promise.all(files.map((file) => storedText(page, file)));
-  await accept(page, 3);
-  for (const file of files) await expect.poll(() => storedText(page, file)).toBeUndefined();
-  // The app closed after the project was saved, before the review's files were deleted.
+  await settle(page);
+  await expect(marks(page)).toHaveCount(3);
+  await saved(page);
+  // The app closed after the project was saved, before the first run's files were deleted.
   for (const [at, file] of files.entries()) await writeStored(page, file, before[at] ?? "");
   await page.reload();
 
-  await endEmptyReview(page, "Accept");
-  await expect(marks(page)).toHaveCount(3);
+  await expect(marks(page)).toHaveText([pageCards[0], pageCards[2], middleCard].map((card) => new RegExp(`${card}.*1 place${card === middleCard ? ", left visible" : ""}`)));
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(approveButton(page)).toBeEnabled();
+  await approve(page, /2 values hidden/);
   await saved(page);
   for (const file of files) await expect.poll(() => storedText(page, file)).toBeUndefined();
 });
@@ -179,8 +182,7 @@ test("a project whose saved document holds rejected values, as earlier builds wr
 
   await runAuto(page, 3);
   for (const card of pageCards) await expect(rowOf(page, card).getByRole("checkbox")).toBeChecked({ checked: card !== middleCard });
-  await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
-  await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
+  await settle(page);
   await expect(marks(page)).toHaveCount(3);
   await saved(page);
   expect(await rejectedOf(page)).toEqual(rejected);
@@ -299,36 +301,46 @@ test("a stored hit whose text no longer reads at its place drops the findings re
   await expect(findingRows(page)).toHaveCount(1);
 });
 
-test("a stored hits file that is not JSON is left alone, and the document has no findings review", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, cardPdf);
-  await chooseProfile(page, []);
-  await runAuto(page, 1);
-  await saved(page);
-  const document = await documentId(page, firstProject, "auto-card.pdf");
-  await goHome(page);
-  const hitsFile = await findingsFile(page, firstProject, document, "hits");
-  await writeStored(page, hitsFile, "not JSON");
+for (const damaged of ["hits", "state"] as const) {
+  test(`a stored ${damaged} file that is not JSON opens no findings review: the document says its findings were dropped, and the files stay until the notice is dismissed`, async ({ page }) => {
+    await reviewWithOneUntick(page);
+    const document = await documentId(page, firstProject, "auto-pages.pdf");
+    await goHome(page);
+    const file = await findingsFile(page, firstProject, document, damaged);
+    await writeStored(page, file, "not JSON");
 
-  await openProject(page, firstProject);
-  await expect(marksPanel(page)).toBeVisible();
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(droppedNotice(page)).toHaveCount(0);
-  await saved(page);
-  expect(await storedText(page, hitsFile)).toBe("not JSON");
-});
+    await openProject(page, firstProject);
+    await expect(droppedNotice(page)).toContainText(unreadable);
+    await expect(findingsPanel(page)).toHaveCount(0);
+    await expect(marks(page)).toHaveCount(0);
+    await saved(page);
+    expect(await storedText(page, file)).toBe("not JSON");
 
-test("a confirm whose save fails deletes nothing: after a reload the findings review is back with its unticks", async ({ page }) => {
+    await droppedNotice(page).getByRole("button", { name: "Dismiss" }).click();
+    await expect(droppedNotice(page)).toHaveCount(0);
+    for (const each of ["hits", "state"] as const) await expect.poll(async () => storedText(page, await findingsFile(page, firstProject, document, each))).toBeUndefined();
+    await page.reload();
+    await expect(marksPanel(page)).toBeVisible();
+    await expect(droppedNotice(page)).toHaveCount(0);
+    await expect(findingsPanel(page)).toHaveCount(0);
+  });
+}
+
+test("a second run whose first findings can't be saved as marks does not start and deletes nothing: after a reload the findings review is back with its unticks", async ({ page }) => {
   await reviewWithOneUntick(page);
   const document = await documentId(page, firstProject, "auto-pages.pdf");
+  const run = await storedRun(page, firstProject, document);
   await failWrites(page);
-  await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
-  await page.getByRole("dialog", { name: "Accept 2 findings?" }).getByRole("button", { name: "Accept" }).click();
+  await runButton(page).click();
 
   await expect(page.getByRole("alert")).toContainText("Your latest changes could not be saved.");
+  await expect(page.getByRole("alert").getByText("Your latest changes could not be saved.")).toHaveCount(1);
+  await expect(marks(page)).toHaveCount(3);
+  await expect(runButton(page)).toBeEnabled();
   expect(await storedText(page, await findingsFile(page, firstProject, document, "hits"))).toBeDefined();
 
   await page.reload();
   await sameReviewWithOneUntick(page);
   await expect(marks(page)).toHaveCount(0);
+  expect(await storedRun(page, firstProject, document)).toEqual(run);
 });

@@ -1,14 +1,15 @@
 // While a document's findings panel shows, the side panel has two tabs, "Findings 23" and
 // "Marks 4", over the two panels (docs/designs/mark-during-review.md, section 5): both stay in the
-// page, Findings is in front each time the user comes to the document, Accept and Close are under
-// Findings alone, and a mark or a found value selected on its page, or by an undo or a redo, brings
-// its tab forward. Making a mark does not.
+// page, Findings is in front each time the user comes to the document, and a mark or a found value
+// selected on its page, or by an undo or a redo, brings its tab forward. Making a mark does not.
+// The Findings tab goes away once the run is over and it has no row and no notice
+// (docs/designs/phased-workbench.md, slice 5).
 import { copyFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { addDocuments, approve, dear, drawBox, fixturePath, markText, noPagesPdf, notifications, oneWordPdf, openApp, openPdf, pickType, setMode, show, tabTo, type PointBox, asks, hideAll, proposalGate, removeMark, changeType } from "./app";
-import { accept, announced, checked, chooseProfile, findingRows, findingsPanel, openWithModel, preparedHits, runButton, section, sectionHeader, sectionRows, statement, stopButton, throughSurface } from "./auto";
+import { announced, checked, chooseProfile, nothingNewText, findingRows, findingsPanel, openWithModel, preparedHits, runAuto, runButton, section, sectionHeader, sectionRows, settle, statement, stopButton, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 
@@ -49,8 +50,8 @@ async function expectInFront(page: Page, front: "Findings" | "Marks"): Promise<v
   await expect(marksPanel(page)).toHaveCount(front === "Marks" ? 1 : 0);
 }
 
-/** Opens auto-edges.pdf, marks "Ref" on it and runs Auto mode, which finds its account and member numbers. */
-async function reviewed(page: Page): Promise<void> {
+/** Opens auto-edges.pdf, in which Auto mode would find its account and member numbers, and marks "Ref" on it. */
+async function refMarked(page: Page): Promise<void> {
   await fakeDetection(page, preparedHits, [
     [account, "us-bank-account", checked],
     [member, "phone", checked],
@@ -60,11 +61,19 @@ async function reviewed(page: Page): Promise<void> {
   await markText(page, 1, ref, "Person");
   await chooseProfile(page, []);
   await expect(tabs(page)).toHaveCount(0);
+}
+
+/** As `refMarked`, and runs Auto mode. */
+async function reviewed(page: Page): Promise<void> {
+  await refMarked(page);
   await runButton(page).click();
   await expect(findingRows(page)).toHaveCount(2);
 }
 
-test("in a review the findings and the marks are two tabs with their counts, Findings in front; Accept and Close are under Findings alone, and after them the marks panel stands alone", async ({ page }) => {
+/** Presses Auto without moving focus, as a run that starts, or ends, on its own later finds it. */
+const runUnfocused = (page: Page) => runButton(page).evaluate((button) => button instanceof HTMLElement && button.click());
+
+test("in a review the findings and the marks are two tabs with their counts, Findings in front; once a second run has made marks of the findings, the marks panel stands alone", async ({ page }) => {
   await reviewed(page);
   await expect(tabs(page).getByRole("tab")).toHaveText(["Findings 2", "Marks 1"]);
   await expectInFront(page, "Findings");
@@ -77,15 +86,15 @@ test("in a review the findings and the marks are two tabs with their counts, Fin
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Ref/]);
   await expect(marksPanel(page)).toContainText("1 mark");
   await expect(marksPanel(page).getByRole("heading", { name: "Marks", exact: true })).toHaveCount(1);
-  for (const name of ["Accept", "Close"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   // An unticked row is still listed, so it still counts.
   await findingsTab(page).click();
   await rowOf(page, member).getByRole("checkbox").first().uncheck();
   await expect(findingsTab(page)).toHaveText("Findings 2");
 
-  await accept(page, 1);
+  // Focus is on the row's box, which goes away with the panel.
+  await runUnfocused(page);
   await expect(tabs(page)).toHaveCount(0);
-  // The hand mark, the value accepted, and the one left visible.
+  // The hand mark, the value ticked, and the one left visible.
   await expect(marksPanel(page).getByRole("listitem")).toHaveCount(3);
   await expect(marksPanel(page).getByRole("heading", { name: "Marks", exact: true })).toBeFocused();
   await expect(page.getByRole("separator", { name: "Resize the marks panel" })).toHaveCount(1);
@@ -131,13 +140,15 @@ test("a found value picked to merge on the page with Marks in front brings Findi
   await expect(announced(page, `${account} picked, 1 picked`)).toBeAttached();
 });
 
-test("the marks just accepted show, whatever folds the Marks tab was left with", async ({ page }) => {
+test("the marks a second run makes of the findings show, and a fold in the Marks tab is kept", async ({ page }) => {
   await reviewed(page);
   await marksTab(page).click();
   await marksPanel(page).getByRole("button", { name: "Person · 1" }).click();
   await findingsTab(page).click();
-  await accept(page, 2);
-  await expect(marksPanel(page).getByRole("listitem")).toHaveCount(3);
+  await settle(page);
+  await expect(marksPanel(page)).toContainText("6 marks");
+  await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^4471-2290-5531/, /^7788 2211/]);
+  await expect(marksPanel(page).getByRole("button", { name: "Person · 1" })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("Findings is in front again after another document or the Stand-ins tab, whatever was chosen before", async ({ page }) => {
@@ -203,9 +214,6 @@ test("while the model reads, the counts so far show on the tabs and in the panel
   await findingsTab(page).click();
   await expect(section(page, "Model")).toBeVisible();
   await expect(sectionRows(page, "Model")).toHaveCount(2);
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await expect(marksPanel(page)).toContainText(howToMark);
 });
 
 test("a click on a found value on the page brings Findings forward with its row at the top, also when its group was folded", async ({ page }) => {
@@ -259,12 +267,9 @@ test("by keyboard a found value's cross brings Findings forward, and unticking w
 });
 
 test("focus in the marks panel goes to the Findings heading once findings come in front of it, and a dismissed message leaves focus in the panel shown", async ({ page }) => {
-  await reviewed(page);
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await refMarked(page);
   await marksPanel(page).getByRole("link", { name: "Ref" }).focus();
-  // Pressed without moving focus, as a run that ends on its own later finds it.
-  await runButton(page).evaluate((button) => button instanceof HTMLElement && button.click());
+  await runUnfocused(page);
   const heading = findingsPanel(page).getByRole("heading", { name: "Findings", exact: true });
   await expect(heading).toBeFocused();
 
@@ -283,11 +288,14 @@ test("a click on a mark on the page brings Marks forward with its row at the top
   await chooseProfile(page, []);
   await runButton(page).click();
   await expect(findingRows(page)).not.toHaveCount(0);
-  await accept(page, await findingRows(page).count());
+  await settle(page);
   await expect(tabs(page)).toHaveCount(0);
-  // Everything is marked, so the review is empty.
-  await runButton(page).click();
+  await expect(notifications(page)).toContainText(nothingNewText);
+  // One value taken off the marks is a finding again with the next run, so both tabs are there.
+  await removeMark(marksPanel(page), /^Remove mark/);
+  await runAuto(page);
   await expectInFront(page, "Findings");
+  await expect(findingsTab(page)).toHaveText("Findings 1");
   await page.locator("#page-2").scrollIntoViewIfNeeded();
   const drawn = page.locator("#page-2 [id^='mark-']");
   for (const [at, folded] of [[40, false], [100, true]] as const) {
@@ -309,7 +317,7 @@ test("a click on a mark on the page brings Marks forward with its row at the top
   // (docs/designs/phased-workbench.md, section 3).
   await page.locator("#page-2 [data-place-cross]:not(.opacity-0)").first().click(throughSurface);
   await expect(page.locator("#page-2 [data-visible]")).toHaveCount(1);
-  await expect(findingsTab(page)).toHaveText("Findings 0");
+  await expect(findingsTab(page)).toHaveText("Findings 1");
   await expectInFront(page, "Findings");
 });
 

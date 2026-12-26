@@ -35,7 +35,7 @@ import {
   flagNew,
   hideAll,
 } from "./app";
-import { accept, checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton, throughSurface } from "./auto";
+import { checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton, settle, throughSurface } from "./auto";
 import { test } from "./coverage";
 import { delayApplied, fakeDetection, stopWorkerAfter } from "./fakes";
 
@@ -76,7 +76,7 @@ test("a click on a mark on the page highlights its row until a click elsewhere; 
 test("a click on a mark brings its row into view in a long marks panel", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 360 });
   await statementsAndCards(page);
-  await accept(page, 4);
+  await settle(page);
   // Low enough that the marks panel is longer than the screen.
   await page.setViewportSize({ width: 1280, height: 280 });
   const cardRow = row(page, lastCard);
@@ -198,6 +198,8 @@ test("the hand over a mark's cross goes once the mark goes another way, with the
 
   await marksPanel(page).getByRole("button", { name: "More for Jane Roe" }).focus();
   await page.keyboard.press("Enter");
+  // The menu focuses its first item once it is open, which would take the focus back from Remove.
+  await expect(page.getByRole("menuitemcheckbox", { name: "Spread" })).toBeFocused();
   await page.getByRole("menuitem", { name: "Remove mark Jane Roe on page 1" }).focus();
   await page.keyboard.press("Enter");
   await expect(marksPanel(page).getByRole("listitem")).toHaveText([/^Dear/]);
@@ -648,7 +650,6 @@ test("a click on a found value, and on a mark, scrolls its row to the top of its
   await chooseProfile(page, []);
   await runButton(page).click();
   await expect(findingRows(page)).not.toHaveCount(0);
-  const count = await findingRows(page).count();
   const found = page.locator("#page-2 [data-finding]");
   await page.locator("#page-2").scrollIntoViewIfNeeded();
   await found.nth(40).click(throughSurface);
@@ -664,7 +665,7 @@ test("a click on a found value, and on a mark, scrolls its row to the top of its
   await found.nth(41).click(throughSurface);
   await expect.poll(() => fromListTop(chosen)).toBeLessThanOrEqual(1.5);
 
-  await accept(page, count);
+  await settle(page);
   const card = page.locator("#page-2 [id^='mark-']").nth(60);
   await marksPanel(page).getByRole("button", { name: /^Payment card · / }).click();
   await expect(marksPanel(page).getByRole("listitem")).toHaveCount(0);

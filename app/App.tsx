@@ -258,7 +258,7 @@ function useTour(
   function demo() {
     const session = project.session;
     const letter = state?.session && joined(state.session.project)[0];
-    return session !== undefined && letter !== undefined && localStorage.getItem(demoKey(account.id)) === session.projectId ? { session, letter: letter.id } : undefined;
+    return session !== undefined && letter !== undefined && localStorage.getItem(demoKey(account.id)) === session.projectId ? { session, letter: letter.id, running: state?.session?.detection.get(letter.id)?.run.state === "running" } : undefined;
   }
 
   async function end(how: TourEnd) {

@@ -108,10 +108,6 @@ test("one finding whose places end wider, wider and shorter, and shorter is remo
   expect(await titles(page)).toEqual([card, member, memberNumber]);
   await select(page, card, 3);
   expect(await spanTexts(page)).toEqual(cardSpans);
-  await findingsPanel(page).getByRole("button", { name: "Accept" }).click();
-  await page.getByRole("dialog", { name: "Accept 3 findings?" }).getByRole("button", { name: "Accept" }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(marks(page).filter({ hasText: /^44718290.* · 2 places/ })).toHaveCount(1);
 
   const kept = [
     { check: "present", text: "5556 closed" },
@@ -123,6 +119,8 @@ test("one finding whose places end wider, wider and shorter, and shorter is remo
     { check: "structure" },
   ] as const;
   await judge(movesPdf, await applyAndDownload(page), [{ check: "glyphs-absent", regions: removed }, ...kept]);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(marks(page).filter({ hasText: /^44718290.* · 2 places/ })).toHaveCount(1);
   await showOriginal(page);
   // Each box now prints its type, so the spans are judged by their text: "5556" is gone from place 1 only.
   await printTypes(page);

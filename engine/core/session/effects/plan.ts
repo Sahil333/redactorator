@@ -1,5 +1,5 @@
-// Approving a document (docs/designs/phased-workbench.md, section 7): the hold, the list completed,
-// the plan, the dialog with the redacted file written behind it, and the commit that makes the
+// Approving a document (docs/designs/phased-workbench.md, section 7): the hold, its findings settled
+// and the list completed, the plan, the dialog with the redacted file written behind it, and the commit that makes the
 // version exist. The workers' code does not change.
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
@@ -8,6 +8,7 @@ import type { Appearance, Reading, RemovalKind } from "../../../model/document";
 import { toEdits, type Mark } from "../../../model/marks";
 import { holdsApproval, proposalsOf, standingOf, type Proposal } from "../../../model/proposals";
 import { everyDocument, joined, type DocumentId, type Project, type ProjectDocument, type Version, type VersionFile } from "../../../model/project";
+import type { Stage } from "../../../model/detection";
 import { approve, keysToFind, type Approval, type TextPlace } from "../../../model/spread";
 import { changesSince, namesVersion, nextNumber, withVersion, type VersionFacts } from "../../../model/versions";
 import { READER_TAG } from "../../../pdf-protocol/messages";
@@ -19,6 +20,7 @@ import { recordsIn, storedRecord } from "../../stored/projects";
 import { drawnName, factsPath, keep, keptName, readFacts, versionFolder } from "../../stored/versions";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
+import { settledDocument, settledOn } from "../settled";
 import { writeFile, type WrittenFile } from "./apply";
 import { documentReadings, findPlaces, type ReadingSource } from "./readings";
 
@@ -31,6 +33,8 @@ interface ApprovalHost {
   dispatch(change: SessionChange, ...effects: (() => void)[]): void;
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
+  /** Drops the findings of `stages`, which no longer read in the document's text, with their notice. */
+  unreadable(document: DocumentId, stages: readonly Stage[]): void;
   /** Records what the approval's own search found, in every document, for the proposals. */
   searched(from: Project, to: Project, readings: ReadonlyMap<DocumentId, Reading>, places: readonly TextPlace[]): void;
   /** The save queue's one write that makes a version exist. */
@@ -44,27 +48,30 @@ const failed: Result<never> = { ok: false, error: { code: "approval-failed" } };
 const noPlan: Result<never> = { ok: false, error: { code: "no-plan" } };
 const saveFailed: Result<never> = { ok: false, error: { code: "save-failed" } };
 const proposalsOpen: Result<never> = { ok: false, error: { code: "proposals-open" } };
+const dropped: Result<never> = { ok: false, error: { code: "findings-dropped" } };
 
-/** What the approval's own search found: the readings, where the values stand in their text, and the approval worked out from them. */
+/**
+ * What the approval's own search found: the record with the document's findings settled, `base`; the
+ * readings, where the values stand in their text, and the approval worked out from them all.
+ */
 interface Worked {
+  readonly base: Project;
   readonly readings: ReadonlyMap<DocumentId, Reading>;
   readonly places: readonly TextPlace[];
   readonly approval: Approval | undefined;
 }
 
-/** The proposals of document `id` in `project`, as `worked` found where the values stand in it. */
-function proposalsAt(project: Project, id: DocumentId, { readings, places }: Pick<Worked, "readings" | "places">): Proposal[] {
-  const document = joined(project).find((each) => each.id === id);
-  const reading = readings.get(id);
-  return document === undefined || reading === undefined ? [] : proposalsOf(project, document, standingOf(id, reading, project.hidden, places));
+/** The proposals of `document` in `project`, as `worked` found where the values stand in it. */
+function proposalsAt(project: Project, document: ProjectDocument, { readings, places }: Pick<Worked, "readings" | "places">): Proposal[] {
+  const reading = readings.get(document.id);
+  return reading === undefined ? [] : proposalsOf(project, document, standingOf(document.id, reading, project.hidden, places));
 }
 
-/** The other documents that will ask about a value `approval` makes `id` hide: each has a proposal of one of them. */
-function asking(approval: Approval, id: DocumentId, worked: Worked): DocumentId[] {
-  const { project } = approval;
+/** The other documents that will ask about a value `approval` makes `id` hide: each has a proposal of one of them, its own ticked findings hidden. */
+function asking({ parts }: SessionView, { project }: Approval, id: DocumentId, worked: Worked): DocumentId[] {
   const own = new Set(project.hidden.filter(({ hiddenBy }) => hiddenBy.includes(id)).map(({ key }) => key));
   return joined(project)
-    .filter((document) => document.id !== id && proposalsAt(project, document.id, worked).some(({ key }) => own.has(key)))
+    .filter((document) => document.id !== id && proposalsAt(project, settledDocument(parts, document, project), worked).some(({ key }) => own.has(key)))
     .map((document) => document.id);
 }
 
@@ -89,10 +96,11 @@ interface Open {
 
 /**
  * Approving a document. `plan` holds the project (every command that changes it or its findings is
- * refused as `busy-approving` until the end), searches every document again, refuses while that
- * finds a proposal the document must answer, works out the plan (`approve`), and opens the dialog,
+ * refused as `busy-approving` until the end), settles the document's findings on its text, searches
+ * every document again, refuses while that finds a proposal the document must answer, works out the plan (`approve`), and opens the dialog,
  * while the PDF worker writes and checks the redacted file from the planned marks, after the
- * preview's output is dropped. `confirm` keeps the files and `version.json` in a new folder, each
+ * preview's output is dropped. Nothing of it lands before the commit, so `cancel` leaves the
+ * findings, their ticks and undo as they were. `confirm` keeps the files and `version.json` in a new folder, each
  * read back, then has the save queue write the project record, the plan applied to the record as it
  * is then: that write makes the version exist. `cancel` works until it begins. A folder is removed
  * only once the record is known not to have landed. `settled` resolves once no plan is being worked
@@ -104,12 +112,20 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
   let underWay: Promise<unknown> = Promise.resolve();
   const open = new Map<number, Open>();
 
-  async function work(from: Project, document: DocumentId, removed: readonly RemovalKind[]): Promise<Worked> {
+  /** What approving `document` comes to, or the stages whose findings no longer read in its text. */
+  async function work({ parts }: SessionView, document: DocumentId, removed: readonly RemovalKind[]): Promise<Worked | { readonly unreadable: readonly Stage[] }> {
+    const from = parts.record.present.project;
     const readings = await documentReadings(source, joined(from));
+    const record = documentIn(from, document);
+    const reading = readings.get(document);
+    if (record === undefined || reading === undefined) return { base: from, readings, places: [], approval: undefined };
+    const open = settledOn(parts, record, reading.texts);
+    if (open !== undefined && open.settled.unreadable.length > 0) return { unreadable: open.settled.unreadable };
+    const base = open === undefined ? from : { ...from, documents: everyDocument(from).map((each) => (each.id === document ? open.document : each)) };
     const read = [...readings].map(([id, { texts }]) => ({ id, texts }));
-    const places = await findPlaces(source.client, keysToFind(from, document), read);
-    const lost = new Set(view()?.parts.documents.get(document)?.lost);
-    return { readings, places, approval: approve(from, document, readings, places, removed, lost) };
+    const places = await findPlaces(source.client, keysToFind(base, document), read);
+    const lost = new Set(parts.documents.get(document)?.lost);
+    return { base, readings, places, approval: approve(base, document, readings, places, removed, lost) };
   }
 
   /** Writes the plan's redacted file behind the dialog; an answer that comes once the plan is gone is dropped. */
@@ -127,17 +143,23 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
     dispatch({ type: "approvalFile", planId, file: { state: "ready", warnings: file.value.warnings } });
   }
 
-  async function run(from: Project, document: DocumentId, removed: readonly RemovalKind[], planId: number, appearance: Appearance): Promise<Result<{ readonly planId: number }>> {
-    const worked = await work(from, document, removed).catch(() => undefined);
+  async function run(at: SessionView, document: DocumentId, removed: readonly RemovalKind[], planId: number): Promise<Result<{ readonly planId: number }>> {
+    const from = at.parts.record.present.project;
+    const worked = await work(at, document, removed).catch(() => undefined);
+    if (worked !== undefined && "unreadable" in worked) {
+      dispatch({ type: "approvalCancelled" });
+      host.unreadable(document, worked.unreadable);
+      return dropped;
+    }
     const approval = worked?.approval;
-    const before = documentIn(from, document);
+    const before = worked && documentIn(worked.base, document);
     const after = approval && documentIn(approval.project, document);
     if (worked === undefined || approval === undefined || before === undefined || after === undefined || view()?.parts.record.present.project !== from) {
       dispatch({ type: "approvalFailed" });
       return failed;
     }
     searched(from, approval.project, worked.readings, worked.places);
-    if (holdsApproval(proposalsAt(from, document, worked))) {
+    if (holdsApproval(proposalsAt(worked.base, before, worked))) {
       dispatch({ type: "approvalCancelled" });
       return proposalsOpen;
     }
@@ -145,11 +167,11 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
     const added = after.marks.filter(({ id }) => !was.has(id));
     const number = nextNumber(before);
     const changes = changesSince(before.draft?.start.marks ?? [], after.marks, added, before.versions.length === 0);
-    const plan: ApprovalPlan = { planId, document, version: number, changes, asks: asking(approval, document, worked), removed: approval.removed, file: { state: "writing" }, committing: false };
-    const at: Open = { from, planned: after, project: approval.project, number, folder: crypto.randomUUID(), appearance, removed };
-    open.set(planId, at);
+    const plan: ApprovalPlan = { planId, document, version: number, changes, asks: asking(at, approval, document, worked), removed: approval.removed, file: { state: "writing" }, committing: false };
+    const opened: Open = { from, planned: after, project: approval.project, number, folder: crypto.randomUUID(), appearance: at.settings.appearance, removed };
+    open.set(planId, opened);
     dispatch({ type: "planned", plan, from, project: approval.project });
-    void write(planId, at);
+    void write(planId, opened);
     return { ok: true, value: { planId } };
   }
 
@@ -235,7 +257,7 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
       return saveFailed;
     }
     open.delete(planId);
-    // Its findings files go once the version exists.
+    // Its findings, settled in the version, have their files deleted once it exists.
     for (const path of everyFindingsFile(recordsIn(source.folder, READER_TAG), document)) host.file(path, undefined);
     return { ok: true, value: at.number };
   }
@@ -250,12 +272,10 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
     plan(document) {
       const allowedNow = allowed("approve", document);
       if (!allowedNow.ok) return Promise.resolve(allowedNow);
-      const { parts, settings } = allowedNow.value;
-      const from = parts.record.present.project;
-      const removed = parts.documents.get(document)?.removed ?? [];
+      const removed = allowedNow.value.parts.documents.get(document)?.removed ?? [];
       const planId = ++plans;
       const planned = new Promise<Result<{ readonly planId: number }>>((resolve) =>
-        dispatch({ type: "planning", document }, () => resolve(run(from, document, removed, planId, settings.appearance))),
+        dispatch({ type: "planning", document }, () => resolve(run(allowedNow.value, document, removed, planId))),
       );
       underWay = planned;
       return planned;

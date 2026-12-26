@@ -79,7 +79,8 @@ export function detection(part: DetectionPart, change: SessionChange): Detection
       return stageEnded(part, change);
     case "noticeDismissed":
       return withoutNotice(part, change.document, change.stage);
-    case "findingsApplied":
+    case "findingsSettled":
+    case "approved":
     case "findingsClosed":
       return withoutFoundNothing(part, change.document);
     case "documentRemoved":

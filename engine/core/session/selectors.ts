@@ -1,23 +1,23 @@
-import type { DocumentDetection, DocumentStatus, SessionState, StageReview, UndoStep } from "../../api/state";
+import type { DocumentDetection, DocumentStatus, SessionState, StageReview, ToApprove, UndoStep } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
 import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
+import { itemKey } from "../../model/marks";
 import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
 import type { OutputTag } from "./changes";
-import type { OpenFindings } from "./slices/findings";
+import { settledDocument } from "./settled";
+import { agreedReviews, type OpenReviews } from "./slices/findings";
 import type { OutputPart } from "./slices/output";
 import { stepsOf, type HistoryPart } from "./slices/history";
 import { proposalsIn } from "./slices/proposals";
 
 /**
- * The number undo and redo stop at in `document`: while a run goes on it or a findings review is
- * open on it, steps with that number or a lower one, from before the run, are out of reach
- * (docs/designs/mark-during-review.md, section 3).
+ * The number undo and redo stop at in `document`: while a run goes on it, steps with that number or
+ * a lower one, from before the run, are out of reach (docs/designs/phased-workbench.md, section 6).
  */
 function limitOn({ parts }: SessionView, document: DocumentId): number {
-  const limited = parts.detection.get(document)?.run.state === "running" || parts.findings.present.has(document);
-  return limited ? (parts.undoOrder.limits.get(document) ?? 0) : 0;
+  return parts.detection.get(document)?.run.state === "running" ? (parts.undoOrder.limits.get(document) ?? 0) : 0;
 }
 
 /**
@@ -44,16 +44,17 @@ const outputRevision = ({ mode, standIns }: SessionView["parts"]): number => (mo
 
 /**
  * Whether a file made from `tag` is what would be made now: for the open document, from its marks
- * and kept-visible list (by its edit count), the appearance (by identity, so choosing one again
+ * and kept-visible list (by its edit count) and its findings (by their count), the appearance (by identity, so choosing one again
  * does not match), the mode, and in Pseudonymise the table's revision. Once the PDF worker stops,
  * no file can be trusted.
  */
 function matches(tag: OutputTag, { worker, settings, parts }: SessionView): boolean {
-  const { document, edits, appearance, mode, revision } = tag;
+  const { document, edits, reviewed, appearance, mode, revision } = tag;
   return (
     worker.status !== "stopped" &&
     parts.viewer.handle?.document === document &&
     (parts.record.present.edits.get(document) ?? 0) === edits &&
+    (parts.reviewed.get(document) ?? 0) === reviewed &&
     settings.appearance === appearance &&
     parts.mode === mode &&
     outputRevision(parts) === revision
@@ -127,14 +128,17 @@ function valuesOfMarks(document: ProjectDocument): (StretchValue | undefined)[] 
 }
 
 /**
- * The values of `document`'s stretches, leaving out its lost marks: from its marks, and for marks
- * that partly overlap, the value found the last time stand-ins were given to it, while it has as
- * many stretches as it had then (P15).
+ * The values of `document`'s stretches, its ticked findings' among them, leaving out its lost marks:
+ * from its marks, and for marks that partly overlap, the value found the last time stand-ins were
+ * given to it, while it has as many stretches as it had then (P15). While a run goes on it, those
+ * its last file was made from, as the findings grow with each page and the file does not.
  */
-function documentValues({ parts }: SessionView, document: ProjectDocument): StretchValue[] {
+function documentValues({ parts }: SessionView, recorded: ProjectDocument): StretchValue[] {
+  const found = parts.standIns.found.get(recorded.id);
+  if (parts.detection.get(recorded.id)?.run.state === "running" && found !== undefined) return [...found];
+  const document = settledDocument(parts, recorded);
   const lost = new Set(parts.documents.get(document.id)?.lost);
   const values = lost.size === 0 ? valuesOfMarks(document) : markedValues(document.marks.filter((mark) => !lost.has(mark.id)));
-  const found = parts.standIns.found.get(document.id);
   const last = found?.length === values.length ? found : [];
   return values.flatMap((value, index) => value ?? last[index] ?? []);
 }
@@ -163,10 +167,11 @@ function standInRows(view: SessionView): SessionState["standIns"] {
 const byStage = <T>(of: (stage: Stage) => T): Record<Stage, T> => ({ patterns: of("patterns"), model: of("model") });
 
 /** The published part of each stage's open findings review. */
-function reviewsOf(open: Readonly<Partial<Record<Stage, OpenFindings>>> | undefined): DocumentDetection["reviews"] {
+function reviewsOf(open: OpenReviews | undefined): DocumentDetection["reviews"] {
   const reviews: Partial<Record<Stage, StageReview>> = {};
+  const shown = open && agreedReviews(open);
   for (const stage of stages) {
-    const review = open?.[stage];
+    const review = shown?.[stage];
     if (review !== undefined) {
       const { run, findings, ended, notSearched } = review;
       reviews[stage] = { run, findings, notSearched, ...(ended !== undefined && { ended }) };
@@ -192,8 +197,6 @@ function documentDetection(view: SessionView, document: DocumentId): DocumentDet
     can: {
       run: gate(view, "run", document) ?? true,
       stop: run.state === "running" && allows("stop"),
-      confirm: allows("confirmFindings"),
-      close: allows("closeFindings"),
       dismiss: byStage((stage) => allows("dismissNotice", stage)),
     },
   };
@@ -210,13 +213,30 @@ function ocrState({ ocr }: SessionView["parts"]): SessionState["ocr"] {
   return { documents, stopped: ocr.stopped, ...(ocr.interrupted && { interrupted: ocr.interrupted }) };
 }
 
-/** Each joined document's proposals, from its first search on. */
+/** Each joined document's proposals, from its first search on, as they stand with its ticked findings hidden. */
 function proposalsState({ parts }: SessionView): SessionState["proposals"] {
   const { project } = parts.record.present;
   return new Map(joined(project).flatMap((document) => {
-    const found = proposalsIn(project, document, parts.proposals);
+    // With nothing hidden in the project there is nothing to propose, and no need to settle at each page a run reads.
+    const found = proposalsIn(project, project.hidden.length === 0 ? document : settledDocument(parts, document), parts.proposals);
     return found === undefined ? [] : [[document.id, found] as const];
   }));
+}
+
+const valuesByDocument = new WeakMap<ProjectDocument, number>();
+
+/** How many values `document` hides. */
+function valuesIn(document: ProjectDocument): number {
+  const values = valuesByDocument.get(document) ?? new Set(document.marks.map(itemKey)).size;
+  valuesByDocument.set(document, values);
+  return values;
+}
+
+/** What approving `document` would come to (`ToApprove`). */
+function toApprove({ parts }: SessionView, document: ProjectDocument): ToApprove {
+  const settled = parts.detection.get(document.id)?.run.state === "running" ? document : settledDocument(parts, document);
+  const lost = parts.documents.get(document.id)?.lost ?? [];
+  return { values: valuesIn(settled), lost: lost.length === 0 ? 0 : lost.filter((id) => [...settled.marks, ...settled.visible].some((mark) => mark.id === id)).length };
 }
 
 /** The open Session's part of the published state. */
@@ -236,12 +256,13 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     ...(approval === undefined ? {} : { approval: approval.plan }),
     ...(handle === undefined ? {} : { open: handle }),
     mode: view.parts.mode,
-    ...(valid === undefined ? {} : { output: valid.shown, writtenStandIns: valid.written }),
+    ...(valid === undefined ? {} : { output: valid.shown, writtenMarks: valid.marks, writtenStandIns: valid.written }),
     ...(view.parts.shownVersion === undefined ? {} : { shownVersion: view.parts.shownVersion }),
     warnings: view.parts.warnings,
     standIns: standInRows(view),
     can: can(view),
     proposals: proposalsState(view),
+    toApprove: new Map(joined(project).map((each) => [each.id, toApprove(view, each)])),
     ...(approveRefused === undefined ? {} : { approveRefused }),
     documentStatus: documentStatus(view),
     detection: new Map(joined(project).map(({ id }) => [id, documentDetection(view, id)])),

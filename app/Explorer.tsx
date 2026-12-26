@@ -20,24 +20,13 @@ const phaseChip: Record<Phase, string> = {
 /** The chip's words: the phase, and for a draft of a later version which one. */
 const chipText = (document: ProjectDocument) => `${phaseLabel[shownPhaseOf(document)]}${document.draft?.from === undefined ? "" : `, draft of version ${nextNumber(document)}`}`;
 
-/**
- * Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run
- * going on it, or else a stage's review with findings; none when neither is.
- */
+/** Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run going on it. */
 function AutoMark({ detection }: { readonly detection: DocumentDetection | undefined }) {
-  if (detection?.run.state === "running") {
-    return (
-      <span className="flex items-center gap-1 text-xs text-accent">
-        <Spinner />
-        Auto is running
-      </span>
-    );
-  }
-  if (detection === undefined || Object.values(detection.reviews).every(({ findings }) => findings.length === 0)) return null;
+  if (detection?.run.state !== "running") return null;
   return (
     <span className="flex items-center gap-1 text-xs text-accent">
-      <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
-      Findings to review
+      <Spinner />
+      Auto is running
     </span>
   );
 }

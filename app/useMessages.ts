@@ -1,7 +1,7 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { downloadProgress, errorText, stoppedText, unreadText } from "./errors";
+import { downloadProgress, errorText, nothingNewText, stoppedText, unreadText } from "./errors";
 import { newMarksText } from "./NewMarks";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
@@ -38,8 +38,6 @@ interface Sources {
   readonly mode: Mode;
   /** The open document's checked cleaned file, while it still matches the marks, the appearance and the mode, and what it was written from; none while the check found anything in it. */
   readonly checked: { readonly output: DocumentHandle; readonly from: Checked } | undefined;
-  /** How many findings are not accepted yet, for the open document's cleaned file (`useNotAccepted`). */
-  readonly notAccepted: Message | undefined;
   /** Why the document in front can't be shown: its original is missing. */
   readonly missing: string | undefined;
   /** Why the last download saved nothing. */
@@ -91,12 +89,13 @@ function readingMessages({ unread, ocr, files, onRetry }: Sources["reading"], st
 }
 
 /**
- * The open document's last refusal of a run, confirm or close, or its lines about each stage's
- * last run that its findings panel does not hold. A run's progress is not here: the Auto button
+ * The open document's last refusal of a run or a merge, or its lines about each stage's last run
+ * that its findings panel does not hold, or that it found nothing new. A run's progress is not here: the Auto button
  * and the findings panel's section headers show it (owner, 11 December 2026).
  */
-function runMessages({ refusal, lines }: Findings): Message[] {
+function runMessages({ refusal, lines, nothingNew }: Findings): Message[] {
   if (refusal !== undefined) return [{ id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: true }];
+  if (nothingNew !== undefined) return [{ id: occurrenceOf(nothingNew), tone: "success", text: nothingNewText, staysOnOpening: false }];
   return lines.map(({ notice, text, tone }) => ({ id: occurrenceOf(notice), text, tone, staysOnOpening: true }));
 }
 
@@ -158,7 +157,7 @@ function reviewMessages(newMarks: Sources["newMarks"], openings: number, approve
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, notAccepted, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, approved, restore, modelReady, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, approved, restore, modelReady, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -176,7 +175,6 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from), staysOnOpening: false },
-    notAccepted,
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
     saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,
     // Each refusal the problem explains shows it again.

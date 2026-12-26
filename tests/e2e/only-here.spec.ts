@@ -34,9 +34,8 @@ import {
   storeUnderOlderReader,
   writeStored,
   type PointBox,
-  removeMark,
 } from "./app";
-import { accept, checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
+import { checked, chooseProfile, findingRows, preparedHits, runButton, settle } from "./auto";
 import { fakeDetection } from "./fakes";
 import { judge, regionOf } from "./oracle";
 
@@ -437,18 +436,6 @@ test("the list says the words around places on pages not read yet, and the arrow
   expect(await next.boundingBox()).toEqual(before);
 });
 
-test("Keep visible at the gate lists the value with its places unticked, so it is answered, and Spread ticks them", async ({ page }) => {
-  await invoiceHidesThirty(page);
-  await proposalGate(page).getByRole("button", { name: "Keep 30 visible" }).click();
-  await expect(proposalGate(page)).toHaveCount(0);
-  await expect(row(page, "30")).toContainText("Redacted · 4 places, left visible");
-  const lease = await storedDocument(page, "age-lease.pdf");
-  expect(Reflect.get(Object(lease), "shown")).toEqual([]);
-  // Removing the row asks again.
-  await removeMark(row(page, "30"), /^Remove mark 30/);
-  await expect(proposalGate(page).getByRole("listitem").filter({ hasText: "30" })).toBeVisible();
-});
-
 test("a place that no longer matches the page holds Approve off until it is unticked; one left visible blocks nothing; both survive an update", async ({ page }) => {
   await openApp(page);
   await openPdf(page, lease);
@@ -490,7 +477,7 @@ test("a place unticked holds back its own value: approving hides the ticked plac
   await judge(lease, output, [...onlyGone(age, thirtyAt(2), thirtyAt(3)), { check: "present", text: "day 30 of" }]);
 });
 
-test("a value with an open finding counts as listed: Only here on another place leaves the finding, and Accept hides both", async ({ page }) => {
+test("a value with an open finding counts as listed: Only here on another place leaves the finding, which settles with both hidden", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
   await openApp(page);
   await openPdf(page, letterB);
@@ -501,9 +488,9 @@ test("a value with an open finding counts as listed: Only here on another place 
   await selectAlong(page, bSecondAccount);
   await onlyHere(page, "Financial account");
   await expect(findingRows(page)).toHaveCount(1);
-  await accept(page, 1);
+  await settle(page);
   await expect(row(page, "1234-5678")).toContainText("2 places");
-  // Accept's marks reach every place, so the row does again, and the value is hidden across the project.
+  // The settled marks reach every place, so the row does again, and the value is hidden across the project.
   await expect(notSpread(row(page, "1234-5678"))).toHaveCount(0);
   const output = await approveAndDownload(page);
   expect(await hiddenValues(page)).toEqual([expect.objectContaining({ documents: [await documentId(page, firstProject, "letter-b.pdf")] })]);

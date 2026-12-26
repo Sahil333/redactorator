@@ -83,14 +83,16 @@ records that the [slices](../slices/README.md) reduce.
 - `plan.ts` (docs/designs/phased-workbench.md, section 7)
   - `approvalOf(host)`: builds `Session["approval"]` (`plan`, `confirm`,
     `cancel`) plus `settled()` and `closing()`. `plan` reads every joined
-    document's reading and finds the hidden values and the document's own in
-    them, then hands what it found to `host.searched`, the proposals' `record`,
+    document's reading, settles the document's open findings on its own
+    (`../settled.ts`; those that no longer read are handed to
+    `host.unreadable`, and it is refused with `findings-dropped`), finds the
+    hidden values and the document's own in them, then hands what it found to `host.searched`, the proposals' `record`,
     for every document. When the document then has a proposal it must answer
     (`model/proposals.ts:holdsApproval`), it dispatches `approvalCancelled`
     and is refused with `proposals-open`. Otherwise `model/spread.ts:approve`
     works out the plan: the version's number, what changed since the draft
-    began (`model/versions.ts:changesSince`), the documents that will ask
-    (`asks`) and the removed kinds not listed before. `planned` opens the
+    began (`model/versions.ts:changesSince`), the documents that will ask with
+    their own findings settled (`asks`) and the removed kinds not listed before. `planned` opens the
     dialog, and the redacted file is written and checked behind it from the
     planned marks in the current colour, after `outputDropped`; its answer
     lands as `approvalFile` unless the plan is gone. `confirm` refuses with
@@ -218,9 +220,9 @@ records that the [slices](../slices/README.md) reduce.
   - `answer(document, keys, answer)` passes the gate as `answer`; it is refused
     with `unknown-proposal` unless every key is one of the document's
     proposals. Hide makes its marks with `model/proposals.ts:hideMarks` from the document's last
-    `Standing`; Keep visible makes visible places at the proposed places with
-    `model/proposals.ts:keepPlaces`, and adds no key to `shown` (docs/designs/phased-workbench.md,
-    slice 3). Both take the source `project`, and land as one `proposalsAnswered`, through `change`,
+    `Standing`; Keep visible makes no row: the value's key goes on `shown`, which the
+    resolver does not offer (docs/designs/phased-workbench.md, section 9). Only a value with a row here, or a
+    ticked finding, gets visible places in it with `model/proposals.ts:keepPlaces`. Both take the source `project`, and land as one `proposalsAnswered`, through `change`,
     which saves it.
   - `search(document)` passes the gate as `search`, and resolves to
     `search-failed` when the document could not be searched.
@@ -239,7 +241,7 @@ records that the [slices](../slices/README.md) reduce.
     or damaged (the caller starts the update), or with `original-missing`
     when its original is gone too. `detect.ts` reads through it.
   - `storedTexts(source, document)`: the page texts of `storedReading`, refused
-    as it is. `findings.ts`, `open.ts` and `standIns.ts` read through it.
+    as it is. `apply.ts`, `open.ts` and `standIns.ts` read through it.
   - `storedRemoved(source, document)`: what preparing the document removed, by
     kind, from the same file and refused as it is; `apply.ts` reads it.
 - `reprepare.ts`
@@ -280,7 +282,9 @@ records that the [slices](../slices/README.md) reduce.
     or damaged ones start the update and refuse with `busy-updating`, and with
     the original gone too it refuses with `original-missing`. It asks the gate
     again and reads the settings `auto` and `kinds` once (`modelKinds`: with
-    no kind on, the run has the pattern stage alone, T27), then dispatches
+    no kind on, the run has the pattern stage alone, T27), has
+    `host.findings.settleBefore` settle and save what an earlier run left open,
+    and asks the gate a last time. Then it dispatches, as changes that are saved,
     `runStarted` with the run's stages, sends the pages through
     `DetectionClient.run`, dispatches `pageSearched` as each answers and
     `runEnded` with the pattern stage's record, and hands the stage to
@@ -308,10 +312,14 @@ records that the [slices](../slices/README.md) reduce.
     the model worker starts keeps it from starting. `end()` stops both and
     resolves once a run in progress has ended, for `close`.
 - `findings.ts`
-  - `findingsOf(host)`: builds `Session["findings"]` plus `started(document)`,
-    `ended(document, record, hits)`, `modelStarting`, `modelRead`,
-    `modelEnded`, `reopened(document, stored, texts)`, `landed(change)` and
-    `settled()`. `started` removes the document's state file of each stage. `ended` stores the run record, then runs the resolver on the run's
+  - `findingsOf(host)`: builds `Session["findings"]` plus
+    `settleBefore(document, texts)`, `unreadable(document, stages)`,
+    `started(document, texts)`, `ended(document, record, hits)`, `modelStarting`,
+    `modelRead`, `modelEnded`, `reopened(document, stored, texts)`,
+    `prepared(document, texts)` and `landed(change)`. `settleBefore` dispatches
+    `findingsSettled` for what an earlier run left open and waits for its save;
+    with nothing to settle it ends the reviews alone. `started` removes the
+    document's hits and state files of each stage. `ended` stores the run record, then runs the resolver on the run's
     hits and opens a findings review (`findingsOpened`), also when marks cover
     every hit, storing the hits and a state file with no changes; or, with no
     hit, sets the `nothing-found` notice. Both carry how the run ended and the pages it did
@@ -323,9 +331,13 @@ records that the [slices](../slices/README.md) reduce.
     the resolver again on an open findings review once its document's count of
     edits (`MarksPart.edits`) has changed, and after `documentPrepared` and
     `reanchored`, which do not change the count; a review left with no finding
-    stays open. `started` and `reopened` keep a finder of values in the
-    document's page texts (`model/match.ts:placesFinder`), which gives the rows
-    their more places until the review ends. `setTicked`, `setPlaces`,
+    stays open. `started` and `reopened` keep the document's page texts with a
+    finder of values in them (`SearchedText`), which each review holds: it gives
+    the rows their more places, and settling its text. `prepared` puts new ones
+    in their place when the document is prepared again while the Session is open,
+    and drops a review that no longer reads there. A tick in one row ticks the
+    place in every other row that reads as the same value there
+    (`model/findings.ts:keepingVisible`). `setTicked`, `setPlaces`,
     `setAllTicked`, `choose` and `setEdges` dispatch one `findingChanged` for their findings,
     one step of the review's undo with its tag (`setAllTicked` over every open
     stage; `setEdges` with a `join` token when `nudged` moved one edge), then
@@ -352,14 +364,9 @@ records that the [slices](../slices/README.md) reduce.
     pages not read otherwise. `reopened` also ends a model hits file with no
     ending as "stopped", writing its run file; one that read no page is
     dropped with the reason `interrupted`, and one with no hit of its own
-    gets the `nothing-found` notice with the pages not read. `confirm` follows section 4's
-    steps 1 to 5 (`marking`) for every open review of the document in one
-    change, and resolves with the values and marks it made, or with
-    `confirm-failed` when building the marks threw; `close` dispatches one
-    `findingsClosed` for every open review and deletes their files.
-    `dismissNotice` dispatches `noticeDismissed`, and removes the state file
-    of a `dropped` notice. `settled()` resolves once no
-    confirm is under way, for `close`.
+    gets the `nothing-found` notice with the pages not read.
+    `dismissNotice` dispatches `noticeDismissed`, and removes the hits and state
+    files of a `dropped` notice.
 - `profile.ts`
   - `profileOf(host)`: builds `Session["profile"]`. `set` dispatches
     `profileSet` through `change`, so the project is saved.
@@ -454,13 +461,12 @@ records that the [slices](../slices/README.md) reduce.
   lands after a later search of the same document started, or after the
   document was removed, is dropped (`proposals.ts:land`). Nothing of a search
   is stored.
-- A confirm settles every open review with `engine/model/settle.ts`, on the
-  stored page texts: marks for the ticked places, visible places for the others.
-  A review any of whose hits no longer reads at its place there is dropped with
-  the notice `text-changed`; when none reads, the confirm is refused with
-  `findings-dropped` (`findings.ts:marking`, `drop`). A confirm with nothing
-  ticked carries the visible places, and the rejected keys of values that wait
-  at the gate.
+- An approval, the preview and a new run settle every open review with
+  `engine/model/settle.ts`, on the page texts stored now: marks for the ticked
+  places, visible places for the others, and rejected keys for the unticked
+  values that wait at the gate. When any stage's hits no longer read there, that
+  stage's review is dropped with the notice `text-changed` and the command is
+  refused with `findings-dropped` (`findings.ts:dropUnreadable`).
 - A pattern stage's hits are held in memory until it ends; the pages that
   answered keep theirs however it ends, and the others are its `notSearched`
   (`detect.ts:patterns`). A run the Session's closing stopped opens no
@@ -481,22 +487,30 @@ records that the [slices](../slices/README.md) reduce.
 - A findings review is stored in the reader folder, under `findings-4/`: the
   hits file once, when a run that found something ends; the state file
   then, and on each change; and the run record when every run ends, whatever
-  its outcome, never deleted by a review ending (`findings.ts:ended`,
-  `storeState`). Confirm deletes the hits, then the state, only once the save
-  of its marks succeeded; Close deletes them
-  in the same order; a dropped review writes the `dropped` state, then
-  deletes the hits (`findings.ts:marking`, `forget`, `drop`).
-- Only Accept or Close ends a findings review, but for one that is dropped or
-  removed with its document (docs/designs/mark-during-review.md, section 2): a
-  mark removed brings its value back into the review, which must be there.
+  its outcome (`findings.ts:ended`,
+  `storeState`). A new run deletes both stages' hits, then their state, once what
+  they settled to is saved; an approval and Discard delete all six files; a
+  dropped review writes the `dropped` state, then deletes the hits
+  (`findings.ts:started`, `forget`, `drop`).
+- A findings review ends as it settles, with its draft or its document, or
+  dropped: not when it has no row left, as a mark undone brings its value back
+  into it. A row removed under Marks does not: `removed` lists its places in each
+  finding's change, and takes them off again when the removal is undone. It is no
+  step of its own (`facade.ts:removeRow`, `step`).
 - When the Session begins, a document's stored review opens, with or without
   findings, exactly when its hits file can be read, a hit is the stage's own
   and every hit's text still reads at its place in the prepared page texts; a hit that no longer reads drops the review with the
   `text-changed` notice. Its changes come from a state file of kind `open` of
   the same run, and none from one of another run; how its run ended from a run
   record of the same run. A `dropped` state file with no hits file is a
-  notice. A file this build can't read is left alone (`findings.ts:reopened`,
-  `stored/findings.ts:readFindings`). The model stage's review reopens the
+  notice. A review whose hits or state file is there and can't be read is not
+  opened, as its unticked values would come back ticked: the document says that
+  its findings were dropped, and the files stay until the notice is dismissed or
+  the next run (`findings.ts:sayUnreadable`,
+  `stored/findings.ts:readFindings`). Hits that are missing are no review: a tab
+  can close between the two deletes. An approved document opens none, and its
+  files are deleted; one not started, whose first run's draft an earlier build
+  did not save, gets that draft (`findings.ts:reopened`, `restoreDraft`). The model stage's review reopens the
   same way from its own three files, against the `owned` its hits file keeps;
   a change of model does not drop it (`findings.ts:reopenModel`,
   `stored/modelFindings.ts:readModelFindings`).
@@ -520,7 +534,7 @@ records that the [slices](../slices/README.md) reduce.
   `readWorking` and `findOriginal` (`open.ts`), `readTexts`, `readImages` and
   `findOriginal` (`readings.ts`, `reprepare.ts`); `readTexts` and
   `findOriginal` through `readings.ts:storedTexts` (`detect.ts`,
-  `findings.ts`).
+  `apply.ts`).
 - Storage writes through `Store`: `saveProject` and the findings files
   (`save.ts`, asked for by `findings.ts`), `writeOriginals` (`add.ts`), and
   `savePrepared` (`reprepare.ts`), all into the tag folder.
@@ -539,8 +553,8 @@ records that the [slices](../slices/README.md) reduce.
   `proposalsFailed`, `proposalsAnswered`, `addStarted`, `documentsAdded`, `addFailed`, `saved`,
   `saveFailed`, `updateStarted`, `updateFinished`, `documentPrepared`,
   `preparationFailed`, `reanchored`, `profileSet`, `projectRenamed`, and Auto mode's records,
-  among them `findingsOpened`, `findingChanged`, `findingsApplying`,
-  `findingsApplied`, `findingsNotApplied`, `findingsClosed`, `noticeSet`,
+  among them `findingsOpened`, `findingChanged`, `findingsSettled`,
+  `findingsClosed`, `noticeSet`,
   `noticeDismissed` and `filing`.
 - No network requests are made in this directory.
 

@@ -11,7 +11,7 @@ describe("findings state", () => {
       kind: "open",
       run: "r1",
       changes: new Map([
-        ["jane roe", { ticked: true, reach: "here", unticked: [{ page, start: 4, end: 12 }], more: false }],
+        ["jane roe", { ticked: true, reach: "here", unticked: [{ page, start: 4, end: 12 }], removed: [{ page, start: 20, end: 28, key: "jane roe" }], more: false }],
         ["123", { type: "phone" }],
       ]),
     };

@@ -14,10 +14,11 @@ interface RunEnd {
 export type Line = { readonly text: string; readonly tone: "success" | "info" | "failure" };
 
 /** Why a review was dropped, and the model stage's notice that it was cut off before it read a page (docs/designs/model-stage.md, P4). */
-export const droppedSentences: Readonly<Record<DroppedReason, string>> = {
+export const droppedSentences: Readonly<Record<DroppedReason | "unreadable", string>> = {
   "reader-changed":
     "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.",
   "text-changed": "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.",
+  unreadable: "The findings of this document were dropped, because they can't be read. Run Auto mode to find them again.",
   interrupted: `The model stopped before it read a page. If this happens each time, this computer may not have enough free memory for it. ${withoutTheModel}`,
 };
 

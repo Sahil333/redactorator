@@ -5,6 +5,10 @@
     after testing the app by hand.
 *   **Date:** 2026-12-19
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 5 (section 6).** There is no Accept or
+> Close, nor a dialog before the undo of an Accept. Once a run is over, undo goes on from the review's steps to
+> those before the run. The steps end as an approval or the next run settles the findings.
+
 The owner's feedback of 2026-12-19, in their words: "Add undo/redo while
 reviewing findings."
 

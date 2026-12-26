@@ -20,6 +20,10 @@
 > now stands in the phase band under the top bar. The last step waits for the dialog, then for its
 > button to work, then for Approved, and lights whichever of Approve and Download is there.
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 5 (section 11, row 5).** There is no Accept:
+> step 8 of section 3 is gone, and the tour has nine steps. Step 5 waits for Auto's run to end and for the
+> findings' rows. The last step's approval takes the findings with it.
+
 The owner's feedback of 2026-12-19, in their words: "A walk through the
 workbench experience for the first time user."
 

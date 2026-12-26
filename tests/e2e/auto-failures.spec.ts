@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { approveButton, fixturePath, marks, markText, notifications, openApp, openPdf, type PointBox } from "./app";
-import { announced, chooseProfile, endEmptyReview, findingOf, findingRows, findingsPanel, runButton, runProgress, stopButton } from "./auto";
+import { approve, approveButton, fixturePath, marks, markText, notifications, openApp, openPdf, type PointBox } from "./app";
+import { announced, chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, runButton, runProgress, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const pagesPdf = fixturePath("fixtures/auto-pages.pdf");
@@ -107,15 +107,13 @@ test("a worker that fails on page 3 ends the run early: the panel offers the fin
   await expect(box).toHaveCSS("background-color", "rgb(246, 225, 221)");
   await expect(panel).not.toContainText("Stopped.");
   await expect(notifications(page)).not.toContainText("Auto mode stopped because of an error.");
-  // Approval waits until the review is closed.
-  await expect(approveButton(page)).toBeDisabled();
-  await panel.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close" }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(approveButton(page)).toBeEnabled();
+  // It holds no approval back, and goes with it.
+  await approve(page, /1 value hidden/);
+  await expect(panel).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(1);
 });
 
-test("a run that fails after its searched pages gave only a marked value opens an empty review that names the pages not searched", async ({ page }) => {
+test("a run that fails after its searched pages gave only a marked value keeps the panel, with no row, for the pages not searched it names", async ({ page }) => {
   await openPages(page, { at: 2, by: "error" });
   await markText(page, 1, firstCard, "Payment card");
   await expect(marks(page)).toHaveCount(1);
@@ -125,9 +123,9 @@ test("a run that fails after its searched pages gave only a marked value opens a
   await expect(findingsPanel(page)).toContainText("The run ended early because of an error. Pages 3 to 12 were not searched.");
   await expect(notifications(page)).toHaveText("");
   // The panel's line is not read out there, so it is said as the run ends.
-  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched. Everything Auto found is already in Marks.")).toHaveCount(1);
-  await endEmptyReview(page, "Close");
-  await expect(marks(page)).toHaveCount(1);
+  await expect(announced(page, "Auto has finished. The run ended early because of an error. Pages 3 to 12 were not searched. Auto found nothing new.")).toHaveCount(1);
+  await expect(findingRows(page)).toHaveCount(0);
+  await expect(findingsPanel(page)).toContainText(nothingNewText);
   await expect(runButton(page)).toBeEnabled();
   await expect(approveButton(page)).toBeEnabled();
 });
@@ -154,10 +152,7 @@ test("a worker that answers 11 pages and then nothing holds the Stop button's li
   await findingRows(page).first().getByRole("checkbox").uncheck();
   await expect(box).toBeVisible();
   await expect(announced(page, "Auto has finished: 2 findings to review.")).toHaveCount(1);
-  // Approval waits until the review is accepted.
-  await expect(approveButton(page)).toBeDisabled();
-  await panel.getByRole("button", { name: "Accept", exact: true }).click();
-  await page.getByRole("dialog", { name: "Accept 1 finding?" }).getByRole("button", { name: "Accept" }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(approveButton(page)).toBeEnabled();
+  await approve(page, /1 value hidden/);
+  await expect(panel).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(2);
 });

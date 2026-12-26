@@ -8,6 +8,7 @@ import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/docu
 import type { NothingFound, RunRecord, Stage } from "../model/detection";
 import type { DownloadErrorCode, OcrStopCode, ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding } from "../model/findings";
+import type { Mark } from "../model/marks";
 import type { PageIndex } from "../model/geometry";
 import type { MarkType } from "../model/markTypes";
 import type { Spelling, StandIn } from "../model/standIns";
@@ -89,10 +90,10 @@ export interface SessionState {
   /** `failed` until the next write lands: the next change, or a flush, tries again. */
   readonly save: "saved" | "saving" | "failed";
   /**
-   * Adding, approving, applying, marking confirmed findings, updating documents for a new build and
-   * joining a document whose reading ended run one at a time.
+   * Adding, approving, applying, updating documents for a new build and joining a document whose
+   * reading ended run one at a time.
    */
-  readonly operation: "idle" | "adding" | "planning" | "confirming" | "applying" | "marking" | "updating" | "joining";
+  readonly operation: "idle" | "adding" | "planning" | "confirming" | "applying" | "updating" | "joining";
   /** While chosen files are being added: the PDFs among them, by name, as chosen. */
   readonly adding: readonly string[];
   /** The approval waiting for the user to read its heads-up, while confirming. */
@@ -101,8 +102,10 @@ export interface SessionState {
   readonly open?: DocumentHandle;
   /** The mode files are made in. A project opens in Redact; the mode is never stored. */
   readonly mode: Mode;
-  /** The open document's cleaned file, only while it still matches its marks, the appearance and the mode; its bytes stay inside. */
+  /** The open document's cleaned file, only while it still matches its marks, its findings' ticks, the appearance and the mode; its bytes stay inside. */
   readonly output?: DocumentHandle;
+  /** The marks `output` was written from, those of the ticked findings among them; present exactly when `output` is. */
+  readonly writtenMarks?: readonly Mark[];
   /** The stand-ins `output` holds, with their pages and the boxes they are drawn in; present exactly when `output` is. */
   readonly writtenStandIns?: readonly WrittenStandIn[];
   /** The open document's version whose kept file the PDF worker holds to draw, as `versions.show` gave it; gone once anything else is written there. */
@@ -137,6 +140,8 @@ export interface SessionState {
    * answered, and how its search for them went (docs/designs/phased-workbench.md, section 9).
    */
   readonly proposals: ReadonlyMap<DocumentId, DocumentProposals>;
+  /** What approving each joined document would hide, and how many lost places it still has. */
+  readonly toApprove: ReadonlyMap<DocumentId, ToApprove>;
   /** Why the open document can't be approved now, when it can't. */
   readonly approveRefused?: ErrorCode;
   /** Per document, once it is read: what preparing it removed, its lost marks' ids, and why it could not be prepared again, if it could not. */
@@ -186,11 +191,15 @@ export interface StageReview {
   readonly notSearched: readonly PageIndex[];
 }
 
-/** About a stage's last run, when it opened no findings review: it found nothing of its own, it searched no page because of `code`, or its review was dropped. */
+/**
+ * About a stage's last run, when it opened no findings review: it found nothing of its own, it
+ * searched no page because of `code`, or its review was dropped, or left closed as its files
+ * could not be read ("unreadable").
+ */
 export type RunNotice =
   | NothingFound
   | { readonly kind: "run-failed"; readonly code: ErrorCode }
-  | { readonly kind: "dropped"; readonly reason: DroppedReason };
+  | { readonly kind: "dropped"; readonly reason: DroppedReason | "unreadable" };
 
 /**
  * A step of an open findings review (docs/designs/review-undo.md): the user ticked or unticked
@@ -230,8 +239,18 @@ export interface ProposalStep {
   readonly mark?: number;
 }
 
-/** What one undo or redo on a document acts on: a step on its marks, an answer to its proposals, the Accept of a run, or a step of its open findings review. */
-export type UndoStep = EditStep | ProposalStep | { readonly kind: "findings"; readonly run: string; readonly values: number; readonly marks: number } | ReviewStep;
+/** What one undo or redo on a document acts on: a step on its marks, an answer to its proposals, or a step of its open findings review. */
+export type UndoStep = EditStep | ProposalStep | ReviewStep;
+
+/**
+ * What approving a document would come to, its ticked findings counted as the marks they settle to:
+ * how many values it would hide, and how many places are lost, but for a lost mark whose text a
+ * ticked finding marks again. While a run goes on it, of its marks alone.
+ */
+export interface ToApprove {
+  readonly values: number;
+  readonly lost: number;
+}
 
 /**
  * A document's proposals, and its search for where the project's hidden values stand in it:
@@ -259,23 +278,19 @@ export interface DocumentDetection {
   /** Each stage's notice about its last run. */
   readonly notices: Readonly<Partial<Record<Stage, RunNotice>>>;
   /**
-   * What undo on this document takes back, the newest step: one on its marks, one of its open
-   * findings review, or the Accept of run `run`, which marked `values` ticked values of every
-   * stage's review in `marks` marks. Absent when there is nothing to undo, or, while a run goes or
-   * a findings review is open, nothing made since the run started.
+   * What undo on this document takes back, the newest step: one on its marks, or one of its open
+   * findings review. Absent when there is nothing to undo, or, while a run goes, nothing made since
+   * it started.
    */
   readonly nextUndo?: UndoStep;
   /** What redo on this document puts back, as `nextUndo` says it, and absent when that would be. */
   readonly nextRedo?: UndoStep;
-  /** Whether undo has steps from before the run that it does not reach until the run and its findings review are over. */
+  /** Whether undo has steps from before the run that it does not reach until the run is over. */
   readonly earlierSteps: boolean;
   readonly can: {
     /** True, or why a run is refused. */
     readonly run: true | ErrorCode;
     readonly stop: boolean;
-    /** Whether the document's findings reviews, every stage's together, can be accepted, or closed: not while a run is going on it. */
-    readonly confirm: boolean;
-    readonly close: boolean;
     readonly dismiss: Readonly<Record<Stage, boolean>>;
   };
 }

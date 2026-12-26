@@ -37,12 +37,12 @@ describe("the output", () => {
     { type: "opening", document: shown.id },
     { type: "opened", handle },
     { type: "applyStarted" },
-    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [], warnings: noFindings },
+    { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings: noFindings },
   ];
   const pseudonymised: readonly SessionChange[] = [
     { type: "modeSet", mode: "pseudonymise" },
     ...showing.slice(0, 3),
-    { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "pseudonymise", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [], warnings: noFindings },
+    { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "pseudonymise", revision: 0 }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings: noFindings },
   ];
   const standIn = "PERSON_1";
   if (!isStandIn(standIn)) throw new Error("Not a stand-in");
@@ -70,11 +70,25 @@ describe("the output", () => {
     expect(after(project, [...pseudonymised, newRecord]).output).toBeUndefined();
   });
 
+  test("is out of date once a tick, or the undo of one, or the end of a stage changed what the findings hide, and not for a page read", () => {
+    const opened = { type: "findingsOpened", document: shown.id, stage: "model", run: "r", hits: [], pages: new Map(), text: { pages: [], others: () => [] }, notSearched: [], changes: new Map(), findings: [] } as const;
+    const ticked: SessionChange = { type: "findingChanged", document: shown.id, changed: [{ stage: "model", keys: ["jane"], change: { ticked: false } }], step: { kind: "review", change: "unticked", key: "jane", text: "Jane" } };
+    const readOn: SessionChange[] = [...showing, opened, opened];
+    expect(after(project, readOn).output).toBe(handle);
+    expect(after(project, [...readOn, ticked]).output).toBeUndefined();
+    expect(after(project, [...readOn, { ...opened, ended: "finished" }]).output).toBeUndefined();
+    const [apply, applied] = showing.slice(2);
+    if (apply === undefined || applied?.type !== "applied") throw new Error("No file");
+    const made = [opened, ticked, apply, { ...applied, tag: { ...applied.tag, reviewed: 1 } }] as const;
+    expect(after(project, [...showing, ...made]).output).toBe(handle);
+    expect(after(project, [...showing, ...made, { type: "reviewUndo", document: shown.id }]).output).toBeUndefined();
+  });
+
   test("brings what the check found, which stays with the document when its file goes out of date, until the next file replaces it or the document goes", () => {
     const at = 0;
     if (!isPageIndex(at)) throw new Error("A bad page");
     const warnings = { findings: [{ code: "partly-covered-drawing" as const, page: at }], more: 2 };
-    const warned: SessionChange = { type: "applied", tag: { document: shown.id, edits: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, written: [], warnings };
+    const warned: SessionChange = { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0 }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings };
     const written = [...showing.slice(0, 3), warned];
     expect(after(project, written).warnings).toEqual(new Map([[shown.id, { mode: "redact", ...warnings }]]));
     const outOfDate = after(project, [...written, { type: "modeSet", mode: "pseudonymise" }]);

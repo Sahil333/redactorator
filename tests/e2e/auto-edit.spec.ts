@@ -3,8 +3,8 @@
 // and every change is stored (docs/designs/auto-mode.md, slice R3; docs/designs/auto-mode-polish.md,
 // piece 1). The downloads are judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { applyAndDownload, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER, newVersion } from "./app";
-import { checked, chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, type Prepared } from "./auto";
+import { applyAndDownload, approve, documentId, firstProject, fixturePath, marks, openApp, openPdf, printTypes, projectFolder, saved, showOriginal, storedJson, toScreen, READER, newVersion } from "./app";
+import { checked, chooseProfile, findingOf, findingRows, findingsPanel, labelled, preparedHits, runButton, settle, type Prepared } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection } from "./fakes";
 import { judge } from "./oracle";
@@ -19,7 +19,8 @@ const shortMember = "4471.2290";
 
 const rowOf = (page: Page, text: string): Locator => findingRows(page).filter({ has: page.getByRole("link", { name: text, exact: true }) });
 
-const confirmButton = (page: Page): Locator => findingsPanel(page).getByRole("button", { name: /^Accept$/ });
+/** The side panel's tab `name`, while the findings panel stands beside the marks. */
+const tab = (page: Page, name: "Findings" | "Marks"): Locator => page.getByRole("tab", { name: new RegExp(`^${name} \\d+$`) });
 
 const picker = (row: Locator): Locator => row.getByRole("combobox");
 
@@ -71,12 +72,6 @@ async function shortenMember(page: Page): Promise<void> {
   for (let press = 0; press < 4; press++) await page.keyboard.press("ArrowLeft");
 }
 
-async function confirmFindings(page: Page, title: string): Promise<void> {
-  await confirmButton(page).click();
-  await page.getByRole("dialog", { name: title }).getByRole("button", { name: "Accept" }).click();
-  await expect(findingsPanel(page)).toHaveCount(0);
-}
-
 const field = (json: unknown, name: string): unknown => (typeof json === "object" && json !== null ? Reflect.get(json, name) : undefined);
 
 test("the type picker lists the candidates, nearest label first, then Another type…; the mark carries the type chosen", async ({ page }) => {
@@ -90,7 +85,7 @@ test("the type picker lists the candidates, nearest label first, then Another ty
   await picker(row).selectOption({ label: "Bank account number (India)" });
   await expect(row).toHaveAttribute("data-identifier", "in-bank-account");
   await expect(row).toContainText("next to the label Acct");
-  await confirmFindings(page, "Accept 1 finding?");
+  await settle(page);
 
   await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Bank account number \\(India\\) · 3 places`)]);
 });
@@ -104,7 +99,7 @@ test("Another type… opens the full type picker; a type no candidate has says C
   await expect(row).toHaveAttribute("data-identifier", "person");
   await expect(row).toContainText("Chosen by user");
   await expect(picker(row).locator("option")).toHaveText(["Bank account number (US)", "Phone", "Person", "Another type…"]);
-  await confirmFindings(page, "Accept 1 finding?");
+  await settle(page);
 
   await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Person · 3 places`)]);
 });
@@ -144,7 +139,7 @@ test("a value with one candidate shows its type and a pencil that opens the type
   await expect(row).toHaveAttribute("data-identifier", "other");
   await expect(row).toContainText("Chosen by user");
   await expect(pencil).toBeFocused();
-  await confirmFindings(page, "Accept 1 finding?");
+  await settle(page);
 
   await expect(marks(page)).toHaveText([new RegExp(`^${account}.*Redacted · 3 places`)]);
 });
@@ -198,7 +193,7 @@ test("a lengthened edge marks the wider text where it is present, and the value 
   await expect(findingsPanel(page)).toContainText("Edges moved in 2 of 3 places");
   await expect(rowOf(page, account)).toHaveAttribute("data-text", account);
   expect(await spanTexts(page)).toEqual([`No. ${account}`, `No. ${account}`, account]);
-  await confirmFindings(page, "Accept 1 finding?");
+  await settle(page);
 
   // The marks panel lists a value's marks as one row.
   // The value as found stands inside the wider text too, so its row lists all 3 places.
@@ -226,16 +221,18 @@ test("a shortened edge, dragged with the pointer, applies at every place; a late
   await expect(end).toHaveAttribute("aria-valuetext", "4471-2290-5");
   await page.keyboard.press("ArrowLeft");
   await expect(end).toHaveAttribute("aria-valuetext", "4471-2290");
-  await confirmFindings(page, "Accept 1 finding?");
+  // The next run turns the shortened value into marks before it starts, and finds the whole one again.
+  await runButton(page).click();
   // The shorter value stands at one more place, "Card 4471.2290 issued".
+  await expect(findingRows(page).filter({ hasNotText: "Edges moved" })).toHaveCount(1);
+  await tab(page, "Marks").click();
   await expect(marks(page)).toHaveText([/^4471-2290.* · 3 places/]);
-
-  await runAuto(page, 1);
+  await tab(page, "Findings").click();
   expect(await findingOf(findingRows(page).first())).toEqual({ text: member[0], identifier: "us-bank-account", places: 2 });
   await expect(findingRows(page).first().getByRole("checkbox")).toBeChecked();
 });
 
-test("two findings whose spans come to read alike stay two rows, each with its own title and tick; accepting both makes one mark value", async ({ page }) => {
+test("two findings whose spans come to read alike stay two rows, each with its own title and tick; approving both makes one mark value", async ({ page }) => {
   await reviewOf(page, [[member[0], "us-bank-account", checked], [member[1], "us-bank-account", checked], [shortMember, "us-bank-account", checked]], 2);
   // Four letters back from the end, past "5531", "4471-2290-" reads as "4471.2290" does.
   await shortenMember(page);
@@ -246,7 +243,7 @@ test("two findings whose spans come to read alike stay two rows, each with its o
   await rowOf(page, shortMember).getByRole("checkbox").uncheck();
   await expect(rowOf(page, member[0]).getByRole("checkbox")).toBeChecked();
   await rowOf(page, shortMember).getByRole("checkbox").check();
-  await confirmFindings(page, "Accept 2 findings?");
+  await approve(page, /1 value hidden/);
 
   await expect(marks(page)).toHaveText([/^4471-2290.* · 3 places/]);
 });
@@ -284,7 +281,6 @@ test("the download of a lengthened and a shortened value passes the outside chec
   await lengthenAccount(page);
   await shortenMember(page);
   expect(await spanTexts(page)).toEqual(["4471-2290", "4471 2290"]);
-  await confirmFindings(page, "Accept 2 findings?");
 
   // The wider text is gone from its two places, the value as found from the third; only the shortened
   // part of the other is gone, and approving hides that shortened value's other place, "4471.2290", too.

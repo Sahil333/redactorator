@@ -135,12 +135,12 @@ export interface ProjectDocument {
   readonly lastVersion?: number;
   /**
    * Keys of hidden values the user keeps visible in this document: answered Keep visible at the
-   * gate, or whose marks were removed here (docs/designs/phased-workbench.md, section 9).
+   * gate, with no row here (docs/designs/phased-workbench.md, section 9). Auto does not offer them.
    */
   readonly shown: readonly string[];
   /** What preparing it removed, by kind, as the approval dialog last listed it: a later approval lists only other kinds. */
   readonly removedSeen: readonly RemovalKind[];
-  /** Keys of values the user left unticked at an Accept: Auto mode offers them again here, their rows unticked. */
+  /** Keys of found values the user left unticked while they waited at the gate: Auto mode offers them again here, their rows unticked. */
   readonly rejected: readonly string[];
   /**
    * Set while the document is still being read: it takes no part in the project's work until its

@@ -7,7 +7,7 @@ const noText = new Set(["checkbox", "radio", "file", "color", "range", "button",
 /** Whether `target` is a field that text is typed in. */
 export const isTextField = (target: EventTarget | null) => target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !noText.has(target.type));
 
-/** A modal dialog is open: it asks about the record as it is, such as Accept's count of ticked rows, which a key must not change behind it. */
+/** A modal dialog is open: it asks about the record as it is, such as an approval's count of values, which a key must not change behind it. */
 const dialogOpen = () => document.querySelector("dialog:modal") !== null;
 
 /** Ctrl or Cmd with Z undoes; with Shift and Z, or with Y, it redoes. A text field keeps its own undo, and an open dialog takes none. */

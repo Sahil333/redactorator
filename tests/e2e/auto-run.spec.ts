@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { approveButton, firstProject, fixturePath, janeRoe, marks, markText, notifications, oneWordPdf, openApp, openPdf, projectFile, saved, show } from "./app";
-import { accept, announced, chooseProfile, endEmptyReview, everythingMarked, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, stopButton } from "./auto";
+import { announced, chooseProfile, nothingNewText, findingOf, findingRows, findingsPanel, openProfileChooser, profileChooser, profileEntry, recordAnnouncements, recordNotifications, runButton, settle, stopButton } from "./auto";
 import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 
 const cardPdf = fixturePath("fixtures/auto-card.pdf");
@@ -50,10 +50,10 @@ test("on the first run, Run once with these runs with the choice and stores noth
   await expect(findingRows(page)).toHaveCount(1);
   expect(await storedProfile(page)).toBeUndefined();
   await expect(profileEntry(page)).toHaveText("Universal only");
-  await findingsPanel(page).getByRole("button", { name: "Close" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await runButton(page).click();
   await expect(profileChooser(page)).toBeVisible();
+  // No run has started, so what the first found is still open.
+  await expect(findingRows(page)).toHaveCount(1);
   for (const box of await profileChooser(page).getByRole("checkbox").all()) await expect(box).not.toBeChecked();
 });
 
@@ -83,35 +83,34 @@ test("a run is told to a screen reader as it starts and ends, with nothing in th
   await expect(row).toContainText("passed its check");
   await expect(row.getByRole("checkbox", { name: `Payment card ${card}` })).toBeChecked();
   await expect(panel).not.toContainText(nearMiss);
-  await expect(panel.getByRole("button", { name: "Accept" })).toBeEnabled();
-  await expect(panel.getByRole("button", { name: "Close" })).toBeEnabled();
-  await expect(runButton(page)).toBeDisabled();
+  await expect(runButton(page)).toBeEnabled();
+  await expect(approveButton(page)).toBeEnabled();
 });
 
-test("a second run on a finished document opens an empty review, says that everything found is marked, and holds Approve until it is ended", async ({ page }) => {
+test("a run that finds only values already in Marks shows no findings panel, says so in the message area, and holds nothing back", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
   await runButton(page).click();
-  await accept(page, 1);
-  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(findingRows(page)).toHaveCount(1);
+  await settle(page);
+  await expect(marks(page)).toHaveCount(1);
+  await expect(notifications(page)).toContainText(nothingNewText);
   const said = await recordAnnouncements(page);
-  const shown = await recordNotifications(page);
 
   await runButton(page).click();
+  await expect.poll(said).toContain("Auto is running on this document.");
+  await expect(runButton(page)).toBeVisible();
 
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
-  await expect(findingRows(page)).toHaveCount(0);
-  // The region still says how the first run ended until the second starts.
-  expect((await said()).slice(-2)).toEqual(["Auto is running on this document.", "Auto has finished. Everything Auto found is already in Marks."]);
-  expect((await shown()).filter((text) => text !== "")).toEqual([]);
-  await expect(approveButton(page)).toBeDisabled();
-  await endEmptyReview(page, "Close");
+  await expect(notifications(page).getByText(nothingNewText, { exact: true })).toHaveCount(1);
+  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(marks(page)).toHaveCount(1);
+  // The message area is read out, so the end is not said again.
+  expect((await said()).at(-1)).toBe("Auto is running on this document.");
   await expect(approveButton(page)).toBeEnabled();
 });
 
-test("a run started from the keyboard that opens the findings panel gives the panel's heading focus", async ({ page }) => {
+test("a run started from the keyboard that opens the findings panel leaves focus on the button, which reads Auto again and can run again", async ({ page }) => {
   await openApp(page);
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -119,8 +118,8 @@ test("a run started from the keyboard that opens the findings panel gives the pa
   await page.keyboard.press("Enter");
 
   await expect(findingRows(page)).toHaveCount(1);
-  await expect(findingsPanel(page).getByRole("heading").first()).toBeFocused();
-  await expect(runButton(page)).toBeDisabled();
+  await expect(runButton(page)).toBeFocused();
+  await expect(runButton(page)).toBeEnabled();
 });
 
 test("the finding is drawn on its page, and the document under review can be marked by hand, as others can", async ({ page }) => {

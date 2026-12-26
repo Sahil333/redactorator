@@ -217,21 +217,39 @@ export async function marksStored(page: Page): Promise<number> {
   return Array.isArray(marks) ? marks.length : -1;
 }
 
-/** Accepts the findings panel's rows, every section's, after the dialog that counts the ticked ones. */
-export async function accept(page: Page, findings: number): Promise<void> {
-  await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
-  await page.getByRole("dialog", { name: `Accept ${findings} finding${findings === 1 ? "" : "s"}?` }).getByRole("button", { name: "Accept" }).click();
+/** What the notification area says of a run that found only values already in Marks, and the findings panel while it then has a notice and no row. */
+export const nothingNewText = "Auto found nothing new.";
+
+/**
+ * Presses Auto and waits until that run is over: a run can be so short that Stop is never seen, so
+ * the live region that says it started, and then says something else, tells.
+ */
+export async function runAuto(page: Page): Promise<void> {
+  await page.evaluate((selector) => {
+    const isGoing = () => [...document.querySelectorAll(selector)].some((region) => region.textContent === "Auto is running on this document.");
+    let started = false;
+    Reflect.set(globalThis, "runOver", false);
+    const watch = new MutationObserver(() => {
+      if (isGoing()) started = true;
+      else if (started) {
+        Reflect.set(globalThis, "runOver", true);
+        watch.disconnect();
+      }
+    });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  }, liveRegions);
+  await runButton(page).click();
+  await page.waitForFunction(() => Reflect.get(globalThis, "runOver") === true);
 }
 
-/** What the findings panel says while its review has no row. */
-export const everythingMarked = "Everything Auto found is already in Marks.";
-
-/** Ends an empty findings review with `button`, which asks nothing. */
-export async function endEmptyReview(page: Page, button: "Accept" | "Close"): Promise<void> {
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
-  await findingsPanel(page).getByRole("button", { name: button, exact: true }).click();
+/**
+ * Settles the open findings as a user does without approving: presses Auto again, which turns what
+ * the last run found into marks and places left visible before it starts (docs/designs/phased-workbench.md,
+ * section 6), and waits until that run is over. A run that finds the same values offers none.
+ */
+export async function settle(page: Page): Promise<void> {
+  await runAuto(page);
   await expect(findingsPanel(page)).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 type Evidence = { readonly kind: "checksum" | "format"; readonly level: "checked" | "format" } | { readonly kind: "label"; readonly level: "labelled"; readonly label: string };

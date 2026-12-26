@@ -80,11 +80,9 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "earlier-release": () => "This project was changed in an earlier version. Those changes aren't shown here.",
   "approve-again": () => "Approve each document once more to keep its file.",
   "spread-failed": () => "The other places of this value couldn't be marked. Approving the document marks them.",
-  "confirm-failed": () => "The findings could not be marked because of an error. Nothing was marked; try again.",
   "busy-adding": () => "Documents are being added. Try again once they are in the project.",
   "busy-approving": () => "A document is being approved. Try again once the approval is done.",
   "busy-applying": () => "A preview is being made. Try again once it is shown.",
-  "busy-marking": () => "Findings are being marked. Try again once they are marked.",
   "busy-updating": () => "Documents are being updated for this version of LocalGuard AI. Try again once they are updated.",
   "still-reading": () => "This document is still being read.",
   "busy-joining": () => "A document is being added to the project's work. Try again in a moment.",
@@ -175,39 +173,38 @@ export function errorText(error: EngineError | undefined): string | undefined {
 
 /**
  * What holds Auto mode's lock over the open document (docs/designs/model-stage.md, Technical Plan,
- * section 8): a run going on it, a findings review open on it, or a run going on another document,
- * by its file's name. Or, with none of those, what disables Auto alone: the model being looked for
+ * section 8): a run going on it, or on another document, by its file's name. Or, with none of those, what disables Auto alone: the model being looked for
  * (section 13).
  */
-export type Lock = { readonly kind: "running" } | { readonly kind: "review" } | { readonly kind: "elsewhere"; readonly name: string } | { readonly kind: "checking" };
+export type Lock = { readonly kind: "running" } | { readonly kind: "elsewhere"; readonly name: string } | { readonly kind: "checking" };
+
+/** Why what acts on the draft waits while a run is going on it. */
+const waitsForRun = "Auto is still running. Wait for it to finish, or press Stop.";
 
 /** The controls the lock disables. */
-type LockedControl = "approve" | "auto";
+type LockedControl = "approve" | "discard" | "auto";
 
 const lockSentences: Readonly<Record<LockedControl, (lock: Lock) => string | undefined>> = {
-  approve: ({ kind }) => {
-    if (kind === "running") return "Auto is running on this document. When it finishes, or you stop it, accept or close its findings before you approve.";
-    return kind === "review" ? "Accept or close this document's findings before you approve." : undefined;
-  },
+  approve: ({ kind }) => (kind === "running" ? waitsForRun : undefined),
+  discard: ({ kind }) => (kind === "running" ? waitsForRun : undefined),
   // During a run on this document, Auto is Stop.
   auto: (lock) => {
     if (lock.kind === "elsewhere") return `Auto is running on ${lock.name}. Wait for it to finish, or stop it there.`;
-    if (lock.kind === "checking") return "Checking for the model.";
-    return lock.kind === "review" ? "Accept or close the findings first." : undefined;
+    return lock.kind === "checking" ? "Checking for the model." : undefined;
   },
 };
 
 /** Why marks can't be changed while the cleaned pages show. */
 export const marksOnOriginal = "Marks can be changed on the original pages.";
 
-/** Why Undo stops during a run and its findings review, with steps from before the run left (docs/designs/mark-during-review.md, section 3). */
-export const earlierStepsText = "Earlier steps can be undone once the findings are accepted or closed.";
+/** Why Undo stops during a run, with steps from before it left (docs/designs/phased-workbench.md, section 6). */
+export const earlierStepsText = "Earlier steps can be undone once Auto has finished.";
 
 /** Why the lock disables `control`, said as its description and its hover text; undefined when it does not disable it. */
 export const lockText = (control: LockedControl, lock: Lock | undefined): string | undefined => (lock === undefined ? undefined : lockSentences[control](lock));
 
-/** What an empty findings review says (docs/designs/mark-during-review.md, section 2). */
-export const everythingMarked = "Everything Auto found is already in Marks.";
+/** What a run says as it ends when it found only values already in Marks or kept visible. */
+export const nothingNewText = "Auto found nothing new.";
 
 /**
  * What the visually hidden live region tells a screen reader of a run, each once: that it started,
@@ -218,9 +215,6 @@ export const runAnnouncements = {
   started: "Auto is running on this document.",
   finished: (findings: number) => (findings === 0 ? "Auto has finished." : `Auto has finished: ${plural(findings, "finding")} to review.`),
 };
-
-/** Why Accept and Close wait while a run is going: their description and their hover text (appendix C, C5). */
-export const reviewWaits = "Auto is still running. Wait for it to finish, or press Stop.";
 
 export const modelMegabytes = `${Math.round(modelSpec.files.reduce((sum, file) => sum + file.size, 0) / 1e6)} MB`;
 const modelSize = `about ${modelMegabytes}`;

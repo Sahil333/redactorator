@@ -165,7 +165,7 @@ function usePlay(
 
 /**
  * Calls `measure` as the page scrolls or the window changes. With `keepLast`, what it gave last
- * stays while it gives nothing, as after Accept takes away the button a step's text stands beside;
+ * stays while it gives nothing, as while the approval's Approve gives way to Download;
  * without, it goes, so the light never shows an empty place. A value is only ever given for the
  * `measure` it came from, never the step's before.
  */

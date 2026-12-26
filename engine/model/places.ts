@@ -19,7 +19,7 @@ export const nextPlaceId = ({ marks, visible }: Places): Mark["id"] => nextId([.
 
 /**
  * Whether the row of `key`, an item key, reaches only here: every place of it says so. A row whose
- * places differ, as when a run's Accept joins a row that reached only here, reaches every place.
+ * places differ, as when a settled finding joins a row that reached only here, reaches every place.
  */
 export function reachesHere({ marks, visible }: Places, key: string): boolean {
   const row = [...marks, ...visible].filter((mark) => itemKey(mark) === key);
@@ -33,8 +33,8 @@ export const reachingEvery = ({ marks, visible }: Places): ReadonlySet<string> =
  * The item keys of the values a place joins unticked when it turns up later, in a run or at an
  * approval, so that nothing the user left visible is hidden again by itself (docs/designs/
  * phased-workbench.md, section 3, rule 10). In a row that reaches every place: no place of it is
- * ticked; one it left visible is among `lost`; or its more places were unticked at Accept, which
- * says so by `reach: "here"` on each (`settle.ts`). A row that reaches only here decides nothing.
+ * ticked; one it left visible is among `lost`; or its more places were unticked in a review that settled,
+ * which says so by `reach: "here"` on each (`settle.ts`). A row that reaches only here decides nothing.
  */
 export function joinUnticked({ marks, visible }: Places, lost: ReadonlySet<Mark["id"]>): ReadonlySet<string> {
   const ticked = new Set(marks.map(itemKey));

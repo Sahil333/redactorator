@@ -29,9 +29,11 @@ interface DetectionHost {
   /** `stage` "patterns" asks for a run of the pattern stage alone, which the model's state does not refuse. */
   allowed(command: "run" | "stop", document?: DocumentId, stage?: "patterns"): Result<SessionView>;
   dispatch(change: SessionChange): void;
+  /** Dispatches a change to the project record, which saves it. */
+  change(change: SessionChange): void;
   readonly client: DetectionClient;
   readonly model: ModelClient;
-  readonly findings: Pick<FindingsReview, "started" | "ended" | "modelStarting" | "modelRead" | "modelEnded">;
+  readonly findings: Pick<FindingsReview, "settleBefore" | "started" | "ended" | "modelStarting" | "modelRead" | "modelEnded">;
   /** Has the stored model's pieces checked against their hashes. */
   checkModel(): void;
   /**
@@ -120,7 +122,7 @@ function stopRun(run: Going): void {
  * section 2). The pages that answered keep their hits however a stage ends. `end` stops a run and
  * ends its worker, as the Session closes, and resolves once that run has ended.
  */
-export function detectionOf({ source, allowed, dispatch, client, model, findings, checkModel, heavy }: DetectionHost): Session["detection"] & { end(): Promise<void> } {
+export function detectionOf({ source, allowed, dispatch, change, client, model, findings, checkModel, heavy }: DetectionHost): Session["detection"] & { end(): Promise<void> } {
   let underWay: Promise<void> = Promise.resolve();
   let going: Going | undefined;
 
@@ -187,7 +189,7 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
     try {
       findings.modelEnded(document, record, ended, pages);
     } finally {
-      dispatch({ type: "runEnded", document, stage: "model", record, unread: run.unread });
+      change({ type: "runEnded", document, stage: "model", record, unread: run.unread });
     }
     if (ending.code !== undefined && checkedAfter.has(ending.code)) checkModel();
   }
@@ -210,11 +212,12 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
     const run: Going = { document, run: crypto.randomUUID(), unread, stopping: Promise.withResolvers(), stage: "patterns", stopped: false };
     going = run;
     const has: readonly Stage[] = kinds === undefined ? ["patterns"] : stages;
-    dispatch({ type: "runStarted", document, stage: "patterns", run: run.run, pages: pages.length, stages: has });
+    // The draft a run starts, and what each stage did in it, are kept as they are made.
+    change({ type: "runStarted", document, stage: "patterns", run: run.run, pages: pages.length, stages: has });
     findings.started(document, texts);
     const { record, hits } = await patterns(document, run.run, profile, pages);
     const next = kinds !== undefined && record.ended === "finished" && !run.stopped ? "model" : undefined;
-    dispatch(next === undefined ? { type: "runEnded", document, stage: "patterns", record, unread } : { type: "runEnded", document, stage: "patterns", record, next });
+    change(next === undefined ? { type: "runEnded", document, stage: "patterns", record, unread } : { type: "runEnded", document, stage: "patterns", record, next });
     // A run handed on to the model stage is still going: the model stage ends it, whatever the pattern stage's review did.
     try {
       findings.ended(document, record, hits, pages);
@@ -246,6 +249,11 @@ export function detectionOf({ source, allowed, dispatch, client, model, findings
       // The settings are read once, at the press: a change during the run does not affect it.
       const { settings } = again.value;
       const kinds = alone === undefined ? modelKinds(modelSpec, settings) : undefined;
+      const settled = await findings.settleBefore(document, stored.value.texts);
+      if (!settled.ok) return settled;
+      // And while what the earlier run found was saved.
+      const still = allowed("run", document, alone);
+      if (!still.ok) return still;
       underWay = search(document, chosen, stored.value, kinds, unread);
       return done;
     },

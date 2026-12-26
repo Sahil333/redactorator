@@ -5,9 +5,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { kindsOn } from "../../engine/model/kinds";
 import { modelSpec } from "../../engine/model/modelSpec";
-import { fixturePath, inExplorer, oneWordPdf, openApp, openPdf, openSettings, show, storedNamesIn, storedText } from "./app";
+import { approve, fixturePath, inExplorer, oneWordPdf, openApp, openPdf, openSettings, show, storedNamesIn, storedText } from "./app";
 import {
-  accept,
   chooseProfile,
   findingRows,
   findingsPanel,
@@ -204,8 +203,6 @@ test("with every kind switched off and no model stored, a press of Auto asks not
   await expect(findingRows(page)).toHaveCount(1);
   await expect(question(page)).toHaveCount(0);
   expect(model.requested()).toEqual([]);
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog", { name: "Close without accepting?" }).getByRole("button", { name: "Close", exact: true }).click();
   await switchKinds(page, ["Person"], true);
   await runButton(page).click();
   await expect(question(page)).toBeVisible();
@@ -404,7 +401,7 @@ test("for the whole of a run that has a model stage, the pattern stage included,
   expect(await storedNamesIn(page, "models")).toContain("agreed");
 });
 
-test("with a model review open and no run going, the model can be removed, and the review stays and can be accepted", async ({ page }) => {
+test("with a model review open and no run going, the model can be removed, and the review stays and can be approved", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [statement] } });
   await openPdf(page, cardPdf);
   await chooseProfile(page, []);
@@ -418,6 +415,6 @@ test("with a model review open and no run going, the model can be removed, and t
   await page.keyboard.press("Escape");
 
   await expect(sectionRows(page, "Model")).toHaveCount(1);
-  await accept(page, 2);
+  await approve(page, /2 values hidden/);
   await expect(findingsPanel(page)).toHaveCount(0);
 });

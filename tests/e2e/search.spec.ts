@@ -4,7 +4,7 @@
 // undo.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fixturePath, inExplorer, letterB, marks, oneWordPdf, openApp, openPdf, show, showCleaned } from "./app";
-import { announced, checked, chooseProfile, everythingMarked, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
+import { announced, checked, chooseProfile, findingRows, findingsPanel, preparedHits, runButton } from "./auto";
 import { test } from "./coverage";
 import { fakeDetection, fakeOcrEngine, holdPageTexts } from "./fakes";
 import { wordsOf } from "./leakVectors";
@@ -183,8 +183,9 @@ test("during a findings review, search finds and steps through every page, and M
   await chooseType(page, "Person");
   await markAll(page).click();
   await expect(bar(page)).toContainText("12 marked");
-  await expect(findingRows(page)).toHaveCount(0);
-  await expect(findingsPanel(page)).toContainText(everythingMarked);
+  // With no finding left, the findings panel goes away, and the tabs with it.
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(page.getByRole("tablist", { name: "Findings and marks" })).toHaveCount(0);
 });
 
 test("while pages' text is still being read, the count says so far and Mark all waits for every page", async ({ page }) => {

@@ -97,8 +97,8 @@ export interface Session {
     /** Retypes every place of the value, since a value has one type. `markId` is of a mark or a visible place. */
     retype(document: DocumentId, markId: number, type: MarkType): Result<void>;
     /**
-     * Takes the value's row away, every place of it, hidden or left visible; a value hidden in
-     * another document is then proposed here again. `markId` is of a mark or a visible place.
+     * Takes the value's row away, every place of it, hidden or left visible, and what Auto found of
+     * it with it, until the next run; a value hidden in another document is then proposed here again. `markId` is of a mark or a visible place.
      */
     remove(document: DocumentId, markId: number): Result<void>;
     /** Ticks the places `places`, mark ids of marks or visible places, or unticks them; one step of undo. Refused with `unknown-mark`. */
@@ -133,8 +133,8 @@ export interface Session {
   /**
    * Each document's own undo and redo; changing nothing when there is nothing to go back to.
    * They take the steps on its marks and those of its open findings review in one order: undo the
-   * newest, redo the one undone last. While a run goes on the document or a findings review is
-   * open on it, they stop at the start of the run (docs/designs/mark-during-review.md, section 3).
+   * newest, redo the one undone last. While a run goes on the document they stop at its start; a
+   * run that settles an earlier one's findings ends them (docs/designs/phased-workbench.md, section 6).
    */
   readonly history: {
     undo(document: DocumentId): Result<void>;
@@ -142,15 +142,19 @@ export interface Session {
   };
   /**
    * Approving a document keeps its redacted file as a version (docs/designs/phased-workbench.md,
-   * section 7). Its values become hidden across the project, and are proposed to the other
+   * section 7), and takes its open findings with it: the ticked places are hidden, the unticked ones
+   * left visible. Its values become hidden across the project, and are proposed to the other
    * documents, which do not change.
    */
   readonly approval: {
     /**
      * Holds the project, searches every document again, works out the plan and opens its dialog, in
-     * the state, while the file is written behind it. Refused with `approved` when the document has
-     * a version and no draft, `mark-lost`, `stale-handle` when it is not the open document,
-     * `findings-open`, and `proposals-open` while it has a proposal to answer. Gives the plan's id.
+     * the state, while the file is written behind it. The document's findings settle in the plan
+     * alone: its commit lands them, and `cancel` leaves them as they were. Refused with `approved`
+     * when the document has a version and no draft, `mark-lost`, `stale-handle` when it is not the
+     * open document, `busy-detecting` while Auto runs on it, `proposals-open` while it has a proposal
+     * to answer, and `findings-dropped` once findings that no longer read in its text are dropped
+     * with a notice: asked again, it goes on without them. Gives the plan's id.
      */
     plan(document: DocumentId): Promise<Result<{ readonly planId: number }>>;
     /**
@@ -195,7 +199,7 @@ export interface Session {
     retryReading(): Promise<Result<void>>;
     /**
      * Removes `document` from the project, with its marks, its stored words and its files; it cannot
-     * be undone. Refused while an operation runs, or a run of Auto or a findings review is on it; a
+     * be undone. Refused while an operation runs, or a run of Auto goes on it; its findings go with it. A
      * document being read is taken out of the queue. The table of stand-ins, other documents' marks
      * and the hidden values, with its id in their lists, stay, and the file, added again, takes its
      * id (docs/designs/ocr-and-images.md, T40 and T43).
@@ -219,8 +223,8 @@ export interface Session {
      */
     setMode(mode: Mode): Result<void>;
     /**
-     * Writes and checks the open document's cleaned file in the Session's mode, from its marks and
-     * the current appearance. In Pseudonymise it first gives stand-ins to the values of every
+     * Writes and checks the open document's cleaned file in the Session's mode, from its marks, its
+     * ticked findings and the current appearance, also while Auto runs on it. In Pseudonymise it first gives stand-ins to the values of every
      * ready document, and makes no file until the table is saved.
      */
     apply(): Promise<Result<void>>;
@@ -230,8 +234,10 @@ export interface Session {
   /** Auto mode's run on one document; one run at a time in a project. */
   readonly detection: {
     /**
-     * Starts a run, once the document's stored page texts are read; `profile` replaces the project's
-     * for this run only. With `patternsOnly` the run has the pattern stage alone, whatever the
+     * Starts a run, once the document's stored page texts are read and what an earlier run found has
+     * settled and is saved: its ticked places are marks from then on, its unticked ones visible
+     * places. Refused with `save-failed` when that can't be saved, and with `findings-dropped` as
+     * `approval.plan` is. `profile` replaces the project's for this run only. With `patternsOnly` the run has the pattern stage alone, whatever the
      * settings say, and is not refused for the model's state (docs/designs/walkthrough.md, section 8).
      */
     run(document: DocumentId, profile?: Profile, options?: { readonly patternsOnly?: boolean }): Promise<Result<void>>;
@@ -240,7 +246,7 @@ export interface Session {
   };
   /**
    * A document's open findings reviews, one per stage; a finding is named by its key and its
-   * stage's review. Accept and Close act on every stage's review together.
+   * stage's review. They stay open until the next run or an approval settles them.
    */
   readonly findings: {
     /** Ticks, or unticks, every place of the finding, its more places too, and clears what was unticked alone. */
@@ -270,14 +276,6 @@ export interface Session {
      * (docs/designs/merge-findings.md). Gives the merged value's key and its text at the place picked.
      */
     merge(document: DocumentId, stage: Stage, picks: readonly { readonly key: string; readonly place: number }[]): Result<{ readonly key: string; readonly text: string }>;
-    /**
-     * Makes the marks and the rejected values of every open findings review of the document, in
-     * one change and one undo step, and ends them. Refused with `busy-detecting` while a run is
-     * going on the document. The app asks first, unless there is no finding.
-     */
-    confirm(document: DocumentId): Promise<Result<{ readonly values: number; readonly marks: number }>>;
-    /** Ends every open findings review of the document and keeps nothing. Refused as `confirm` is. The app asks first, unless there is no finding. */
-    close(document: DocumentId): Promise<Result<void>>;
     /** Removes the stage's stored notice on the document. */
     dismissNotice(document: DocumentId, stage: Stage): Result<void>;
   };

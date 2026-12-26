@@ -4,6 +4,7 @@ import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
 import { itemKey, markedAgain, type Mark, type MarkTarget } from "../../model/marks";
 import { hiddenAt, listed, nextPlaceId, withHidden, withReach, type Places, type RowReach } from "../../model/places";
+import { keyOf } from "../../model/match";
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import type { Stage } from "../../model/detection";
@@ -181,10 +182,13 @@ export function openSession(
    * another command starts meanwhile finds them too; kept until the document's marks are placed.
    */
   const stored = new Map<DocumentId, Promise<{ readonly patterns: StoredFindings; readonly model: StoredModelFindings }>>();
-  /** Opens a document's stored findings review, or shows its stored notice, once it is prepared. */
+  /** Opens a document's stored findings review, or shows its stored notice, once it is prepared; prepared again later, its open findings stand on its new text. */
   function prepared(document: DocumentId, texts: readonly PageText[]) {
     const files = stored.get(document);
-    if (files === undefined) return;
+    if (files === undefined) {
+      findings.prepared(document, texts);
+      return;
+    }
     stored.delete(document);
     void files.then((read) => {
       // A document removed meanwhile opens no review.
@@ -269,7 +273,7 @@ export function openSession(
     },
   };
   const proposals = searcherOf({ source, view, allowed, dispatch, change });
-  const approval = approvalOf({ source, codec: host.codec, view, allowed, dispatch, change, searched: proposals.record, commit: saving.commit, file: saving.file, build: host.build });
+  const approval = approvalOf({ source, codec: host.codec, view, allowed, dispatch, change, searched: proposals.record, unreadable: (document, stages) => findings.unreadable(document, stages), commit: saving.commit, file: saving.file, build: host.build });
   const versions = versionsOf({
     source,
     codec: host.codec,
@@ -284,7 +288,7 @@ export function openSession(
   const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush, rememberType });
-  const detection = detectionOf({ source, allowed, dispatch, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
+  const detection = detectionOf({ source, allowed, dispatch, change, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
   const profile = profileOf({ allowed, change });
 
   /**
@@ -379,9 +383,21 @@ export function openSession(
     if (next?.command === "reviewHistory") return findings.step(document, direction);
     const at = allowed("history", document);
     if (!at.ok) return at;
-    if (next !== undefined) change({ type: direction, document });
+    if (next === undefined) return done;
+    change({ type: direction, document });
+    const { tag } = next;
+    if (tag.kind === "edit" && tag.change === "removed" && tag.text !== undefined) findings.removed(document, keyOf(tag.text), direction === "redo");
     return done;
   };
+
+  /** Takes the row of `markId` off the document's list, and with it what Auto found of its value, until the next run. */
+  function removeRow(document: DocumentId, markId: number): Result<void> {
+    const found = placesToChange(document);
+    const row = found.ok ? [...found.value.marks, ...found.value.visible].find(({ id }) => id === markId) : undefined;
+    const removed = onMark(document, markId, () => change({ type: "markRemoved", document, markId }));
+    if (removed.ok && row !== undefined) findings.removed(document, itemKey(row), true);
+    return removed;
+  }
 
   const session: Session = {
     projectId: opening.project.id,
@@ -399,7 +415,7 @@ export function openSession(
           change({ type: "markRetyped", document, markId, markType: type });
           rememberType(type);
         }),
-      remove: (document, markId) => onMark(document, markId, () => change({ type: "markRemoved", document, markId })),
+      remove: removeRow,
       setHidden: (document, places, hidden) => onPlaces(document, (found) => withHidden(found, places, hidden), { type: "placesHidden", document, places: [...places], hidden }),
       setReach: (document, key, reach) => onPlaces(document, (found) => withReach(found, key, reach), { type: "reachSet", document, key, reach }),
       places: placesOf,
@@ -429,8 +445,6 @@ export function openSession(
       choose: findings.choose,
       setEdges: findings.setEdges,
       merge: findings.merge,
-      confirm: findings.confirm,
-      close: findings.close,
       dismissNotice: findings.dismissNotice,
     },
     profile,
@@ -446,7 +460,7 @@ export function openSession(
         const at = allowed("apply");
         const latest = () => view()?.parts.standIns;
         if (!at.ok) return Promise.resolve(at);
-        const applied = applyOutput(at.value, { source, latest, client: host.client, codec: host.codec, file: saving.file, flush: saving.flush }, dispatch);
+        const applied = applyOutput(at.value, { source, latest, client: host.client, codec: host.codec, file: saving.file, flush: saving.flush, unreadable: findings.unreadable }, dispatch);
         // A mark just made may still be spreading: once it has, this file is out of date, and a download makes it again.
         return applied.then((result) => spreader.settled().then(() => result));
       },
@@ -480,11 +494,10 @@ export function openSession(
       dispatch({ type: "closeStarted" });
       // A run is stopped, and its pattern stage's hits lost, as on a reload; a model stage's are on disk already.
       await detection.end();
-      // An add, a removal, an approval being worked out or committed, or a confirm lands first; an approval whose dialog waits is cancelled.
+      // An add, a removal, or an approval being worked out or committed lands first; an approval whose dialog waits is cancelled.
       await adder.settled();
       await remover.settled();
       await approval.closing();
-      await findings.settled();
       await updater.settled();
       // The reading ends in order: the mark on the page in hand is taken off before the worker ends (T13).
       await queue.halt();

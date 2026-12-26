@@ -32,10 +32,9 @@ export interface Proposal {
   /** Its readable places here, in page order. */
   readonly places: readonly MarkTarget[];
   /**
-   * The document already marks the value at some place, as Accept marks only the places a run
-   * found, so approving it does not wait for an answer: it hides the other places itself, as the
-   * row reaches every place. Until a run's row holds every place of its value
-   * (docs/designs/phased-workbench.md, section 9, before slice 4).
+   * The document already marks the value at some place, as a record from before slice 4 can, so
+   * approving it does not wait for an answer: it hides the other places itself, as the row reaches
+   * every place (docs/designs/phased-workbench.md, section 9).
    */
   readonly hideOnly: boolean;
   /**
@@ -96,7 +95,7 @@ const proposalOrder = (a: Proposal, b: Proposal) => {
 /**
  * `document`'s proposals: each value of `project.hidden` that another document hides, or whose
  * list is empty, and that stands here at a readable place that is not answered: its key is not in
- * `shown`, and the place is not one the user left visible (`visible`, filled from slice 3). In the
+ * `shown`, and the place is not one the user left visible (`visible`). In the
  * order of their first places.
  */
 export function proposalsOf(project: Project, document: ProjectDocument, standing: Standing): Proposal[] {
@@ -153,8 +152,8 @@ export function hideMarks(project: Project, places: Places, standing: Standing, 
 }
 
 /**
- * The visible places Keep visible makes for `proposals`: one at each of their places, so each
- * value has a row with those places unticked (docs/designs/phased-workbench.md, section 9). Each
+ * The visible places Keep visible makes for `proposals`, whose values have a row here: one at each
+ * of their places, unticked in that row (docs/designs/phased-workbench.md, section 9). Each
  * takes the value's type here, and reaches only here when its row here already does. Ids follow
  * on from the document's places.
  */

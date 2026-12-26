@@ -41,7 +41,7 @@ import {
   type PointBox,
   asks,
 } from "./app";
-import { chooseProfile, findingRows, runButton } from "./auto";
+import { chooseProfile, findingRows, findingsPanel, openWithModel, runButton, sectionHeader, statement } from "./auto";
 import { fakeOcrEngine, holdPreparation, readAs } from "./fakes";
 import { pointBox, vectors, wordsOf } from "./leakVectors";
 
@@ -337,18 +337,36 @@ test("a removed scan's stored words a delete left behind are cleared before the 
   expect((await storedPages(page, scan))[0]).toContain("Claimant: Rosalind Quintero-Hale");
 });
 
-test("a document with a findings review open is not removed: the refusal says why", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+test("a document Auto runs on is not removed, and the refusal says why; with its findings open it is, and they go with it", async ({ page }) => {
+  const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
+  await openPdf(page, oneWordPdf, fixturePath("fixtures/auto-pages.pdf"));
   await chooseProfile(page, []);
+  await show(page, "auto-pages.pdf");
   await runButton(page).click();
-  await expect(findingRows(page)).toHaveCount(3);
+  await expect(sectionHeader(page, "Model")).toHaveText("Model · reading page 5 of 12");
 
   await remove(page, "auto-pages.pdf");
 
   await expect(notifications(page)).toContainText("This document cannot be removed while work is running on it.");
-  await expect(documentButtons(page)).toHaveText([/^auto-pages\.pdf/]);
-  await expect(findingRows(page)).toHaveCount(3);
+  await expect(documentButtons(page)).toHaveText([/^auto-pages\.pdf/, /^one-word\.pdf/]);
+  await model.release();
+  await expect(findingRows(page)).toHaveCount(4);
+  await expect(runButton(page)).toBeVisible();
+  await saved(page);
+  const id = await documentId(page, firstProject, "auto-pages.pdf");
+  expect((await filesOf(page, id, "auto-pages.pdf")).filter((path) => path.includes("/findings-4/"))).toHaveLength(6);
+
+  await remove(page, "auto-pages.pdf");
+
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await saved(page);
+  await expect.poll(() => filesOf(page, id, "auto-pages.pdf")).toEqual([]);
+  // Added again under its old id, it has none of them.
+  await addDocuments(page, fixturePath("fixtures/auto-pages.pdf"));
+  await show(page, "auto-pages.pdf");
+  await expect(findingsPanel(page)).toHaveCount(0);
+  await expect(marks(page)).toHaveCount(0);
 });
 
 test("a file added again under a removed document's id reads nothing of what stand-ins found in the old one: the Stand-ins tab counts none of it, and the table keeps its record", async ({ page }) => {

@@ -167,10 +167,10 @@ test("a new change after an undo clears redo", async ({ page }) => {
   await expect(marks(page)).toHaveText([/Dear/]);
 });
 
-test("undoing Keep visible brings the proposal back, and marking the value again ticks the place it left visible", async ({ page }) => {
+test("undoing Keep visible brings the proposal back, and marking the value hides it again", async ({ page }) => {
   const keep = proposalGate(page).getByRole("button", { name: "Keep Jane Roe visible" });
   const storedProject = () => projectFile(page, firstProject);
-  const visible = ["documents", "1", "visible"];
+  const shown = ["documents", "1", "shown"];
   await openApp(page);
   await openPdf(page, oneWordPdf, tjStringsPdf);
   await markText(page, 1, janeRoe, "Person");
@@ -184,17 +184,17 @@ test("undoing Keep visible brings the proposal back, and marking the value again
   await undoButton(page).click();
   await expect(keep).toBeVisible();
   await saved(page);
-  expect(await storedProject()).toHaveProperty(visible, []);
+  expect(await storedProject()).toHaveProperty(shown, []);
 
-  // Keep visible lists the value with its place unticked, and adds no key to `shown`
-  // (docs/designs/phased-workbench.md, section 9).
+  // Keep visible keeps the value's key, and lists no row (docs/designs/phased-workbench.md, section 9).
   await keep.click();
+  await expect(marks(page)).toHaveText([/Dear/]);
   await saved(page);
-  expect(await storedProject()).toHaveProperty([...visible, "length"], 1);
-  expect(await storedProject()).toHaveProperty(["documents", "1", "shown"], []);
+  expect(await storedProject()).toHaveProperty(shown, ["jane roe"]);
+  expect(await storedProject()).toHaveProperty(["documents", "1", "visible"], []);
   await markText(page, 1, janeRoe, "Person");
   await saved(page);
-  expect(await storedProject()).toHaveProperty(visible, []);
+  expect(await storedProject()).toHaveProperty(shown, []);
   await expect(marks(page).filter({ hasText: "Jane Roe" })).toContainText("Person · 1 place");
 });
 

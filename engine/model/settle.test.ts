@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { PageChar, PageText } from "./document";
-import type { FindingChange, FindingPlace, Hit } from "./findings";
+import { agreed, everyPlace, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex, pointBox, type PageIndex } from "./geometry";
 import { itemKey, type Mark } from "./marks";
 import { findAll, placesFinder } from "./match";
@@ -55,7 +55,7 @@ function markOf(texts: readonly PageText[], id: number, text: string, nth = 0, m
 const stage = (hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>> = {}): StageFindings => ({ stage: "model", hits, changes: new Map(Object.entries(changes)) });
 
 const settled = (texts: readonly PageText[], stages: readonly StageFindings[], more: Partial<SettleInput> = {}) =>
-  settle({ texts, stages, marks: [], visible: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
+  settle({ texts, stages, marks: [], visible: [], shown: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
 
 /** Each place as "page:start text". */
 const said = (marks: readonly Mark[]) => marks.map(({ target }) => (target.kind === "text" ? `${target.pieces[0].page}:${target.pieces[0].start} ${target.text}` : "box"));
@@ -152,7 +152,7 @@ describe("settle", () => {
     expect(approvedText(texts, marks, [markOf(texts, 1, "Dana Whitlock")])).toEqual(["Dana ████████ signed.", "Ask ████████."]);
   });
 
-  test("after an Accept an approval of the same text adds nothing, also for a place no row held", () => {
+  test("after findings settle an approval of the same text adds nothing, also for a place no row held", () => {
     const texts = [line("Will Harper and Will met Hasan Rizvi Will.")];
     const hits = [hitOf(texts, "Will", 1)];
     const inside = [markOf(texts, 1, "Will Harper"), markOf(texts, 2, "Hasan Rizvi Will")];
@@ -179,6 +179,17 @@ describe("settle", () => {
     expect([some.rejected, approvedText(will, some.marks, some.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask ████. It will do."]]);
     const hand = settled(will, [stage(willHits.slice(1), off)], { asked, marks: [markOf(will, 1, "Will", 0)] });
     expect([hand.rejected, approvedText(will, [markOf(will, 1, "Will", 0)], hand.visible)]).toEqual([[], ["████ will pay. He will sign.", "Ask Will. It will do."]]);
+  });
+
+  test("a value kept visible at the gate settles nothing; a row whose moved edges make it another value, or that value, still does", () => {
+    const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
+    const shown = ["dana whitlock"];
+    const nothing = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { ticked: false } })], { shown });
+    expect(nothing).toMatchObject({ marks: [], visible: [], rejected: [] });
+    const narrowed = settled(texts, [stage([hitOf(texts, "Dana Whitlock")], { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }] } })], { shown });
+    expect(said(narrowed.marks)).toEqual(saidOf(texts, "Whitlock", 0, 1));
+    const widened = settled(texts, [stage([hitOf(texts, "Whitlock", 0)], { whitlock: { moves: [{ edge: "start", adds: "dana " }] } })], { shown });
+    expect(said(widened.marks)).toEqual(saidOf(texts, "Dana Whitlock", 0));
   });
 
   test("a lost mark holds nothing: the found place is marked, and takes its place", () => {
@@ -211,6 +222,31 @@ describe("settle", () => {
     // Once the unticked row is gone, its place left visible, the ticked row counts.
     const alone = settled(texts, [stage(hits, { "dana whitlock": { moves: [{ edge: "start", removes: "dana " }], ticked: false } })], { visible: [markOf(texts, 1, "Dana Whitlock")] });
     expect([said(alone.marks), alone.visible]).toEqual([saidOf(texts, "Whitlock", 0), []]);
+  });
+
+  test("a place removed from the review settles nothing; it is another row's once a moved edge makes that row read as its value", () => {
+    const texts = [line("Ask Whitlock."), line("Dana Whitlock signed.")];
+    const hits = [hitOf(texts, "Whitlock", 0), hitOf(texts, "Dana Whitlock")];
+    const removed = [{ ...placeOf(texts, "Whitlock", 0), key: "whitlock" }, { ...placeOf(texts, "Whitlock", 1), key: "whitlock" }];
+    const gone = settled(texts, [stage(hits, { whitlock: { removed } })]);
+    expect([said(gone.marks), gone.visible]).toEqual([saidOf(texts, "Dana Whitlock", 0), []]);
+    const changes = new Map<string, FindingChange>([["whitlock", { removed }], ["dana whitlock", { moves: [{ edge: "start", removes: "dana " }] }]]);
+    const rows = resolve({ hits, changes, marks: [], rejected: [], pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) });
+    expect(rows.map((finding) => [finding.text, everyPlace(finding).map(({ span }) => span.page)])).toEqual([["Dana Whitlock", [1, 0]]]);
+  });
+
+  test("rows that read as one value at one place show one tick there, the one the place settles by", () => {
+    const texts = [line("Dana Whitlock signed."), line("Ask Whitlock.")];
+    const hits = [hitOf(texts, "Dana Whitlock"), hitOf(texts, "Whitlock", 1)];
+    const rows = (whitlock: FindingChange) => {
+      const changes = new Map<string, FindingChange>([["dana whitlock", { moves: [{ edge: "start", removes: "dana " }] }], ["whitlock", whitlock]]);
+      const found = resolve({ hits, changes, marks: [], rejected: [], pages: edgePagesOf(hits, texts), others: placesFinder(texts, searchChars) });
+      return agreed(found).map((finding) => [finding.text, everyPlace(finding).map(({ span, ticked }) => `${span.page} ${ticked}`)]);
+    };
+    expect(rows({})).toEqual([["Dana Whitlock", ["0 true"]], ["Whitlock", ["1 true"]]]);
+    // The model found both on page 1 too, where the shortened row reads as the other.
+    hits.push(hitOf(texts, "Whitlock", 0));
+    expect(rows({ unticked: [placeOf(texts, "Whitlock", 0)] })).toEqual([["Dana Whitlock", ["0 false"]], ["Whitlock", ["0 false", "1 true"]]]);
   });
 
   test("a place unticked in the review stays readable under a hand mark of another value, once that mark is unticked", () => {

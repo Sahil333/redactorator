@@ -5,7 +5,8 @@ import type { CheckReport } from "../../../model/check";
 import type { DocumentHandle } from "../../../api/state";
 import { firstPage, toEdits, type Mark } from "../../../model/marks";
 import { rangeText } from "../../../model/pageText";
-import { joined, type ProjectDocument } from "../../../model/project";
+import type { Stage } from "../../../model/detection";
+import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
 import { writtenWith, type StandInTable } from "../../../model/standIns";
 import { stretchesOf } from "../../../model/stretches";
 import type { PdfClient } from "../../pdf-client/client";
@@ -15,12 +16,13 @@ import { keptFile } from "../selectors";
 import type { OutputPart } from "../slices/output";
 import type { SessionView } from "../gate";
 import { cleanedImage } from "./cleanedImage";
+import { settledDocument, settledOn } from "../settled";
 import { staleHandle } from "./open";
-import { storedRemoved } from "./readings";
+import { storedRemoved, storedTexts } from "./readings";
 import { giveStandIns, textsOf, type Giving } from "./standIns";
 
 /** What making a file needs: the PDF worker, the host's image codecs for an image file, and for Pseudonymise the project's store and its saver. */
-type ApplyHost = Omit<Giving, "dispatch"> & { readonly client: Pick<PdfClient, "apply" | "show" | "encode" | "cutProfile">; readonly codec: ImageCodec };
+type ApplyHost = Omit<Giving, "dispatch"> & { readonly client: Pick<PdfClient, "apply" | "show" | "encode" | "cutProfile">; readonly codec: ImageCodec; unreadable(document: DocumentId, stages: readonly Stage[]): void };
 
 const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } };
 
@@ -55,7 +57,7 @@ export async function pseudonymised(host: Pick<ApplyHost, "source">, document: P
 async function showKept(kept: OutputPart, client: Pick<PdfClient, "show">, dispatch: (change: SessionChange) => void): Promise<Result<void>> {
   const refused = await client.show(kept.bytes);
   if (refused !== undefined) return { ok: false, error: refused };
-  dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: kept.shown, written: kept.written, ...(kept.image !== undefined && { image: kept.image }) });
+  dispatch({ type: "keptShown", tag: kept.tag, bytes: kept.bytes, shown: kept.shown, marks: kept.marks, written: kept.written, ...(kept.image !== undefined && { image: kept.image }) });
   return { ok: true, value: undefined };
 }
 
@@ -88,9 +90,12 @@ export async function writeFile(
 }
 
 /**
- * Writes and checks the open document's cleaned file in the Session's mode, from its marks as they
- * are now, tagged with what it was written from, so a change made while it is written leaves it out
- * of date. A document with a lost mark is refused as `mark-lost` without writing. In Pseudonymise
+ * Writes and checks the open document's cleaned file in the Session's mode, from its marks and what
+ * its ticked findings settle to as they are now, as an approval would (`settled.ts`), tagged with
+ * what it was written from, so a change made while it is written leaves it out of date. A document
+ * with a lost mark that no ticked finding marks again is refused as `mark-lost` without writing, and
+ * one with findings that no longer read in its text as `findings-dropped`, once `unreadable` has
+ * dropped them. In Pseudonymise
  * the stand-ins are given and the table saved first, and the edits are made from the same state
  * (D13). A file kept for the document that still matches what it would be made from is shown
  * again instead, and nothing is written. `view` is the Session as the gate allowed the apply, with
@@ -99,27 +104,41 @@ export async function writeFile(
 export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (change: SessionChange, ...effects: (() => void)[]) => void): Promise<Result<void>> {
   const { handle } = view.parts.viewer;
   const { project, edits } = view.parts.record.present;
-  const open = joined(project).find(({ id }) => id === handle?.document);
-  if (open === undefined) return Promise.resolve(staleHandle);
-  const document = open;
+  const found = joined(project).find(({ id }) => id === handle?.document);
+  if (found === undefined) return Promise.resolve(staleHandle);
+  const recorded = found;
   // A lost mark's offsets point at other letters, so the worker is not asked; its guard would refuse too.
-  const lost = view.parts.documents.get(document.id)?.lost ?? [];
-  const lostMark = document.marks.find((mark) => lost.includes(mark.id));
+  const lost = view.parts.documents.get(recorded.id)?.lost ?? [];
+  const lostMark = settledDocument(view.parts, recorded).marks.find((mark) => lost.includes(mark.id));
   if (lostMark !== undefined) return Promise.resolve({ ok: false, error: { code: "mark-lost", data: { page: firstPage(lostMark.target) } } });
   const kept = keptFile(view);
   if (kept !== undefined) return showKept(kept, host.client, dispatch);
   const { mode } = view.parts;
-  const tagOf = (revision: number): OutputTag => ({ document: document.id, edits: edits.get(document.id) ?? 0, appearance: view.settings.appearance, mode, revision });
+  const tagOf = (revision: number): OutputTag => ({ document: recorded.id, edits: edits.get(recorded.id) ?? 0, reviewed: view.parts.reviewed.get(recorded.id) ?? 0, appearance: view.settings.appearance, mode, revision });
 
-  async function prepared(): Promise<Result<{ readonly tag: OutputTag; readonly written: readonly Edit[] }>> {
-    if (mode === "redact") return { ok: true, value: { tag: tagOf(0), written: document.marks.flatMap(toEdits) } };
+  /** The document as its findings settle on its stored page texts, read now. */
+  async function settled(): Promise<Result<ProjectDocument>> {
+    if (!view.parts.findings.present.has(recorded.id)) return { ok: true, value: recorded };
+    const texts = await storedTexts(host.source, recorded);
+    if (!texts.ok) return texts;
+    const open = settledOn(view.parts, recorded, texts.value);
+    if (open === undefined || open.settled.unreadable.length === 0) return { ok: true, value: open?.document ?? recorded };
+    host.unreadable(recorded.id, open.settled.unreadable);
+    return { ok: false, error: { code: "findings-dropped" } };
+  }
+
+  async function prepared(): Promise<Result<{ readonly tag: OutputTag; readonly marks: readonly Mark[]; readonly written: readonly Edit[] }>> {
+    const from = await settled();
+    if (!from.ok) return from;
+    const document = from.value;
+    const { marks } = document;
+    if (mode === "redact") return { ok: true, value: { tag: tagOf(0), marks, written: marks.flatMap(toEdits) } };
     // The open document's marks must have been placed, so that its values were given stand-ins.
     if (view.parts.documents.get(document.id) === undefined) return { ok: false, error: { code: "busy-updating" } };
-    const lost = view.parts.documents.get(document.id)?.lost ?? [];
-    const given = await giveStandIns(view, { ...host, dispatch }, document, document.marks.filter((mark) => !lost.includes(mark.id)));
+    const given = await giveStandIns(view, { ...host, dispatch }, document, marks.filter((mark) => !lost.includes(mark.id)));
     if (!given.ok) return given;
-    const written = await pseudonymised(host, document, document.marks, given.value.table);
-    return written.ok ? { ok: true, value: { tag: tagOf(given.value.revision), written: written.value } } : written;
+    const written = await pseudonymised(host, document, marks, given.value.table);
+    return written.ok ? { ok: true, value: { tag: tagOf(given.value.revision), marks, written: written.value } } : written;
   }
 
   async function run(): Promise<Result<void>> {
@@ -128,14 +147,14 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
       dispatch({ type: "applyFailed" });
       return made;
     }
-    const { tag, written } = made.value;
-    const file = await writeFile(host, document, written, tag.appearance);
+    const { tag, marks, written } = made.value;
+    const file = await writeFile(host, recorded, written, tag.appearance);
     if (!file.ok) {
       dispatch({ type: "applyFailed" });
       return file;
     }
     const { bytes, pages, written: standIns, warnings, image } = file.value;
-    dispatch({ type: "applied", tag, bytes, shown: { document: tag.document, pages }, written: standIns, warnings, ...(image !== undefined && { image }) });
+    dispatch({ type: "applied", tag, bytes, shown: { document: tag.document, pages }, marks, written: standIns, warnings, ...(image !== undefined && { image }) });
     return { ok: true, value: undefined };
   }
   return new Promise((resolve) => dispatch({ type: "applyStarted" }, () => resolve(run())));

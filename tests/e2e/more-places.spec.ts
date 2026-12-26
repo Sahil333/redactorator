@@ -1,6 +1,6 @@
 // "More places" (docs/designs/phased-workbench.md, slice 4): a finding's row lists every place its
-// value stands, those Auto found and "9 more places", each with a tick; Accept marks what is ticked
-// and lists the rest as left visible; the ticks survive an app update. Every file is judged by the
+// value stands, those Auto found and "9 more places", each with a tick; an approval hides what is
+// ticked and lists the rest as left visible; the ticks survive an app update. Every file is judged by the
 // outside checker: the hidden places are gone, and every other letter is where it was.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
@@ -17,6 +17,7 @@ import {
   letterB,
   marks,
   markText,
+  messageWith,
   newVersion,
   openPdf,
   projectFolder,
@@ -30,7 +31,7 @@ import {
   storeUnderOlderReader,
   writeStored,
 } from "./app";
-import { accept, chooseProfile, field, findingRows, findingsFile, findingsPanel, openWithModel, runButton, section, throughSurface } from "./auto";
+import { chooseProfile, nothingNewText, field, findingRows, findingsFile, findingsPanel, openWithModel, runButton, section, settle, throughSurface } from "./auto";
 import type { FakeModelHit, FakeModelPlan } from "./fakes";
 import { judge, regionOf, type Region } from "./oracle";
 import { wordPlaces } from "./places";
@@ -88,10 +89,9 @@ test("CUJ 3: with 9 more places unticked, the 2 found are hidden and the 9 are n
   await expect(rowBox(page, "Will")).toHaveJSProperty("indeterminate", true);
   await expect(drawn(page, true, 1)).toHaveCount(1);
   await expect(drawn(page, false, 1)).toHaveCount(3);
-  await accept(page, 1);
-  await expect(row(page, "Will")).toContainText("2 of 11 places");
   const hidden = at(lease, "Will");
   await lostOnly(lease, await approveAndDownload(page), hidden);
+  await expect(row(page, "Will")).toContainText("2 of 11 places");
 
   await saved(page);
   await storeUnderOlderReader(page, firstProject);
@@ -100,13 +100,13 @@ test("CUJ 3: with 9 more places unticked, the 2 found are hidden and the 9 are n
   await newVersion(page);
   // A second run offers nothing of a value whose every place is listed.
   await runButton(page).click();
-  await expect(findingsPanel(page)).toContainText("Everything Auto found is already in Marks.");
-  await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(messageWith(page, nothingNewText)).toBeVisible();
+  await expect(findingsPanel(page)).toHaveCount(0);
   await expect(row(page, "Will")).toContainText("2 of 11 places");
   await lostOnly(lease, await approveAndDownload(page), hidden);
 });
 
-test("every place Accept hides was listed: the list has each with the words around it, one is unticked alone, and the arrows go through them all", async ({ page }) => {
+test("every place an approval hides was listed: the list has each with the words around it, one is unticked alone, and the arrows go through them all", async ({ page }) => {
   await runOn(page, [lease], { hits: willHits });
   await runButton(page).click();
   await listButton(page, "Will").click();
@@ -121,9 +121,8 @@ test("every place Accept hides was listed: the list has each with the words arou
   await expect(finding(page, "Will")).toContainText("11 / 11");
   await expect(page.locator("#page-3")).toBeInViewport();
 
-  await accept(page, 1);
-  await expect(row(page, "Will")).toContainText("10 of 11 places");
   await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Will"), ...at(lease, "will").slice(1)]);
+  await expect(row(page, "Will")).toContainText("10 of 11 places");
 });
 
 test("the row's box and the box for all set every place and clear single unticks; each is one step of undo", async ({ page }) => {
@@ -165,11 +164,10 @@ test("a place unticked among the 9 stays unticked once the model finds it on a l
   await saved(page);
   await page.reload();
   await expect(finding(page, "Will")).toContainText("1 of 3 places");
-  await accept(page, 1);
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Will").slice(0, 1));
 });
 
-test("a hand mark over the found place leaves the row with its other places, which Accept hides", async ({ page }) => {
+test("a hand mark over the found place leaves the row with its other places, which an approval hides", async ({ page }) => {
   await runOn(page, [lease], { hits: { 2: [person("Whitlock")] } });
   await runButton(page).click();
   await expect(moreBox(page, "Whitlock", 1)).toBeChecked();
@@ -179,7 +177,6 @@ test("a hand mark over the found place leaves the row with its other places, whi
   await page.getByRole("tab", { name: /^Findings / }).click();
   await expect(finding(page, "Whitlock")).toContainText("1 place");
   await expect(rowBox(page, "Whitlock")).toBeChecked();
-  await accept(page, 1);
   await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Dana Whitlock"), ...at(lease, "Whitlock")]);
 });
 
@@ -200,7 +197,6 @@ test("a place unticked and then covered by a hand mark comes back unticked once 
   await removeMark(row(page, "Ask Will"), /^Remove mark Ask Will/);
   await page.getByRole("tab", { name: /^Findings / }).click();
   await expect(finding(page, "Will")).toContainText("1 of 2 places");
-  await accept(page, 1);
   await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Will").slice(1), ...at(lease, "will")]);
 });
 
@@ -214,16 +210,16 @@ test("a merge that takes in a value's found place leaves its other places a row;
   // "Shams" stands on pages 2 and 3 too, "Hasan Rizvi" as well.
   await expect(finding(page, "Shams")).toContainText("2 places");
   await rowBox(page, "Shams Hasan Rizvi").uncheck();
-  // With the card number the patterns found, on page 4.
-  await accept(page, 3);
-  await expect(row(page, "Shams")).toContainText("2 of 3 places");
   const [, ...shams] = at(mergeNames, "Shams");
   const [, ...hasan] = at(mergeNames, "Hasan Rizvi");
+  // With the card number the patterns found, on page 4.
   await lostOnly(mergeNames, await approveAndDownload(page), [...shams, ...hasan, ...at(mergeNames, "4111 1111 1111 1111")]);
+  await expect(row(page, "Shams")).toContainText("2 of 3 places");
   // The next run finds the parts again, and offers neither.
   await newVersion(page);
   await runButton(page).click();
-  await expect(findingsPanel(page)).toContainText("Everything Auto found is already in Marks.");
+  await expect(messageWith(page, nothingNewText)).toBeVisible();
+  await expect(findingsPanel(page)).toHaveCount(0);
 });
 
 test("a value shortened by its edge gets the other places of the shorter text", async ({ page }) => {
@@ -234,11 +230,29 @@ test("a value shortened by its edge gets the other places of the shorter text", 
   await expect(page.getByRole("slider", { name: /^Start/ })).toBeFocused();
   for (let letter = 0; letter < "Dana".length; letter++) await page.keyboard.press("ArrowRight");
   await expect(moreBox(page, "Dana Whitlock", 1)).toBeChecked();
-  await accept(page, 1);
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Whitlock"));
 });
 
-test("unticking a found value does not answer the gate: it still asks after Accept, and a later run starts the value unticked", async ({ page }) => {
+test("two rows that a moved edge made one value show one tick at the place they share, and a tick in either takes it back", async ({ page }) => {
+  await runOn(page, [lease], { hits: { 2: [person("Dana Whitlock"), person("Whitlock")] } });
+  await runButton(page).click();
+  await finding(page, "Dana Whitlock").getByRole("link").click();
+  await expect(page.getByRole("slider", { name: /^Start/ })).toBeFocused();
+  for (let letter = 0; letter < "Dana".length; letter++) await page.keyboard.press("ArrowRight");
+  await expect(finding(page, "Dana Whitlock")).toContainText("Edges moved");
+  // The shortened row holds the value's other place too.
+  await expect(moreBox(page, "Dana Whitlock", 1)).toBeChecked();
+  await rowBox(page, "Whitlock").uncheck();
+  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", true);
+  await rowBox(page, "Dana Whitlock").click();
+  await expect(rowBox(page, "Whitlock")).toBeChecked();
+  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", false);
+  await undoButton(page).click();
+  await expect(rowBox(page, "Whitlock")).not.toBeChecked();
+  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", true);
+});
+
+test("unticking a found value does not answer the gate: it still asks, also after a second run, which starts the value unticked", async ({ page }) => {
   await runOn(page, [lease, note], { hits: willHits });
   await show(page, "will-note.pdf");
   const [will] = wordPlaces(note, "Will");
@@ -248,42 +262,60 @@ test("unticking a found value does not answer the gate: it still asks after Acce
   await show(page, "will-lease.pdf");
   await expect(proposalGate(page)).toContainText("11 places");
   await runButton(page).click();
+  // Ticked, the finding answers at every place it hides.
+  await expect(approveButton(page)).toBeEnabled();
   await rowBox(page, "Will").uncheck();
-  await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Accept with nothing ticked?" });
-  await expect(dialog).toContainText("1 unticked value stays readable.");
-  await dialog.getByRole("button", { name: "Accept" }).click();
-  await expect(proposalGate(page)).toContainText("11 places");
-  await expect(row(page, "Will")).toHaveCount(0);
   await expect(approveButton(page)).toBeDisabled();
-  expect(await storedDocument(page, "will-lease.pdf")).toMatchObject({ visible: [], rejected: ["will"] });
+  await expect(approveButton(page)).toHaveAccessibleDescription("Check the hidden values first");
+  const tab = (name: "Findings" | "Marks") => page.getByRole("tab", { name: new RegExp(`^${name} `) });
+  await tab("Marks").click();
+  await expect(proposalGate(page)).toContainText("11 places");
 
   await runButton(page).click();
+  await expect(async () => {
+    // Both stages of both runs.
+    expect(await storedDocument(page, "will-lease.pdf")).toMatchObject({ visible: [], rejected: ["will"], draft: { runs: [{}, {}, {}, {}] } });
+  }).toPass();
+  await tab("Marks").click();
+  await expect(proposalGate(page)).toContainText("11 places");
+  await expect(row(page, "Will")).toHaveCount(0);
+  await tab("Findings").click();
   await expect(rowBox(page, "Will")).not.toBeChecked();
   await expect(moreBox(page, "Will", 9)).not.toBeChecked();
   // With one of its places ticked, an approval would hide the others: those are left visible.
   await listButton(page, "Will").click();
   await inList(page, "Will").first().getByRole("checkbox").check();
-  await accept(page, 1);
+  await tab("Marks").click();
   await expect(proposalGate(page)).toHaveCount(0);
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Will").slice(0, 1));
 });
 
-test("an Accept with nothing ticked lists the values as left visible, and its undo takes that back and no earlier mark", async ({ page }) => {
+test("once a run is over undo reaches the steps before it; a second run with nothing ticked lists the values as left visible, and ends undo", async ({ page }) => {
   await runOn(page, [lease], { hits: willHits });
   const [dana] = wordPlaces(lease, "Dana Whitlock");
   if (dana === undefined) throw new Error("No Dana Whitlock");
   await markText(page, dana.page, dana.box, "Person");
   await runButton(page).click();
   await rowBox(page, "Will").uncheck();
-  await findingsPanel(page).getByRole("button", { name: "Accept", exact: true }).click();
-  await page.getByRole("dialog", { name: "Accept with nothing ticked?" }).getByRole("button", { name: "Accept" }).click();
-  await expect(row(page, "Will")).toContainText("11 places, left visible");
-  expect(await storedDocument(page, "will-lease.pdf")).toMatchObject({ rejected: [] });
+  await expect(rowBox(page, "Will")).not.toBeChecked();
   await undoButton(page).click();
-  await page.getByRole("dialog", { name: "Undo Accept?" }).getByRole("button", { name: "Undo" }).click();
-  await expect(row(page, "Will")).toHaveCount(0);
+  await expect(rowBox(page, "Will")).toBeChecked();
+  await expect(rowBox(page, "Will")).toHaveJSProperty("indeterminate", false);
+  await undoButton(page).click();
+  await page.getByRole("tab", { name: /^Marks / }).click();
+  await expect(row(page, "Dana Whitlock")).toHaveCount(0);
+  await page.getByRole("banner").getByRole("button", { name: "Redo", exact: true }).click();
   await expect(row(page, "Dana Whitlock")).toContainText("1 place");
+  await page.getByRole("tab", { name: /^Findings / }).click();
+  await rowBox(page, "Will").uncheck();
+
+  await settle(page);
+  await expect(row(page, "Will")).toContainText("11 places, left visible");
+  await expect(row(page, "Dana Whitlock")).toContainText("1 place");
+  expect(await storedDocument(page, "will-lease.pdf")).toMatchObject({ rejected: [] });
+  await expect(undoButton(page)).toBeDisabled();
+  // Nothing was ticked, and the one mark by hand is all that goes.
+  await lostOnly(lease, await approveAndDownload(page), at(lease, "Dana Whitlock"));
 });
 
 test("on the page, a tick on an unticked place takes it back alone, and a cross unticks every place of the value", async ({ page }) => {
@@ -367,16 +399,16 @@ test("an update leaves an approved document as it is, and settles no findings le
   const document = await documentId(page, firstProject, "will-lease.pdf");
   const files = await Promise.all(["model.hits", "model.state"].map((file) => findingsFile(page, document, file)));
   const before = await Promise.all(files.map((file) => storedText(page, file)));
-  await findingsPanel(page).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Close/ }).click();
-  await approve(page, undefined);
+  // The files left behind are those from before this untick, so opening them would hide the value.
+  await rowBox(page, "Will").uncheck();
+  await approve(page, /Nothing is hidden\./);
   await saved(page);
   for (const [index, file] of files.entries()) await writeStored(page, file, before[index] ?? "");
   await storeUnderOlderReader(page, firstProject);
   await page.reload();
   await show(page, "will-lease.pdf");
   await expect(currentStep(page)).toContainText("Approved");
-  await expect(marks(page)).toHaveCount(0);
+  await expect(row(page, "Will")).toContainText("11 places, left visible");
   await expect(findingsPanel(page)).toHaveCount(0);
   for (const file of files) expect(await storedText(page, file)).toBeUndefined();
   await lostOnly(lease, await approveAndDownload(page), []);

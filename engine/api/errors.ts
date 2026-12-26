@@ -81,15 +81,12 @@ export type ErrorCode =
   | "approve-again"
   // The other places of a new mark's value in its document could not be found, so only the mark itself stands.
   | "spread-failed"
-  // A fault while found values were made into marks: nothing was marked.
-  | "confirm-failed"
   // A run of Auto mode ended as failed.
   | DetectionErrorCode
   // Another operation runs. The app shows these where no state disables the control, as when setting the profile.
   | "busy-adding"
   | "busy-approving"
   | "busy-applying"
-  | "busy-marking"
   // Documents are being prepared again for this build.
   | "busy-updating"
   // A document still being read, and one joining the project's work (docs/designs/ocr-and-images.md, section 16).
@@ -116,7 +113,6 @@ export type ErrorCode =
   | "empty-name"
   // Auto mode's.
   | "busy-detecting"
-  | "findings-open"
   | "no-findings"
   | "unknown-finding"
   | "no-profile"

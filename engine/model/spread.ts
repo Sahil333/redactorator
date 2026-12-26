@@ -176,7 +176,7 @@ export interface Approval {
  * the engine found the document's own text values in its text; `readings` hold its reading.
  * `removed` is what preparing it removed, which its approval lists from then on as seen. `lost`:
  * the document's places that no longer match the page; the places a value gains join left visible
- * where one it left visible was lost, or its more places were unticked at Accept (`joinUnticked`).
+ * where one it left visible was lost, or its more places were unticked in a review that settled (`joinUnticked`).
  */
 export function approve(
   project: Project,

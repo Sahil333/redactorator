@@ -55,10 +55,21 @@ export interface Mark {
 
 export const nextId = (marks: readonly Mark[]) => Math.max(0, ...marks.map((mark) => mark.id)) + 1;
 
+// A target never changes once made, and lists of thousands of marks are compared by key at every change.
+const textKeys = new WeakMap<TextTarget, string>();
+
+function textKey(target: TextTarget): string {
+  const known = textKeys.get(target);
+  if (known !== undefined) return known;
+  const key = keyOf(target.text);
+  textKeys.set(target, key);
+  return key;
+}
+
 /** The key a mark spreads by; undefined for a box on no image, or for text with no letters or digits. */
-export function markKey(mark: Pick<Mark, "target">): string | undefined {
-  if (mark.target.kind === "box") return mark.target.image && imageKey(mark.target.image);
-  const key = keyOf(mark.target.text);
+export function markKey({ target }: Pick<Mark, "target">): string | undefined {
+  if (target.kind === "box") return target.image && imageKey(target.image);
+  const key = textKey(target);
   return key === "" ? undefined : key;
 }
 
