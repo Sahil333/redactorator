@@ -38,6 +38,7 @@ import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare"
 import { saver } from "./effects/save";
 import { rowsOf } from "./effects/rows";
 import { markEdgesOf } from "./effects/markEdges";
+import { foundRows } from "./slices/findings";
 import { spreaderOf } from "./effects/spreadHere";
 import { readFindings, type StoredFindings } from "../stored/findings";
 import { readModelFindings, type StoredModelFindings } from "../stored/modelFindings";
@@ -334,11 +335,9 @@ export function openSession(
     const already = reach === "here" ? built.map((target) => hiddenAt(live, target)) : [];
     if (already.length > 0 && already.every((mark) => mark !== undefined)) return { ok: true, value: already[0]?.id ?? 0 };
     const first = nextPlaceId(places);
-    const inFindings = new Map(
-      stages.flatMap((stage) => (at.value.parts.findings.present.get(handle.document)?.[stage]?.findings ?? []).map(({ key }): [string, MarkSource] => [key, stageSources[stage]])),
-    );
+    const inFindings = foundRows(at.value.parts.findings.present.get(handle.document));
     /** What found the row the mark joins, so that the row keeps its section of the list; else the user's hand. */
-    const sourceOf = (key: string): MarkSource => sectionOf(inFindings.get(key) ?? rowSource(places, key));
+    const sourceOf = (key: string): MarkSource => sectionOf(inFindings.get(key)?.source ?? rowSource(places, key));
     const added = built.map((target, index): Mark => {
       const mark = { id: first + index, type, linkId: "", target, isNew: false };
       return { ...mark, source: sourceOf(itemKey(mark)) };

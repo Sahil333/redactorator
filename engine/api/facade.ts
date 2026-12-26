@@ -101,7 +101,7 @@ export interface Session {
      * and `end` on its last, as a found value's are moved: every other place of its row moves to
      * the new value where that stands, and keeps what it had where it does not. `nudged`: one edge
      * moved a letter from the keyboard, which joins the step of the press before it on that edge.
-     * Refused with `unknown-mark` for a box, a lost mark, and a range that changes or leaves nothing.
+     * Refused with `unknown-mark` for a box, a lost mark, a place left visible, and a range that changes or leaves nothing.
      */
     setEdges(document: DocumentId, mark: number, start: number, end: number, nudged: boolean): Result<void>;
     /**

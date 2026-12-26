@@ -2,7 +2,7 @@
 // section 3): it is outlined in dashes, and its edges move at each of its places. The files are
 // judged by the outside checker.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { approve, approveAndDownload, fixturePath, marks, markText, newVersion, openApp, openPdf, valuesPanel } from "./app";
+import { approve, approveAndDownload, dragText, fixturePath, marks, markText, newVersion, openApp, openPdf, pickType, valuesPanel } from "./app";
 import { chooseProfile, openWithModel, runAuto } from "./auto";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
@@ -106,4 +106,39 @@ test("an edge dragged with the pointer sets where it is let go, and the value's 
   await page.mouse.up();
   await expect(marks(page)).toHaveText([/^Shams Hasan Rizvi.*2 places/, /^Shams.*1 place/]);
   await expect(valuesPanel(page).getByRole("heading", { name: "Values" })).toBeVisible();
+});
+
+test("an Only this mark moved onto a value Auto found leaves that value's other places hidden", async ({ page }) => {
+  await openWithModel(page, { hits: { 0: [{ text: "Shams Hasan Rizvi", identifier: "address", label: "address", strong: true }] } });
+  await openPdf(page, mergeNames);
+  await chooseProfile(page, []);
+  const [first] = wordPlaces(mergeNames, "Shams");
+  if (first === undefined) throw new Error("No Shams");
+  await dragText(page, first.page, first.box);
+  await page.getByRole("button", { name: "Only this" }).click();
+  await pickType(page, "Person");
+  await runAuto(page);
+  await valuesPanel(page).locator('[data-row="shams"]').getByRole("link").first().click();
+  await edge(page, "End", 1).focus();
+  for (const _ of "HasanRizvi") await page.keyboard.press("ArrowRight");
+  // One row, with the type and the places Auto gave it.
+  const row = valuesPanel(page).locator('[data-row="shams hasan rizvi"]');
+  await expect(row).toContainText("Address · 2 places");
+  const [, onTwo] = at(mergeNames, "Hasan Rizvi");
+  if (onTwo === undefined) throw new Error("No second Hasan Rizvi");
+  await judge(mergeNames, await approveAndDownload(page), [{ check: "glyphs-absent", regions: [...at(mergeNames, "Shams Hasan Rizvi"), onTwo] }]);
+});
+
+test("a handle keeps the keyboard at any place of the value, over a comma too; a value left visible has none", async ({ page }) => {
+  await marked(page, mergeNames, "Shams", 3);
+  const second = page.locator("#page-2").getByRole("slider", { name: /^End of the mark/ });
+  await second.focus();
+  for (const _ of "HasanRizvi") await page.keyboard.press("ArrowRight");
+  await expect(second).toBeFocused();
+  await expect(second).toHaveAttribute("aria-valuetext", /Rizvi$/);
+  await edge(page, "End", 1).focus();
+  for (const _ of ",o") await page.keyboard.press("ArrowRight");
+  await expect(edge(page, "End", 1)).toHaveAttribute("aria-valuetext", "Shams Hasan Rizvi, o");
+  await valuesPanel(page).getByRole("checkbox", { name: "Hide every value" }).uncheck();
+  await expect(page.getByRole("slider", { name: /of the mark/ })).toHaveCount(0);
 });

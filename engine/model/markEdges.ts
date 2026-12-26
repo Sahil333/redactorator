@@ -41,13 +41,17 @@ const isWithin = (inner: Mark["target"], outer: TextTarget): boolean =>
   inner.kind === "text" && inner.pieces.every((one) => outer.pieces.some((piece) => piece.page === one.page && piece.start <= one.start && one.end <= piece.end));
 
 /**
- * `places` with the mark `id` standing over `target`. In a row its new value has already it takes
- * that row's type, since a value has one, and stands for a mark of the row that lies there.
+ * `places` with the hidden mark `id` standing over `target`. In a row its new value has already, of
+ * marks or of an open finding (`found`), it takes that row's type, since a value has one, and what
+ * found it, which keeps the row in its section; and it stands for a place of the row that lies there.
  */
-export function withMovedMark({ marks, visible }: Places, id: Mark["id"], target: TextTarget): Places {
+export function withMovedMark({ marks, visible }: Places, id: Mark["id"], target: TextTarget, found: Pick<Mark, "type" | "source"> | undefined): Places {
   const key = itemKey({ id, target, type: "", linkId: "", isNew: false });
   const row = [...marks, ...visible].filter((mark) => mark.id !== id && itemKey(mark) === key);
+  const joined = found ?? row[0];
+  const source = joined?.source;
   const under = new Set(row.filter((mark) => isWithin(mark.target, target)).map((mark) => mark.id));
-  const moved = (list: readonly Mark[]) => list.flatMap((mark) => (mark.id === id ? [{ ...mark, target, type: row[0]?.type ?? mark.type }] : under.has(mark.id) ? [] : [mark]));
-  return { marks: moved(marks), visible: moved(visible) };
+  const moved = (mark: Mark): Mark => ({ ...mark, target, type: joined?.type ?? mark.type, ...(source !== undefined && { source }) });
+  const left = (list: readonly Mark[]) => list.filter((mark) => !under.has(mark.id));
+  return { marks: left(marks).map((mark) => (mark.id === id ? moved(mark) : mark)), visible: left(visible) };
 }

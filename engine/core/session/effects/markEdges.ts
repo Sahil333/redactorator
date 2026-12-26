@@ -6,6 +6,7 @@ import { everyDocument, type DocumentId } from "../../../model/project";
 import { listed, type Places } from "../../../model/places";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
+import { foundRows } from "../slices/findings";
 import { stepsOf } from "../slices/history";
 import type { spreaderOf } from "./spreadHere";
 
@@ -20,18 +21,21 @@ const unknownMark: Result<never> = { ok: false, error: { code: "unknown-mark" } 
 
 type MovedText = Mark & { readonly target: TextTarget };
 
-/** The text mark `id` of the open document `document`, hidden or left visible, if it still stands at its letters; and the document's places. */
+/** The text mark `id` of the open document `document`, if it still stands at its letters; a place left visible hides nothing, so its edges stay; and the document's places. */
 function markIn({ parts: { record, viewer, documents } }: SessionView, document: DocumentId, id: Mark["id"]): { readonly mark: MovedText; readonly places: Places } | undefined {
   const places = everyDocument(record.present.project).find((each) => each.id === document);
-  const mark = places && [...places.marks, ...places.visible].find((each) => each.id === id);
+  const mark = places?.marks.find((each) => each.id === id);
   if (places === undefined || mark?.target.kind !== "text" || viewer.handle?.document !== document) return undefined;
   return documents.get(document)?.lost.includes(id) === true ? undefined : { mark: { ...mark, target: mark.target }, places };
 }
 
-/** The document's places before the step that a move with the token `join` joins; undefined when it starts one. */
-function beforeStep({ parts: { record, undoOrder } }: SessionView, document: DocumentId, join: string | undefined): Places | undefined {
+/** The places a move with the token `join` starts from: `now`, or those before the step it joins, with the link ids given since, which undo does not track. */
+function before({ parts: { record, undoOrder } }: SessionView, document: DocumentId, join: string | undefined, now: Places): Places {
   const newest = stepsOf(record, document).past.at(-1);
-  return join !== undefined && newest?.join === join && newest.number === undoOrder.counter ? newest.snapshot : undefined;
+  if (join === undefined || newest?.join !== join || newest.number !== undoOrder.counter) return now;
+  const linkIds = new Map([...now.marks, ...now.visible].map((mark) => [mark.id, mark.linkId]));
+  const linked = (list: readonly Mark[]) => list.map((mark) => ({ ...mark, linkId: linkIds.get(mark.id) ?? mark.linkId }));
+  return { marks: linked(newest.snapshot.marks), visible: linked(newest.snapshot.visible) };
 }
 
 /**
@@ -47,14 +51,15 @@ export function markEdgesOf({ allowed, change, spreader }: MarkEdgesHost): Sessi
     const target = now && movedTarget(at.value.parts.viewer.texts, now.mark, start, end);
     if (now === undefined || target === undefined) return unknownMark;
     const join = nudged ? JSON.stringify(["mark", markId, start === now.mark.target.pieces[0].start ? "end" : "start"]) : undefined;
-    const before = beforeStep(at.value, document, join) ?? now.places;
-    const was = [...before.marks, ...before.visible].find(({ id }) => id === markId) ?? now.mark;
-    const places = withMovedMark(before, markId, target);
-    const from = itemKey(was);
-    change({ type: "markMoved", document, mark: markId, ...places, text: markName(was), key: from, ...(join !== undefined && { join }) });
+    const from = before(at.value, document, join, now.places);
+    const was = from.marks.find(({ id }) => id === markId) ?? now.mark;
+    const key = itemKey({ ...was, target });
+    const found = foundRows(at.value.parts.findings.present.get(document)).get(key);
+    const places = withMovedMark(from, markId, target, found);
+    change({ type: "markMoved", document, mark: markId, ...places, text: markName(was), key: itemKey(was), ...(join !== undefined && { join }) });
     const moved = places.marks.find(({ id }) => id === markId);
-    // An unticked place hides no other, and one that reaches only here leaves a row listed already as it is.
-    if (moved !== undefined && !(moved.reach === "here" && listed(before, itemKey(moved)))) spreader.spread(document, [moved], from);
+    // As a new mark (facade.ts:addMarks), one that reaches only here leaves a value listed already as it is.
+    if (moved !== undefined && !(moved.reach === "here" && (found !== undefined || listed(from, key)))) spreader.spread(document, [moved], was);
     return { ok: true, value: undefined };
   };
 }

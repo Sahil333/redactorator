@@ -516,7 +516,7 @@ two lists; `RowReach` is `"every"` or `"here"`.
   `project.hidden` only.
 - `markEdges.ts`: `movedTarget(texts, mark, start, end)`, the target of a text mark once its edges
   moved, and `withMovedMark(places, id, target)`, the places with it there, in its new value's row.
-- `keysOfMarks(marks)`, `SpreadHere`, `spreadHere(places, spread)`: a new mark's spread within its own
+- `keysOfTargets(targets)`, `SpreadHere`, `spreadHere(places, spread)`: a new mark's spread within its own
   document (docs/designs/spread-in-document.md), its places hidden, or left visible where the row reaches only here as it lands.
 - `otherPlaces(target, reading, textPlaces)`: how many other places of a value a document has, for the
   type picker.

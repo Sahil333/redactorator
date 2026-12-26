@@ -156,7 +156,7 @@ export interface Review {
    * reaches every place; else that place alone.
    */
   readonly toggle: (key: string, place: { readonly mark: Mark["id"] } | { readonly found: FindingPlace }) => void;
-  /** The marks of the row of the mark selected whose edges can be moved, in page order: those of text that still match their page. */
+  /** The marks of the row of the mark selected whose edges can be moved, in page order: the hidden ones of text that still match their page. */
   readonly edgeMarks: readonly EdgeMark[];
   /** Moves the edges of a mark to `start` on its first page and `end` on its last; `nudged`, one edge a letter from the keyboard. */
   readonly moveMark: (mark: Mark["id"], start: number, end: number, nudged: boolean) => void;
@@ -204,9 +204,12 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
   const selectedRow = rows.find(({ places }) => places.some(isSelectedMark));
   return {
     rows,
-    edgeMarks: (selectedRow?.places ?? []).flatMap(({ of, pieces }) => ("mark" in of && pieces !== undefined ? [{ mark: of.mark.id, pieces }] : [])),
+    edgeMarks: (selectedRow?.places ?? []).flatMap(({ of, pieces, ticked }) => ("mark" in of && ticked && pieces !== undefined ? [{ mark: of.mark.id, pieces }] : [])),
     moveMark(mark, start, end, nudged) {
-      if (id !== undefined) session.marks.setEdges(id, mark, start, end, nudged);
+      if (id === undefined) return;
+      // Its value changes before its row's other places follow: its own row keeps its handles, and the focus on them.
+      marking.select(mark);
+      session.marks.setEdges(id, mark, start, end, nudged);
     },
     selectedIn({ places, finding }) {
       const isSelected = ({ of }: RowPlace) => ("mark" in of ? of.mark.id === marking.selected : finding !== undefined && found?.selected?.key === finding.key && of.found.number === found.selectedPlace);

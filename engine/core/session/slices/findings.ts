@@ -1,5 +1,8 @@
 import { stages, type RunRecord, type Stage } from "../../../model/detection";
+import type { MarkSource } from "../../../model/marks";
+import type { MarkType } from "../../../model/markTypes";
 import type { DocumentId } from "../../../model/project";
+import { stageSources } from "../../../model/settle";
 import { agreed, type Finding, type FindingChange, type Hit } from "../../../model/findings";
 import type { PageText } from "../../../model/document";
 import type { PageIndex } from "../../../model/geometry";
@@ -63,6 +66,16 @@ export function agreedReviews(reviews: OpenReviews): OpenReviews {
   const made = rows === every ? reviews : shown;
   agreedOnce.set(reviews, made);
   return made;
+}
+
+/** The values the open reviews of a document have rows of: what found each, and its type. */
+export const foundRows = (reviews: OpenReviews | undefined): ReadonlyMap<string, FoundRow> =>
+  new Map(stages.flatMap((stage) => (reviews?.[stage]?.findings ?? []).map(({ key, type }): [string, FoundRow] => [key, { source: stageSources[stage], type }])));
+
+/** What found a value with an open finding, and the type its row has. */
+export interface FoundRow {
+  readonly source: MarkSource;
+  readonly type: MarkType;
 }
 
 /** `part` with `stage`'s review of `document` replaced by `open`, or ended when it is undefined. */
