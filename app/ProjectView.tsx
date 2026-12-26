@@ -681,6 +681,7 @@ function useDiscard(session: Session, document: ProjectDocument | undefined, ref
     <AskDialog
       title="Discard this draft?"
       action="Discard draft"
+      tone="delete"
       onAgree={() => {
         setAsking(false);
         const discarded = session.versions.discard(document.id);

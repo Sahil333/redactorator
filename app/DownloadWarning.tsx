@@ -45,7 +45,7 @@ function AskFirst({ asking, onAnyway, onOther, onClose }: { readonly asking: Ask
         <button type="button" onClick={onAnyway} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
           {words.anyway}
         </button>
-        <button ref={otherRef} type="button" onClick={onOther} className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85">
+        <button ref={otherRef} type="button" onClick={onOther} className="rounded-md bg-primary px-3.5 py-1.5 text-white hover:bg-primary/85">
           {asking.kind === "failed" ? words.retry : words.check}
         </button>
       </div>

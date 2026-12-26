@@ -107,7 +107,7 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
           aria-label={`${words.hide} ${name}`}
           disabled={!canAnswer}
           onClick={() => onAnswer([proposal.key], "hide")}
-          className={`${buttonStyle} border-accent bg-accent text-paper-raised enabled:hover:bg-accent/85`}
+          className={`${buttonStyle} border-primary bg-primary text-white enabled:hover:bg-primary/85`}
         >
           {words.hide}
         </button>

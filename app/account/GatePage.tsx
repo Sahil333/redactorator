@@ -16,7 +16,7 @@ interface GatePageProps {
   readonly onSignOut: () => void;
 }
 
-const action = "rounded-md bg-ink px-4 py-2 text-paper hover:bg-ink/85";
+const action = "rounded-md bg-primary px-4 py-2 text-white hover:bg-primary/85";
 const quiet = "rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk";
 
 const texts: Record<AccountPage["page"], { readonly heading: string; readonly text?: string }> = {

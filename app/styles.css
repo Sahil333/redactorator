@@ -22,6 +22,10 @@
   --color-pass-wash: light-dark(#e4efe2, #1d2e21);
   /* A finished step, Approve, Download and Save for this project: filled, with white on it, which reaches 4.5:1 in both. */
   --color-done: light-dark(#2f6b3a, #3a7f48);
+  /* The main button of a dialog, a form or a page, and Hide at the gate; and one that deletes. White
+     on them reaches 4.5:1 in both. */
+  --color-primary: light-dark(#2c5a85, #3d74a6);
+  --color-delete: light-dark(#b3261e, #c2473c);
   /* The step the document is at: yellow, with a dot and a ring that reach 3:1 on it and on the band. */
   --color-now: light-dark(#a06c00, #f0cd6b);
   --color-now-wash: light-dark(#fbe7a1, #4a3b12);

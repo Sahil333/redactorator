@@ -82,7 +82,7 @@ function MergeBar({ review, canEdit, onCleared }: { readonly review: OpenReview;
         title={mergeRefusal}
         aria-description={mergeRefusal}
         onClick={review.merge}
-        className="min-h-6 shrink-0 rounded-md bg-accent px-3 py-1 text-sm font-semibold whitespace-nowrap text-paper-raised enabled:hover:bg-accent/85 disabled:opacity-40"
+        className="min-h-6 shrink-0 rounded-md bg-primary px-3 py-1 text-sm font-semibold whitespace-nowrap text-white enabled:hover:bg-primary/85 disabled:opacity-40"
       >
         Merge
       </button>

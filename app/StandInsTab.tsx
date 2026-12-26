@@ -144,7 +144,7 @@ function ChoosingBar({ choosing, onLink, onLeave }: { readonly choosing: Choosin
         type="button"
         disabled={choosing.ticked.size === 0}
         onClick={onLink}
-        className="rounded-md bg-ink px-3.5 py-1.5 text-paper hover:bg-ink/85 disabled:opacity-40 disabled:hover:bg-ink"
+        className="rounded-md bg-primary px-3.5 py-1.5 text-white hover:bg-primary/85 disabled:opacity-40 disabled:hover:bg-primary"
       >
         Link {plural(choosing.ticked.size, "stand-in")} into {into}
       </button>

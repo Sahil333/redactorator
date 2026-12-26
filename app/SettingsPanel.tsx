@@ -320,6 +320,7 @@ function RemoveModel({ state, inUse, onRemove }: { readonly state: ModelState; r
         <AskDialog
           title="Remove the model from this browser?"
           action="Remove"
+          tone="delete"
           onAgree={() => {
             closeQuestion();
             onRemove();

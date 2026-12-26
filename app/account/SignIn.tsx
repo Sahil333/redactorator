@@ -48,7 +48,7 @@ const heading = "font-display font-semibold text-2xl tracking-tight text-brand-i
 // A field in fault stays red while it has focus, so the fault under it still has its mark.
 const field =
   "h-10 w-full rounded-md border border-field bg-field-fill px-3 text-base focus:border-accent focus:shadow-[0_0_0_1px_var(--color-accent)] aria-invalid:border-mark aria-invalid:focus:shadow-[0_0_0_1px_var(--color-mark)]";
-const primary = "inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-ink px-4 font-medium text-paper hover:bg-ink/85 aria-disabled:cursor-progress aria-disabled:hover:bg-ink";
+const primary = "inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary px-4 font-medium text-white hover:bg-primary/85 aria-disabled:cursor-progress aria-disabled:hover:bg-primary";
 const quiet = "rounded text-accent underline underline-offset-2 hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:text-ink-muted aria-disabled:no-underline";
 
 /** A labelled text field with its fault under it, announced when it appears. */
