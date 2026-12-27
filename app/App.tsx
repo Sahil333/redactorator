@@ -202,18 +202,25 @@ function useLeaveStepHolding(project: ReturnType<typeof useOpenProject>, account
 // anything from a document. A demo left by a closed tab is deleted at the next start.
 const demoKey = (accountId: AccountId) => `tour-demo/${accountId}`;
 
-/** The tour's demo files, read from the app's own built files, which the service worker keeps. */
-const demoIncoming = demoFiles.map(({ name, address }, index): IncomingFile => ({
-  name,
-  // The app adds files in the order of their paths; the letter comes first.
-  path: `${index}/${name}`,
-  type: "application/pdf",
-  async read() {
-    const response = await fetch(address);
-    if (!response.ok) throw new Error("A demo file could not be read");
-    return new Uint8Array(await response.arrayBuffer());
-  },
-}));
+/** The tour's demo files, read once from the app's own built files, which the service worker keeps. */
+const demoIncoming = demoFiles.map(({ name, address }, index): IncomingFile => {
+  let kept: ArrayBuffer | undefined;
+  return {
+    name,
+    // The app adds files in the order of their paths; the letter comes first.
+    path: `${index}/${name}`,
+    type: "application/pdf",
+    async read() {
+      if (kept === undefined) {
+        const response = await fetch(address);
+        if (!response.ok) throw new Error("A demo file could not be read");
+        kept = await response.arrayBuffer();
+      }
+      // The engine takes the bytes it is given.
+      return new Uint8Array(kept.slice());
+    },
+  };
+});
 
 const tourStopped = "The tour stopped. You can take it again from your account menu.";
 
@@ -273,6 +280,18 @@ function useTour(
     return { session, letter: letter.id, invoice: invoice.id, isRunning: (document) => open?.detection.get(document)?.run.state === "running" };
   }
 
+  /** Puts both documents back as they were when the demo was made: taken out and added again, under their old ids, with no claim. */
+  async function resetDemo() {
+    const now = demo();
+    if (now === undefined) throw new TourStopped();
+    const { session, letter, invoice } = now;
+    const added = await allowance.granting(async () => {
+      for (const document of [letter, invoice]) if (!(await session.documents.remove(document)).ok) throw new TourStopped();
+      return session.documents.add(demoIncoming);
+    });
+    if (!added.ok || added.value.added.length < demoIncoming.length || !session.choices.save(demoChoices).ok) throw new TourStopped();
+  }
+
   async function end(how: TourEnd) {
     on.current = false;
     await removeDemo();
@@ -309,7 +328,7 @@ function useTour(
         onDecline={() => setTour("answered")}
       />
     ),
-    player: touring && <TourPlayer makeDemo={() => (making.current = makeDemo())} demo={demo} isGone={demoShown && !isDemoOpen} onEnd={(how) => void end(how)} />,
+    player: touring && <TourPlayer makeDemo={() => (making.current = makeDemo())} demo={demo} resetDemo={resetDemo} isGone={demoShown && !isDemoOpen} onEnd={(how) => void end(how)} />,
   };
 }
 

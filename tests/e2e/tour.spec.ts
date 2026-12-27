@@ -115,7 +115,12 @@ const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
 
 /** How a step stands once it is put back, before it shows again. */
 const putBack: Readonly<Record<number, (page: Page) => Promise<void>>> = {
-  2: async (page) => acted(profileEntry(page)).toHaveAccessibleDescription("India, Finance, Legal · Model: 7 kinds"),
+  2: async (page) => {
+    await acted(valuesPanel(page).locator("li[data-row]")).toHaveCount(0);
+    await acted(currentStep(page)).toContainText("Not run yet");
+    await acted(profileEntry(page)).toHaveAccessibleDescription("India, Finance, Legal · Model: 7 kinds");
+    await acted(documentButtons(page)).toHaveText([/^demo-letter\.pdf/, /^demo-invoice\.pdf/]);
+  },
   3: async (page) => {
     await acted(box(page, firmEmail)).toBeChecked();
     await acted(box(page, firmPhone)).toBeChecked();
@@ -236,15 +241,18 @@ test("Start plays every step on a demo project, with no question and no download
   expect(sent.filter((line) => line.endsWith(".pdf")).toSorted()).toEqual(["GET /demo-invoice.pdf", "GET /demo-letter.pdf"]);
 });
 
-/** Watches the callout until `end`, which gives every place it stood and what it covered of what the step lit or opened. */
-async function watchCallout(page: Page): Promise<() => Promise<{ readonly places: readonly string[]; readonly covered: readonly string[] }>> {
+/** Watches the callout and the light until `end`, which gives every place the callout and the first lit area stood, and what the callout covered of what the step lit or opened. */
+async function watchCallout(page: Page): Promise<() => Promise<{ readonly places: readonly string[]; readonly lit: readonly string[]; readonly covered: readonly string[] }>> {
   const watching = await page.evaluateHandle(() => {
     const places = new Set<string>();
+    const lit = new Set<string>();
     const covered = new Set<string>();
     const opened = { card: ".choices-card:popover-open", menu: '[role="menu"]:popover-open', picker: '[role="listbox"]', merge: '[role="dialog"][aria-label="Merge"] > *', approval: 'dialog[open]:not([aria-label="Tour"])', gate: "#proposal-gate", light: "[data-light] > g > rect" };
     const look = () => {
       const at = document.querySelector("[data-callout]")?.getBoundingClientRect();
-      if (at === undefined || document.querySelector("[data-light] > g > rect") === null) return;
+      const light = document.querySelector("[data-light] > g > rect");
+      if (at === undefined || light === null) return;
+      lit.add(["x", "y", "width", "height"].map((side) => Math.round(Number(light.getAttribute(side)))).join());
       places.add([at.left, at.top, at.width, at.height].map(Math.round).join());
       if (at.left < 0 || at.top < 0 || at.right > innerWidth || at.bottom > innerHeight) covered.add("out of the window");
       for (const [name, selector] of Object.entries(opened)) {
@@ -255,12 +263,12 @@ async function watchCallout(page: Page): Promise<() => Promise<{ readonly places
       }
     };
     const timer = setInterval(look, 50);
-    return { places, covered, timer };
+    return { places, lit, covered, timer };
   });
   return () =>
-    watching.evaluate(({ places, covered, timer }) => {
+    watching.evaluate(({ places, lit, covered, timer }) => {
       clearInterval(timer);
-      return { places: [...places], covered: [...covered] };
+      return { places: [...places], lit: [...lit], covered: [...covered] };
     });
 }
 
@@ -280,8 +288,10 @@ for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
           await putBack[n]?.(page);
           await done[n]?.(page);
         }
-        const { places, covered } = await watched();
+        const { places, lit, covered } = await watched();
         expect(places).toHaveLength(1);
+        // The documents go and come back with no flicker of the light.
+        if (n === 2) expect(lit).toHaveLength(1);
         expect(covered).toEqual([]);
         await atStep(page, n);
       }
@@ -501,6 +511,41 @@ test("the account menu's tour button starts the tour from an open project, and i
   await expect(takeTour).toHaveCount(0);
 });
 
+test("Next, and Leave, pressed as step 2 starts over: the step is left finished, and no demo is left", async ({ page }) => {
+  const person = await newAccount(page);
+  await started(page);
+  // The still copy of the workbench stands while the documents go and come back.
+  const swapping = () => page.waitForFunction(() => document.querySelector('body > div[aria-hidden="true"]') !== null, undefined, { polling: "raf", timeout: 15_000 });
+  await rushTo(page, 2);
+  await swapping();
+  await next(page).click();
+  await atStep(page, 3);
+  await done[2]?.(page);
+  await leave(page).click();
+  await expect(tour(page)).toHaveCount(0);
+
+  await takeTour(page);
+  await rushTo(page, 2);
+  await swapping();
+  await leave(page).click();
+  await expect(tour(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeVisible();
+  await expect(page.locator('body > div[aria-hidden="true"]')).toHaveCount(0);
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
+  expect(countedFor(person.email)).toBe(0);
+});
+
+test("the light covers the type picker only while it is open", async ({ page }) => {
+  await newAccount(page);
+  await started(page);
+  await rushTo(page, 4);
+  const height = () => page.locator("[data-light] > g > rect").first().evaluate((rect) => Number(rect.getAttribute("height")));
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await expect.poll(height).toBeGreaterThan(100);
+  await done[4]?.(page);
+  await expect.poll(height).toBeLessThan(40);
+});
+
 /** Where the pointer is on the screen, as a string to compare. */
 const pointerAt = (page: Page) => pointer(page).evaluate((element) => { const { x, y } = element.getBoundingClientRect(); return `${x},${y}`; });
 
@@ -555,6 +600,11 @@ test("by keyboard the callout's buttons are reached with Tab, Next keeps focus f
 
   await page.keyboard.press("Enter");
   await atStep(page, 2);
+  await expect(next(page)).toBeFocused();
+  // Pause stands after Next.
+  await page.keyboard.press("Tab");
+  await expect(tour(page).getByRole("button", { name: "Pause" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await expect(next(page)).toBeFocused();
   await expect(pointer(page)).toBeVisible({ timeout: 15_000 });
   expect(await pointer(page).evaluate((element) => getComputedStyle(element).transitionDuration)).toBe("0s");

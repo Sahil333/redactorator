@@ -177,8 +177,8 @@ and `TourPlayer` (Tour.tsx) runs the script of `tourSteps.ts` on a demo
 project made of `public/demo-letter.pdf` and `public/demo-invoice.pdf`, which
 `tests/oracle/make_fixtures.py` writes. Each step lights what it is about,
 named by a `data-tour` attribute or a place on the letter, with the rest
-dimmed, and shows its text still in a callout beside it, with Pause, Leave
-and Next; it acts through the app's own controls, with clicks and real drags
+dimmed, and shows its text still in a callout beside it, with Leave, Next
+and Pause; it acts through the app's own controls, with clicks and real drags
 of the mouse, a drawn pointer showing while it does, rests, is put back and
 shows again until Next, which always leaves it finished. The callout's modal
 dialog takes every press, so none reaches the app under it. The page

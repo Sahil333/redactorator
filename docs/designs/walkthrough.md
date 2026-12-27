@@ -50,9 +50,10 @@ Walked through as a new account, from sign-in to a downloaded file:
 *   **Each step repeats until Next** (owner, 2026-12-27: "while reading the
     text, the animation is already done"). A pass ends finished and rests for
     3 seconds; then the step is put back quietly and shows again. The text
-    never moves, and what is lit stays lit. A step that only lights something
+    never moves, and the light covers only what is there: it takes in the type
+    picker while that is open, and no longer. A step that only lights something
     doesn't repeat.
-*   **The callout's controls:** the step ("4 of 9"), Pause, Leave, and Next.
+*   **The callout's controls:** the step ("4 of 9"), Leave, Next, and Pause after it.
     Pause stops the motion where it is, and becomes Play. Next cuts the waits
     short and lets the pass run to its end, so a step is always left
     finished; it works while paused, and the next step plays. There is no
@@ -76,7 +77,7 @@ readied to show again.
 | # | Lights | Text | Does | Put back |
 |---|---|---|---|---|
 | 1 | the list of documents | A project keeps documents that belong together, like this letter and its invoice. | nothing; the demo project is made before it shows | – |
-| 2 | the top bar and the band | Each document starts at Auto, which automatically finds sensitive data. Choose the Auto settings that suit you, then Run Auto. | opens Auto settings, ticks United Kingdom, presses Save for this project, then Run Auto | the project's choices as they were; the found values stay, and Run Auto is not pressed again |
+| 2 | the top bar and the band | Each document starts at Auto, which automatically finds sensitive data. Choose the Auto settings that suit you, then Run Auto. | opens Auto settings, ticks United Kingdom, presses Save for this project, then Run Auto | both documents as they were when the demo was made: at Auto, nothing found, the project's choices as shipped |
 | 3 | the firm's email and phone in the list | Now you review. Untick what should stay, like the firm's own email and phone. | unticks them | Undo, twice |
 | 4 | the client's name on the letter, and the type picker once it opens | Auto missed a name? Drag across it, then choose what it is. | drags the mouse across "Amara Okafor", then picks Person | Undo |
 | 5 | the line of boxes on the letter, the address's rows, and the menu, pill and card the merge opens | An address split across boxes? Choose Merge with… in its ⋯ menu, then click the other parts to make one value. | Merge with… in the street's row, clicks the town and the postcode on the page, then Merge… and the way that leaves the text between readable | Undo |
@@ -184,7 +185,7 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     thanks focused as every question of the app focuses the answer that
     declines; Escape is No thanks. When the tour starts, focus goes to Next
     in the callout and stays on it from step to step; Tab moves between
-    Pause, Leave and Next only, and Escape leaves. When the tour ends, focus
+    Leave, Next and Pause only, and Escape leaves. When the tour ends, focus
     goes to the projects page's heading.
 *   **Screen readers.** Each step's text is said once, however often the step
     repeats, in a live region with its step: "Step 3 of 9: Now you review.
@@ -225,7 +226,7 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     drags of the mouse, as pointer events sent to the page. Each step says
     how it is put back (`back`), what it shows again when that is not all of
     it (`again`), and what Next still does (`finish`). Putting a step back
-    uses the engine's own Undo, so a repeat never adds to the undo history.
+    uses the engine's own Undo, but in step 2, so a repeat never adds to the undo history.
     The step in view is the player's own state, never the engine's root state.
 *   **No press reaches the app.** The callout is in a modal dialog over the
     whole window, which goes back over the approval's dialog as that opens. A
@@ -233,8 +234,11 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     tour makes the ones it opens `manual`. The pointer has a layer of its own
     above both. The dimmed page with its lit cut-outs lies under them, so a
     popover or dialog a step opens is never dimmed.
-*   **The card of step 2** opens on a repeat where it first opened: its button
-    moves once the document is in review, and the card would cover the text.
+*   **Step 2 starts over** by removing the demo's two documents and adding
+    them again (`App.tsx:useTour`, `resetDemo`), since Undo stops at the start
+    of a run. They come back under their old ids and in their order, with no
+    claim and no second read of the files. A still copy of the workbench stands
+    over it for that third of a second, so it is seen as one change.
 *   **Presses the tour makes** (`app/useTextSelection.ts`,
     `app/usePointerMarking.ts`): the page captures the pointer only for a
     press from a real pointer (`event.isTrusted`). One the tour sends has no
@@ -304,9 +308,11 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 | W20 | Repeating | Each step repeats until Next | owner, 2026-12-27 |
 | W21 | Pause | A pause button in the callout | owner, 2026-12-27 |
 | W22 | A merge | An address split across the boxes of a form, merged | owner, 2026-12-27 |
-| W23 | Run Auto on a repeat | Not run again: the found values stay and only the choosing shows again | the planning session, 2026-12-27, for the owner to object to |
+| W23 | Run Auto on a repeat | Step 2 starts over whole, with nothing found, and runs Auto again. First built with the found values staying; the owner: "not truly replay" | owner, 2026-12-27 |
 | W24 | The address findings | They come with the demo, from a model of its own (section 8) | the planning session, 2026-12-27, for the owner to object to |
 | W25 | Step 2 and the model | The words stay: they do not say that names and addresses need the AI model | owner, 2026-12-27 |
+| W26 | Pause's place | After Next | owner, 2026-12-27 |
+| W27 | The light | Only on what is there; it no longer stays on the closed type picker | owner, 2026-12-27 |
 
 ## 11. What the first build did, and why it changed
 
@@ -323,6 +329,6 @@ text still, let the person move on, and keep tours short; W14 to W18 follow
 that.
 
 On 2026-12-27 the workbench had three phases and a gate the tour did not
-show. The owner chose W19 to W22 from the played prototype. The
-prototype repeats step 2 whole, by taking the letter out and adding it again,
-which makes the page blink; the build repeats the choosing alone (W23).
+show. The owner chose W19 to W22 from the played prototype. Trying the build the
+same day, they had step 2 start over whole, Pause moved after Next, and the
+light leave what has closed (W23, W26, W27).

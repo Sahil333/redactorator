@@ -1,6 +1,6 @@
 import { createContext, useEffect, useRef, useState, useId, type CSSProperties, type Ref } from "react";
 import { AskDialog } from "./AskDialog";
-import { around, endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type TourStep } from "./tourSteps";
+import { endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type TourStep } from "./tourSteps";
 
 // The tour of the workbench (docs/designs/walkthrough.md): its offer, and its player, which runs
 // the script of tourSteps.ts on a demo project. Each step lights what it is about, with the rest
@@ -53,7 +53,7 @@ interface Aim {
   readonly ms: number;
 }
 
-type Given = Pick<Hands, "makeDemo" | "demo">;
+type Given = Pick<Hands, "makeDemo" | "resetDemo" | "demo">;
 
 const tick = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -78,6 +78,7 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (to:
   };
   return {
     makeDemo: () => given.current.makeDemo(),
+    resetDemo: () => given.current.resetDemo(),
     demo: () => given.current.demo(),
     wait,
     until,
@@ -211,7 +212,7 @@ function useLatest<T>(value: T): { readonly current: T } {
 }
 
 interface Light {
-  /** Each lit place. The first is what the step is about, which keeps the largest area it has had. */
+  /** Each lit place as it is now. The first is what the step is about, which stays lit while it is drawn anew. */
   readonly holes: readonly Rect[];
   readonly place: Placed | undefined;
 }
@@ -225,7 +226,7 @@ function useLight(step: TourStep | undefined): Light {
     if (step === undefined) return;
     let held = step.lit();
     const measure = () => {
-      held = around(held, step.lit());
+      held = step.lit() ?? held;
       return [held, ...(step.also?.() ?? [])].filter((rect) => rect !== undefined);
     };
     const show = () => setLight({ holes: measure(), place: placed(step), of: step });
@@ -381,8 +382,8 @@ interface CalloutProps {
 }
 
 /**
- * The step's text, still beside what it lights, with the step, Pause, Next (Finish after the last)
- * and Leave; centred at the end. While a step prepares what it lights, the callout waits unseen in
+ * The step's text, still beside what it lights, with the step, Leave, Next (Finish after the last)
+ * and Pause; centred at the end. While a step prepares what it lights, the callout waits unseen in
  * the centre, so Next keeps focus.
  */
 function Callout({ step, place, pause, nextRef, onNext, onLeave }: CalloutProps) {
@@ -399,11 +400,8 @@ function Callout({ step, place, pause, nextRef, onNext, onLeave }: CalloutProps)
       {place?.arrow !== undefined && <span aria-hidden="true" className="absolute size-3 border-t border-l border-rule bg-paper-raised" style={place.arrow} />}
       <p className="font-semibold text-brand-ink">{each?.text ?? endText}</p>
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          {/* The end has no step of its own. */}
-          <span className="text-sm text-ink-muted tabular-nums">{done ? "" : `${step + 1} of ${tourSteps.length}`}</span>
-          {pause && <PauseButton {...pause} />}
-        </div>
+        {/* The end has no step of its own. */}
+        <span className="text-sm text-ink-muted tabular-nums">{done ? "" : `${step + 1} of ${tourSteps.length}`}</span>
         <div className="flex items-center gap-1">
           <button type="button" onClick={onLeave} className="rounded-md px-3 py-1.5 text-ink-muted hover:bg-paper-sunk hover:text-ink">
             Leave
@@ -411,6 +409,8 @@ function Callout({ step, place, pause, nextRef, onNext, onLeave }: CalloutProps)
           <button ref={nextRef} type="button" onClick={onNext} className="rounded-md bg-brand-ink px-4 py-1.5 font-semibold text-paper-raised hover:bg-brand-ink/85">
             {done ? "Finish" : "Next"}
           </button>
+          {/* Its place is kept once nothing moves, so Next stays where it is. */}
+          {each?.act !== undefined && <span className="size-7">{pause && <PauseButton {...pause} />}</span>}
         </div>
       </div>
     </div>

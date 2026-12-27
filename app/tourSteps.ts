@@ -36,6 +36,8 @@ export interface Demo {
 export interface Hands {
   /** Makes the demo project of the demo's two files and opens it. */
   readonly makeDemo: () => Promise<void>;
+  /** Puts the demo's documents back as they were when it was made, before any run. */
+  readonly resetDemo: () => Promise<void>;
   /** The demo project, once it is open and its documents joined. */
   readonly demo: () => Demo | undefined;
   /** Waits `ms`, longer while paused, or less once Next is pressed. Throws once the tour has ended. */
@@ -53,7 +55,7 @@ type Side = "below" | "belowStart" | "above" | "left" | "leftTop" | "right";
 
 export interface TourStep {
   readonly text: string;
-  /** What the step lights, on the screen; undefined while it is not there. What was lit stays lit until the next step. */
+  /** What the step lights, on the screen; undefined while it is not there. */
   readonly lit: () => Rect | undefined;
   /** What else it lights, wherever each is now: the band's phase, or what the step opened. */
   readonly also?: () => readonly (Rect | undefined)[];
@@ -125,7 +127,7 @@ function rectOf(shown: Element | undefined): Rect | undefined {
 }
 
 /** The box around whichever of `rects` are shown. */
-export function around(...rects: readonly (Rect | undefined)[]): Rect | undefined {
+function around(...rects: readonly (Rect | undefined)[]): Rect | undefined {
   const shown = rects.filter((rect) => rect !== undefined);
   if (shown.length === 0) return undefined;
   const left = Math.min(...shown.map((rect) => rect.left));
@@ -266,18 +268,9 @@ async function selectName(hands: Hands) {
 
 const patternsButton = () => target("patterns");
 
-/**
- * Where the card of what Auto looks for stood as the step first opened it. Its button moves once the
- * document is in review, and the card with it, so a repeat puts it back here, clear of the text.
- */
-let firstCard: Rect | undefined;
-
 /** Opens the card of what Auto looks for, ticks the United Kingdom in it, and saves it for the project. */
 async function chooseCountry(hands: Hands) {
   await clickOn(hands, patternsButton);
-  const card = await hands.until(choicesCard);
-  if (firstCard === undefined) firstCard = rectOf(card);
-  else card.style.cssText = `position-area: none; margin: 0; left: ${firstCard.left}px; top: ${firstCard.top}px`;
   hands.raise();
   await hands.wait(500);
   await clickOn(hands, () => choice("United Kingdom"));
@@ -300,6 +293,41 @@ function cardZone(): Rect | undefined {
   const button = rectOf(patternsButton());
   const width = 640;
   return button && { left: button.left + width <= innerWidth ? button.left : button.left + button.width - width, top: button.top, width, height: 400 };
+}
+
+/**
+ * A still copy of the workbench over it, so that nothing is seen of the documents going and coming
+ * back; gives what takes it away. It has no name, id or place the page or the tour could take for the real one.
+ */
+function holdStill(): () => void {
+  const shown = target("bar")?.closest("[inert]");
+  const still = document.createElement("div");
+  still.setAttribute("aria-hidden", "true");
+  still.className = "pointer-events-none fixed inset-0 z-[60] overflow-hidden bg-paper";
+  if (shown) {
+    still.append(shown.cloneNode(true));
+    const real = [...shown.querySelectorAll("*")];
+    for (const [at, copy] of [...still.querySelectorAll("*")].slice(1).entries()) {
+      for (const name of ["id", "name", "data-tour", "data-row"]) copy.removeAttribute(name);
+      const of = real[at];
+      if (copy instanceof HTMLCanvasElement && of instanceof HTMLCanvasElement && of.width > 0) copy.getContext("2d")?.drawImage(of, 0, 0);
+    }
+    document.body.append(still);
+    // Only what is in the page scrolls.
+    for (const [at, copy] of [...still.querySelectorAll("*")].slice(1).entries()) copy.scrollTop = real[at]?.scrollTop ?? 0;
+  }
+  return () => still.remove();
+}
+
+/** Puts the demo back to before Auto ran, seen as one change. */
+async function backToAuto(hands: Hands) {
+  const letGoOfStill = holdStill();
+  try {
+    await hands.resetDemo();
+    await hands.until(() => element("#page-1 canvas"));
+  } finally {
+    letGoOfStill();
+  }
 }
 
 /** Undoes the last `steps` of the document. */
@@ -383,7 +411,10 @@ export const tourSteps: readonly TourStep[] = [
   },
   {
     text: "Each document starts at Auto, which automatically finds sensitive data. Choose the Auto settings that suit you, then Run Auto.",
-    lit: () => around(rectOf(target("bar")), rectOf(target("phase"))),
+    lit: () => {
+      const band = rectOf(target("phase"));
+      return band && around(rectOf(target("bar")), band);
+    },
     // Under the band, at its first phase.
     beside: () => {
       const [first, band] = [phase(0)(), rectOf(target("phase"))];
@@ -392,16 +423,10 @@ export const tourSteps: readonly TourStep[] = [
     side: "below",
     clearOf: cardZone,
     act: async (hands) => {
-      firstCard = undefined;
       await chooseCountry(hands);
       await runAuto(hands, "letter", () => row(clientPhone) && row(street));
     },
-    // The found values stay: only the choosing shows again, from the choices before it.
-    back: async (hands) => {
-      const { session } = await hands.until(hands.demo);
-      if (!session.choices.save(demoChoices).ok) throw new TourStopped();
-    },
-    again: chooseCountry,
+    back: backToAuto,
   },
   {
     text: "Now you review. Untick what should stay, like the firm's own email and phone.",
