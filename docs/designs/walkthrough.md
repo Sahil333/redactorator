@@ -306,6 +306,7 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 | W22 | A merge | An address split across the boxes of a form, merged | owner, 2026-12-27 |
 | W23 | Run Auto on a repeat | Not run again: the found values stay and only the choosing shows again | the planning session, 2026-12-27, for the owner to object to |
 | W24 | The address findings | They come with the demo, from a model of its own (section 8) | the planning session, 2026-12-27, for the owner to object to |
+| W25 | Step 2 and the model | The words stay: they do not say that names and addresses need the AI model | owner, 2026-12-27 |
 
 ## 11. What the first build did, and why it changed
 
