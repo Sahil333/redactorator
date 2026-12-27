@@ -363,7 +363,7 @@ async function mergeAddress(hands: Hands) {
   await clickLetter(hands, postcodeValue);
   await clickOn(hands, () => buttonIn(mergeCard, merging.open));
   await hands.until(mergeWay);
-  await hands.wait(1000);
+  await hands.wait(700);
   await clickOn(hands, mergeWay);
   await hands.until(() => row(mergedAddress));
 }
@@ -408,7 +408,7 @@ const hideAll = () => buttonIn("#proposal-gate", "Hide all");
 
 /** Presses the gate's Hide all, and waits for its questions to go. */
 async function hideInvoiceValues(hands: Hands) {
-  await hands.wait(1500);
+  await hands.wait(1000);
   await clickOn(hands, hideAll);
   await hands.until(() => (hideAll() === undefined ? true : undefined));
 }

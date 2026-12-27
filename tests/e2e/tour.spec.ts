@@ -308,13 +308,13 @@ for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
   }
 }
 
-// The first pass of a step takes from 5 to 22 seconds; then it rests for 3, and shows again.
+// The first pass of a step takes from 4 to 15 seconds; then it rests for 3, and shows again.
 for (const [moments, name] of [
   [[0, 0, 0, 0, 0, 0, 0, 0, 0], "at once"],
   [[100, 1500, 1200, 1300, 1700, 1300, 1200, 1100, 100], "as the first press comes"],
-  [[0, 5000, 2800, 3800, 11000, 3400, 2600, 4700, 0], "half way through"],
-  [[0, 11500, 7000, 9000, 20500, 8000, 6500, 11000, 0], "late in the first pass, or as it rests"],
-  [[0, 14500, 9800, 12500, 27500, 10500, 9500, 13500, 0], "as it is put back, or shows again"],
+  [[0, 3500, 2000, 2900, 7500, 2600, 2200, 3200, 0], "half way through"],
+  [[0, 8000, 5200, 7200, 15800, 6300, 5500, 7800, 0], "late in the first pass, or as it rests"],
+  [[0, 10700, 7700, 9700, 19500, 8700, 8200, 10000, 0], "as it is put back, or shows again"],
 ] as const) {
   test(`Next pressed ${name} leaves each step finished`, async ({ page }) => {
     await newAccount(page);
@@ -345,7 +345,7 @@ test("Leave, and Escape, at any moment end the tour, delete the demo with no not
   const before = await everyStoredFile(page);
   const counted = countedFor(person.email);
 
-  for (const [n, moment, how] of [[1, 0, "Leave"], [2, 1700, "Escape"], [2, 14500, "Leave"], [4, 1600, "Leave"], [5, 17500, "Escape"], [7, 2500, "Escape"], [8, 2600, "Leave"]] as const) {
+  for (const [n, moment, how] of [[1, 0, "Leave"], [2, 1700, "Escape"], [2, 10100, "Leave"], [4, 1600, "Leave"], [5, 12500, "Escape"], [7, 2500, "Escape"], [8, 2600, "Leave"]] as const) {
     await takeTour(page);
     await rushTo(page, n);
     await page.waitForTimeout(moment);

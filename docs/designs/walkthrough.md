@@ -47,7 +47,8 @@ Walked through as a new account, from sign-in to a downloaded file:
     what it is about to press. Its text stands still in a callout beside it,
     with an arrow to it. When the step clicks or drags, a pointer shows doing
     it: it glides there from the callout, stands a moment, a ring opens where
-    it presses, and what that did shows for about a second before the pointer
+    it presses, and what that did shows for a
+    moment before the pointer
     goes on. The workbench takes no
     clicks or keys while the tour runs.
 *   **Each step repeats until Next** (owner, 2026-12-27: "while reading the
@@ -73,8 +74,8 @@ Walked through as a new account, from sign-in to a downloaded file:
 
 ## 3. The story, step by step
 
-About 1 minute 30 seconds with one pass of each step, which takes from 5 to
-22 seconds. "Lights" is what the
+About 1 minute 30 seconds with one pass of each step, which takes from 4 to
+15 seconds. "Lights" is what the
 step lights beside the phase; "Text" is what the callout says, as in the
 prototype the owner called final; "Does" is one pass; "Put back" is how it is
 readied to show again.
@@ -318,7 +319,7 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 | W25 | Step 2 and the model | The words stay: they do not say that names and addresses need the AI model | owner, 2026-12-27 |
 | W26 | Pause's place | After Next | owner, 2026-12-27 |
 | W27 | The light | Only on what is there; it no longer stays on the closed type picker | owner, 2026-12-27 |
-| W28 | The pace | Slower, with each press plain to see: it was "too fast paced and where/when the click happens is also not clear" | owner, 2026-12-27 |
+| W28 | The pace | Slower, with each press plain to see: it was "too fast paced and where/when the click happens is also not clear", then, slowed by about two times, "too slow now"; set between the two | owner, 2026-12-27 |
 | W29 | Step 5 | About editing what was found: a merge, then an edge, in one step. Its words are a draft for the owner to word | owner, 2026-12-27 |
 | W30 | The callout's buttons | Next in the blue of the app's other main buttons; Finish alone on the last tile | owner, 2026-12-27 |
 

@@ -29,12 +29,12 @@ class TourEnded extends Error {}
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** How long the pointer takes to go to what a step clicks or starts to drag, and from one point of a drag to the next. */
-const glide = 800;
-const dragStep = 90;
+const glide = 600;
+const dragStep = 70;
 /** How long the pointer stands at what it will press, how long into its ring the press comes, and how long what it did shows before the pointer goes on. */
-const dwell = 450;
-const intoRing = 200;
-const seen = 900;
+const dwell = 250;
+const intoRing = 150;
+const seen = 550;
 /** How long a step waits for what it acts on before the tour stops. */
 const patience = 20_000;
 /** How long a step's text shows before it acts, or acts again; and how long it rests once it has. */
@@ -368,7 +368,7 @@ const ringOpens: Keyframe[] = [
   { transform: "scale(1.2)", opacity: 0 },
 ];
 const ringShows: Keyframe[] = [{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }];
-const ringMs = 900;
+const ringMs = 700;
 
 /** Where the pointer comes from when a step begins: the callout, which the person is reading. */
 function fromCallout(): Point | undefined {
