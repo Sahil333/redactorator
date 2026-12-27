@@ -55,7 +55,7 @@ export interface Hands {
 }
 
 /** Where a step's text sits beside what it lights: `belowStart` and `leftTop` line it up with the start and the top of that. */
-type Side = "below" | "belowStart" | "above" | "left" | "leftTop" | "right";
+export type Side = "below" | "belowStart" | "above" | "left" | "leftTop" | "right";
 
 export interface TourStep {
   readonly text: string;
@@ -348,6 +348,14 @@ const undo = (of: "letter" | "invoice", steps: number) => async (hands: Hands) =
 // The merge the tour makes: a Concatenate merge, from the card the pill's button opens where there is a choice.
 const mergeCard = '[role="dialog"][aria-label="Merge"]';
 const concatenate = () => element(`${mergeCard} [data-way="values"]`);
+
+/** Where the card of the ways to merge can open, at its furthest left: over the pages' foot, beside the zoom controls. */
+function mergeZone(): Rect | undefined {
+  const pane = rectOf(element("main"));
+  const [width, controls] = [336, 220];
+  return pane && { ...pane, left: pane.left + (pane.width - controls - width) / 2, width };
+}
+
 const mergedAddress = `${street} ${town} ${postcode}`;
 const rowMenu = () => element('[role="menu"][aria-label^="More for"]:popover-open');
 
@@ -481,6 +489,7 @@ export const tourSteps: readonly TourStep[] = [
       around(...[...document.querySelectorAll(`${mergeCard} > *`)].map(rectOf)),
     ],
     side: "left",
+    clearOf: mergeZone,
     act: async (hands) => {
       await mergeAddress(hands);
       await widenPhone(hands);

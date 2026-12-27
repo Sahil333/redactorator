@@ -1,6 +1,6 @@
 import { createContext, useEffect, useRef, useState, useId, type CSSProperties, type Ref } from "react";
 import { AskDialog } from "./AskDialog";
-import { endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type TourStep } from "./tourSteps";
+import { endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type Side, type TourStep } from "./tourSteps";
 
 // The tour of the workbench (docs/designs/walkthrough.md): its offer, and its player, which runs
 // the script of tourSteps.ts on a demo project. Each step lights what it is about, with the rest
@@ -310,24 +310,31 @@ interface Placed {
 /** Room for the callout's height, where it has to be kept in the window before it is drawn. */
 const calloutRoom = 170;
 
+/** The callout at the left of `by`, level with its middle, or with its top for `leftTop`; ending before `clear`. */
+function atLeft(by: Rect, side: Side, clear: number): Placed {
+  const middle = by.top + by.height / 2;
+  const top = side === "leftTop" ? by.top + 40 : clamp(middle - 40, 16, innerHeight - calloutRoom);
+  const left = Math.max(16, Math.min(by.left - 18, clear - 14) - calloutWidth);
+  return { box: { left, top }, arrow: { right: -7, top: side === "leftTop" ? 24 : middle - top - 6, rotate: "135deg" } };
+}
+
+/** The callout over or under `by`, at its middle, or from its start for `belowStart`; ending before `clear`. */
+function overOrUnder(by: Rect, side: Side, clear: number): Placed {
+  const middle = by.left + by.width / 2;
+  const wanted = side === "belowStart" ? by.left - 12 : middle - calloutWidth / 2;
+  const left = Math.max(16, Math.min(wanted, Math.min(innerWidth - 16, clear - 12) - calloutWidth));
+  const toward = middle - left - 6;
+  const [box, edge] = side === "above" ? [{ left, bottom: innerHeight - by.top + 24 }, { bottom: -7, rotate: "225deg" }] : [{ left, top: by.top + by.height + 14 }, { top: -7, rotate: "45deg" }];
+  return { box, arrow: toward >= 12 && toward <= calloutWidth - 24 ? { left: toward, ...edge } : undefined };
+}
+
 /** Where the callout stands beside what the step lights, kept inside the window and clear of what the step will open. */
 function placed({ side, lit, beside = lit, clearOf }: TourStep): Placed | undefined {
   const by = beside();
   if (by === undefined) return undefined;
-  if (side === "left" || side === "leftTop") {
-    const top = side === "leftTop" ? by.top + 40 : clamp(by.top + by.height / 2 - 40, 16, innerHeight - calloutRoom);
-    const toward = side === "leftTop" ? 24 : by.top + by.height / 2 - top - 6;
-    return { box: { left: Math.max(16, by.left - calloutWidth - 18), top }, arrow: { right: -7, top: toward, rotate: "135deg" } };
-  }
+  const clear = clearOf?.()?.left ?? Infinity;
   if (side === "right") return { box: { left: by.left + by.width + 18, top: by.top + 8 }, arrow: { left: -7, top: 24, rotate: "-45deg" } };
-  const middle = by.left + by.width / 2;
-  const wanted = side === "belowStart" ? by.left - 12 : middle - calloutWidth / 2;
-  const most = Math.min(innerWidth - 16, (clearOf?.()?.left ?? Infinity) - 12);
-  const left = Math.max(16, Math.min(wanted, most - calloutWidth));
-  const toward = middle - left - 6;
-  const reaches = toward >= 12 && toward <= calloutWidth - 24;
-  if (side === "above") return { box: { left, bottom: innerHeight - by.top + 24 }, arrow: reaches ? { left: toward, bottom: -7, rotate: "225deg" } : undefined };
-  return { box: { left, top: by.top + by.height + 14 }, arrow: reaches ? { left: toward, top: -7, rotate: "45deg" } : undefined };
+  return side === "left" || side === "leftTop" ? atLeft(by, side, clear) : overOrUnder(by, side, clear);
 }
 
 /**
