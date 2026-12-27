@@ -589,6 +589,8 @@ test("Pause stops the motion at once and says so, by mouse and keyboard; Play go
   const play = tour(page).getByRole("button", { name: "Play" });
   await expect(play).toBeFocused();
   await expect(status).toHaveText("Paused.");
+  // The browser takes a frame or two to hold the pointer.
+  await page.waitForTimeout(250);
   const stopped = await pointerAt(page);
   const card = await profileChooser(page).isVisible();
   await page.waitForTimeout(2500);
