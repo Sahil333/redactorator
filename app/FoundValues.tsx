@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
-import { boxStyle, findingPlaceId, rowId, rowTickId, showRowAtTop } from "./pageGeometry";
+import { boxStyle, findingPlaceId, rowId, rowTickId, showIfOutOfView, showRowAtTop } from "./pageGeometry";
 import { foundPlaceId } from "./foundPlaces";
 import { foundOn, type CrossId, type FoundPlace } from "./pageTargets";
 import { PlaceCross, useLinger } from "./PlaceCross";
@@ -73,7 +73,7 @@ interface FoundValueProps {
 /**
  * One place of a found value: its boxes, and its cross. Once it is the place gone to last, it is
  * kept in view, also when its page's text arrives only after a step through the places took the
- * pages there.
+ * pages there. So is one picked to merge.
  */
 function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) {
   const { review } = shown;
@@ -84,9 +84,14 @@ function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) 
   useEffect(() => {
     if (isGoneTo) firstRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [isGoneTo]);
+  const picked = shown.picked.has(foundPlaceId(value.at));
+  // Picked to merge in the list before its page's text was read, which draws it.
+  const [wasPicked] = useState(picked);
+  useEffect(() => {
+    if (wasPicked) showIfOutOfView(firstRef.current);
+  }, [wasPicked]);
   const [first] = boxes;
   if (first === undefined) return null;
-  const picked = shown.picked.has(foundPlaceId(value.at));
   const colour = colours[picked ? "picked" : ticked ? "found" : "unticked"];
   return (
     <>

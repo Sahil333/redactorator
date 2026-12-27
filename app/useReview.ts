@@ -10,7 +10,7 @@ import { stageSources } from "../engine/model/settle";
 import type { ProjectDocument } from "../engine/model/project";
 import type { TextPieceRange } from "../engine/model/selection";
 import { foundPlaceId, markPlaceId, numberedPlaces, type NumberedPlace } from "./foundPlaces";
-import { showFindingPlace, showMark } from "./pageGeometry";
+import { findingPlaceId, markElementId, showFindingPlace, showMark, showPlace } from "./pageGeometry";
 import type { Findings, OpenReview } from "./useFindings";
 import type { MarkFocus, Marks } from "./useMarks";
 import type { Merging } from "./useMerging";
@@ -210,6 +210,8 @@ export interface Review {
   readonly select: (row: ValueRow) => void;
   /** Selects the row at its `index`th place, and brings that place into view. */
   readonly go: (row: ValueRow, index: number) => void;
+  /** Brings a place into view and draws a mark's stronger, and selects nothing. */
+  readonly show: (place: RowPlace) => void;
   readonly tick: (row: ValueRow, ticked: boolean) => void;
   readonly tickAll: (ticked: boolean) => void;
   readonly tickPlace: (place: RowPlace) => void;
@@ -324,6 +326,11 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
       } else go(first);
     },
     go: ({ places }, index) => go(places[index]),
+    show({ of, page }) {
+      marking.highlight("mark" in of ? of.mark.id : undefined);
+      // Until its page's text is read a found place is not drawn: `FoundValue` shows it once it is.
+      showPlace("mark" in of ? markElementId(of.mark.id) : findingPlaceId(of.key, of.found.number), page);
+    },
     tick: ({ key }, ticked) => tick(key, ticked),
     tickAll(ticked) {
       if (id !== undefined) session.review.setTicked(id, "all", ticked);

@@ -85,3 +85,17 @@ export const showFindingPlace = (key: string, place: number, page: PageIndex) =>
 /** Brings a mark to the middle of the pages pane, so it is seen however long its page is. */
 export const showMark = (mark: number) =>
   document.getElementById(markElementId(mark))?.scrollIntoView({ block: "center", inline: "nearest" });
+
+/** The space a place needs under it to be clear of the pill of the values picked to merge, also where that stands over the zoom controls, in CSS pixels. */
+const PILL_ROOM = 120;
+
+/** Brings the place drawn as `id` into view as `showIfOutOfView` does, or its page while it is not drawn. */
+export const showPlace = (id: string, page: PageIndex) => showIfOutOfView(document.getElementById(id) ?? document.getElementById(pageFrameId(page)));
+
+/** Brings a place to the middle of the pages pane; one that is all in view already stays where it is. */
+export function showIfOutOfView(place: Element | null) {
+  const pane = document.querySelector("main")?.getBoundingClientRect();
+  const at = place?.getBoundingClientRect();
+  if (at === undefined || pane === undefined) return;
+  if (at.top < pane.top || at.bottom > pane.bottom - PILL_ROOM || at.left < pane.left || at.right > pane.right) place?.scrollIntoView({ block: "center", inline: "nearest" });
+}

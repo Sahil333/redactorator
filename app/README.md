@@ -503,7 +503,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `useMerging`, `Merging` (useMerging.ts), `MergeCard` (MergeCard.tsx): the places picked to merge
   (docs/designs/phased-workbench.md, section 5), the app's own state and never the engine's. Cmd or Ctrl with a click or
   Enter, or "Merge with…", picks the first; from then on a plain click or Enter picks a value or takes it out, on the
-  page or in the list, and no cross or handle shows. The pill at the foot of the pages says how many are picked: "Merge…" opens the
+  page or in the list, and no cross or handle shows. A value picked in the list stands for one of its places: the pages show
+  it (`Review.show`), its row says "Picked · 1 of 3", and the row's arrows and list of places move the pick (`movePick`, `stepPick`). The pill at the foot of the pages says how many are picked: "Merge…" opens the
   ways over it, each with a picture, and "Merge" merges at once where there is one. Escape closes the ways, then cancels.
 - `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
   a drag renders one row's name and nothing else.
@@ -823,7 +824,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `usePageImages`, `RenderDetail`, `useImages`, `useWhenVisible`: request page
   renders and text when pages come into view, and the document's placed images.
 - `CSS_PIXELS_PER_POINT`, `PageScale`, `fittingScale`, `pointOnPage`,
-  `pageFrameId`, `markElementId`, `showMark`, `boxStyle`, `quadStyle`, `drawingScale` (pageGeometry.ts): page coordinates
+  `pageFrameId`, `markElementId`, `showMark`, `showPlace`, `showIfOutOfView`, `boxStyle`, `quadStyle`, `drawingScale` (pageGeometry.ts): page coordinates
   and DOM ids; `quadStyle` places a leaning box by its upper start, turned with its line;
   `drawingScale` is the pixels a point a page is drawn at for a detail.
 - `newBox`, `boxStep` (keyboardMarking.ts), `useKeyboardMarking`,

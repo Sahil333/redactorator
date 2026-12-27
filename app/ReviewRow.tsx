@@ -131,6 +131,13 @@ const tag = "shrink-0 rounded px-1 py-px text-[10px] leading-3 font-medium text-
 /** The row's name; of the row whose edge is moving, what it would read as. */
 const RowName = ({ row: { key, name } }: { readonly row: ValueRow }) => useLiveText(key) ?? name;
 
+/** "Picked", and of a value with several places which of them: "Picked · 1 of 3". */
+function pickedText(row: ValueRow, merging: Merging): string {
+  const at = merging.pickedIn(row);
+  const which = at.toSorted((a, b) => a - b).map((each) => each + 1).join(", ");
+  return at.length === 0 || row.places.length < 2 ? "Picked" : `Picked · ${which} of ${row.places.length}`;
+}
+
 interface RowTitleProps {
   readonly row: ValueRow;
   readonly selected: boolean;
@@ -168,7 +175,7 @@ function RowTitle({ row, selected, merging, onSelect }: RowTitleProps) {
       >
         <RowName row={row} />
       </PageLink>
-      {merging?.has(row) === true && <span className="ml-auto shrink-0 text-xs font-semibold text-accent">Picked</span>}
+      {merging?.has(row) === true && <span className="ml-auto shrink-0 text-xs font-semibold text-accent">{pickedText(row, merging)}</span>}
     </div>
   );
 }
@@ -211,10 +218,12 @@ const ticksOf = (places: readonly RowPlace[]) => places.filter(({ ticked }) => t
 const isMore = ({ of }: RowPlace, finding: Finding | undefined): boolean => "found" in of && finding !== undefined && of.found.number >= finding.places.length;
 
 /** The row's places: how many it has and hides, which opens their list; the arrows through them; and under it "9 not found by Auto", with a tick of their own. */
-function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shared" | "at"> & { readonly type: MarkType | undefined }) {
+function RowPlaces({ row, shared, at, pickedAt, type }: Pick<ReviewRowProps, "row" | "shared" | "at"> & { readonly pickedAt: number | undefined; readonly type: MarkType | undefined }) {
   const [open, setOpen] = useState(false);
   const { name, places, finding, more } = row;
-  const { review, approved, canEdit } = shared;
+  const { review, approved, canEdit, merging } = shared;
+  // While a place of the row is picked to merge, the arrows and the list move the pick.
+  const { stepPick, movePick } = merging !== undefined && pickedAt !== undefined ? merging : { stepPick: review.go, movePick: review.go };
   const moreOnes = more === 0 ? [] : places.filter((place) => isMore(place, finding));
   const list = approved || places.length < 2 ? undefined : { open, onToggle: () => setOpen((was) => !was) };
   return (
@@ -223,7 +232,7 @@ function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shar
         {type !== undefined && <span className="sr-only">{markTypeLabel(type)} · </span>}
         <PlacesToggle name={name} words={hiddenText(places.length, ticksOf(places))} list={list} />
         {row.reach === "here" && !staysPut(row, shared.images) && <NotSpread />}
-        <PlaceArrows name={name} count={places.length} at={at} page={at === undefined ? undefined : places[at]?.page} onStep={(to) => review.go(row, to)} />
+        <PlaceArrows name={name} count={places.length} at={at} page={at === undefined ? undefined : places[at]?.page} onStep={(to) => stepPick(row, to)} />
       </div>
       {more > 0 && (
         <label className="flex min-h-6 w-fit basis-full items-center gap-1.5 text-xs text-ink-muted">
@@ -255,7 +264,7 @@ function RowPlaces({ row, shared, at, type }: Pick<ReviewRowProps, "row" | "shar
               const place = places[index];
               if (place !== undefined) review.tickPlace(place);
             }}
-            onShow={(index) => review.go(row, index)}
+            onShow={(index) => movePick(row, index)}
           />
         </div>
       )}
@@ -367,6 +376,8 @@ export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRet
   const where = `${name} on ${whereText(row)}`;
   const [firstMark] = marks;
   const [isPicking, isPicked] = [merging?.isOn === true, merging?.has(row) === true];
+  const pickedAt = merging?.pickedIn(row).at(-1);
+  const goneTo = pickedAt ?? at;
   const hasCandidates = finding !== undefined && marks.length === 0 && finding.candidates.length > 1;
   return (
     <li
@@ -375,7 +386,7 @@ export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRet
       data-row={row.key}
       {...factsOf(row)}
       onKeyDown={(event) => removeOnDelete(event, canEdit, onRemove)}
-      {...highlights(row, at, onHighlight)}
+      {...highlights(row, goneTo, onHighlight)}
       {...pickedBy(merging, row)}
       className={`group relative flex items-start gap-2.5 border-b border-rule py-2 pr-2 pl-4 ${tintOf(isPicking, isPicked, selected || highlighted)}`}
     >
@@ -399,7 +410,7 @@ export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRet
         </div>
         <div className="flex flex-wrap items-center gap-x-1">
           {hasCandidates && <CandidatePicker finding={finding} name={name} disabled={!canEdit} pickedByPointer={pickedByPointer} onChoose={onRetype} onAnother={() => setRetyping(true)} />}
-          <RowPlaces row={row} shared={shared} at={at} type={hasCandidates ? undefined : row.type} />
+          <RowPlaces row={row} shared={shared} at={goneTo} pickedAt={pickedAt} type={hasCandidates ? undefined : row.type} />
         </div>
         <RowNotes row={row} shared={shared} selected={selected} />
         {shared.labelling && firstMark !== undefined && <LinkField mark={firstMark} where={where} disabled={!canEdit} onLink={review.link} />}

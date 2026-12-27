@@ -31,7 +31,13 @@ export interface Merging {
   readonly places: readonly PickedPlace[];
   /** Whether a place of the row is picked. */
   readonly has: (row: ValueRow) => boolean;
-  /** Picks the row at the place gone to last in it, else its first; or takes out what is picked of it. */
+  /** Which places of the row are picked, by their order in it, the one picked last at the end; none for a merged row, which is taken whole. */
+  readonly pickedIn: (row: ValueRow) => readonly number[];
+  /** Shows the row's place `to`, and moves its pick there, the last one of several, if that can be picked and is not yet. */
+  readonly movePick: (row: ValueRow, to: number) => void;
+  /** Moves the row's pick by a step of its arrows to `to`, past places that can't be picked or are. */
+  readonly stepPick: (row: ValueRow, to: number) => void;
+  /** Picks the row at the place gone to last in it, else its first, and shows that place; or takes out what is picked of it. */
   readonly toggle: (row: ValueRow) => void;
   /** Picks a place on its page, that place alone, or its whole row where that is merged already; or takes it out. */
   readonly toggleAt: (place: PlaceId) => void;
@@ -110,6 +116,26 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
     else change(named.row.name, () => true, id);
   }
 
+  const pickedIn = (row: ValueRow) => (isMerged(row) ? [] : picks.ids.flatMap((id) => (picked.has(id) ? row.places.flatMap((place, at) => (place.id === id ? [at] : [])) : [])));
+
+  const isFree = (place: RowPlace | undefined) => place !== undefined && isPickable(place) && !picked.has(place.id);
+
+  function movePick(row: ValueRow, to: number) {
+    const [was, next] = [row.places[pickedIn(row).at(-1) ?? -1], row.places[to]];
+    if (was === undefined || next === undefined) return;
+    if (isFree(next)) setPicks({ document, ids: picks.ids.map((id) => (id === was.id ? next.id : id)) });
+    review.show(next);
+  }
+
+  function stepPick(row: ValueRow, to: number) {
+    const from = pickedIn(row).at(-1);
+    const count = row.places.length;
+    if (from === undefined) return;
+    const by = to === (from + 1) % count ? 1 : -1;
+    const free = row.places.map((_, step) => (to + by * step + count) % count).find((at) => isFree(row.places[at]));
+    if (free !== undefined) movePick(row, free);
+  }
+
   useWindowKeyDown((event) => {
     if (event.key === "Escape" && isOn && !event.defaultPrevented) cancel();
   });
@@ -124,8 +150,14 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
       const at = [...(gone === undefined ? [] : row.places.slice(gone, gone + 1)), ...row.places].find(isPickable);
       if (places.some((place) => place.row === row.key)) change(row.name, (place) => place.row !== row.key);
       else if (at === undefined) say(boxText);
-      else change(row.name, () => true, at.id);
+      else {
+        change(row.name, () => true, at.id);
+        review.show(at);
+      }
     },
+    pickedIn,
+    movePick,
+    stepPick,
     toggleAt,
     cancel,
     merge(how) {

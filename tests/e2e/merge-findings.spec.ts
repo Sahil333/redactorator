@@ -6,7 +6,7 @@
 // reload, an approval, a later run and an update. Every file is judged by the outside checker.
 import { expect, type Page } from "@playwright/test";
 import {
-  approve, approveAndDownload, asks, documentId, downloadIn, drawBox, firstProject, fixturePath, inExplorer, linkStandIns, markText, messageWith, newVersion, openPdf, openStandIns, phaseBand,
+  approve, approveAndDownload, asks, documentId, downloadIn, drawBox, firstProject, fixturePath, inExplorer, linkStandIns, markText, messageWith, newVersion, openApp, openPdf, openStandIns, phaseBand,
   projectFolder, proposalGate, READER, restorePasted, restoreResult, review, saved, setMode, show, showOriginal, splitOff, standInRows, storedJson, storeUnderOlderReader, valuesPanel, writeStored,
 } from "./app";
 import { announced, chooseProfile, findingRows, nothingNewText, openWithModel, runAuto, runButton } from "./auto";
@@ -14,7 +14,7 @@ import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
 import { placesOf, wordPlaces } from "./places";
 import {
-  clickPlace, letter, linkOf, lostOnly, merge, mergeCard, mergeWith, openWays, person, redoButton, regions, rowOf, runOn, split, statement, statementHits, undoButton, way,
+  clickPlace, letter, linkOf, lostOnly, merge, mergeCard, mergeWith, openWays, person, placeOn, redoButton, regions, rowOf, runOn, split, statement, statementHits, undoButton, way,
 } from "./shapes";
 
 const names = fixturePath("fixtures/merge-names.pdf");
@@ -181,6 +181,79 @@ test("a value of each section merges with one marked by hand, over the pages; th
   await expect(manual).toContainText("Address · 1");
   await expect(findingRows(page)).toHaveCount(0);
   await lostOnly(names, await approveAndDownload(page), ["14 Park Road", priya, "4111 1111 1111 1111"].flatMap((text) => regions(names, text)));
+});
+
+test("a value picked in the list shows which of its places it stands for, and the arrows and the list of places move the pick", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await runOn(page, [statement], statementHits);
+  const row = rowOf(page, shams);
+  const isPicked = async (nth: number) => expect((await placeOn(page, statement, shams, nth)).at).toHaveAttribute("data-picked", "");
+  // The first place is scrolled away, and comes back as the value is picked.
+  await page.locator("#page-2").scrollIntoViewIfNeeded();
+  await expect(page.locator("#page-1 [data-finding]").first()).not.toBeInViewport();
+  await linkOf(page, shams).click({ modifiers: ["ControlOrMeta"] });
+  await expect(row).toContainText("Picked · 1 of 3");
+  await expect(page.locator("[data-picked]:not(li)")).toHaveCount(1);
+  await expect(page.locator("[data-picked]:not(li)")).toBeInViewport({ ratio: 1 });
+  await isPicked(0);
+
+  const [previous, next] = ["Previous", "Next"].map((way) => row.getByRole("button", { name: `${way} place of ${shams}` }));
+  if (previous === undefined || next === undefined) throw new Error("No arrows");
+  await next.click();
+  await expect(row).toContainText("Picked · 2 of 3");
+  await expect(row.getByText("Place 2 of 3, page 1")).toBeAttached();
+  await expect(mergeCard(page)).toContainText("Shams picked. Click the others.");
+  await isPicked(1);
+  await expect(page.locator("[data-picked]:not(li)")).toHaveCount(1);
+  // By the keyboard, round from the first to the last.
+  await previous.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(row).toContainText("Picked · 3 of 3");
+  await expect(previous).toBeFocused();
+  await expect(page.locator("[data-picked]:not(li)")).toBeInViewport({ ratio: 1 });
+  await isPicked(2);
+  await row.getByRole("button", { name: /3 places/ }).click();
+  await row.getByRole("list", { name: `Places of ${shams}` }).getByRole("button").nth(1).click();
+  await expect(row).toContainText("Picked · 2 of 3");
+  // The place picked already only shows again.
+  await row.getByRole("list", { name: `Places of ${shams}` }).getByRole("button").nth(1).click();
+  await expect(row).toContainText("Picked · 2 of 3");
+
+  // The merge takes that place; one picked on the page says which it is too, and a value with one place says no number.
+  await linkOf(page, "Leela").click();
+  await expect(rowOf(page, "Leela").getByText("Picked", { exact: true })).toBeVisible();
+  await linkOf(page, "Leela").click();
+  await clickPlace(page, statement, hasan, 1);
+  await expect(rowOf(page, hasan)).toContainText(/Picked · 2 of \d/);
+  await merge(page, "Only the values");
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("Merged");
+  await clickPlace(page, statement, shams, 1);
+  await expect(linkOf(page, "Shams Hasan Rizvi")).toHaveAttribute("aria-current", "true");
+});
+
+test("a value picked in the list on a page not read yet is in view once it is", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/auto-pages.pdf"));
+  await runAuto(page);
+  // Pages are read as they come near, so nothing is drawn on the last.
+  await expect(page.locator("#page-12 [data-finding]")).toHaveCount(0);
+  await linkOf(page, "4888 8888 8888 8887").click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator("#page-12 [data-picked]")).toBeInViewport({ ratio: 1 });
+});
+
+test("of two places picked of one row the arrows move the last, past the other", async ({ page }) => {
+  await runOn(page, [statement], statementHits);
+  const row = rowOf(page, shams);
+  await clickPlace(page, statement, shams, 0, true);
+  await clickPlace(page, statement, shams, 1);
+  await expect(row).toContainText("Picked · 1, 2 of 3");
+  const next = row.getByRole("button", { name: `Next place of ${shams}` });
+  await next.click();
+  await expect(row).toContainText("Picked · 1, 3 of 3");
+  await next.click();
+  await expect(row).toContainText("Picked · 1, 2 of 3");
 });
 
 test("three values, the third while two are picked; one picked again is taken out; Escape and the cross cancel; a drawn box can't be picked", async ({ page }) => {
