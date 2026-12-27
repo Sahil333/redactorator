@@ -309,13 +309,12 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
   }
 
   return {
-    async run(document, once, options) {
+    async run(document, once) {
       const now = allowed("query", document);
       if (!now.ok) return now;
       const { parts, settings } = now.value;
       // Read once, at the press: a change while it waits or runs does not affect it.
-      const choices = once ?? choicesOf(parts.record.present.project, settings);
-      const asked: QueuedRun = { document, choices: options?.patternsOnly === true ? { ...choices, auto: "patterns" } : choices };
+      const asked: QueuedRun = { document, choices: once ?? choicesOf(parts.record.present.project, settings) };
       const at = allowedRun(asked);
       if (!at.ok) return at;
       if (starting === document) return { ok: false, error: { code: "busy-detecting" } };

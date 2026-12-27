@@ -144,10 +144,10 @@ const steps: readonly { readonly title: string; readonly text: string; readonly 
   { title: "Approve and download", text: "Approve, then download the cleaned file.", picture: "approve" },
 ];
 
-/** One strip from start to end: each step's picture and words, with an arrow between them. `lit` marks it as what the tour's first step lights. */
-function Steps({ lit }: { readonly lit: boolean }) {
+/** One strip from start to end: each step's picture and words, with an arrow between them.*/
+function Steps() {
   return (
-    <ol {...(lit && { "data-tour": "projects" })} className="flex flex-col gap-4 rounded-xl border border-rule bg-paper-raised p-5 sm:flex-row sm:items-center">
+    <ol className="flex flex-col gap-4 rounded-xl border border-rule bg-paper-raised p-5 sm:flex-row sm:items-center">
       {steps.map((step, index) => (
         <li key={step.title} className="flex flex-1 items-center gap-3">
           {index > 0 && (
@@ -246,7 +246,7 @@ function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
       <h2 id={HOME_HEADING_ID} tabIndex={-1} className="font-display font-semibold text-3xl text-balance">
         Hide personal data across a whole project
       </h2>
-      <Steps lit />
+      <Steps />
       <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-field bg-paper-raised p-8 text-center">
         <p className="font-display font-semibold text-xl">Drop PDFs or images here to start a project</p>
         <div className="flex flex-wrap justify-center gap-2">
@@ -420,7 +420,7 @@ function ProjectTiles({ projects, actions, can, children }: {
   const { current, archived, unreadable } = sortEntries(projects);
   return (
     <>
-      <ul data-tour="projects" className={tiles}>
+      <ul className={tiles}>
         {children}
         {current.map((listed) => (
           <ProjectTile key={listed.folder} listed={listed} actions={actions} can={can} />
@@ -524,7 +524,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making 
       <details className="group">
         <summary className="cursor-pointer py-1 font-display font-semibold text-base">How it works</summary>
         <div className="mt-3">
-          <Steps lit={false} />
+          <Steps />
         </div>
       </details>
       {/* Once its card is put off, the one warning left that the browser can delete them. */}

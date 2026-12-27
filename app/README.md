@@ -174,17 +174,20 @@ a 2-minute tour?"; Start or No thanks records the answer on the server
 (`account/client.ts:sendTour`), so it is offered once per account. Start, or
 "Take the tour" in the account menu, plays the tour: the workbench is `inert`,
 and `TourPlayer` (Tour.tsx) runs the script of `tourSteps.ts` on a demo
-project made of `public/demo-letter.pdf`, which `tests/oracle/make_fixtures.py`
-writes. Each step lights what it is about, named by a `data-tour` attribute
-or a place on the letter, with the rest dimmed, and shows its text still in a
-callout beside it, with Leave and Next; it acts through the app's own
-controls, with clicks and real drags of the mouse, a drawn pointer showing
-while it does, then waits for Next. Auto runs with `patternsOnly`, whatever
-the settings say. The text selection and the edge handles capture the pointer
-only for a drag from a real one, since the tour's drags have none. The
-demo is added with no claim on the allowance (`account/allowance.ts:granting`)
-and deleted when the tour ends; one a closed tab left is deleted at the next
-start (`App.tsx:useTour`). The step in view is the player's own state.
+project made of `public/demo-letter.pdf` and `public/demo-invoice.pdf`, which
+`tests/oracle/make_fixtures.py` writes. Each step lights what it is about,
+named by a `data-tour` attribute or a place on the letter, with the rest
+dimmed, and shows its text still in a callout beside it, with Pause, Leave
+and Next; it acts through the app's own controls, with clicks and real drags
+of the mouse, a drawn pointer showing while it does, rests, is put back and
+shows again until Next, which always leaves it finished. The callout's modal
+dialog takes every press, so none reaches the app under it. The page and the
+edge handles capture the pointer only for a press from a real one, since the
+tour's have none. The demo's addresses are found by a model of its own, given
+with its files (`tourSteps.ts:demoValues`). The demo is added with no claim on
+the allowance (`account/allowance.ts:granting`) and deleted when the tour
+ends; one a closed tab left is deleted at the next start (`App.tsx:useTour`).
+The step in view is the player's own state.
 
 ## Interface
 
@@ -205,9 +208,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   folder"), import, and the delete confirmation dialog. The steps of the work
   (`Steps`: "Add documents", "Review what to hide", "Approve and download",
   each with a picture and one line, the words in one array) stand above the
-  first screen's drop area, where the tour's first step lights them
-  (`data-tour="projects"`), and fold away under "How it works" below the
-  projects, which the tour lights then.
+  first screen's drop area, and fold away under "How it works" below the
+  projects.
 - `ProjectView` (ProjectView.tsx): the open project. It holds `TopBar`,
   `ApproveDialog`, the download warning, `Explorer`, `DocumentTabs` and
   `Workspace`, and wires adding files, applying, approving, answering
@@ -249,7 +251,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   no project open, the projects page or a page of the gate, on the projects
   page's background.
 - `TourOffer`, `TourPlayer`, `TourStart` (Tour.tsx) and
-  `tourSteps`, `endText`, `demoLetter`, `demoName` (tourSteps.ts): the
+  `tourSteps`, `endText`, `demoFiles`, `demoName`, `demoValues`, `demoChoices` (tourSteps.ts): the
   tour's offer, its player with the light, the callout and the pointer, how the
   account menu starts it, and its script; `useTour` (App.tsx) makes and deletes
   the demo project. `focusHome` (Home.tsx) puts focus on the projects page's
@@ -852,7 +854,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   with the session cookie the browser adds and no referrer. There is no XHR, `sendBeacon`, WebSocket or EventSource. The
   browser also fetches the font files that `main.tsx` imports, which are
   bundled assets served from the app's own origin, and the tour fetches its
-  demo letter, `/demo-letter.pdf`, one of the built files; the service worker
+  two demo files, `/demo-letter.pdf` and `/demo-invoice.pdf`, of the built files; the service worker
   fetches the app's built files; none carries document data. Sign-in and
   payment are page navigations to `/api/v1/auth/...` and
   `/api/v1/billing/...`, which the server sends on to Auth0 or Razorpay;
@@ -1089,7 +1091,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   (account/client.ts), `tour-demo/<account id>`, the id of the tour's
   demo project while it lives (App.tsx), and `theme`, "light" or "dark" when
   one is chosen in the account menu (theme.ts).
-- Network: the account calls of `account/client.ts`; the demo letter's fetch from the app's own origin; page navigations to
+- Network: the account calls of `account/client.ts`; the demo files' fetches from the app's own origin; page navigations to
   `/api/v1/auth/start` and `/api/v1/billing/checkout`, and new-tab
   navigations to `/api/v1/billing/payment-method` and
   `/api/v1/billing/invoice/<invoice>`; the service worker's registration (`sw.js`) and

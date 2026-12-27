@@ -1,12 +1,12 @@
-import { createContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
+import { createContext, useEffect, useRef, useState, useId, type CSSProperties, type Ref } from "react";
 import { AskDialog } from "./AskDialog";
-import { endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type Side } from "./tourSteps";
+import { around, endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type TourStep } from "./tourSteps";
 
 // The tour of the workbench (docs/designs/walkthrough.md): its offer, and its player, which runs
 // the script of tourSteps.ts on a demo project. Each step lights what it is about, with the rest
-// dimmed, and its text stands still in a callout beside it, with Next and Leave; the pointer shows
-// only while the step clicks or drags. Nothing moves on by itself. The step in view is the
-// player's own state, so a step re-renders the player alone.
+// dimmed, and its text stands still in a callout beside it, with Pause, Leave and Next; the pointer
+// shows only while the step clicks or drags. A step repeats until Next, which always leaves it
+// finished. The step in view is the player's own state, so a step re-renders the player alone.
 
 /** Starts the tour from its first step; undefined outside the app. */
 export const TourStart = createContext<(() => void) | undefined>(undefined);
@@ -33,12 +33,17 @@ const glide = 500;
 const dragStep = 60;
 /** How long a step waits for what it acts on before the tour stops. */
 const patience = 20_000;
+/** How long a step's text shows before it acts, or acts again; and how long it rests once it has. */
+const settle = 700;
+const rest = 3000;
 const calloutWidth = 320;
 
 /** The player's controls, read by the steps' waits while they run. */
 interface Control {
-  /** Set by Next: the step's waits end at once, and so does the wait for Next. */
+  /** Set by Next: the step's waits end at once, and it repeats no more. */
   skipping: boolean;
+  /** Set by Pause: the step's waits last until it is played on. */
+  paused: boolean;
   ended: boolean;
 }
 
@@ -55,9 +60,10 @@ const tick = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** The steps' hands, made once: what the app gives is read from `given` as it is when used. */
 function handsOf(given: { readonly current: Given }, control: Control, aim: (to: Aim) => void, raise: () => void): Hands {
   const wait = async (ms: number) => {
-    for (let left = ms; left > 0 && !control.skipping; left -= 50) {
-      if (control.ended) throw new TourEnded();
+    let left = ms;
+    while (!control.ended && !control.skipping && (control.paused || left > 0)) {
       await tick(Math.min(left, 50));
+      if (!control.paused) left -= 50;
     }
     if (control.ended) throw new TourEnded();
   };
@@ -76,6 +82,8 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (to:
     wait,
     until,
     pointTo: async (at, quick = false) => {
+      // Paused while the app worked, the step goes no further.
+      await wait(0);
       await until(at);
       const ms = reducedMotion() ? 0 : quick ? dragStep : glide;
       aim({ at, ms });
@@ -86,15 +94,24 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (to:
   };
 }
 
-/** Shows `root` above what a step opened in the top layer, a popover or a dialog, keeping focus in it, or else on `fallback`. */
-function raiseAbove(root: HTMLElement | null, fallback: HTMLElement | null) {
-  if (root === null) return;
-  // Hiding the callout takes focus out of it, so the button that had it gets it back.
-  const focused = document.activeElement;
-  root.hidePopover();
-  root.showPopover();
-  if (focused instanceof HTMLElement && root.contains(focused)) focused.focus();
-  else fallback?.focus();
+/** The app's own dialog, open under the player's. */
+const appDialog = (root: HTMLDialogElement) => [...document.querySelectorAll("dialog:modal")].some((dialog) => dialog !== root);
+
+/**
+ * Puts the pointer back above what a step opened in the top layer. A modal dialog of the app also
+ * makes the callout inert until the callout's own dialog is shown again over it; that takes the
+ * focus, which goes back to the button that had it, or else to `next`.
+ */
+function raiseAbove({ root, pointer, next }: Layers) {
+  if (root.current !== null && appDialog(root.current)) {
+    const focused = document.activeElement;
+    root.current.close();
+    root.current.showModal();
+    if (focused instanceof HTMLElement && focused !== root.current && root.current.contains(focused)) focused.focus();
+    else next.current?.focus();
+  }
+  pointer.current?.hidePopover();
+  pointer.current?.showPopover();
 }
 
 /** Ends the tour once, as `how` says. */
@@ -104,36 +121,56 @@ function endOnce(control: Control, onEnd: (end: TourEnd) => void, how: TourEnd) 
   onEnd(how);
 }
 
-/** What a step lights, and what its text stands beside. */
-interface Lit {
-  readonly lit: () => Rect | undefined;
-  readonly beside: () => Rect | undefined;
-}
-
-const unlit: Lit = { lit: () => undefined, beside: () => undefined };
-
 interface Play {
+  /** The step comes into view, preparing what it lights. */
   readonly onStep: (index: number) => void;
-  readonly onLit: (lit: Lit) => void;
+  /** What it lights is there: its light and its text show. */
+  readonly onLit: (step: TourStep) => void;
+  /** Nothing moves any more until Next. */
+  readonly onStill: () => void;
   readonly aim: (to: Aim | undefined) => void;
-  readonly raise: () => void;
 }
 
-/** Runs every step in turn: what it prepares, its light and text, its act, then a wait for Next. */
-async function play(hands: Hands, control: Control, { onStep, onLit, aim, raise }: Play) {
+/**
+ * What a step does, again and again until Next: each pass goes to its end, so the step is always
+ * left finished. With less motion asked for there is one pass.
+ */
+async function repeat({ act, back, again = act, finish }: TourStep, hands: Hands, control: Control, { onStill, aim }: Play) {
+  for (let pass = 0; act !== undefined && (pass === 0 || !control.skipping); pass++) {
+    if (pass > 0) {
+      await back?.(hands);
+      await hands.wait(settle);
+    }
+    await (pass > 0 ? again : act)?.(hands);
+    aim(undefined);
+    if (reducedMotion()) break;
+    await hands.wait(rest);
+  }
+  onStill();
+  await hands.wait(Number.POSITIVE_INFINITY);
+  await finish?.(hands);
+}
+
+/** Runs every step in turn: what it prepares, its light and text, and its act until Next. */
+async function play(hands: Hands, control: Control, on: Play) {
   for (const [index, each] of tourSteps.entries()) {
     control.skipping = false;
-    onStep(index);
-    onLit(unlit);
+    on.onStep(index);
     await each.prepare?.(hands);
     await hands.until(each.lit);
-    onLit({ lit: each.lit, beside: each.beside ?? each.lit });
-    raise();
-    await each.act?.(hands);
-    aim(undefined);
-    raise();
-    await hands.wait(Number.POSITIVE_INFINITY);
+    if (each.beside !== undefined) await hands.until(each.beside);
+    on.onLit(each);
+    hands.raise();
+    await hands.wait(settle);
+    await repeat(each, hands, control, on);
   }
+}
+
+/** The player's parts that the steps' raising acts on. */
+interface Layers {
+  readonly root: { readonly current: HTMLDialogElement | null };
+  readonly pointer: { readonly current: HTMLDivElement | null };
+  readonly next: { readonly current: HTMLButtonElement | null };
 }
 
 /**
@@ -143,8 +180,8 @@ async function play(hands: Hands, control: Control, { onStep, onLit, aim, raise 
  */
 function usePlay(
   control: Control,
-  { root, next }: { readonly root: { readonly current: HTMLElement | null }; readonly next: { readonly current: HTMLElement | null } },
-  play: (raise: () => void) => Promise<void>,
+  { root, next }: Layers,
+  play: () => Promise<void>,
   { onDone, onFailed }: { readonly onDone: () => void; readonly onFailed: () => void },
 ) {
   const started = useRef(false);
@@ -153,44 +190,14 @@ function usePlay(
     const cleanup = () => void (control.ended = true);
     if (started.current) return cleanup;
     started.current = true;
-    root.current?.showPopover();
+    root.current?.showModal();
     next.current?.focus();
-    play(() => raiseAbove(root.current, next.current)).then(onDone, (error: unknown) => {
+    play().then(onDone, (error: unknown) => {
       if (!(error instanceof TourEnded)) onFailed();
     });
     return cleanup;
     // The tour runs once, from when the player shows.
   }, []);
-}
-
-/**
- * Calls `measure` as the page scrolls or the window changes. With `keepLast`, what it gave last
- * stays while it gives nothing, as while the approval's Approve gives way to Download;
- * without, it goes, so the light never shows an empty place. A value is only ever given for the
- * `measure` it came from, never the step's before.
- */
-function useMeasured(measure: () => Rect | undefined, { keepLast = false } = {}): Rect | undefined {
-  const [shown, setShown] = useState<{ readonly of: () => Rect | undefined; readonly at: Rect | undefined }>({ of: measure, at: undefined });
-  useEffect(() => {
-    setShown({ of: measure, at: measure() });
-    const follow = setInterval(() => {
-      const now = measure();
-      setShown((was) => ((now === undefined && keepLast) || JSON.stringify(now) === JSON.stringify(was.at) ? was : { of: measure, at: now }));
-    }, 200);
-    return () => clearInterval(follow);
-  }, [measure, keepLast]);
-  return shown.of === measure ? shown.at : undefined;
-}
-
-/**
- * `rect`, kept across from where it first stood for `of`, so a callout beside it never slides
- * sideways, as when the button of what Auto looks for narrows after Save; it still follows the pages up and down.
- */
-function usePinnedAcross(rect: Rect | undefined, of: object): Rect | undefined {
-  const [pin, setPin] = useState<{ readonly of: object; readonly left: number; readonly width: number } | undefined>(undefined);
-  // Set while rendering, as React's "storing information from previous renders" does, so no render shows it unpinned.
-  if (rect !== undefined && pin?.of !== of) setPin({ of, left: rect.left, width: rect.width });
-  return rect && pin?.of === of ? { ...rect, left: pin.left, width: pin.width } : rect;
 }
 
 /** `value` as it was at the last render, for what was made once and calls it later. */
@@ -202,12 +209,42 @@ function useLatest<T>(value: T): { readonly current: T } {
   return latest;
 }
 
-/** What the step lights, and what its text stands beside, as they are on the screen. */
-function useLight() {
-  const [lit, setLit] = useState<Lit>(unlit);
-  const litRect = useMeasured(lit.lit);
-  const besideRect = usePinnedAcross(useMeasured(lit.beside, { keepLast: true }), lit);
-  return { litRect, besideRect, setLit };
+interface Light {
+  /** Each lit place. The first is what the step is about, which keeps the largest area it has had. */
+  readonly holes: readonly Rect[];
+  readonly place: Placed | undefined;
+}
+
+const unlit: Light = { holes: [], place: undefined };
+
+/** What `step` lights as it stands on the screen, followed as the app changes; and where its text stands, worked out once, and again as the window changes. */
+function useLight(step: TourStep | undefined): Light {
+  const [light, setLight] = useState<Light & { readonly of: TourStep | undefined }>({ ...unlit, of: undefined });
+  useEffect(() => {
+    if (step === undefined) return;
+    let held = step.lit();
+    const measure = () => {
+      held = around(held, step.lit());
+      return [held, ...(step.also?.() ?? [])].filter((rect) => rect !== undefined);
+    };
+    const show = () => setLight({ holes: measure(), place: placed(step), of: step });
+    const resized = () => {
+      held = undefined;
+      show();
+    };
+    show();
+    const follow = setInterval(() => {
+      const holes = measure();
+      setLight((was) => (JSON.stringify(was.holes) === JSON.stringify(holes) ? was : { ...was, holes }));
+    }, 100);
+    addEventListener("resize", resized);
+    return () => {
+      clearInterval(follow);
+      removeEventListener("resize", resized);
+    };
+  }, [step]);
+  // Never the step's before.
+  return step !== undefined && light.of === step ? light : unlit;
 }
 
 /** Keys from the person, not the tour's own, go to the callout alone; Escape leaves from anywhere. */
@@ -228,28 +265,48 @@ function useKeptKeys(rootRef: { readonly current: HTMLElement | null }, onEscape
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(value, high));
 
-/** Where the callout stands beside `lit`, on `side`, kept inside the window, and where its arrow points from. */
-function placed(lit: Rect, side: Side): { readonly box: CSSProperties; readonly arrow: CSSProperties } {
-  const across = clamp(lit.left + lit.width / 2 - calloutWidth / 2, 16, innerWidth - calloutWidth - 16);
-  const toward = lit.left + lit.width / 2 - across - 6;
-  if (side === "below") return { box: { left: across, top: lit.top + lit.height + 14 }, arrow: { left: toward, top: -7, rotate: "45deg" } };
-  if (side === "above") return { box: { left: across, bottom: innerHeight - lit.top + 14 }, arrow: { left: toward, bottom: -7, rotate: "225deg" } };
-  const top = clamp(lit.top + lit.height / 2 - 40, 16, innerHeight - 160);
-  return { box: { right: innerWidth - lit.left + 14, top }, arrow: { right: -7, top: lit.top + lit.height / 2 - top - 6, rotate: "135deg" } };
+/** Where the callout stands, and its arrow; no arrow where the callout had to go too far aside for one. */
+interface Placed {
+  readonly box: CSSProperties;
+  readonly arrow: CSSProperties | undefined;
 }
 
-const dimmedWhole = <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[70] bg-scrim/45" />;
+/** Room for the callout's height, where it has to be kept in the window before it is drawn. */
+const calloutRoom = 170;
+
+/** Where the callout stands beside what the step lights, kept inside the window and clear of what the step will open. */
+function placed({ side, lit, beside = lit, clearOf }: TourStep): Placed | undefined {
+  const by = beside();
+  if (by === undefined) return undefined;
+  if (side === "left" || side === "leftTop") {
+    const top = side === "leftTop" ? by.top + 40 : clamp(by.top + by.height / 2 - 40, 16, innerHeight - calloutRoom);
+    const toward = side === "leftTop" ? 24 : by.top + by.height / 2 - top - 6;
+    return { box: { left: Math.max(16, by.left - calloutWidth - 18), top }, arrow: { right: -7, top: toward, rotate: "135deg" } };
+  }
+  if (side === "right") return { box: { left: by.left + by.width + 18, top: by.top + 8 }, arrow: { left: -7, top: 24, rotate: "-45deg" } };
+  const middle = by.left + by.width / 2;
+  const wanted = side === "belowStart" ? by.left - 12 : middle - calloutWidth / 2;
+  const most = Math.min(innerWidth - 16, (clearOf?.()?.left ?? Infinity) - 12);
+  const left = Math.max(16, Math.min(wanted, most - calloutWidth));
+  const toward = middle - left - 6;
+  const reaches = toward >= 12 && toward <= calloutWidth - 24;
+  if (side === "above") return { box: { left, bottom: innerHeight - by.top + 24 }, arrow: reaches ? { left: toward, bottom: -7, rotate: "225deg" } : undefined };
+  return { box: { left, top: by.top + by.height + 14 }, arrow: reaches ? { left: toward, top: -7, rotate: "45deg" } : undefined };
+}
 
 /** The page dimmed, with what the step lights cut out of it and ringed; dimmed whole while a step prepares. */
-function Spotlight({ lit }: { readonly lit: Rect | undefined }) {
-  if (lit === undefined) return dimmedWhole;
-  const { left, top, width, height } = lit;
+function Spotlight({ holes }: { readonly holes: readonly Rect[] }) {
+  const maskId = useId();
+  const cut = holes.map(({ left, top, width, height }, index) => <rect key={index} x={left - 4} y={top - 4} width={width + 8} height={height + 8} rx="6" />);
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed z-[70] rounded-md shadow-[0_0_0_3px_var(--color-brand),0_0_0_4000px_rgb(31_27_22/0.45)]"
-      style={{ left: left - 4, top: top - 4, width: width + 8, height: height + 8 }}
-    />
+    <svg aria-hidden="true" data-light="" className="pointer-events-none fixed inset-0 z-[70] size-full">
+      <mask id={maskId}>
+        <rect width="100%" height="100%" fill="white" />
+        <g fill="black">{cut}</g>
+      </mask>
+      <rect width="100%" height="100%" mask={`url(#${maskId})`} className="fill-scrim/45" />
+      <g className="fill-none stroke-brand stroke-[3]">{cut}</g>
+    </svg>
   );
 }
 
@@ -259,14 +316,21 @@ const arrow = (
   </svg>
 );
 
+/** What moves the pointer: to where a step goes, or away; and stops it on its way, or lets it go on. */
+interface PointerMoves {
+  aim: (to: Aim | undefined) => void;
+  hold: (paused: boolean) => void;
+}
+
 /**
- * The pointer, while a step clicks or drags. `aimTo` moves it by writing its style, so a drag's many
- * small moves render nothing; it glides from where it was, or shows at once where it was hidden.
+ * The pointer, while a step clicks or drags, in a layer of its own that goes above what the step
+ * opens. `moves` moves it by writing its style, so a drag's many small moves render nothing; it
+ * glides from where it was, or shows at once where it was hidden.
  */
-function Pointer({ aimTo }: { readonly aimTo: { current: (to: Aim | undefined) => void } }) {
+function Pointer({ moves, layerRef }: { readonly moves: PointerMoves; readonly layerRef: Ref<HTMLDivElement> }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    aimTo.current = (to) => {
+    moves.aim = (to) => {
       const node = ref.current;
       const at = to?.at();
       if (node === null) return;
@@ -277,47 +341,68 @@ function Pointer({ aimTo }: { readonly aimTo: { current: (to: Aim | undefined) =
       node.style.left = `${at.x - 2}px`;
       node.style.top = `${at.y - 2}px`;
     };
-  }, [aimTo]);
+    moves.hold = (paused) => {
+      for (const glide of ref.current?.getAnimations() ?? []) glide[paused ? "pause" : "play"]();
+    };
+  }, [moves]);
   return (
-    <div ref={ref} hidden aria-hidden="true" data-pointer="" className="absolute h-[30px] w-[26px] transition-[left,top] ease-in-out">
-      {arrow}
+    <div ref={layerRef} popover="manual" aria-hidden="true" className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0">
+      <div ref={ref} hidden data-pointer="" className="absolute h-[30px] w-[26px] transition-[left,top] ease-in-out">
+        {arrow}
+      </div>
     </div>
   );
 }
 
+const pauseIcons = { Pause: "M4.5 3.5h2.5v9H4.5z M9 3.5h2.5v9H9z", Play: "M5 3.5v9l7-4.5z" } as const;
+
+/** Stops what the step does where it is, and lets it go on. */
+function PauseButton({ paused, onPause }: { readonly paused: boolean; readonly onPause: (paused: boolean) => void }) {
+  const label = paused ? "Play" : "Pause";
+  return (
+    <button type="button" aria-label={label} title={label} onClick={() => onPause(!paused)} className="grid size-7 place-items-center rounded-md text-ink-muted hover:bg-paper-sunk hover:text-ink">
+      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-current">
+        <path d={pauseIcons[label]} />
+      </svg>
+    </button>
+  );
+}
 
 interface CalloutProps {
   readonly step: number;
-  readonly lit: Rect | undefined;
+  /** Where it stands; undefined while the step prepares what it lights. */
+  readonly place: Placed | undefined;
+  /** Whether the step moves by itself, and so can be paused; and whether it is. */
+  readonly pause: { readonly paused: boolean; readonly onPause: (paused: boolean) => void } | undefined;
   readonly nextRef: Ref<HTMLButtonElement>;
   readonly onNext: () => void;
   readonly onLeave: () => void;
 }
 
 /**
- * The step's text, still beside what it lights, with the step, Next (Finish after the last) and
- * Leave; centred at the end. While a step prepares what it lights, the callout waits unseen in the
- * centre, so Next keeps focus.
+ * The step's text, still beside what it lights, with the step, Pause, Next (Finish after the last)
+ * and Leave; centred at the end. While a step prepares what it lights, the callout waits unseen in
+ * the centre, so Next keeps focus.
  */
-function Callout({ step, lit, nextRef, onNext, onLeave }: CalloutProps) {
+function Callout({ step, place, pause, nextRef, onNext, onLeave }: CalloutProps) {
   const each = tourSteps[step];
   const done = each === undefined;
-  const place = done || lit === undefined ? undefined : placed(lit, each.side);
   // Unseen, it takes no clicks either.
-  const shown = place === undefined ? `top-1/2 left-1/2 -translate-1/2 ${done ? "pointer-events-auto" : "pointer-events-none opacity-0"}` : "pointer-events-auto";
+  const shown = place === undefined ? `top-1/2 left-1/2 -translate-1/2 ${done ? "" : "pointer-events-none opacity-0"}` : "";
   return (
     <div
-      role="group"
-      aria-label="Tour"
-      onKeyDown={(event: ReactKeyboardEvent) => event.stopPropagation()}
+      data-callout=""
       className={`absolute flex flex-col gap-3 rounded-lg border border-rule bg-paper-raised px-4 pt-3.5 pb-3 text-ink shadow-[0_10px_30px_rgb(31_27_22/0.22)] ${shown}`}
       style={{ width: calloutWidth, ...place?.box }}
     >
-      {place !== undefined && <span aria-hidden="true" className="absolute size-3 border-t border-l border-rule bg-paper-raised" style={place.arrow} />}
+      {place?.arrow !== undefined && <span aria-hidden="true" className="absolute size-3 border-t border-l border-rule bg-paper-raised" style={place.arrow} />}
       <p className="font-semibold text-brand-ink">{each?.text ?? endText}</p>
       <div className="flex items-center justify-between gap-2">
-        {/* The end has no step of its own. */}
-        <span className="text-sm text-ink-muted tabular-nums">{done ? "" : `${step + 1} of ${tourSteps.length}`}</span>
+        <div className="flex items-center gap-1.5">
+          {/* The end has no step of its own. */}
+          <span className="text-sm text-ink-muted tabular-nums">{done ? "" : `${step + 1} of ${tourSteps.length}`}</span>
+          {pause && <PauseButton {...pause} />}
+        </div>
         <div className="flex items-center gap-1">
           <button type="button" onClick={onLeave} className="rounded-md px-3 py-1.5 text-ink-muted hover:bg-paper-sunk hover:text-ink">
             Leave
@@ -331,60 +416,116 @@ function Callout({ step, lit, nextRef, onNext, onLeave }: CalloutProps) {
   );
 }
 
+/** Pause: whether the step in view can be paused, whether it is, and what a screen reader hears of it. */
+function usePause(control: Control, moves: PointerMoves) {
+  const [paused, setPaused] = useState(false);
+  const [still, setStill] = useState(false);
+  const [said, setSaid] = useState("");
+  const hold = (now: boolean) => {
+    control.paused = now;
+    moves.hold(now);
+    setPaused(now);
+  };
+  return {
+    paused,
+    still,
+    said,
+    setStill,
+    onPause(now: boolean) {
+      hold(now);
+      setSaid(now ? "Paused." : "Playing.");
+    },
+    /** A step that goes on plays. */
+    playOn() {
+      hold(false);
+      setSaid("");
+    },
+  };
+}
+
 /**
- * The tour as it plays: each step's light, its text in a still callout beside it, its act with the
- * pointer, then a wait for Next; with Finish after the last. Everything else on the page is inert
- * meanwhile, so keys from the person reach only the callout: Escape leaves, and the app's own keys,
- * such as undo, are kept from the page.
+ * The tour as it plays: each step's light, its text in a still callout beside it, and its act with
+ * the pointer, repeated until Next; with Finish after the last. The callout is a modal dialog over
+ * the whole window, so no press or key from the person reaches the app under it: Escape leaves.
  */
 export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: TourEnd) => void }) {
   const [step, setStep] = useState(0);
-  const aimTo = useRef<(to: Aim | undefined) => void>(() => undefined);
-  const aim = (to: Aim | undefined) => aimTo.current(to);
-  const control = useRef<Control>({ skipping: false, ended: false });
-  const rootRef = useRef<HTMLDivElement>(null);
-  const nextRef = useRef<HTMLButtonElement>(null);
+  // The step whose light and text show: none while one prepares what it lights.
+  const [shown, setShown] = useState<TourStep | undefined>(undefined);
+  const [moves] = useState<PointerMoves>(() => ({ aim: () => undefined, hold: () => undefined }));
+  const control = useRef<Control>({ skipping: false, paused: false, ended: false });
+  const layers: Layers = { root: useRef(null), pointer: useRef(null), next: useRef(null) };
   const given = useLatest({ ...app, onEnd });
   const end = (how: TourEnd) => endOnce(control.current, given.current.onEnd, how);
   const leave = useRef(() => end("left"));
-  const done = step >= tourSteps.length;
-  const { litRect, besideRect, setLit } = useLight();
+  const each = tourSteps[step];
+  const done = each === undefined;
+  const { holes, place } = useLight(shown);
+  const { paused, still, said, setStill, onPause, playOn } = usePause(control.current, moves);
+  const canPause = shown?.act !== undefined && !still;
 
-  const [hands] = useState(() => handsOf(given, control.current, aim, () => raiseAbove(rootRef.current, nextRef.current)));
+  const [hands] = useState(() => handsOf(given, control.current, (to) => moves.aim(to), () => raiseAbove(layers)));
   usePlay(
     control.current,
-    { root: rootRef, next: nextRef },
-    (raise) => play(hands, control.current, { onStep: setStep, onLit: setLit, aim, raise }),
+    layers,
+    () =>
+      play(hands, control.current, {
+        onStep: (index) => {
+          setStep(index);
+          setShown(undefined);
+          setStill(false);
+        },
+        onLit: setShown,
+        onStill: () => setStill(true),
+        aim: (to) => moves.aim(to),
+      }),
     {
       onDone: () => {
         setStep(tourSteps.length);
-        setLit(unlit);
+        setShown(undefined);
       },
       onFailed: () => end("failed"),
     },
   );
-  useKeptKeys(rootRef, leave);
+  useKeptKeys(layers.root, leave);
+  // Pause goes with the last motion of a step, and the focus on it goes to Next.
+  useEffect(() => {
+    if (!canPause && document.activeElement === document.body) layers.next.current?.focus();
+  }, [canPause]);
 
   return (
     <>
       {/* At the end the finished document shows undimmed. */}
-      {!done && <Spotlight lit={litRect} />}
-      <div ref={rootRef} popover="manual" className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0">
-        <Pointer aimTo={aimTo} />
+      {!done && <Spotlight holes={holes} />}
+      <dialog
+        ref={layers.root}
+        aria-label="Tour"
+        onCancel={(event) => event.preventDefault()}
+        className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 backdrop:bg-transparent"
+      >
         <p aria-live="polite" className="sr-only">
-          {done ? endText : `Step ${step + 1} of ${tourSteps.length}: ${tourSteps[step]?.text ?? ""}`}
+          {done ? endText : `Step ${step + 1} of ${tourSteps.length}: ${each.text}`}
+        </p>
+        <p role="status" className="sr-only">
+          {said}
         </p>
         <Callout
           step={step}
-          lit={besideRect}
-          nextRef={nextRef}
+          place={place}
+          pause={canPause ? { paused, onPause } : undefined}
+          nextRef={layers.next}
           onNext={() => {
-            if (done) end("finished");
-            else control.current.skipping = true;
+            if (done) {
+              end("finished");
+              return;
+            }
+            control.current.skipping = true;
+            playOn();
           }}
           onLeave={() => end("left")}
         />
-      </div>
+      </dialog>
+      <Pointer moves={moves} layerRef={layers.pointer} />
     </>
   );
 }

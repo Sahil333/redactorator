@@ -54,6 +54,8 @@ export interface OpenSession {
   readonly store: Store;
   readonly folder: string;
   readonly parts: SessionParts;
+  /** Set for the tour's project, whose Session has a model of its own, always ready (docs/designs/walkthrough.md, section 8). */
+  readonly hasDemoModel?: true;
   /** Called once the Session is the open one: reads each document's prepared files, and prepares again those that need it. */
   begin(): void;
   /** Called when the setting `ocr` changes: the reading queue checks it (docs/designs/ocr-and-images.md, T6). */

@@ -13,7 +13,7 @@ import { focusHome, Home } from "./Home";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
 import { TourOffer, TourPlayer, TourStart, type TourEnd } from "./Tour";
-import { demoLetter, demoName, TourStopped } from "./tourSteps";
+import { demoChoices, demoFiles, demoName, demoValues, TourStopped, type Demo } from "./tourSteps";
 import { UpdateReady } from "./UpdateReady";
 import { engineStatus } from "./engineStatus";
 import { useEngineError } from "./useEngineError";
@@ -199,17 +199,18 @@ function useLeaveStepHolding(project: ReturnType<typeof useOpenProject>, account
 // anything from a document. A demo left by a closed tab is deleted at the next start.
 const demoKey = (accountId: AccountId) => `tour-demo/${accountId}`;
 
-/** The tour's demo letter, read from the app's own built files, which the service worker keeps. */
-const demoFile: IncomingFile = {
-  name: demoLetter.name,
-  path: demoLetter.name,
+/** The tour's demo files, read from the app's own built files, which the service worker keeps. */
+const demoIncoming = demoFiles.map(({ name, address }, index): IncomingFile => ({
+  name,
+  // The app adds files in the order of their paths; the letter comes first.
+  path: `${index}/${name}`,
   type: "application/pdf",
   async read() {
-    const response = await fetch(demoLetter.address);
-    if (!response.ok) throw new Error("The demo letter could not be read");
+    const response = await fetch(address);
+    if (!response.ok) throw new Error("A demo file could not be read");
     return new Uint8Array(await response.arrayBuffer());
   },
-};
+}));
 
 const tourStopped = "The tour stopped. You can take it again from your account menu.";
 
@@ -241,22 +242,26 @@ function useTour(
 
   async function makeDemo() {
     if (facade === undefined) throw new TourStopped();
-    const made = await allowance.granting(() => facade.library.projects.create([demoFile]));
-    const session = made.ok ? made.value.session : undefined;
-    if (session === undefined) throw new TourStopped();
-    if (!on.current) {
+    const made = await allowance.granting(() => facade.library.projects.create(demoIncoming, demoValues));
+    if (!made.ok || made.value.session === undefined) throw new TourStopped();
+    const { session, refused } = made.value;
+    // One of the files could not be read, or the tour was left meanwhile.
+    if (refused.length > 0 || !on.current) {
       if ((await session.close()).ok) await facade.library.projects.remove(session.projectId);
-      return;
+      throw new TourStopped();
     }
     localStorage.setItem(demoKey(account.id), session.projectId);
     session.project.rename(demoName);
+    session.choices.save(demoChoices);
     project.show(session, "push", []);
   }
 
-  function demo() {
+  function demo(): Demo | undefined {
     const session = project.session;
-    const letter = state?.session && joined(state.session.project)[0];
-    return session !== undefined && letter !== undefined && localStorage.getItem(demoKey(account.id)) === session.projectId ? { session, letter: letter.id, running: state?.session?.detection.get(letter.id)?.run.state === "running" } : undefined;
+    const open = state?.session;
+    const [letter, invoice] = open === undefined ? [] : joined(open.project);
+    if (session === undefined || letter === undefined || invoice === undefined || localStorage.getItem(demoKey(account.id)) !== session.projectId) return undefined;
+    return { session, letter: letter.id, invoice: invoice.id, isRunning: (document) => open?.detection.get(document)?.run.state === "running" };
   }
 
   async function end(how: TourEnd) {
