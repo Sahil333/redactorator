@@ -5,7 +5,7 @@ import type { StandInTable } from "../../../model/standIns";
 import type { Store } from "../../../storage/store";
 import { clearRemoved } from "../../session/effects/remove";
 import { demoModel } from "../../detect-client/demoModel";
-import { openSession, type SessionHost } from "../../session/facade";
+import { openSession, type OpenSession, type SessionHost } from "../../session/facade";
 import { hasNewerRecord, inRecord, readProject, type Kept } from "../../stored/projects";
 import { readStandIns, standInsFile } from "../../stored/standIns";
 import { removeUnnamed } from "../../stored/versions";
@@ -41,8 +41,11 @@ async function readForOpening(store: Store, folder: string) {
   return { current, standIns, newer };
 }
 
-/** `host` with the demo's own model in place of the downloaded one, always ready. */
-const demoHost = (host: SessionHost, demo: readonly DemoValue[]): SessionHost => ({ ...host, state: () => ({ ...host.state(), model: { is: "ready" } }), model: demoModel(demo) });
+/** What a Session is given, and what marks it: with `demo`, the demo's own model in place of the downloaded one, always ready. */
+function givenTo(host: SessionHost, demo: readonly DemoValue[] | undefined): { readonly host: SessionHost; readonly mark: Pick<OpenSession, "hasDemoModel"> } {
+  if (demo === undefined) return { host, mark: {} };
+  return { host: { ...host, state: () => ({ ...host.state(), model: { is: "ready" } }), model: demoModel(demo) }, mark: { hasDemoModel: true } };
+}
 
 /**
  * Locks a listed project and reads it again, since another tab may have changed or deleted it
@@ -84,11 +87,12 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
     const { project, migrated } = kept;
     // A version folder a closed tab left, which no record names, goes; not while a newer record is there.
     if (!newer) await removeUnnamed(store, listed.folder, project);
-    const opened = openSession(demo === undefined ? host.session : demoHost(host.session, demo), { store, folder: listed.folder, project, migrated, standIns, newer }, hold, () => {
+    const given = givenTo(host.session, demo);
+    const opened = openSession(given.host, { store, folder: listed.folder, project, migrated, standIns, newer }, hold, () => {
       host.dispatch({ type: "closed" });
       void refresh(host);
     });
-    host.dispatch({ type: "opened", session: demo === undefined ? opened : { ...opened, hasDemoModel: true } });
+    host.dispatch({ type: "opened", session: { ...opened, ...given.mark } });
     notices(host, listed.folder, standIns, newer, kept);
     opened.begin();
     return { ok: true, value: opened.session };

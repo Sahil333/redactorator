@@ -444,59 +444,67 @@ function usePause(control: Control, moves: PointerMoves) {
 }
 
 /**
+ * The steps as they play, from when the player shows: the one in view, the one whose light and text
+ * show, which is none while a step prepares what it lights, its Pause, and Next.
+ */
+function useSteps(given: { readonly current: Given }, layers: Layers, onEnd: (how: TourEnd) => void) {
+  const [step, setStep] = useState(0);
+  const [shown, setShown] = useState<TourStep | undefined>(undefined);
+  const [moves] = useState<PointerMoves>(() => ({ aim: () => undefined, hold: () => undefined }));
+  const control = useRef<Control>({ skipping: false, paused: false, ended: false }).current;
+  const { paused, still, said, setStill, onPause, playOn } = usePause(control, moves);
+  const aim = (to: Aim | undefined) => moves.aim(to);
+  const [hands] = useState(() => handsOf(given, control, aim, () => raiseAbove(layers)));
+
+  const end = (how: TourEnd) => endOnce(control, onEnd, how);
+  function onStep(index: number) {
+    setStep(index);
+    setShown(undefined);
+    setStill(false);
+  }
+  usePlay(control, layers, () => play(hands, control, { onStep, onLit: setShown, onStill: () => setStill(true), aim }), {
+    onDone: () => onStep(tourSteps.length),
+    onFailed: () => end("failed"),
+  });
+
+  return {
+    step,
+    shown,
+    moves,
+    said,
+    /** Undefined where nothing moves by itself. */
+    pause: shown?.act === undefined || still ? undefined : { paused, onPause },
+    end,
+    next() {
+      control.skipping = true;
+      playOn();
+    },
+  };
+}
+
+/**
  * The tour as it plays: each step's light, its text in a still callout beside it, and its act with
  * the pointer, repeated until Next; with Finish after the last. The callout is a modal dialog over
  * the whole window, so no press or key from the person reaches the app under it: Escape leaves.
  */
 export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: TourEnd) => void }) {
-  const [step, setStep] = useState(0);
-  // The step whose light and text show: none while one prepares what it lights.
-  const [shown, setShown] = useState<TourStep | undefined>(undefined);
-  const [moves] = useState<PointerMoves>(() => ({ aim: () => undefined, hold: () => undefined }));
-  const control = useRef<Control>({ skipping: false, paused: false, ended: false });
   const layers: Layers = { root: useRef(null), pointer: useRef(null), next: useRef(null) };
   const given = useLatest({ ...app, onEnd });
-  const end = (how: TourEnd) => endOnce(control.current, given.current.onEnd, how);
-  const leave = useRef(() => end("left"));
-  const each = tourSteps[step];
-  const done = each === undefined;
+  const { step, shown, moves, said, pause, end, next } = useSteps(given, layers, (how) => given.current.onEnd(how));
   const { holes, place } = useLight(shown);
-  const { paused, still, said, setStill, onPause, playOn } = usePause(control.current, moves);
-  const canPause = shown?.act !== undefined && !still;
-
-  const [hands] = useState(() => handsOf(given, control.current, (to) => moves.aim(to), () => raiseAbove(layers)));
-  usePlay(
-    control.current,
-    layers,
-    () =>
-      play(hands, control.current, {
-        onStep: (index) => {
-          setStep(index);
-          setShown(undefined);
-          setStill(false);
-        },
-        onLit: setShown,
-        onStill: () => setStill(true),
-        aim: (to) => moves.aim(to),
-      }),
-    {
-      onDone: () => {
-        setStep(tourSteps.length);
-        setShown(undefined);
-      },
-      onFailed: () => end("failed"),
-    },
-  );
+  const leave = useRef(() => end("left"));
   useKeptKeys(layers.root, leave);
+  const canPause = pause !== undefined;
   // Pause goes with the last motion of a step, and the focus on it goes to Next.
   useEffect(() => {
     if (!canPause && document.activeElement === document.body) layers.next.current?.focus();
   }, [canPause]);
 
+  const each = tourSteps[step];
   return (
     <>
       {/* At the end the finished document shows undimmed. */}
-      {!done && <Spotlight holes={holes} />}
+      {each !== undefined && <Spotlight holes={holes} />}
       <dialog
         ref={layers.root}
         aria-label="Tour"
@@ -504,26 +512,12 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
         className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 backdrop:bg-transparent"
       >
         <p aria-live="polite" className="sr-only">
-          {done ? endText : `Step ${step + 1} of ${tourSteps.length}: ${each.text}`}
+          {each === undefined ? endText : `Step ${step + 1} of ${tourSteps.length}: ${each.text}`}
         </p>
         <p role="status" className="sr-only">
           {said}
         </p>
-        <Callout
-          step={step}
-          place={place}
-          pause={canPause ? { paused, onPause } : undefined}
-          nextRef={layers.next}
-          onNext={() => {
-            if (done) {
-              end("finished");
-              return;
-            }
-            control.current.skipping = true;
-            playOn();
-          }}
-          onLeave={() => end("left")}
-        />
+        <Callout step={step} place={place} pause={pause} nextRef={layers.next} onNext={each === undefined ? () => end("finished") : next} onLeave={() => end("left")} />
       </dialog>
       <Pointer moves={moves} layerRef={layers.pointer} />
     </>
