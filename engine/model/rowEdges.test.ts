@@ -2,9 +2,9 @@ import { describe, expect, test } from "vitest";
 import type { PageChar, PageText } from "./document";
 import { pageChars } from "./edges";
 import { isPageIndex, pointBox, type PageIndex } from "./geometry";
-import { itemKey, rowKey, type Mark } from "./marks";
+import { itemKey, mergedKey, rowKey, type Mark } from "./marks";
 import { placesFinder } from "./match";
-import { withPlacesMerged, withSplit, partsOf } from "./merges";
+import { partsOf, withPlacesMerged, withSplit, withWholes } from "./merges";
 import type { Places } from "./places";
 import { searchChars, textsByPage } from "./pageText";
 import { onItsOwn, withMovedEdges, type FoundRow } from "./rowEdges";
@@ -70,7 +70,9 @@ class Shaped {
   /** Merges the places that start at `ats` as only the values. */
   merge(...ats: readonly string[]): this {
     const ids = ats.flatMap((at) => this.at(at)?.id ?? []);
-    this.rows = withPlacesMerged(this.rows, ids, partsOf(this.rows, ids), { type: "person", reach: "every" });
+    const parts = partsOf(this.rows, ids);
+    const as = { type: "person", source: "model" as const, reach: "every" as const };
+    this.rows = withWholes(withPlacesMerged(this.rows, ids, parts, as), mergedKey(parts), as, textsByPage(this.texts), placesFinder(this.texts, searchChars));
     return this;
   }
 
@@ -214,32 +216,57 @@ describe("a merge of only the values", () => {
 
   test("takes the places picked alone, so one name is in the rows of two people, and its other places keep their own", () => {
     expect(form().merge("0:0", "1:0").merge("0:8", "1:7").said()).toEqual({
-      "&ludmila&volkov": "+0:0 Ludmila, +1:0 Volkov",
-      "&radu&volkov": "+0:8 Radu, +1:7 Volkov",
+      "ludmila volkov": "+0:0 Ludmila, +1:0 Volkov",
+      "radu volkov": "+0:8 Radu, +1:7 Volkov",
       volkov: "+2:0 Volkov",
     });
   });
 
-  test("a place merged already brings its whole row", () => {
-    expect(form().merge("0:0", "1:0").merge("0:8", "1:0").said()).toEqual({ "&radu&ludmila&volkov": "+0:0 Ludmila, +0:8 Radu, +1:0 Volkov", volkov: "+1:7 Volkov, +2:0 Volkov" });
+  test("a place in a merged row brings that row", () => {
+    expect(form().merge("0:0", "1:0").merge("0:8", "1:0").said()).toEqual({ "radu ludmila volkov": "+0:0 Ludmila, +0:8 Radu, +1:0 Volkov", volkov: "+1:7 Volkov, +2:0 Volkov" });
+  });
+
+  test("the row spreads as one item: hidden wherever its whole text stands, and nowhere for one of its values alone", () => {
+    const rows = new Shaped(["Mira Tomas", "Okafor", "Mira Okafor signed, not Mira nor Okafor."]).with("Mira", ["0:0"]).with("Okafor", ["1:0"]).merge("0:0", "1:0");
+    expect(rows.said()).toEqual({ "mira okafor": "+0:0 Mira, +1:0 Okafor, +2:0 Mira Okafor" });
+    expect(rows.hidden()[2]).toBe("███████████ signed, not Mira nor Okafor.");
+    const moved = new Shaped(["Mira", "Okafor", "Mira Okafor, Mira Oka."]).with("Mira", ["0:0"]).with("Okafor", ["1:0"]).merge("0:0", "1:0").move("1:0", "Oka");
+    expect(moved.said()).toMatchObject({ "mira oka": "+0:0 Mira, +1:0 Oka, +2:13 Mira Oka" });
+    rows.rows = withSplit(rows.rows, "mira okafor") ?? rows.rows;
+    expect(rows.said()).toEqual({ mira: "+0:0 Mira", okafor: "+1:0 Okafor" });
   });
 
   test("Split puts each place back in its value's row, in that row's type", () => {
     const rows = form().merge("0:0", "1:0");
-    rows.rows = withSplit(rows.rows, "&ludmila&volkov") ?? rows.rows;
+    rows.rows = withSplit(rows.rows, "ludmila volkov") ?? rows.rows;
     expect(rows.said()).toEqual({ ludmila: "+0:0 Ludmila", radu: "+0:8 Radu", volkov: "+1:0 Volkov, +1:7 Volkov, +2:0 Volkov" });
     expect(rows.rows.marks.every(({ merge }) => merge === undefined)).toBe(true);
   });
 
   test("an edge moved in it moves the places of its row alone, and the row is named as they read now", () => {
     expect(form().merge("0:0", "1:0").move("1:0", "Volk").said()).toEqual({
-      "&ludmila&volk": "+0:0 Ludmila, +1:0 Volk",
+      "ludmila volk": "+0:0 Ludmila, +1:0 Volk",
       radu: "+0:8 Radu",
       // Listed there, readable, so that an approval hides it no more.
       volkov: "-1:0 Volkov, +1:7 Volkov, +2:0 Volkov",
     });
     const both = new Shaped(["Shams met Hasan Rizvi, Hasan Rizvi Esq."]).with("Shams", ["0:0"]).with("Hasan Rizvi", ["0:10", "0:23"]).merge("0:0", "0:10", "0:23");
-    expect(Object.keys(both.move("0:23", "Hasan Rizvi Esq").said())).toEqual(["&shams&hasan rizvi esq&hasan rizvi"]);
+    expect(Object.keys(both.move("0:23", "Hasan Rizvi Esq").said())).toEqual(["shams hasan rizvi esq"]);
+  });
+
+  test("an edge moved in it so that it reads as another row joins that one, in its type and with its places as they are", () => {
+    const rows = new Shaped(["Ludmila x Volkov-Berg y Ludmila Volkov z", "Ludmila Volkov-Berg"]).with("Ludmila", ["0:0"]).with("Volkov-Berg", ["0:10"]).with("Ludmila Volkov", ["0:24"], { type: "company", reach: "here" }).merge("0:0", "0:10");
+    expect(rows.said()).toMatchObject({ "ludmila volkov-berg": "+0:0 Ludmila, +0:10 Volkov-Berg, +1:0 Ludmila Volkov-Berg" });
+    rows.move("0:10", "Volkov");
+    expect(rows.said()).toMatchObject({ "ludmila volkov": "+0:0 Ludmila, +0:10 Volkov, +0:24 Ludmila Volkov, -1:0 Ludmila Volkov", "ludmila volkov-berg": "+1:0 Ludmila Volkov-Berg" });
+    expect(rows.rows.marks.filter((mark) => rowKey(mark) === "ludmila volkov").map(({ type, reach }) => [type, reach])).toEqual(Array(3).fill(["company", "here"]));
+  });
+
+  test("a value it has already, or one that is words of another, leaves its text as it is", () => {
+    const again = new Shaped(["Volkov file. Ludmila born Volkov."]).with("Ludmila", ["0:13"]).with("Volkov", ["0:0", "0:26"]).merge("0:13", "0:26").merge("0:0", "0:13");
+    expect(again.said()).toEqual({ "ludmila volkov": "+0:0 Volkov, +0:13 Ludmila, +0:26 Volkov" });
+    const short = new Shaped(["Ludmila Volkov came. Then Ludmila left"]).with("Ludmila Volkov", ["0:0"]).with("Ludmila", ["0:26"]).merge("0:0", "0:26");
+    expect(short.said()).toEqual({ "ludmila volkov": "+0:0 Ludmila Volkov, +0:26 Ludmila" });
   });
 
   test("left with one value it is no merge any more", () => {

@@ -152,14 +152,32 @@ export const coveredBox = (marks: readonly Mark[], page: PageIndex, box: Box) =>
  */
 export const itemKey = (mark: Mark): string => markKey(mark) ?? `mark:${mark.id}`;
 
-/** One name for several values, which no text has: a key never starts with this sign. */
-const JOINT = "&";
+/**
+ * The text of a merged value: each value's, in order, a space between. One that is named already, or is words of a longer
+ * one, adds nothing: "Ludmila Volkov" merged with "Ludmila" is Ludmila Volkov.
+ */
+export function mergedText(parts: readonly MergePart[]): string {
+  const isWithin = (key: string, whole: string) => key !== whole && ` ${whole} `.includes(` ${key} `);
+  return parts.filter(({ key }, index) => !parts.some((each, at) => isWithin(key, each.key) || (each.key === key && at < index))).map(({ text }) => text).join(" ");
+}
 
-/** What names the row, and the stand-in, of the values `keys` merged into one; of one value, its own key. */
-export const mergedKey = (keys: readonly string[]): string => (keys.length === 1 ? (keys[0] ?? "") : keys.map((key) => `${JOINT}${key}`).join(""));
+// A merge's parts are shared by its places and never change once made.
+const mergedKeys = new WeakMap<readonly MergePart[], string>();
 
-/** What names the row a place is in: its value's, or the one of the values it is merged with. */
-export const rowKey = (mark: Mark): string => (mark.merge === undefined ? itemKey(mark) : mergedKey(mark.merge.parts.map(({ key }) => key)));
+/** What names a merged value: the key of its whole text. */
+export function mergedKey(parts: readonly MergePart[]): string {
+  const known = mergedKeys.get(parts);
+  if (known !== undefined) return known;
+  const key = keyOf(mergedText(parts));
+  mergedKeys.set(parts, key);
+  return key;
+}
+
+/**
+ * What names the row a place is in: its value's key, or for one merged with others that of their whole text, "Ludmila
+ * Volkov", so a place where that text stands is in the row too, and it is what the row spreads.
+ */
+export const rowKey = (mark: Mark): string => (mark.merge === undefined ? itemKey(mark) : mergedKey(mark.merge.parts));
 
 export const markPages = (target: MarkTarget): readonly PageIndex[] =>
   target.kind === "box" ? [target.page] : target.pieces.map((piece) => piece.page);

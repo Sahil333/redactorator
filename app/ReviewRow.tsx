@@ -128,16 +128,8 @@ const pickHelp = {
 
 const tag = "shrink-0 rounded px-1 py-px text-[10px] leading-3 font-medium text-paper-raised";
 
-/** The row's values, one under the other; of the row whose edge is moving, what it would read as. */
-function RowNames({ row: { key, names } }: { readonly row: ValueRow }) {
-  const live = useLiveText(key);
-  if (names.length === 1) return live ?? names[0];
-  return names.map((name, at) => (
-    <span key={name} className={`block truncate ${at === 0 ? "" : "border-t border-dashed border-rule"}`}>
-      {name}
-    </span>
-  ));
-}
+/** The row's name; of the row whose edge is moving, what it would read as. */
+const RowName = ({ row: { key, name } }: { readonly row: ValueRow }) => useLiveText(key) ?? name;
 
 interface RowTitleProps {
   readonly row: ValueRow;
@@ -149,7 +141,7 @@ interface RowTitleProps {
 
 /** The value, a link that selects it at its first place, or with Cmd or Ctrl picks it; after "Mark again" for one with a place that no longer matches its page, and "New" for one a run found since the last version. While values are picked a plain click picks it too. */
 function RowTitle({ row, selected, merging, onSelect }: RowTitleProps) {
-  const { places, isNew, names } = row;
+  const { places, isNew, name } = row;
   const [first] = places;
   const pickOn = (event: MouseEvent | KeyboardEvent) => {
     if (merging === undefined || !(merging.isOn || asksToPick(event))) return;
@@ -171,9 +163,10 @@ function RowTitle({ row, selected, merging, onSelect }: RowTitleProps) {
           if (event.key === "Enter" && asksToPick(event)) pickOn(event);
         }}
         {...(selected && { "aria-current": "true" })}
-        className={`block min-h-6 min-w-0 leading-6 hover:underline ${names.length === 1 ? "truncate" : ""} ${selected ? "font-medium" : ""}`}
+        title={name}
+        className={`block min-h-6 min-w-0 truncate leading-6 hover:underline ${selected ? "font-medium" : ""}`}
       >
-        <RowNames row={row} />
+        <RowName row={row} />
       </PageLink>
       {merging?.has(row) === true && <span className="ml-auto shrink-0 text-xs font-semibold text-accent">Picked</span>}
     </div>
@@ -281,7 +274,7 @@ function RowNotes({ row, shared: { marks, approved, images }, selected }: Pick<R
     <>
       {partlyBy !== undefined && <p className="text-xs text-warn">Partly hidden by {markName(partlyBy)}</p>}
       {why !== undefined && <p className={note}>{why}</p>}
-      {!approved && row.merged !== undefined && <p className={note}>Merged</p>}
+      {!approved && row.isMerged && <p className={note}>Merged</p>}
       {origin !== undefined && <p className={note}>{origin}</p>}
       {staysPut(row, images) && <p className={note}>Stays in this document</p>}
     </>
@@ -324,7 +317,7 @@ function RowActions({ row, where, shared: { review, images, canEdit, merging }, 
         onRetype={onRetype}
         typeHint={byModel ? modelTypeHint : undefined}
         onMerge={merging && canMerge(row) ? () => merging.toggle(row) : undefined}
-        onSplit={row.merged === undefined ? undefined : onSplit}
+        onSplit={row.isMerged ? onSplit : undefined}
         onRemove={onRemove}
       />
     </div>

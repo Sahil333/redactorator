@@ -47,6 +47,7 @@ import {
 } from "./app";
 import { chooseProfile, nothingNewText, field, findingRows, findingsFile, openWithModel, runAuto, runButton, section, stopButton, openProfileChooser } from "./auto";
 import { failWritesTo, fakeDetection, type DetectionWorkerScope, type FakeModelHit, type FakeModelPlan } from "./fakes";
+import { merge } from "./shapes";
 import { judge, regionOf, type Region } from "./oracle";
 import { wordPlaces } from "./places";
 
@@ -254,7 +255,7 @@ test("Cancel in the approval's dialog changes nothing: ticks, a type, an edge, a
   await page.keyboard.press("ArrowRight");
   await finding(page, "Whitlock").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
   await finding(page, "Hasan Rizvi").getByRole("link").click();
-  await page.getByRole("dialog", { name: "Merge" }).getByRole("button", { name: /^Only the values/ }).click();
+  await merge(page, "Only the values");
   await expect(row(page, "Whitlock Hasan Rizvi")).toContainText("Merged");
   await saved(page);
   const state = await findingsFile(page, await documentId(page, firstProject, "will-lease.pdf"), "model.state");

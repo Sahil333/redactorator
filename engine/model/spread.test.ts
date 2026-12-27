@@ -37,7 +37,7 @@ const documentOf = (id: DocumentId, file: string, marks: Mark[]): ProjectDocumen
 
 const place = (document: DocumentId, key: string, page: PageIndex, start: number, end: number): TextPlace => ({ document, key, page, start, end });
 
-const projectOf = (documents: ProjectDocument[], hidden: Project["hidden"] = []): Project => ({ id: "p", name: "Letters", created: "2026-11-21T00:00:00.000Z", archived: false, hidden, merged: [], documents });
+const projectOf = (documents: ProjectDocument[], hidden: Project["hidden"] = []): Project => ({ id: "p", name: "Letters", created: "2026-11-21T00:00:00.000Z", archived: false, hidden, documents });
 
 describe("approve", () => {
   test("never removes a mark, takes the document off each value it no longer hides, and drops a value only when it took the last document off", () => {
@@ -64,6 +64,16 @@ describe("approve", () => {
     expect(approved?.project.hidden).toEqual([{ key: "jane roe", text: "Jane Roe", type: "other", hiddenBy: [b, a] }]);
     // Its version comes as the approval lands (engine/model/versions.ts:withVersion).
     expect(approved?.project.documents.find((document) => document.id === a)?.versions).toEqual([]);
+  });
+
+  test("hides no unticked place of a merge, though its whole text reads there and another place of that text is ticked", () => {
+    const a = newDocumentId();
+    const text = line("Ann Bo. Bo. Ann Bo");
+    const merge = { parts: [{ key: "ann", text: "Ann" }, { key: "bo", text: "Bo" }], type: "person" };
+    const visible = [{ ...textMark(1, "person", text, 0, 3), merge }, { ...textMark(2, "person", text, 8, 10), merge }];
+    const project = projectOf([{ ...documentOf(a, "a.pdf", [{ ...textMark(3, "person", text, 12, 18), merged: true }]), visible }]);
+    const approved = approve(project, a, new Map([[a, { texts: [text], images: [] }]]), [place(a, "ann bo", first, 0, 6), place(a, "ann bo", first, 12, 18)], []);
+    expect(approved?.project.documents[0]?.marks.map(({ id }) => id)).toEqual([3]);
   });
 
   test("hides its own value at every other place in it, inside a wider mark of another value too", () => {

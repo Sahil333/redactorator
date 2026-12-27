@@ -505,10 +505,11 @@ document's lists (`Places`: `marks` and `visible`) and its page texts.
 - `edges.ts`: a page's characters as the edges read them (`edgePage`, `pageChars`): `endReading` and `startReading`,
   how far a text reaches from a still edge, and `trimmedRange`. `spanOf` applies the moves an earlier build stored.
 - `merges.ts`: `mergeWays(picked)`, what the picked places allow, `withStretch` (with the text between),
-  `partsOf` and `withPlacesMerged` (only the values: the places picked, each of which then has a `merge`), and `withSplit`.
-- `marks.ts:rowKey` names the row a place is in: its value's `itemKey`, or for a merged place `mergedKey` of its values,
-  which no text has. Use `rowKey` for what a row does and `itemKey` or `markKey` for the text: one value can be in several rows.
-  Only a value's own row spreads to its other places at an approval (`spread.ts:approve`).
+  `partsOf` and `withPlacesMerged` (only the values: the places picked, each of which then has a `merge`), `withWholes`, which
+  adds the places where a merged row's whole text stands, and `withSplit`.
+- `marks.ts:rowKey` names the row a place is in: its value's `itemKey`, or for a merged place the key of the whole text its
+  values make. Use `rowKey` for what a row does, its spread and its stand-in too, and `itemKey` or `markKey` for the text at a
+  place: one value can be in several rows.
 
 ### Spreading hidden values (`spread.ts`)
 

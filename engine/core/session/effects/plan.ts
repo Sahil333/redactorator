@@ -71,7 +71,7 @@ function proposalsAt(project: Project, document: ProjectDocument, { readings, pl
 function asking({ parts }: SessionView, { project }: Approval, id: DocumentId, worked: Worked): DocumentId[] {
   const own = new Set(project.hidden.filter(({ hiddenBy }) => hiddenBy.includes(id)).map(({ key }) => key));
   return joined(project)
-    .filter((document) => document.id !== id && proposalsAt(project, settledDocument(parts, document, project), worked).some(({ values }) => values.some(({ key }) => own.has(key))))
+    .filter((document) => document.id !== id && proposalsAt(project, settledDocument(parts, document, project), worked).some(({ key }) => own.has(key)))
     .map((document) => document.id);
 }
 
@@ -238,8 +238,7 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
       return noPlan;
     }
     const version: Version = { number: at.number, folder: at.folder, approved, files };
-    const { hidden: values, merged } = at.project;
-    const hidden = { hidden: values, merged };
+    const { hidden } = at.project;
     const landed = () => host.change({ type: "approved", document, from: at.from, planned: at.planned, hidden, version });
     dispatch({ type: "approvalCommitting", planId, committing: true });
     const outcome = await host.commit((latest) => withVersion(latest, at.from, at.planned, hidden, version), landed);

@@ -31,7 +31,7 @@ const documentOf = (id: DocumentId, marks: Mark[], shown: string[] = []): Projec
   id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, shown, removedSeen: [], rejected: [], visible: [], versions: [],
 });
 
-const projectOf = (documents: ProjectDocument[], hidden: HiddenValue[]): Project => ({ id: "p", name: "Letters", created: "2026-12-25T00:00:00.000Z", archived: false, documents, hidden, merged: [] });
+const projectOf = (documents: ProjectDocument[], hidden: HiddenValue[]): Project => ({ id: "p", name: "Letters", created: "2026-12-25T00:00:00.000Z", archived: false, documents, hidden });
 
 const dana = (hiddenBy: DocumentId[]): HiddenValue => ({ key: "dana", text: "Dana", type: "person", hiddenBy });
 
@@ -49,13 +49,26 @@ describe("proposalsOf", () => {
   };
 
   test("proposes a value another document hides at each of its readable places here", () => {
-    expect(proposed(documentOf(here, []))).toMatchObject([{ key: "dana", values: [{ key: "dana", text: "Dana" }], type: "person", hideOnly: false }]);
+    expect(proposed(documentOf(here, []))).toMatchObject([{ key: "dana", text: "Dana", type: "person", hideOnly: false }]);
     expect(proposed(documentOf(here, []))[0]?.places).toHaveLength(3);
   });
 
   test("holds the approval for a value this document hides only where it is merged with others, whose places alone it hides", () => {
     const merge = { parts: [{ key: "mr", text: "Mr" }, { key: "dana", text: "Dana" }], type: "person" };
     expect(proposed(documentOf(here, [{ ...textMark(1, text, 0, 4), merge }]))).toMatchObject([{ hideOnly: false, places: [{}, {}] }]);
+  });
+
+  test("asks nothing where a value of its own merge of that text stands, and hides nothing there", () => {
+    const merge = { parts: [{ key: "da", text: "Da" }, { key: "na", text: "Na" }], type: "person" };
+    const other = { parts: [{ key: "da", text: "Da" }, { key: "roe", text: "Roe" }], type: "person" };
+    const [own, another] = [merge, other].map((each) => documentOf(here, [{ ...textMark(1, text, 0, 2), merge: each }]));
+    if (own === undefined || another === undefined) throw new Error("No documents");
+    const value = { ...dana([newDocumentId()]), key: "da na" };
+    const there = places.map((place) => ({ ...place, key: "da na" }));
+    const standing = standingOf(here, reading, [value], there);
+    const [asked, askedOther] = [own, another].map((document) => proposalsOf(projectOf([document], [value]), document, standing));
+    expect([asked?.[0]?.places.length, askedOther?.[0]?.places.length]).toEqual([2, 3]);
+    expect(hideMarks(own, standing, asked ?? [])).toHaveLength(2);
   });
 
   test("proposes nothing that this document alone hides, or that it keeps visible", () => {

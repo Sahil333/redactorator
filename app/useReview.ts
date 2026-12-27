@@ -2,9 +2,8 @@ import { useEffect, useRef } from "react";
 import type { RowPlaceRef, Session } from "../engine/api/facade";
 import type { Edge, Finding } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
-import { byPlace, firstPage, itemKey, rowKey, markName, type Mark, type Merge } from "../engine/model/marks";
+import { byPlace, firstPage, itemKey, mergedText, rowKey, markName, type Mark, type Merge } from "../engine/model/marks";
 import type { MarkType } from "../engine/model/markTypes";
-import { namesText, type MergeHow } from "../engine/model/merges";
 import { sectionOf, type RowReach, type RowSection } from "../engine/model/places";
 import { coveredPlaces } from "../engine/model/rows";
 import { stageSources } from "../engine/model/settle";
@@ -36,19 +35,17 @@ export interface RowPlace {
 export interface ValueRow {
   /** The value's key, or its merge's, which names the row to the engine. */
   readonly key: string;
-  /** What it hides: its text, or each value's of a merge, in order. */
-  readonly names: readonly [string, ...string[]];
-  /** The names in one line. */
+  /** What it hides: its text, or the whole text of merged values, "Ludmila Volkov". */
   readonly name: string;
-  /** How its values were merged, if they were: "between" by one mark over the text between them too. */
-  readonly merged: MergeHow | undefined;
+  /** Whether a merge made it, which Split takes apart. */
+  readonly isMerged: boolean;
   readonly type: MarkType;
   readonly section: RowSection;
   /** A run found it since the last version. */
   readonly isNew: boolean;
   /** Its marks and places left visible, in the order they were made. */
   readonly marks: readonly Mark[];
-  /** What an open findings review has of it; for a merged row, whose places settled, nothing. */
+  /** What an open findings review has of it. */
   readonly finding: Finding | undefined;
   /** In page order, those Auto did not find among them. */
   readonly places: readonly [RowPlace, ...RowPlace[]];
@@ -109,12 +106,9 @@ interface RowParts extends Pick<ValueRow, "key" | "marks" | "section" | "isNew">
   readonly merge: Merge | undefined;
 }
 
-/** The names of a row: the text of its first place, or each merged value's that stands here, in the merge's order. */
-function namesOf(merge: Merge | undefined, places: readonly [RowPlace, ...RowPlace[]], findings: readonly Finding[]): readonly [string, ...string[]] {
-  const nameOf = (place: RowPlace) => place.text ?? findings.find(({ key }) => key === keyOfPlace(place))?.text ?? "";
-  const [first, ...rest] = (merge?.parts ?? []).flatMap(({ key }) => places.find((place) => keyOfPlace(place) === key) ?? []).map(nameOf);
-  return first === undefined ? [nameOf(places[0])] : [first, ...rest];
-}
+/** The name of a row: the whole text of merged values, or that of its first place. */
+const nameOf = (merge: Merge | undefined, { text, of }: RowPlace, findings: readonly Finding[]): string =>
+  merge === undefined ? (text ?? findings.find(({ key }) => "key" in of && key === of.key)?.text ?? "") : mergedText(merge.parts);
 
 /** The row of a value, or of merged values, by its marks and places left visible, and what a run found of it; undefined for one with no place at all. */
 function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visible: ReadonlySet<Mark["id"]>, lost: ReadonlySet<Mark["id"]>): PlacedRow | undefined {
@@ -123,9 +117,8 @@ function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visibl
   const [first, ...rest] = [...marked, ...found].sort((a, b) => a.page - b.page || startOf(a) - startOf(b));
   if (first === undefined) return undefined;
   const isHere = [...marks, ...findings].every(({ reach }) => reach === "here");
-  const [finding] = merge === undefined ? findings : [];
+  const [finding] = findings;
   const places: ValueRow["places"] = [first, ...rest];
-  const names = namesOf(merge, places, findings);
   const family = familyOf(marks, findings);
   return {
     row: {
@@ -134,9 +127,8 @@ function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visibl
       isNew,
       marks,
       finding,
-      names,
-      name: namesText(names),
-      merged: names.length > 1 ? "values" : marks.some(({ merged }) => merged === true) ? "between" : undefined,
+      name: nameOf(merge, first, findings),
+      isMerged: marks.some((mark) => mark.merge !== undefined || mark.merged === true),
       type: marks[0]?.type ?? findings[0]?.type ?? "other",
       places,
       more: finding?.places.length === 0 ? 0 : (finding?.more.length ?? 0),
@@ -184,7 +176,7 @@ function rowsOf({ document: { draft }, places, visible, lost, review }: RowsInpu
     const marks = marksOf.get(key) ?? [];
     // A stage that found a value another found leaves it to that one, so of two only the first has a row.
     const findings = [...new Map((findingsOf.get(key) ?? []).toReversed().map((finding) => [finding.key, finding])).values()].toReversed();
-    const merge = marks[0]?.merge;
+    const merge = marks.find((mark) => mark.merge !== undefined)?.merge;
     const first = merge?.parts[0]?.key ?? key;
     const own = marks.find((mark) => itemKey(mark) === first) ?? marks[0];
     const section = own === undefined ? stageSources[review?.stageOf(findings[0]?.key ?? key) ?? "patterns"] : sectionOf(own.source);

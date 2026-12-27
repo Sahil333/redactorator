@@ -5,9 +5,9 @@
 // stretch; writing a document needs its exact ranges, trimmed on the page's characters.
 import type { PageChar } from "./document";
 import type { PageIndex } from "./geometry";
-import { mergedKey, type Mark, type TextPiece, type TextTarget } from "./marks";
+import { mergedKey, mergedText, type Mark, type TextPiece, type TextTarget } from "./marks";
 import { kept, keptSpan, keyOf } from "./match";
-import { keptText, mergedText } from "./merges";
+import { keptText } from "./merges";
 import { typeOrder, type MarkType } from "./markTypes";
 import { rangeText } from "./pageText";
 import type { Texts } from "./selection";
@@ -144,7 +144,7 @@ function typeIn(marks: readonly TextMark[], ranges: readonly PageRange[]): MarkT
 /** `value`, which the marks `group` make, as the merged one its place is a part of, which has a stand-in of its own (docs/designs/phased-workbench.md, section 5); else itself. */
 function asMerged<T extends StretchValue>(group: readonly TextMark[], value: T): T {
   const parts = group.find(({ merge, target }) => merge !== undefined && keptText(target.text) === value.text)?.merge?.parts;
-  return parts === undefined ? value : { ...value, key: mergedKey(parts.map(({ key }) => key)), text: mergedText(parts) };
+  return parts === undefined ? value : { ...value, key: mergedKey(parts), text: mergedText(parts) };
 }
 
 /**

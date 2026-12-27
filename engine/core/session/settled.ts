@@ -68,19 +68,6 @@ export function settledDocument(parts: Parts, document: ProjectDocument, project
   return settled;
 }
 
-/**
- * `document` with the open findings of the values `keys` settled, those alone, on the page texts its reviews were
- * opened with; undefined when its reviews have none of them, or no longer read there.
- */
-export function settledRows(parts: Parts, document: ProjectDocument, keys: ReadonlySet<string>): ProjectDocument | undefined {
-  const reviews = parts.findings.present.get(document.id);
-  const open = stages.flatMap((stage) => reviews?.[stage] ?? []);
-  const [one] = open;
-  if (one === undefined || !open.some(({ findings }) => findings.some(({ key }) => keys.has(key)))) return undefined;
-  const rows = settledOn(parts, document, one.text.pages, { others: one.text.others, only: keys });
-  return rows === undefined || rows.settled.unreadable.length > 0 ? undefined : rows.document;
-}
-
 /** Document `id` of the project, as `settledDocument` gives it. */
 export function settledIn(parts: Parts, id: DocumentId): ProjectDocument | undefined {
   const document = everyDocument(parts.record.present.project).find((each) => each.id === id);

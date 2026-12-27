@@ -480,7 +480,7 @@ The owner chose all of this in the prototype of slice 7 (27 December 2026), but 
 lists under Order of decisions.
 
 **Two things a row's text rests on.** A row is one text: what its places read as, but for punctuation at their
-ends. A merged row is several texts the user made one value.
+ends. A merged row is one text too, that of its values together.
 
 **What Auto found settles when its row is reshaped.** Moving an edge of a found row, or merging it as "only the
 values", first turns that row's found places into marks and visible places, by the rules of section 6 for that
@@ -526,17 +526,21 @@ Every place of the selected row has handles, ticked or not. "Edges moved in 1 of
 
 Any values, of any section, by hand or found. "Merge with…" in a row's ⋯ menu, or Cmd-click (Ctrl-click elsewhere)
 on a value on the page or in the list, picks the first; plain clicks then pick the others, or take one out. A
-value picked in the list stands for the place last gone to in its row, else its first. A card by the last value
-picked shows a picture of each result, the exact stretch that will be hidden, and a click on one merges. A drawn
+value picked in the list stands for the place last gone to in its row, else its first. A drawn
 box, and a place that no longer matches its page, can't be picked.
 
-| The picked places | The card offers |
+A pill at the foot of the pages says "2 picked" (owner, 27 December 2026, chosen from three drawings). It stands clear
+of what the user picks next, where a card by the last value picked covered it. "Merge…" opens the ways over it, each
+with a picture of the exact stretch that will be hidden, and a press on one merges. Where there is one way the button
+is "Merge", and merges at once.
+
+| The picked places | The ways |
 |---|---|
-| Two of one row only | "These are one value already." |
-| On one page, no letter or digit between them | One result: the whole stretch |
-| On one page | "With the text between" and "Only the values" |
-| On different pages | "Only the values" |
-| One holding all the others | "Only the values" |
+| Two of one row only | None: "These are one value already." |
+| On one page, no letter or digit between them | The whole stretch |
+| On one page | "Only the values" and "With the text between" |
+| On different pages | Only the values |
+| One holding all the others | Only the values |
 
 **With the text between** adds a mark with `merged: true` over the stretch from the first picked place to the
 last, and at every other place where the same whole text stands. It takes the first value's type and section;
@@ -553,26 +557,27 @@ where the whole text has a row already, it joins that one.
     its own too, hidden elsewhere, its row stays, with the merge's places in it left visible.
 
 **Only the values** makes the places picked one row, and says so on each of them (`Mark.merge`): the values, in page
-order of the places picked, and the type and reach the place had before. It moves no place and changes no tick, so
-nothing it does hides or shows a letter.
+order of the places picked, and the type and reach the place had before. It moves no place and changes no tick, and
+hides nothing between them.
 
-*   **Only the places picked** (owner, 27 December 2026, after trying it on a tax form). A click on the page picks
-    that place alone, and the value's other places stay in the row they were in, so one last name can be in the rows
-    of two people: "Ludmila / Volkov" and "Radu / Volkov". Before, a merged row took every place of each value, and the
-    second merge joined all three names. A row picked in the list, or by "Merge with…", stands for every place of it. A
-    place in a merged row brings that whole row.
-*   Where nothing stands between the picked places and one stands for its whole row, the card offers "Merge into one"
-    and "Every place of each".
-*   Its values stand one under the other. Its places take the first value's type; the row stands in its section;
-    it reaches only here if any of its values did. The same values merged again elsewhere join the row.
-*   Only a value's own row goes on to its other places at an approval; a merged one has the places picked. A merged row
-    removed while its value has such a row leaves its place there, left visible, or the approval would hide it again.
-*   An edge moved in it moves the places of that row alone, and the row is named as they read then. Left with one value
-    it is no merge any more.
-*   **Split** puts each place back in its value's row, or gives it back its type and reach where there is none.
-
-While one value is picked the card stands at the foot of the pages, clear of the lines around it, where the next
-value to pick often is; then by the value picked last.
+*   **Only the places picked** (owner, 27 December 2026, after trying it on a tax form). The values' other places stay in
+    the row they were in, so one last name can be in the rows of two people. Before, a merged row took every place of
+    each value, and a second merge joined all three names. A place in a merged row brings that whole row.
+*   **The row is one item** (owner, 27 December 2026), named in one line by its whole text, "Ludmila Volkov". What it
+    spreads is that text, never one of its values alone: every place in the document where the whole text stands is hidden with it,
+    as a mark with `merged: true`, and joins the row; and other documents are asked about that text. A place left visible stays so.
+    A value with a row of its own spreads as any other. Where a place picked for a merge stands, the whole text of another merge is
+    none: in a table "Radu" and the last name under the person beside him read as "Radu Volkov" too.
+*   A value that is words of another picked, or that the merged row has already, adds nothing to the text: "Ludmila Volkov"
+    merged with "Ludmila" is "Ludmila Volkov", which other documents are then asked about.
+*   Its places take the first value's type, or that of the row the whole text has already; the row stands in its section;
+    it reaches only here if any of its values did.
+*   A merged row removed while a value of it has a row of its own leaves its place there, left visible, or the approval
+    would hide it again.
+*   An edge moved in it moves the places of that row alone, and the row is named by the text they make then. Where that text has a row, they join it, in its type and reach. The places
+    of the old whole text stay hidden, as a value of their own. Left with one value it is no merge any more.
+*   **Split** puts each place back in its value's row, or gives it back its type and reach where there is none, and takes
+    away the marks the merge made where its whole text stands.
 
 Merging, Split, a row split and a join are each one step of undo. A merge holds through a second run, an approval,
 New version, Discard draft, a reload and an update: all of it is in the record, and in `draft.start` and
@@ -580,11 +585,10 @@ New version, Discard draft, a reload and an update: all of it is in the record, 
 
 #### The stand-in
 
-A place of a merge is written with the stand-in of the merged value: one identity for the table, the type with the
-key `&shams&hasan rizvi`, which no text has, and the text "Shams Hasan Rizvi", its values in order with a space
-between. Where two different values of one merge stand side by side, with no letter or digit between, one stand-in is
-written for both. Restore puts the whole name at each. With the text between, the stretch is one text and has a
-stand-in as any other.
+A place of a merge is written with the stand-in of the whole text, "Shams Hasan Rizvi", its values in order with a space
+between: the one that text has wherever it stands, here or in another document. Where two different values of one merge
+stand side by side, with no letter or digit between, one stand-in is written for both. Restore puts the whole name at
+each.
 
 **How this lives with links.** A link says how the whole project writes a value; a merge says what is one value in
 this document. The table never learns of a merge but as one more value.
@@ -598,18 +602,9 @@ this document. The table never learns of a merge but as one more value.
 
 #### Other documents
 
-`project.hidden` keeps an entry for each value, as before. `project.merged` lists, beside it, the values that
-were merged where they are hidden, with the documents whose latest approval did so, by the rules of
-`project.hidden` (section 1). A document asked about a value of such a list is asked **once**, about all: the
-question names every value, and counts the places readable there. It is asked also where only one of them
-stands. That holds for a merge that has every place of its values in its document; of one that has some of them,
-each value is asked about by itself, since a last name elsewhere need not be the same person's.
-
-*   **Hide** hides those places and makes them one row there too. What Auto found of the values settles first, and
-    joins the row with its ticks as they are.
-*   **Keep visible** answers for each value that is not hidden there already. **Undo** asks again.
-*   A document that hides the values already, each in its row, is not asked, and keeps its rows.
-*   Of two merges that share a value, the one approved last asks about it; the other asks about what is left.
+`project.hidden` has one entry for a merged row, its whole text, as for any value, and none for its values unless they
+have rows of their own. So another document is asked about "Ludmila Volkov" where that text stands, and not about
+"Volkov" (owner, 27 December 2026, in place of one question that named every value).
 
 ### 6. Settling
 
@@ -907,7 +902,6 @@ nothing. A field it does not know is dropped. One it knows and can't read makes 
 project-4.json     today's fields, version 4, and
                    reader: ReaderTag;  takenFrom?: { path, sha256 }
                    model?: { auto;  kinds }                  beside `profile` (slice 6)
-                   merged?: { values: { key, text }[];  type;  documents: DocumentId[] }[]     (slice 7)
   document         today's, without review and download, and
                    visible: Mark[];  versions: Version[];  lastVersion?: number
                    draft?: { from?: number;  start: { marks, visible, shown };  runs: Run[];  skipped?: true }
@@ -954,7 +948,7 @@ releases do not know and drop, and `merged: true` is one they read. That release
     reads, keeps and restores by;
 *   reads a value unticked while it waited at the gate, then merged or moved, as answered there.
 
-Once it saves, each mark's `merge` and `project.merged` are gone for the newer release too: the rows are apart, and nothing
+Once it saves, each mark's `merge` is gone for the newer release too: the rows are apart, and nothing
 hidden is shown. Open findings are as that release writes them, but for `moves` and `joins`, which are gone.
 
 **Two rules for originals,** in slice 1, so that every release that can be gone back to has them. A new
@@ -1395,7 +1389,7 @@ either panel, a tab, or a patterns popover.
 | `engine/model/merges.ts` | What picked places allow, the two merges, Split, and what a merged value is called |
 | `engine/model/settle.ts`, `resolver.ts`, `findings.ts` | One row settled alone; `moves` and `joins` read only to be settled; a place inside a longer one is `rows.ts`'s to leave out |
 | `engine/model/spread.ts`, `proposals.ts`, `versions.ts`, `stretches.ts` | What an approval completes, proposes and counts; the one question; the stand-in. The part of `spread.ts` that followed a moved mark goes |
-| `engine/model/project.ts`, `marks.ts`, `engine/core/formats/project.ts`, `versions.ts` | `merge`, `merged`, `edged`, `asks` |
+| `engine/model/project.ts`, `marks.ts`, `engine/core/formats/project.ts`, `versions.ts` | `merge`, `edged`, `asks` |
 | `engine/core/session/effects/shape.ts` | New, in place of `markEdges.ts`: the three commands |
 | `engine/core/session/effects/findings.ts`, `rows.ts`, `spreadHere.ts`, `slices/*.ts`, `changes.ts`, `selectors.ts`, `facade.ts`, `engine/api/*.ts` | A row named by all its values; the findings' half of a step; `findings.setEdges` and `merge` go |
 | `app/MergeCard.tsx`, `app/useMerging.ts`, `app/liveEdge.ts` | New. The card, the picks, and a row's text while an edge moves |
@@ -1467,9 +1461,9 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 
 | After the prototype of slice 7 (27 December 2026) | Any values merge, of any section, by hand or found. "Merge with…" in a row's menu, or Cmd-click, picks the first, and plain clicks the others; no button on the page. A card shows a picture of each result, and a click on one merges: with the text between, or only the values, with no choice where there is nothing between. The text between is hidden wherever the same whole text stands; values elsewhere keep their rows. Only the values: one row over every place of each, its names one under the other. The merged row takes the first value's type and section, and Split is in its menu. One stand-in at each value of a merge, one for two side by side; Restore puts the whole there. Another document is asked once about all the values. "Edges moved in 1 of 3 places" goes: a row splits, or joins, so that each says what it hides, on letting go, or half a second after the last arrow press |
 | Settled with slice 7, by its planning session, for the owner to object to | Punctuation at a value's ends splits no row. An edge dragged too far and corrected takes along the places split off on the way, until their row is ticked or retyped. Ticks go with their places. The approval dialog counts text newly hidden or no longer hidden, not rows. The card's picture shows the exact stretch; a value picked in the list stands for the place last gone to in its row, else its first. A merged value gets a stand-in of its own, its parts' never change, and it restores to its values in page order with a space between. A merge, a Split and a row split are each one step of undo. A drawn box can't be merged. Not built: stand-ins with letters (PERSON_1A), and taking one place out of a merge |
-| Settled while slice 7 was built, for the owner to object to | An unticked place of the selected row has edge handles too. A found row whose edge moved or that was merged as only the values loses its reason and its line "9 not found by Auto". A row left behind lists the places inside the longer text once that is unticked. A value marked by hand again in another type changes the type of its row. Arrow keys stop at a full stop, and pass spaces and dashes. Split of a merge of merges gives every value back. The card can cover lines under the value picked last |
+| Settled while slice 7 was built, for the owner to object to | An unticked place of the selected row has edge handles too. A found row whose edge moved or that was merged as only the values loses its reason and its line "9 not found by Auto". A row left behind lists the places inside the longer text once that is unticked. A value marked by hand again in another type changes the type of its row. Arrow keys stop at a full stop, and pass spaces and dashes. Split of a merge of merges gives every value back. |
 
-| After the owner tried slice 7 (27 December 2026) | Only the values takes the places picked, not every place of each value, so that one last name can be in two people's rows, as a tax form needs. A row picked in the list stands for every place of it. Queueing Auto runs on several documents is work of its own |
+| After the owner tried slice 7 (27 December 2026) | Only the values takes the places picked, not every place of each value, so that one last name can be in two people's rows, as a tax form needs. A merged row reads as one line and spreads as one item, its whole text, never one of its values. A pill at the foot of the pages in place of the card. Queueing Auto runs on several documents is work of its own |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
 once Accept is gone, a user must be able to untick what an approval would add.

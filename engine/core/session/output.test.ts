@@ -16,7 +16,7 @@ const approval = (project: Project, approved: ProjectDocument): SessionChange =>
   document: approved.id,
   from: project,
   planned: approved,
-  hidden: project,
+  hidden: project.hidden,
   version: { number: 1, folder: "v1", approved: "2026-12-25T00:00:00.000Z", files: [] },
 });
 
@@ -29,7 +29,7 @@ function after(project: Project, changes: readonly SessionChange[]) {
 describe("the output", () => {
   const shown = document("shown.pdf");
   const other = document("other.pdf");
-  const project: Project = { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, documents: [shown, other], hidden: [], merged: [] };
+  const project: Project = { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, documents: [shown, other], hidden: [] };
   const [index, width, height] = [0, 612, 792];
   if (!isPageIndex(index) || !isPoints(width) || !isPoints(height)) throw new Error("A bad page");
   const handle: DocumentHandle = { document: shown.id, pages: [{ index, width, height }] };

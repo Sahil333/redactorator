@@ -104,7 +104,7 @@ describe("parseProject", () => {
   test("reads a file of any version without a profile or rejected values as having no profile and nothing rejected", () => {
     const document = { id: "d1", file: "a.pdf", sha256: "00", pages: 1, marks: [], review: "not-started", download: "none", shown: [] };
     const stored = (version: number) =>
-      JSON.stringify({ format: "redactorator-project", version, id: "p1", name: "Letters", created: "2026-11-21T00:00:00.000Z", archived: false, hidden: [], merged: [], documents: [document] });
+      JSON.stringify({ format: "redactorator-project", version, id: "p1", name: "Letters", created: "2026-11-21T00:00:00.000Z", archived: false, hidden: [], documents: [document] });
     for (const version of [1, 2, 3]) {
       const project = taken(stored(version));
       expect(project).not.toHaveProperty("profile");
@@ -184,7 +184,6 @@ describe("format 4", () => {
       },
     ],
     hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [id, gone] }],
-    merged: [{ values: [{ key: "shams", text: "Shams" }, { key: "hasan rizvi", text: "Hasan Rizvi" }], type: "person", hiddenBy: [gone] }],
     profile: { countries: ["us"], industries: [] },
     model: { auto: "patterns", kinds: { person: false, email: true } },
     held: [{ sha256: "11", id: gone, lastVersion: 3 }],
@@ -209,7 +208,6 @@ describe("format 4", () => {
       ['"skipped":true', '"skipped":false'],
       ['"asks":true', '"asks":false'],
       ['"role":"left"', '"role":"gone"'],
-      ['"values":[{"key":"shams","text":"Shams"},', '"values":['],
       ['"parts":[{"key":"shams","text":"Shams"},', '"parts":['],
       ['"stage":"model"', '"stage":"ocr"'],
       ['"kind":"pseudonymised"', '"kind":"report"'],
@@ -226,7 +224,7 @@ describe("format 4", () => {
 });
 
 describe("what Auto looks for", () => {
-  const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, documents: [], hidden: [], merged: [] };
+  const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, documents: [], hidden: [] };
   const choice = { profile: { countries: ["uk"], industries: [] }, model: { auto: "patterns-and-model", kinds: { person: true, email: false } } } satisfies Pick<Project, "profile" | "model">;
   const user = { auto: "patterns", kinds: { company: false } } as const;
 
@@ -303,7 +301,7 @@ describe("text pieces", () => {
       name: "Letters",
       created: "2026-11-21T00:00:00.000Z",
       archived: false,
-      hidden: [], merged: [],
+      hidden: [],
       documents: [
         { id: "d1", file: "a.pdf", sha256: "00", pages: 1, review: "in-review", download: "none", shown: [], marks: [{ id: 1, type: "person", linkId: "", isNew: false, target: { kind: "text", text: "Jane", pieces: [piece] } }] },
       ],

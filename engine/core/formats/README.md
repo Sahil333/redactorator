@@ -33,7 +33,7 @@ write project folders.
     10's shapes is read and written: a
     document's `visible`, `draft`, `versions` and `lastVersion`, a mark's
     `source`, `reach`, `merged`, `merge`, `edged` and `asks`, a removed file's `lastVersion`, and the
-    project's `merged` and `takenFrom`. The released build drops `merge`, `merged` of the project, `edged` and
+    project's `takenFrom`. The released build drops `merge`, `edged` and
     `asks`; what they shape is in marks it reads (`tests/e2e/earlier-release.spec.ts`). A field it does not know is dropped; one it knows and
     can't read makes the file `"damaged"`. It holds no review or download state,
     and a hidden value's list is `documents`, with no `from`.

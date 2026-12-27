@@ -79,12 +79,10 @@ export type SessionChange =
   | { readonly type: "markRemoved"; readonly document: DocumentId; readonly row: string }
   /**
    * The user answered the proposals `answered` (docs/designs/phased-workbench.md, section 9): "hide"
-   * adds `marks`, one at every place of each value, those left visible before included, and makes the
-   * values another document merged one row here too; "keep" adds `marks` as visible places, of the values that have a row here, and keeps every other
-   * value visible by its key, with no row. `settled`: the document's places once what its reviews have of the
-   * values to merge settled, which the answer starts from, as a merge is of marks.
+   * adds `marks`, one at every place of each value, those left visible before included; "keep" adds `marks` as visible places, of the values that have a row here, and keeps every other
+   * value visible by its key, with no row.
    */
-  | { readonly type: "proposalsAnswered"; readonly document: DocumentId; readonly answered: readonly Proposal[]; readonly answer: ProposalAnswer; readonly marks: readonly Mark[]; readonly settled?: Pick<ProjectDocument, "marks" | "visible"> }
+  | { readonly type: "proposalsAnswered"; readonly document: DocumentId; readonly answered: readonly Proposal[]; readonly answer: ProposalAnswer; readonly marks: readonly Mark[] }
   /** Where the project's hidden values stand in `documents` is being found. */
   | { readonly type: "proposalsSearching"; readonly documents: readonly DocumentId[] }
   /** Where they stand in each document `found` names. */
@@ -113,7 +111,7 @@ export type SessionChange =
    * `version` and no draft, and the plan's hidden values, applied to the record as it is
    * (`withVersion`). Its findings reviews end.
    */
-  | { readonly type: "approved"; readonly document: DocumentId; readonly from: Project; readonly planned: ProjectDocument; readonly hidden: Pick<Project, "hidden" | "merged">; readonly version: Version }
+  | { readonly type: "approved"; readonly document: DocumentId; readonly from: Project; readonly planned: ProjectDocument; readonly hidden: Project["hidden"]; readonly version: Version }
   /** Nothing was approved: the readings could not be had or searched, or the record changed since the plan. */
   | { readonly type: "approvalFailed" }
   | { readonly type: "approvalCancelled" }

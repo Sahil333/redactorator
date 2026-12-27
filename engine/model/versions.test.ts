@@ -89,8 +89,8 @@ describe("what an approval changes", () => {
 describe("an approval landing", () => {
   const planned = withDraft(documentOf([textMark(1, "Jane")]));
   const other = documentOf([]);
-  const from: Project = { id: "p", name: "Letters", created: "2026-12-25T00:00:00.000Z", archived: false, documents: [planned, other], hidden: [], merged: [] };
-  const hidden = { hidden: [{ key: "jane", text: "Jane", type: "person", hiddenBy: [planned.id] }], merged: [] };
+  const from: Project = { id: "p", name: "Letters", created: "2026-12-25T00:00:00.000Z", archived: false, documents: [planned, other], hidden: [] };
+  const hidden = [{ key: "jane", text: "Jane", type: "person", hiddenBy: [planned.id] }];
 
   test("gives the document its version and no draft, takes the plan's hidden values, and keeps what another document recorded meanwhile", () => {
     const changed = { ...other, rejected: ["123"] };
@@ -98,13 +98,13 @@ describe("an approval landing", () => {
     const landed = withVersion(current, from, planned, hidden, version(1));
     expect(landed?.documents[0]).toEqual({ ...documentOf(planned.marks), id: planned.id, versions: [version(1)] });
     expect(landed?.documents[1]).toBe(changed);
-    expect(landed?.hidden).toBe(hidden.hidden);
+    expect(landed?.hidden).toBe(hidden);
     expect(landed !== undefined && namesVersion(landed, planned.id, "v1")).toBe(true);
     expect(namesVersion(from, planned.id, "v1")).toBe(false);
   });
 
   test("lands nothing when the document or the hidden values changed since the plan", () => {
     expect(withVersion({ ...from, documents: [{ ...planned, marks: [] }, other] }, from, planned, hidden, version(1))).toBeUndefined();
-    expect(withVersion({ ...from, hidden: [...hidden.hidden] }, from, planned, hidden, version(1))).toBeUndefined();
+    expect(withVersion({ ...from, hidden: [...hidden] }, from, planned, hidden, version(1))).toBeUndefined();
   });
 });

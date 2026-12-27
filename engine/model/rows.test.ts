@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Finding, FindingPlace } from "./findings";
 import { isPageIndex, pointBox } from "./geometry";
-import { mergedKey, type Mark } from "./marks";
+import type { Mark } from "./marks";
 import { coveredPlaces, hidingRows, listedFindings } from "./rows";
 
 const page = 0;
@@ -49,7 +49,7 @@ test("the rows that hide something are one for each value listed, and one for th
   const marks = [longer, ...shorter, mark(4, "Rao", 30)];
   expect([...hidingRows(marks).keys()]).toEqual(["shaji p", "shaji", "rao"]);
   const merge = { parts: ["shaji", "rao"].map((key) => ({ key, text: key })), type: "person" };
-  expect([...hidingRows(marks.map((each) => (each === longer ? each : { ...each, merge }))).keys()]).toEqual(["shaji p", mergedKey(["shaji", "rao"])]);
+  expect([...hidingRows(marks.map((each) => (each === longer ? each : { ...each, merge }))).keys()]).toEqual(["shaji p", "shaji rao"]);
   expect([...hidingRows([longer, shorter[0] ?? longer]).keys()]).toEqual(["shaji p"]);
 });
 

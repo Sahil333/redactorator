@@ -85,13 +85,13 @@ export interface VersionFacts {
  * it recorded. Undefined when the document or the hidden values changed since the plan was made
  * from `from`.
  */
-export function withVersion(current: Project, from: Project, planned: ProjectDocument, { hidden, merged }: Pick<Project, "hidden" | "merged">, version: Version): Project | undefined {
+export function withVersion(current: Project, from: Project, planned: ProjectDocument, hidden: Project["hidden"], version: Version): Project | undefined {
   const was = everyDocument(from).find(({ id }) => id === planned.id);
   const now = everyDocument(current).find(({ id }) => id === planned.id);
   if (was === undefined || now !== was || current.hidden !== from.hidden) return undefined;
   const { draft: _draft, lastVersion: _handed, ...approved } = planned;
   const documents = everyDocument(current).map((document) => (document.id === planned.id ? { ...approved, versions: [...planned.versions, version] } : document));
-  return { ...current, documents, hidden, merged };
+  return { ...current, documents, hidden };
 }
 
 /** Whether the record `project` names `folder` as a version of `document`: an approval whose write failed may have landed. */

@@ -39,7 +39,7 @@ import {
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { fakeDetection } from "./fakes";
-import { clickPlace, mergeWith, rowOf, runOn, statement, statementHits, way } from "./shapes";
+import { clickPlace, merge, rowOf, runOn, statement, statementHits } from "./shapes";
 
 const earlierNotice = "This project was changed in an earlier version. Those changes aren't shown here.";
 
@@ -167,12 +167,12 @@ test("merges and moved edges are fields of their own, which the released build d
   await runOn(page, [statement], statementHits);
   await approve(page, /9 values hidden/);
   await newVersion(page);
-  await mergeWith(page, rowOf(page, "Shams"));
-  await rowOf(page, "Hasan Rizvi").getByRole("link").click();
-  await way(page, "Every place of each").click();
+  await clickPlace(page, statement, "Shams", 1, true);
+  await clickPlace(page, statement, "Hasan Rizvi", 1);
+  await merge(page, "Only the values");
   await clickPlace(page, statement, "Leela", 0, true);
   await clickPlace(page, statement, "Fernandes");
-  await way(page, "Merge into one").click();
+  await merge(page);
   await rowOf(page, "MEERA K").getByRole("link").click();
   await page.getByRole("slider", { name: /^End of the mark, place 1/ }).focus();
   for (const _ of ".S.") await page.keyboard.press("ArrowRight");
@@ -182,13 +182,12 @@ test("merges and moved edges are fields of their own, which the released build d
   await saved(page);
 
   const record = Object(await storedJson(page, await recordPath(page)));
-  const { merged, model: _model, ...project } = record;
-  expect(merged).toHaveLength(1);
+  const { model: _model, ...project } = record;
   expect(Object.keys(project).filter((name) => !releasedProjectFields.has(name))).toEqual([]);
   const [document] = project.documents;
   expect(Object.keys(document).filter((name) => !releasedDocumentFields.has(name))).toEqual([]);
   const marksThen = document.marks.map(({ edged: _edged, merge: _merge, ...mark }: Record<string, unknown>) => mark);
-  expect(document.marks.filter(({ merge }: Record<string, unknown>) => merge !== undefined)).toHaveLength(7);
+  expect(document.marks.filter(({ merge }: Record<string, unknown>) => merge !== undefined)).toHaveLength(2);
   expect([...new Set(marksThen.flatMap(Object.keys))].filter((name) => !releasedMarkFields.has(String(name)))).toEqual([]);
   // The parts of a merge are marks of their own.
   expect(marksThen.filter(({ target }: { target: { text: string } }) => ["Shams", "Hasan Rizvi"].includes(target.text))).toHaveLength(7);

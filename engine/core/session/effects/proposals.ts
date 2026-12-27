@@ -5,14 +5,14 @@
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import type { Reading } from "../../../model/document";
-import { hideMarks, keepPlaces, standingOf, withoutHidden, type Standing } from "../../../model/proposals";
-import { markKey } from "../../../model/marks";
+import { hideMarks, keepPlaces, standingOf, type Standing } from "../../../model/proposals";
+import { markKey, rowKey } from "../../../model/marks";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project } from "../../../model/project";
 import { hiddenTextKeys, type TextPlace } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
-import { settledDocument, settledRows } from "../settled";
+import { settledDocument } from "../settled";
 import { proposalsIn } from "../slices/proposals";
 import { documentReadings, findPlaces, type ReadingSource } from "./readings";
 
@@ -25,7 +25,7 @@ interface ProposalsHost {
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
   /** The values `keys` were kept visible in the document, by the answer that just changed it, and got no row. */
-  onListed(document: DocumentId, keys: readonly string[]): void;
+  onKept(document: DocumentId, keys: readonly string[]): void;
 }
 
 const unknownProposal: Result<never> = { ok: false, error: { code: "unknown-proposal" } };
@@ -39,7 +39,7 @@ const valuesOf = (...projects: readonly Project[]): HiddenValue[] => [...new Map
  * The search and the answers. Each document's search is numbered: one that lands after a later
  * search of the same document started is dropped, so the latest always wins.
  */
-export function searcherOf({ source, view, allowed, dispatch, change, onListed }: ProposalsHost) {
+export function searcherOf({ source, view, allowed, dispatch, change, onKept }: ProposalsHost) {
   const latest = new Map<DocumentId, number>();
   let searches = 0;
 
@@ -135,23 +135,16 @@ export function searcherOf({ source, view, allowed, dispatch, change, onListed }
         const open = settled && proposalsIn(project, settled, proposals);
         const values = new Map(open?.values.map((proposal) => [proposal.key, proposal]));
         const unique = [...new Set(keys)];
-        const asked = unique.flatMap((key) => values.get(key) ?? []);
-        if (found === undefined || settled === undefined || unique.length === 0 || asked.length < unique.length) return unknownProposal;
-        // Keep visible says nothing of a merged value that is hidden here already: it is not asked about, and stays hidden.
-        const hidden = new Set(settled.marks.map(markKey));
-        const answered = answer === "hide" ? asked : asked.map((proposal) => withoutHidden(proposal, hidden));
+        const answered = unique.flatMap((key) => values.get(key) ?? []);
+        if (found === undefined || settled === undefined || unique.length === 0 || answered.length < unique.length) return unknownProposal;
         const standing = proposals.get(document)?.standing ?? new Map();
         // Kept visible, only a value with a row here, or with a ticked finding, gets places: any other gets no row.
-        const rows = new Set([...settled.marks, ...found.visible].map(markKey));
-        const listed = answered.map((proposal) => ({ ...proposal, places: proposal.places.filter((target) => rows.has(markKey({ target }))) }));
-        // A merge is of marks, so what the reviews have of values that become one row settles first.
-        const joining = new Set(answer === "hide" ? answered.flatMap(({ values: merged }) => (merged.length > 1 ? merged.map(({ key }) => key) : [])) : []);
-        const base = settledRows(at.value.parts, found, joining);
+        const rows = new Set([...settled.marks, ...found.visible].flatMap((mark) => [markKey(mark), rowKey(mark)]));
+        const listed = answered.filter(({ key }) => rows.has(key));
         // Both answers' places come from the gate (docs/designs/phased-workbench.md, section 1).
-        const made = answer === "hide" ? hideMarks(base ?? found, standing, answered) : keepPlaces(found, listed);
-        change({ type: "proposalsAnswered", document, answered, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })), ...(base && { settled: { marks: base.marks, visible: base.visible } }) });
-        const kept = answer === "keep" ? answered.flatMap(({ values: asked }) => asked.flatMap(({ key }) => (rows.has(key) ? [] : [key]))) : [...joining];
-        onListed(document, kept);
+        const made = answer === "hide" ? hideMarks(found, standing, answered) : keepPlaces(found, listed);
+        change({ type: "proposalsAnswered", document, answered, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })) });
+        if (answer === "keep") onKept(document, unique.filter((key) => !rows.has(key)));
         return { ok: true, value: undefined };
       },
       async search(document) {

@@ -107,8 +107,8 @@ function edgePlaces(page: PageIndex, { edges, moveEdges, focused }: SelectedEdge
           span: piece,
           edges: own,
           ...(focus !== undefined && own.includes(focus) && { takesFocus: { edge: focus, done: focused } }),
-          // A value over a page's end is named by both its parts, and a merged one by each value: those wait until the edge is let go.
-          ...(pieces.length === 1 && row.names.length === 1 && { liveRow: row.key }),
+          // A value over a page's end is named by both its parts, and one of a merged row by the whole text: those wait until the edge is let go.
+          ...(pieces.length === 1 && !("mark" in place.of && place.of.mark.merge !== undefined) && { liveRow: row.key }),
           onEdges: ({ start, end }, nudged, keeps) => moveEdges(place, piece === first ? start : first.start, piece === last ? end : last.end, nudged, keeps),
         },
       ];

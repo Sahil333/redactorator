@@ -71,7 +71,7 @@ const PDF_SHA256 = "315d429b7714cedb6ad04ac31240145257692630457f3c88253c5beceac7
 /** A project of one one-page document, "a.pdf", with `marks`; and that document. */
 function projectWith(marks: ProjectDocument["marks"]): { readonly project: Project; readonly document: ProjectDocument } {
   const document: ProjectDocument = { id: newDocumentId(), file: "a.pdf", sha256: "00", pages: 1, marks, shown: [], removedSeen: [], rejected: [], visible: [], versions: [] };
-  return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], merged: [], documents: [document] }, document };
+  return { project: { id: "p", name: "Letters", created: "2026-11-24T00:00:00.000Z", archived: false, hidden: [], documents: [document] }, document };
 }
 
 /** `text` as a stand-in, failing the test when it is not one. */
@@ -599,19 +599,19 @@ describe("Auto mode", () => {
     expect(review.rows()).toEqual([["shams hasan rizvi", [0, 19], []]]);
   });
 
-  test("only the values takes the places picked, whichever they are, or every place of a row picked whole, and hides nothing else", async () => {
+  test("only the values takes the places picked, whichever they are, and hides nothing else where their whole text stands nowhere", async () => {
     const line = "Shams met Rizvi as Shams and Rizvi";
     const [shams, rizvi] = [[0, 19], [10, 29]];
-    for (const isWhole of [false, true]) for (const first of shams) for (const second of rizvi) {
+    for (const first of shams) for (const second of rizvi) {
       const { session, id, parts, hidden } = await reviewOf(line, ["Shams", 0], ["Rizvi", 10]);
-      const at = (key: string, start: number) => ({ key, place: { page: page.index, start, end: start + 5 }, ...(isWhole && { isWhole }) });
+      const at = (key: string, start: number) => ({ key, place: { page: page.index, start, end: start + 5 } });
       const before = hidden();
       expect(await session.review.merge(id, [at("rizvi", second), at("shams", first)], "values")).toMatchObject({ ok: true });
       expect(hidden()).toEqual(before);
       const merged = parts().record.present.project.documents.flatMap(({ marks }) => marks.filter(({ merge }) => merge !== undefined));
-      expect(merged).toHaveLength(isWhole ? 4 : 2);
+      expect(merged).toHaveLength(2);
       // In the order they stand on the page.
-      expect(new Set(merged.map(rowKey))).toEqual(new Set([first < second ? "&shams&rizvi" : "&rizvi&shams"]));
+      expect(new Set(merged.map(rowKey))).toEqual(new Set([first < second ? "shams rizvi" : "rizvi shams"]));
     }
   });
 
@@ -619,15 +619,43 @@ describe("Auto mode", () => {
     const { session, id, hidden, rows } = await reviewOf("Shams met Rizvi as Shams and Rizvi", ["Shams", 0], ["Rizvi", 10]);
     const at = (key: string, start: number) => ({ key, place: { page: page.index, start, end: start + 5 } });
     await session.review.merge(id, [at("shams", 0), at("rizvi", 10)], "values");
-    expect(session.review.remove(id, "&shams&rizvi").ok).toBe(true);
+    expect(session.review.remove(id, "shams rizvi").ok).toBe(true);
     expect([hidden().map(([start]) => start), rows()]).toEqual([[19, 29], [["shams", [19], [0]], ["rizvi", [29], [10]]]]);
+  });
+
+  test("an edge moved in a merged row, so that it reads as a row Auto found, leaves that row's untick and type as they are", async () => {
+    const line = "Ludmila x Volkov-Berg y Ludmila Volkov z";
+    const review = await reviewOf(line, ["Ludmila", 0], ["Volkov-Berg", 10], ["Ludmila Volkov", 24]);
+    const { session, id, hidden, findings } = review;
+    session.review.retype(id, "ludmila volkov", "company");
+    session.review.setTicked(id, ["ludmila volkov"], false);
+    const at = (key: string) => ({ key, place: findings().filter((each) => each.key === key).flatMap(everyPlace)[0]?.place ?? hit("", 0) });
+    await session.review.merge(id, [at("ludmila"), at("volkov-berg")], "values");
+    await moveEdges(review, "volkov-berg", 10, [10, 16]);
+    // The last is "Ludmila" alone, ticked as a value of its own.
+    expect(hidden()).toEqual([[0, "company"], [10, "company"], [24, "us-ssn"]]);
+    const visible = review.parts().record.present.project.documents.flatMap((document) => document.visible);
+    expect(visible.map((mark) => [itemKey(mark), mark.type])).toEqual([["ludmila volkov", "company"]]);
+  });
+
+  test("a merged row removed while its value has a row that reaches only here leaves its place in it, unticked", async () => {
+    const { session, id, mark, parts, hidden } = await reviewOf("Shams met Rizvi as Shams");
+    mark(0, 5, "person", "here");
+    mark(19, 24, "person", "here");
+    mark(10, 15, "person", "every");
+    const all = () => parts().record.present.project.documents.flatMap(({ marks, visible }) => [...marks, ...visible]);
+    const at = (text: string) => ({ mark: all().find((each) => itemKey(each) === text)?.id ?? 0 });
+    await session.review.merge(id, [at("shams"), at("rizvi")], "values");
+    session.review.remove(id, "shams rizvi");
+    expect(hidden().map(([start]) => start)).toEqual([19]);
+    expect(all().map((each) => [itemKey(each), each.reach])).toEqual([["shams", "here"], ["shams", "here"]]);
   });
 
   test("a merged row removed takes what Auto found of its values with it, until Undo", async () => {
     const { session, id, hidden, listed } = await reviewOf("Shams met Rizvi", ["Shams", 0], ["Rizvi", 10]);
     const at = (key: string, start: number) => ({ key, place: { page: page.index, start, end: start + 5 } });
     await session.review.merge(id, [at("shams", 0), at("rizvi", 10)], "values");
-    expect(session.review.remove(id, "&shams&rizvi").ok).toBe(true);
+    expect(session.review.remove(id, "shams rizvi").ok).toBe(true);
     expect([hidden(), listed()]).toEqual([[], []]);
     session.history.undo(id);
     expect(hidden().map(([start]) => start)).toEqual([0, 10]);
@@ -959,6 +987,18 @@ describe("Auto mode", () => {
     land({ type: "proposalsSearched", found: new Map([[document.id, new Map([["jane", [standing(2, "Jane", 20)]], ["roe", [standing(3, "Roe", 30)]]])]]) });
     expect(session.proposals.answer(document.id, ["jane", "roe"], "keep")).toEqual({ ok: true, value: undefined });
     expect(parts().record.present.project.documents[0]).toMatchObject({ marks: [{ id: 1 }], visible: [{ id: 2, reach: "here", target: { text: "Jane" } }], shown: ["roe"] });
+  });
+
+  test("Keep visible holds for a value that is the whole text of a merged row here", () => {
+    const merge = { parts: [{ key: "jane", text: "Jane" }, { key: "roe", text: "Roe" }], type: "person" };
+    const { project, document } = projectWith([{ ...textMark(1, "Jane", 0), merge }, { ...textMark(2, "Roe", 40), merge }]);
+    const { session, land, parts } = sessionOver({ ...project, hidden: [{ key: "jane roe", text: "Jane Roe", type: "person", hiddenBy: [newDocumentId()] }] });
+    const standing = (start: number) => ({ target: textMark(3, "Jane Roe", start).target, letters: [{ at: start, box }] });
+    // The first is where the merge has "Jane", so the text is no place there.
+    land({ type: "proposalsSearched", found: new Map([[document.id, new Map([["jane roe", [standing(0), standing(20)]]])]]) });
+    expect(session.proposals.answer(document.id, ["jane roe"], "keep")).toEqual({ ok: true, value: undefined });
+    expect(parts().record.present.project.documents[0]?.visible.map(({ target }) => target.kind === "text" && target.pieces[0].start)).toEqual([20]);
+    expect(session.proposals.answer(document.id, ["jane roe"], "keep")).toMatchObject({ ok: false });
   });
 
   test("two presses of Auto start one run", async () => {

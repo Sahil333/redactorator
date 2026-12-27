@@ -3,11 +3,11 @@
 // out at once on the document's page texts and is one step of undo. What Auto found settles first,
 // for the row reshaped alone.
 import type { Result } from "../../../api/errors";
-import type { MergePick, RowPlaceRef, Session } from "../../../api/facade";
+import type { RowPlaceRef, Session } from "../../../api/facade";
 import type { ShapeStep } from "../../../api/state";
 import { everyPlace } from "../../../model/findings";
-import { itemKey, markName, rowKey, type Mark } from "../../../model/marks";
-import { inOrder, keptText, mergeWays, namesText, partsOf, stretchOf, stretchText, withPlacesMerged, withSplit, withStretch, type Picked } from "../../../model/merges";
+import { itemKey, markName, mergedKey, mergedText, rowKey, type Mark, type MergePart } from "../../../model/marks";
+import { inOrder, keptText, mergeWays, partsOf, stretchOf, stretchText, withPlacesMerged, withSplit, withStretch, withWholes, type Picked } from "../../../model/merges";
 import { textsByPage } from "../../../model/pageText";
 import { reachesHere, rowSource, sectionOf, type Places } from "../../../model/places";
 import { everyDocument, type DocumentId, type ProjectDocument } from "../../../model/project";
@@ -40,6 +40,7 @@ interface At {
 
 /** A place a command names, as it stands: its value's key, its ranges, and what its row is. */
 interface Named extends Picked {
+  readonly ref: RowPlaceRef;
   readonly key: string;
   readonly text: string;
   readonly as: Pick<Mark, "type" | "source"> & { readonly isHere: boolean };
@@ -59,7 +60,7 @@ function namedIn({ view, record, on }: At, ref: RowPlaceRef): Named | undefined 
     if (mark?.target.kind !== "text" || on.lost.has(mark.id)) return undefined;
     const row = rowKey(mark);
     const source = sectionOf(rowSource(record, row));
-    return { row, key: itemKey(mark), pieces: mark.target.pieces, text: keptText(markName(mark)), as: { type: mark.type, source, isHere: reachesHere(record, row) } };
+    return { ref, row, key: itemKey(mark), pieces: mark.target.pieces, text: keptText(markName(mark)), as: { type: mark.type, source, isHere: reachesHere(record, row) } };
   }
   const { key, place } = ref;
   const reviews = Object.values(view.parts.findings.present.get(record.id) ?? {});
@@ -70,26 +71,36 @@ function namedIn({ view, record, on }: At, ref: RowPlaceRef): Named | undefined 
   const { page, start, end } = at.span;
   const own = [...record.marks, ...record.visible].find((mark) => rowKey(mark) === key);
   const as = own === undefined ? { type: row.type, source: row.source, isHere: row.reach === "here" } : { type: own.type, source: sectionOf(rowSource(record, key)), isHere: reachesHere(record, key) && row.reach === "here" };
-  return { row: key, key, pieces: [{ page, start, end }], text: keptText(stretchText(on.chars.get(page) ?? [], start, end)), as };
+  return { ref, row: key, key, pieces: [{ page, start, end }], text: keptText(stretchText(on.chars.get(page) ?? [], start, end)), as };
 }
 
-/** A place picked to merge, as `namedIn` tells of it, and what the command said of it. */
-interface PickedPlace extends Named {
-  readonly pick: MergePick;
+/** The mark or the place left visible that a named place is, once its row settled. */
+const markOf = (rows: Places, { ref, key, pieces }: Named): Mark | undefined =>
+  "mark" in ref ? [...rows.marks, ...rows.visible].find(({ id }) => id === ref.mark) : placeAt(rows, key, pieces[0]);
+
+/** The place `named` with its edges moved, its row settled first, and what Auto found of the whole text a merged row reads as then too, which is one row with it. */
+function movedIn(at: At, named: Named, start: number, end: number): { readonly mark: Mark; readonly moved: Places } | undefined {
+  const movedWith = (keys: readonly string[]) => {
+    const settled = withRowsSettled(at, keys);
+    const mark = settled && markOf(settled, named);
+    const moved = mark && withMovedEdges(settled, mark.id, start, end, at.on);
+    return moved && { mark, moved };
+  };
+  const own = movedWith([named.key]);
+  const now = own && [...own.moved.marks, ...own.moved.visible].find(({ id }) => id === own.mark.id);
+  return now?.merge !== undefined && at.on.found.has(rowKey(now)) ? movedWith([named.key, rowKey(now)]) : own;
 }
 
-function pickedIn(at: At, pick: MergePick): PickedPlace | undefined {
-  const named = namedIn(at, pick);
-  return named && { ...named, pick, hasMore: pick.isWhole === true };
+/** `at`'s document with the places `picked` settled, and what Auto found of their whole text too, which is one row with them; and their marks. */
+function mergingOf(at: At, picked: readonly Named[]): { readonly settled: ProjectDocument; readonly marks: readonly Mark[]; readonly parts: readonly MergePart[] } | undefined {
+  const settledWith = (more: readonly string[]) => {
+    const settled = withRowsSettled(at, [...picked.map(({ key }) => key), ...more]);
+    const marks = picked.flatMap((each) => (settled && markOf(settled, each)) ?? []);
+    return settled === undefined || marks.length < picked.length ? undefined : { settled, marks, parts: partsOf(settled, marks.map(({ id }) => id)) };
+  };
+  const own = settledWith([]);
+  return own && settledWith([mergedKey(own.parts)]);
 }
-
-/** The mark or the place left visible that a picked place is, once its row settled. */
-const markOf = (rows: Places, { pick, key, pieces }: PickedPlace): Mark | undefined =>
-  "mark" in pick ? [...rows.marks, ...rows.visible].find(({ id }) => id === pick.mark) : placeAt(rows, key, pieces[0]);
-
-/** The places a pick takes: the one it is, or every place of its row. */
-const placesOf = ({ marks, visible }: Places, { pick }: PickedPlace, mark: Mark | undefined): Mark["id"][] =>
-  mark === undefined ? [] : pick.isWhole === true ? [...marks, ...visible].flatMap((each) => (rowKey(each) === rowKey(mark) ? [each.id] : [])) : [mark.id];
 
 /** `review.setEdges`, `review.merge` and `review.split`. */
 export function shapeOf({ allowed, change, findings, spreading }: ShapeHost): Pick<Session["review"], "setEdges" | "merge" | "split"> {
@@ -122,10 +133,9 @@ export function shapeOf({ allowed, change, findings, spreading }: ShapeHost): Pi
     setEdges: (document, ref, start, end, nudged) =>
       onDocument<{ readonly markId: Mark["id"] }>(document, (at) => {
         const named = namedIn(at, ref);
-        const settled = named && withRowsSettled(at, [named.key]);
-        const mark = settled && ("mark" in ref ? [...settled.marks, ...settled.visible].find(({ id }) => id === ref.mark) : placeAt(settled, named.key, named.pieces[0]));
-        const moved = mark && withMovedEdges(settled, mark.id, start, end, at.on);
-        if (named === undefined || settled === undefined || mark === undefined || moved === undefined) return unknownMark;
+        const now = named && movedIn(at, named, start, end);
+        if (named === undefined || now === undefined) return unknownMark;
+        const { mark, moved } = now;
         const edge = start === named.pieces[0].start ? "end" : "start";
         const join = nudged ? JSON.stringify(["edge", mark.id, edge]) : undefined;
         shaped(at.record, moved, { kind: "edit", change: "edges", mark: mark.id, text: named.text, key: named.key }, join);
@@ -133,21 +143,22 @@ export function shapeOf({ allowed, change, findings, spreading }: ShapeHost): Pi
         findings.removeRow(document, named.key, [named.key], { isHalf: true, ...(join !== undefined && { join }) });
         return { ok: true, value: { markId: mark.id } };
       }),
-    merge: (document, picks, how) =>
+    merge: (document, places, how) =>
       onDocument<{ readonly markId: Mark["id"] }>(document, (at) => {
-        const picked = inOrder(picks.flatMap((pick) => pickedIn(at, pick) ?? []));
+        const picked = inOrder(places.flatMap((ref) => namedIn(at, ref) ?? []));
         const [first] = picked;
         const ways = mergeWays(picked, (page) => at.on.chars.get(page));
-        if (first === undefined || picked.length !== picks.length || typeof ways === "string" || !ways.includes(how)) return unknownMark;
+        if (first === undefined || picked.length !== places.length || typeof ways === "string" || !ways.includes(how)) return unknownMark;
         const reach = picked.some(({ as }) => as.isHere) ? "here" : "every";
         if (how === "values") {
-          const settled = withRowsSettled(at, picked.map(({ key }) => key));
-          const marks = settled && picked.flatMap((pick) => markOf(settled, pick) ?? []);
-          const [mark] = marks ?? [];
-          if (settled === undefined || marks === undefined || mark === undefined || marks.length < picked.length) return unknownMark;
-          const parts = partsOf(settled, marks.map(({ id }) => id));
-          const rows = withPlacesMerged(settled, picked.flatMap((pick, index) => placesOf(settled, pick, marks[index])), parts, { type: first.as.type, reach });
-          shaped(at.record, rows, { kind: "edit", change: "merged", mark: mark.id, text: namesText([...new Set(picked.map(({ text }) => text))]), key: first.row });
+          const merging = mergingOf(at, picked);
+          const [mark] = merging?.marks ?? [];
+          if (merging === undefined || mark === undefined) return unknownMark;
+          const { settled, marks, parts } = merging;
+          const row = mergedKey(parts);
+          const as = rowJoined(settled, row, new Map()) ?? { type: first.as.type, source: first.as.source, reach };
+          const merged = withPlacesMerged(settled, marks.map(({ id }) => id), parts, as);
+          shaped(at.record, withWholes(merged, row, as, at.on.pages, at.on.others), { kind: "edit", change: "merged", mark: mark.id, text: mergedText(parts), key: first.row });
           return { ok: true, value: { markId: mark.id } };
         }
         const stretch = stretchOf(picked);
@@ -163,8 +174,7 @@ export function shapeOf({ allowed, change, findings, spreading }: ShapeHost): Pi
         const places = [...record.marks, ...record.visible].filter((mark) => rowKey(mark) === row);
         const [first] = places;
         if (rows === undefined || first === undefined) return unknownRow;
-        const names = first.merge?.parts.map(({ text }) => text) ?? [keptText(markName(first))];
-        shaped(record, withRowsWhole(rows, new Set(places.flatMap((mark) => (mark.merge === undefined ? [] : [itemKey(mark)]))), on), { kind: "edit", change: "split", mark: first.id, text: namesText(names), key: row });
+        shaped(record, withRowsWhole(rows, new Set([row, ...places.flatMap((mark) => (mark.merge === undefined ? [] : [itemKey(mark)]))]), on), { kind: "edit", change: "split", mark: first.id, text: first.merge === undefined ? keptText(markName(first)) : mergedText(first.merge.parts), key: row });
         return { ok: true, value: undefined };
       }),
   };

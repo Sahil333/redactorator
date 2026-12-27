@@ -284,10 +284,10 @@ export interface Session {
     /**
      * Merges the picked places into one row, of the first one's type and
      * section: "between" hides the whole stretch from the first place to the last, and every other
-     * place where its text stands; "values" hides nothing more, and the row has the places picked,
-     * of a pick with `isWhole` every place of its row, and of a merged one too. Gives the mark at the first place. Refused as `setEdges` is, and where `mergeWays` does not allow it.
+     * place where its text stands; "values" makes the places picked one row, which hides every
+     * place where their whole text stands too; one in a merged row brings that row. Gives the mark at the first place. Refused as `setEdges` is, and where `mergeWays` does not allow it.
      */
-    merge(document: DocumentId, picks: readonly MergePick[], how: MergeHow): Promise<Result<{ readonly markId: number }>>;
+    merge(document: DocumentId, places: readonly RowPlaceRef[], how: MergeHow): Promise<Result<{ readonly markId: number }>>;
     /** Takes a merged row apart: its values are rows again, and the text between them is readable. Refused with `unknown-row`. */
     split(document: DocumentId, row: string): Promise<Result<void>>;
     /** Takes the document past its Auto phase with no run: its first draft starts. Refused with `has-draft`, and with `busy-detecting` while Auto runs on it. */
@@ -370,9 +370,6 @@ export interface RestoredPdf {
 
 /** A place of a row: a mark or a place left visible, by its id; or one Auto found, by its value's key and where it stands. */
 export type RowPlaceRef = { readonly mark: number } | { readonly key: string; readonly place: FindingPlace };
-
-/** A place picked to merge: alone, or with `isWhole` its whole row, which the place stands for in a stretch. */
-export type MergePick = RowPlaceRef & { readonly isWhole?: true };
 
 /** What a new mark covers: the text of the selection's pieces, from `selectionPieces`, or a drawn box. */
 export type TargetInput =

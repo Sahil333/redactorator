@@ -13,7 +13,7 @@
 > **And slice 6:** the bar and the picked rows are in the one list of values.
 > **And slice 7 (section 5 there), which replaces M1, M2, M5, M6 and M7:** any values merge, of any section, marked
 > by hand or found, on two pages too. "Merge with…" in a row's menu or Cmd-click picks the first, plain clicks the
-> others, and a card with a picture of each result merges, with the text between or only the values. Split in
+> others, and a pill at the foot of the pages merges, with the text between or only the values. Split in
 > the row's menu takes a merge apart. Merges are stored with the project, no longer with the findings.
 
 The owner's feedback of 2026-12-19, in their words: "Discover the merging

@@ -26,24 +26,18 @@ export async function runOn(page: Page, files: readonly [string, ...string[]], h
   await runAuto(page);
 }
 
-/** The row of the value `text`, or of merged values, `text` naming each. */
-export const rowOf = (page: Page, ...text: readonly [string, ...string[]]): Locator => {
-  const [only, ...more] = text;
-  const name = more.length === 0 ? only : text.join(" ");
-  return valuesPanel(page).locator("li[data-row]").filter({ has: page.getByRole("link", { name, exact: true }) });
-};
-export const linkOf = (page: Page, ...text: readonly [string, ...string[]]): Locator => rowOf(page, ...text).getByRole("link");
+/** The row named `name`: a value, or the whole text of merged ones. */
+export const rowOf = (page: Page, name: string): Locator => valuesPanel(page).locator("li[data-row]").filter({ has: page.getByRole("link", { name, exact: true }) });
+export const linkOf = (page: Page, name: string): Locator => rowOf(page, name).getByRole("link");
 
-/** Every row as its names and how many places it has: "Shams / Hasan Rizvi: 7 places". */
+/** Every row as its name and how many places it has: "Shams: 3 places". */
 export const rows = (page: Page): Promise<string[]> =>
   valuesPanel(page)
     .locator("li[data-row]")
     .evaluateAll((all) =>
       all.map((row) => {
-        const link = row.querySelector("a");
-        const names = [...(link?.querySelectorAll("span") ?? [])].map((name) => name.textContent ?? "");
         const places = /\d+ (?:of \d+ )?places?(?:, left visible)?/.exec(row.textContent ?? "")?.[0] ?? "";
-        return `${names.length === 0 ? (link?.textContent ?? "") : names.join(" / ")}: ${places}`;
+        return `${row.querySelector("a")?.textContent ?? ""}: ${places}`;
       }),
     );
 
@@ -83,8 +77,19 @@ export async function clickPlace(page: Page, file: string, text: string, nth = 0
 }
 
 export const mergeCard = (page: Page): Locator => page.getByRole("dialog", { name: "Merge", exact: true });
-/** A way to merge the card offers, by the words over its picture. */
-export const way = (page: Page, words: "With the text between" | "Only the values" | "Merge into one" | "Every place of each"): Locator => mergeCard(page).getByRole("button", { name: new RegExp(`^${words}: `) });
+/** A way to merge, among those "Merge…" opens, by the words over its picture. */
+export const way = (page: Page, words: "With the text between" | "Only the values"): Locator => mergeCard(page).getByRole("button", { name: new RegExp(`^${words}: `) });
+/** Opens the ways to merge. */
+export const openWays = (page: Page): Promise<void> => mergeCard(page).getByRole("button", { name: "Merge…", exact: true }).click();
+/** Merges the values picked: at once where there is one way to, else as `words` says. */
+export async function merge(page: Page, words?: "With the text between" | "Only the values"): Promise<void> {
+  if (words === undefined) await mergeCard(page).getByRole("button", { name: "Merge", exact: true }).click();
+  else {
+    await openWays(page);
+    await way(page, words).click();
+  }
+  await expect(mergeCard(page)).toHaveCount(0);
+}
 export const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
 export const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
 

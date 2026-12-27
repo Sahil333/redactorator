@@ -4,7 +4,6 @@ import type { Box, PageIndex } from "../engine/model/geometry";
 import { firstPage, type MarkTarget } from "../engine/model/marks";
 import { markTypeLabel } from "../engine/model/markTypes";
 import type { Proposal, ProposalAnswer } from "../engine/model/proposals";
-import { namesText } from "../engine/model/merges";
 import { plural } from "./marks";
 import { pageFrameId } from "./pageGeometry";
 import { PlaceArrows } from "./PlaceTicks";
@@ -82,18 +81,17 @@ const buttonStyle = "rounded border px-2 py-0.5 text-xs disabled:opacity-40";
 /** The type a value is shown with here: the one the document marks it with, when it does. */
 const typeOf = (proposal: Proposal) => proposal.typeHere ?? proposal.type;
 
-/** A value's row: its name, or each name of values another document merged, which goes to its first place, its type and places with the arrows through them, and Hide beside Keep visible. */
+/** A value's row: its name, which goes to its first place, its type and places with the arrows through them, and Hide beside Keep visible. */
 function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pages }: ProposalRowProps) {
   const [first] = proposal.places;
   const page = first === undefined ? undefined : firstPage(first);
-  const names = proposal.values.map(({ text }) => text);
-  const name = proposal.image === undefined ? namesText(names) : words.image;
+  const name = proposal.image === undefined ? proposal.text : words.image;
   const shownPlace = at === undefined ? undefined : proposal.places[at];
   const type = markTypeLabel(typeOf(proposal));
   return (
     <li aria-current={at === undefined ? undefined : "true"} className="group px-4 py-2 aria-[current=true]:bg-mark-wash">
-      <button type="button" onClick={() => onStep(0)} className="block min-h-6 max-w-full text-left leading-6 hover:underline">
-        {first?.kind === "box" && page !== undefined ? <ImagePart image={pageImages.get(page)} box={first.box} pageWidth={pages[page]?.width ?? 1} /> : names.map((each) => <span key={each} className="block truncate">{each}</span>)}
+      <button type="button" onClick={() => onStep(0)} className="block min-h-6 max-w-full truncate text-left leading-6 hover:underline">
+        {first?.kind === "box" && page !== undefined ? <ImagePart image={pageImages.get(page)} box={first.box} pageWidth={pages[page]?.width ?? 1} /> : name}
       </button>
       <div className="flex items-center text-xs text-ink-muted">
         <span className="min-h-6 min-w-0 truncate leading-6">

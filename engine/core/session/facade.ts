@@ -258,7 +258,7 @@ export function openSession(
       ended?.resolve();
     },
   };
-  const proposals = searcherOf({ source, view, allowed, dispatch, change, onListed: (document, keys) => findings.keptVisible(document, keys) });
+  const proposals = searcherOf({ source, view, allowed, dispatch, change, onKept: (document, keys) => findings.keptVisible(document, keys) });
   const approval = approvalOf({ source, codec: host.codec, view, allowed, dispatch, change, searched: proposals.record, unreadable: (document, stages) => findings.unreadable(document, stages), commit: saving.commit, file: saving.file, build: host.build });
   const versions = versionsOf({
     source,

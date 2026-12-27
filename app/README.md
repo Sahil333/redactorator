@@ -497,14 +497,12 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   "Stays in this document". Delete removes the row. `foundPlaces.ts` numbers a finding's places, the found first, for
   the rows, the pages and the selection. `data-found` marks a row with an open finding, and `data-marked` one with marks; `data-text`,
   `data-identifier` and `data-places` give tests the finding's value, its identifier id and its number of
-  places. The values of a merged row
-  stand one under the other. While an edge of its place moves, its name follows (`liveEdge.ts`).
+  places. While an edge of its place moves, its name follows (`liveEdge.ts`).
 - `useMerging`, `Merging` (useMerging.ts), `MergeCard` (MergeCard.tsx): the places picked to merge
   (docs/designs/phased-workbench.md, section 5), the app's own state and never the engine's. Cmd or Ctrl with a click or
   Enter, or "Merge with…", picks the first; from then on a plain click or Enter picks a value or takes it out, on the
-  page, that place alone, or in the list, every place of the row, and no cross or handle shows. The card stands at the foot of
-  the pages while one is picked, then by the value picked last, with a picture of each
-  result, whose click merges; Escape, its cross and a change of the document in front cancel.
+  page or in the list, and no cross or handle shows. The pill at the foot of the pages says how many are picked: "Merge…" opens the
+  ways over it, each with a picture, and "Merge" merges at once where there is one. Escape closes the ways, then cancels.
 - `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
   a drag renders one row's name and nothing else.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that

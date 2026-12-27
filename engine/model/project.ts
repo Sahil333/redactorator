@@ -179,17 +179,6 @@ export interface HiddenValue {
   readonly image?: ImageAnchor;
 }
 
-/**
- * Values merged into one where they are hidden, each of them a hidden value too: the documents asked
- * about any are asked once, about all (docs/designs/phased-workbench.md, section 5). `hiddenBy` is as
- * a hidden value's.
- */
-export interface HiddenMerge {
-  readonly values: readonly { readonly key: string; readonly text: string }[];
-  readonly type: MarkType;
-  readonly hiddenBy: readonly DocumentId[];
-}
-
 /** A project's name as typed, without spaces at either end; undefined when nothing is left. Both renames take this rule. */
 export function projectName(typed: string): string | undefined {
   const name = typed.trim();
@@ -212,8 +201,6 @@ export interface Project {
   /** Read only through `joined`, `pending` and `everyDocument`, which a unit test holds every other file to (T3). */
   readonly documents: readonly ProjectDocument[];
   readonly hidden: readonly HiddenValue[];
-  /** The hidden values that are one value where they are hidden, the merge approved last at the end. */
-  readonly merged: readonly HiddenMerge[];
   /** The project's own choice of patterns; absent, the user's for all projects holds (`choicesOf`). */
   readonly profile?: Profile;
   /** The project's own choice for the model, saved with its patterns; absent, the user's holds, as in a project from before that choice. */
@@ -272,16 +259,15 @@ export function withoutDocument(project: Project, held: HeldFile): Project {
  */
 export function withDocuments(project: Project, added: readonly ProjectDocument[]): Project {
   const ids = new Set(added.map(({ id }) => id));
-  const without = <T extends { readonly hiddenBy: readonly DocumentId[] }>(value: T): T => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value);
+  const without = (value: HiddenValue): HiddenValue => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value);
   const hidden = project.hidden.map(without);
-  const merged = project.merged.map(without);
   // A file added again takes the number of its last version with its old id (docs/designs/phased-workbench.md, section 8).
   const handed = new Map((project.held ?? []).flatMap(({ id, lastVersion }) => (lastVersion === undefined ? [] : [[id, lastVersion] as const])));
   const joining = added.map((document) => {
     const lastVersion = handed.get(document.id);
     return lastVersion === undefined ? document : { ...document, lastVersion };
   });
-  return withHeld({ ...project, documents: [...project.documents, ...joining], hidden, merged }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
+  return withHeld({ ...project, documents: [...project.documents, ...joining], hidden }, (project.held ?? []).filter(({ id }) => !ids.has(id)));
 }
 
 export const autoRuns = ["patterns", "patterns-and-model"] as const;

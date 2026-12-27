@@ -65,7 +65,7 @@ export function rowsOf({ allowed, change, findings, rememberType }: RowsHost): O
       const isHalf = own.length > 0;
       if (isHalf) change({ type: "markRemoved", document, row });
       // What Auto found of merged values is held back by their marks alone, so it goes with them.
-      return findings.removeRow(document, row, [...new Set(isHalf ? own.map(itemKey) : [row])], { isHalf }) || isHalf ? done : unknownRow;
+      return findings.removeRow(document, row, [...new Set([row, ...own.map(itemKey)])], { isHalf }) || isHalf ? done : unknownRow;
     },
     skip(document) {
       const at = allowed("skip", document);

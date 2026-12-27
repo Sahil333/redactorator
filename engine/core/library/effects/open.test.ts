@@ -25,7 +25,7 @@ import { openProject } from "./open";
 import { ocrClient } from "../../ocr-client/client";
 
 const folder = "Letters";
-const project: Project = { id: "p", name: "Letters", created: "2026-12-01T00:00:00.000Z", archived: false, hidden: [], merged: [], documents: [] };
+const project: Project = { id: "p", name: "Letters", created: "2026-12-01T00:00:00.000Z", archived: false, hidden: [], documents: [] };
 const tableFile = standInsFile(folder);
 
 // Every text stored here is ASCII, one byte per character.

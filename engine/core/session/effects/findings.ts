@@ -10,7 +10,6 @@ import { joined, phaseOf, type DocumentId } from "../../../model/project";
 import { isPageIndex } from "../../../model/geometry";
 import { pageChars } from "../../../model/edges";
 import { placesFinder } from "../../../model/match";
-import { mergedKey } from "../../../model/marks";
 import { searchChars, textsByPage } from "../../../model/pageText";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { resolvedAgainst } from "../../../model/settle";
@@ -556,7 +555,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     keptVisible(document, keys) {
       const listed = new Set(Object.values(view()?.parts.findings.present.get(document) ?? {}).flatMap(({ findings }) => findings.map(({ key }) => key)));
       const own = keys.filter((key) => listed.has(key));
-      if (own.length > 0) removeRow(document, mergedKey(own), own, { isHalf: true });
+      if (own.length > 0) removeRow(document, own.join(), own, { isHalf: true });
     },
     removeRow,
     removalStepped: (document, number, direction) => stepRemovals(document, number, direction, {}),

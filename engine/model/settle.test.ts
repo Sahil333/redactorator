@@ -67,7 +67,7 @@ const saidOf = (texts: readonly PageText[], text: string, ...nths: readonly numb
 function approvedText(texts: readonly PageText[], marks: readonly Mark[], visible: readonly Mark[], lost: ReadonlySet<number> = new Set()): string[] {
   const id = newDocumentId();
   const document: ProjectDocument = { id, file: "a.pdf", sha256: "00", pages: texts.length, marks, visible, shown: [], removedSeen: [], rejected: [], versions: [] };
-  const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, hidden: [], merged: [], documents: [document] };
+  const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, hidden: [], documents: [document] };
   const keys = [...new Set(marks.map(itemKey))];
   const places = findAll(texts.map(searchChars), keys).map(({ key, page, start, end }) => ({ document: id, key: keys[key] ?? "", page: pageAt(page), start, end }));
   const [first, ...rest] = texts;
@@ -322,7 +322,7 @@ describe("settle", () => {
   test("the gate asks about the values another document hides, and not about those kept visible before", () => {
     const [here, other] = [newDocumentId(), newDocumentId()];
     const value = (key: string, hiddenBy: HiddenValue["hiddenBy"]): HiddenValue => ({ key, text: key, type: "person", hiddenBy });
-    const project: Project = { id: "p", name: "", created: "", archived: false, merged: [], documents: [], hidden: [value("a", [here]), value("b", [here, other]), value("c", []), value("d", [other])] };
+    const project: Project = { id: "p", name: "", created: "", archived: false, documents: [], hidden: [value("a", [here]), value("b", [here, other]), value("c", []), value("d", [other])] };
     expect([...askedHere(project, { id: here, shown: ["d"] })]).toEqual(["b", "c"]);
   });
 });

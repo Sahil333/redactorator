@@ -86,6 +86,13 @@ const isWithin = (inner: MarkTarget, outer: MarkTarget): boolean =>
 /** Whether one of two places of one text holds the other. */
 export const isOnePlace = (a: MarkTarget, b: MarkTarget): boolean => isWithin(a, b) || isWithin(b, a);
 
+/**
+ * Whether a place picked for a merge stands at `at`. There the whole text of a merge is no place of it: in a table, "Tomas" and
+ * the last name under the person beside him read as one name too.
+ */
+export const isPickedAt = (list: readonly Mark[], { page, start, end }: { readonly page: number; readonly start: number; readonly end: number }): boolean =>
+  list.some(({ merge, target }) => merge !== undefined && target.kind === "text" && target.pieces.some((piece) => piece.page === page && piece.start < end && start < piece.end));
+
 /** The mark of `marks` that already hides the whole of `target`, if one does. */
 export const hiddenAt = (marks: readonly Mark[], target: MarkTarget): Mark | undefined => marks.find((mark) => holds([mark], target));
 

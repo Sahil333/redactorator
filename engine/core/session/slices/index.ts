@@ -1,7 +1,6 @@
 import type { EditStep, ProposalStep, ReviewStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
 import { byPlace, rowKey, type Mark } from "../../../model/marks";
-import { namesText } from "../../../model/merges";
 import { everyDocument, phaseOf, type DocumentId, type Project } from "../../../model/project";
 import { spreadHere } from "../../../model/spread";
 import type { StandInTable } from "../../../model/standIns";
@@ -120,7 +119,7 @@ function answerStep(change: Extract<SessionChange, { readonly type: "proposalsAn
   if (answerKind(change.answer, document && phaseOf(document)) === "note") return undefined;
   const [one, ...more] = change.answered;
   const [first] = change.marks;
-  return { kind: "proposal", answer: change.answer, values: change.answered.length, ...(one !== undefined && more.length === 0 && one.image === undefined && { text: namesText(one.values.map(({ text }) => text)) }), ...(first && { mark: first.id }) };
+  return { kind: "proposal", answer: change.answer, values: change.answered.length, ...(one !== undefined && more.length === 0 && one.image === undefined && { text: one.text }), ...(first && { mark: first.id }) };
 }
 
 /**

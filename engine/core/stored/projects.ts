@@ -480,7 +480,7 @@ export function createProject(
 ): Promise<{ readonly stored?: StoredProject; readonly refused: readonly Refusal[] }> {
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (folder) => {
-    const project: Project = { id, name, created: new Date().toISOString(), archived: false, documents: [], hidden: [], merged: [] };
+    const project: Project = { id, name, created: new Date().toISOString(), archived: false, documents: [], hidden: [] };
     const { documents, refused } = await writeOriginals(store, { folder, project }, added, tag, keep);
     if (documents.length === 0) {
       await store.remove(folder);

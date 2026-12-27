@@ -8,7 +8,7 @@ import { isPageIndex } from "./geometry";
 import { itemKey, markKey, rowKey, type Edged, type Mark, type MarkSource, type MergePart, type TextTarget } from "./marks";
 import { cutAt, cutOf, keptSpan, plainKey, type KeyPlaces } from "./match";
 import type { MarkType } from "./markTypes";
-import { apart, keptText, type MergedAs } from "./merges";
+import { apart, keptText, withWholes, type MergedAs } from "./merges";
 import { isOnePlace, nextPlaceId, reachesHere, reaching, rowSource, sectionOf, type Places, type RowReach } from "./places";
 import { selectedTarget, textTarget, type Texts } from "./selection";
 
@@ -169,6 +169,21 @@ function renamed(lists: Lists, row: string, from: string, to: MergePart): Lists 
   return { marks: named(lists.marks), visible: named(lists.visible) };
 }
 
+/**
+ * `lists` once no merged place reads as the row `row` any more: the places where that whole text stands are a value of
+ * their own, still hidden, but those that an earlier move brought in, which go again.
+ */
+function withoutWholes(lists: Lists, row: string): Lists {
+  const isIn = (mark: Mark) => rowKey(mark) === row;
+  if ([...lists.marks, ...lists.visible].some((mark) => isIn(mark) && mark.merge !== undefined)) return lists;
+  const isWhole = (mark: Mark) => isIn(mark) && mark.merged === true;
+  const kept = (list: readonly Mark[]) => list.filter((mark) => !isWhole(mark) || mark.edged?.role !== "joined").map((mark): Mark => {
+    const { merged: _merged, ...own } = mark;
+    return isWhole(mark) ? own : mark;
+  });
+  return { marks: kept(lists.marks), visible: kept(lists.visible) };
+}
+
 /** A document's places as a move is making them. */
 interface Lists {
   marks: Mark[];
@@ -300,10 +315,10 @@ function unlisted(on: EdgesOn, lists: Places, keys: ReadonlySet<string>, next: n
   const made: Mark[] = [];
   for (const key of keys) {
     const own = [...lists.marks, ...lists.visible].filter((each) => itemKey(each) === key);
-    // Only a value's own row goes on to its other places, so without one nothing hides them again.
-    const one = own.find(({ merge }) => merge === undefined);
+    // Only a row goes on to the other places of its text, so without one nothing hides them again.
+    const one = [...lists.marks, ...lists.visible].find((each) => rowKey(each) === key);
     if (one === undefined) continue;
-    const { id: _id, target: _target, merged: _merged, asks: _asks, edged: _edged, ...like } = one;
+    const { id: _id, target: _target, merged: _merged, merge: _merge, asks: _asks, edged: _edged, ...like } = one;
     made.push(...placesElse(on, key, own, { ...like, linkId: "", isNew: false, ...(by !== undefined && { edged: { by, role: "left" as const, was: [] } }) }, next + made.length));
   }
   return made;
@@ -343,10 +358,31 @@ function withMovedEdge(rows: Places, id: Mark["id"], edge: Edge, at: number, on:
   if (joining === undefined && row === undefined) (as.reach === "every" && !wasLeft ? marks : visible).push(...joinedPlaces(on, { marks, visible }, move, next()));
   const texts = new Set([...rows.marks, ...rows.visible].filter((each) => mates.has(each.id)).map(itemKey));
   texts.delete(key);
-  visible.push(...unlisted(on, { marks, visible }, texts, next(), move.by));
-  if (row === undefined) return { marks, visible };
+  // Once its row has the name it reads as now.
+  const listedToo = (made: Places): Places => ({ marks: made.marks, visible: [...made.visible, ...unlisted(on, made, texts, nextPlaceId(made), move.by)] });
+  if (row === undefined) return listedToo({ marks, visible });
   const named = renamed({ marks, visible }, row, was, { key, text: keptText(stands.targets.get(id)?.text ?? "") });
-  return named.marks.concat(named.visible).some((each) => each.id === id && each.merge === undefined) ? withRowsWhole(named, new Set([key]), on) : named;
+  const now = [...named.marks, ...named.visible].find((each) => each.id === id);
+  if (now?.merge === undefined) return listedToo(withRowsWhole(named, new Set([key]), on));
+  // The old whole text stands where the row was, and may have a row of its own.
+  texts.add(row);
+  return listedToo(withRowRead(named, now, { rows, row, as, on }));
+}
+
+/**
+ * `lists` once the merged place `now` moved out of the row `row`, which `rows` had: where the text its row reads as now has a
+ * row, the merged places join it, as a merge does; and that text is hidden wherever it stands.
+ */
+function withRowRead(lists: Lists, now: Mark, { rows, row, as, on }: { readonly rows: Places; readonly row: string; readonly as: MergedAs; readonly on: EdgesOn }): Places {
+  const whole = rowKey(now);
+  const like = whole === row ? as : (rowJoined(rows, whole, on.found) ?? as);
+  const inRow = (list: readonly Mark[]) => list.map((each) => (mergedRowOf(each) === whole ? { ...reaching(each, like.reach), type: like.type } : each));
+  const alone = withoutWholes(lists, row);
+  const apart = { marks: inRow(alone.marks), visible: inRow(alone.visible) };
+  const known = new Set([...apart.marks, ...apart.visible].map((each) => each.id));
+  const wholes = withWholes(apart, whole, like, on.pages, on.others);
+  const joined = (list: readonly Mark[]) => list.map((each) => (known.has(each.id) ? each : { ...each, edged: { by: now.id, role: "joined" as const, was: [row] } }));
+  return { marks: joined(wholes.marks), visible: joined(wholes.visible) };
 }
 
 /** `rows` after a move over signs that no text keeps: its row's places alone move, and stay one row. */
