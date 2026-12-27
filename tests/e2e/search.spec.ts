@@ -100,7 +100,8 @@ test("part of a word is found and marked by its own letters; a match inside a ma
   await markAll(page).click();
   await expect(bar(page)).toContainText("3 matches · 3 marked");
   await expect(marks(page)).toHaveCount(2);
-  await expect(marks(page).filter({ hasText: "roe" }).filter({ hasNotText: "Jane" })).toContainText("Person · 3 places");
+  // The two inside the longer marked name are that row's, so "roe" lists the one in "Monroe" alone.
+  await expect(marks(page).filter({ hasText: "roe" }).filter({ hasNotText: "Jane" })).toContainText("Person · 1 place");
 });
 
 test("Mark all marks every match not yet marked as the type chosen, one row in the marks panel, and one Undo takes them all back", async ({ page }) => {
