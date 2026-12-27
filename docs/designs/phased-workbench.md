@@ -1072,7 +1072,7 @@ notice, when one it waits for is not there. So it changes in the same slice as e
 | 4 | It unticks a row by the row's first tick box | The row's own box stays first |
 | 5 | Accept is gone. The step that runs Auto waited for its button | Its step goes: nine steps until slice 6. The step that runs Auto waits for the run to end and for the findings' rows |
 | 6 | The two panels go. It marks by hand first, which would leave the Auto phase before the tour shows it | Auto runs before the mark by hand. The demo project is made in the step on patterns |
-| 8 | The way to merge that the tour picks is renamed, and the pill's button changes | Its words are in one place, `app/tourSteps.ts:merging` |
+| 8 | The way to merge that the tour picks is renamed, and the pill's button changes | It picks Concatenate merge, by its `data-way` (`app/tourSteps.ts:concatenate`) |
 | 9 | It never names the phases, and says that other documents ask without showing it | A new story, below |
 
 **The tour from slice 9.** The owner chose a new story from three played in the prototype (27 December 2026):

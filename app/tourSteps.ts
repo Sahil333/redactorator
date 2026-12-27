@@ -345,11 +345,9 @@ const undo = (of: "letter" | "invoice", steps: number) => async (hands: Hands) =
   for (let step = 0; step < steps; step++) await hands.until(() => (demo.session.history.undo(demo[of]).ok ? true : undefined));
 };
 
-// The merge the tour makes, by the words of the pill's button and of the way it chooses. Slice 8 of
-// docs/designs/phased-workbench.md renames the way: this is the one place to follow it.
-const merging = { open: "Merge…", way: "Only the values" } as const;
+// The merge the tour makes: a Concatenate merge, from the card the pill's button opens where there is a choice.
 const mergeCard = '[role="dialog"][aria-label="Merge"]';
-const mergeWay = () => [...document.querySelectorAll<HTMLButtonElement>(`${mergeCard} button`)].find((button) => button.querySelector("b")?.textContent === merging.way);
+const concatenate = () => element(`${mergeCard} [data-way="values"]`);
 const mergedAddress = `${street} ${town} ${postcode}`;
 const rowMenu = () => element('[role="menu"][aria-label^="More for"]:popover-open');
 
@@ -361,10 +359,10 @@ async function mergeAddress(hands: Hands) {
   await clickOn(hands, () => [...(rowMenu()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find((item) => item.textContent?.trim() === "Merge with…"));
   await clickLetter(hands, townValue);
   await clickLetter(hands, postcodeValue);
-  await clickOn(hands, () => buttonIn(mergeCard, merging.open));
-  await hands.until(mergeWay);
+  await clickOn(hands, () => buttonIn(mergeCard, "Merge…"));
+  await hands.until(concatenate);
   await hands.wait(700);
-  await clickOn(hands, mergeWay);
+  await clickOn(hands, concatenate);
   await hands.until(() => row(mergedAddress));
 }
 
@@ -476,9 +474,9 @@ export const tourSteps: readonly TourStep[] = [
     lit: () => onLetter(addressLine),
     also: () => [
       phase(1)(),
-      onLetter(phoneLine),
+      // The phone number's turn comes once the address is one value.
+      ...(row(mergedAddress) === undefined ? [] : [onLetter(phoneLine), inList(rectOf(row(clientPhone) ?? row(wholePhone)))]),
       inList(around(...[street, town, postcode, mergedAddress].map((text) => rectOf(row(text))))),
-      inList(rectOf(row(clientPhone) ?? row(wholePhone))),
       rectOf(rowMenu()),
       around(...[...document.querySelectorAll(`${mergeCard} > *`)].map(rectOf)),
     ],

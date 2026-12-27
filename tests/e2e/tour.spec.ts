@@ -96,7 +96,7 @@ const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
     await acted(row(page, client)).toContainText("Person");
   },
   5: async (page) => {
-    await acted(row(page, address)).toContainText("Merged");
+    await acted(row(page, address)).toContainText("Concatenate merge");
     for (const part of addressParts) await acted(row(page, part)).toHaveCount(0);
     await acted(row(page, wholePhone)).toHaveCount(1);
     await acted(row(page, phone)).toHaveCount(0);
@@ -253,10 +253,10 @@ async function watchCallout(page: Page): Promise<() => Promise<{ readonly places
     const places = new Set<string>();
     const lit = new Set<string>();
     const covered = new Set<string>();
-    const opened = { card: ".choices-card:popover-open", menu: '[role="menu"]:popover-open', picker: '[role="listbox"]', merge: '[role="dialog"][aria-label="Merge"] > *', approval: 'dialog[open]:not([aria-label="Tour"])', gate: "#proposal-gate", light: "[data-light] > g > rect" };
+    const opened = { card: ".choices-card:popover-open", menu: '[role="menu"]:popover-open', picker: '[role="listbox"]', merge: '[role="dialog"][aria-label="Merge"] > *', approval: 'dialog[open]:not([aria-label="Tour"])', gate: "#proposal-gate", light: "[data-lit] > rect" };
     const look = () => {
       const at = document.querySelector("[data-callout]")?.getBoundingClientRect();
-      const light = document.querySelector("[data-light] > g > rect");
+      const light = document.querySelector("[data-lit] > rect");
       if (at === undefined || light === null) return;
       lit.add(["x", "y", "width", "height"].map((side) => Math.round(Number(light.getAttribute(side)))).join());
       places.add([at.left, at.top, at.width, at.height].map(Math.round).join());
@@ -559,7 +559,7 @@ test("each press shows a ring where the pointer stands, on what it presses, whic
         return box !== undefined && at.x >= box.left && at.x <= box.right && at.y >= box.top && at.y <= box.bottom;
       };
       const invoice = [...document.querySelectorAll("nav button")].find((button) => button.textContent?.startsWith("demo-invoice.pdf"));
-      return { shows: ring !== null && Number(getComputedStyle(ring).opacity) > 0.9, onInvoice: holds(invoice), lit: [...document.querySelectorAll("[data-light] > g > rect")].some(holds) };
+      return { shows: ring !== null && Number(getComputedStyle(ring).opacity) > 0.9, onInvoice: holds(invoice), lit: [...document.querySelectorAll("[data-lit] > rect")].some(holds) };
     });
   await expect.poll(press, { intervals: [30], timeout: 10_000 }).toEqual({ shows: true, onInvoice: true, lit: true });
 });
@@ -568,7 +568,7 @@ test("the light covers the type picker only while it is open", async ({ page }) 
   await newAccount(page);
   await started(page);
   await rushTo(page, 4);
-  const height = () => page.locator("[data-light] > g > rect").first().evaluate((rect) => Number(rect.getAttribute("height")));
+  const height = () => page.locator("[data-lit] > rect").first().evaluate((rect) => Number(rect.getAttribute("height")));
   await expect(page.getByRole("listbox")).toBeVisible();
   await expect.poll(height).toBeGreaterThan(100);
   await done[4]?.(page);

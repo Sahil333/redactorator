@@ -330,18 +330,33 @@ function placed({ side, lit, beside = lit, clearOf }: TourStep): Placed | undefi
   return { box: { left, top: by.top + by.height + 14 }, arrow: reaches ? { left: toward, top: -7, rotate: "45deg" } : undefined };
 }
 
-/** The page dimmed, with what the step lights cut out of it and ringed; dimmed whole while a step prepares. */
+/**
+ * The page dimmed, with what the step lights cut out of it and ringed; dimmed whole while a step
+ * prepares. What comes later stands over what came before, as a card does that the step opened, so
+ * no ring is drawn across it.
+ */
 function Spotlight({ holes }: { readonly holes: readonly Rect[] }) {
   const maskId = useId();
+  const all = <rect width="100%" height="100%" fill="white" />;
   const cut = holes.map(({ left, top, width, height }, index) => <rect key={index} x={left - 4} y={top - 4} width={width + 8} height={height + 8} rx="6" />);
   return (
     <svg aria-hidden="true" data-light="" className="pointer-events-none fixed inset-0 z-[70] size-full">
       <mask id={maskId}>
-        <rect width="100%" height="100%" fill="white" />
+        {all}
         <g fill="black">{cut}</g>
       </mask>
+      {cut.map((_, index) => (
+        <mask key={index} id={`${maskId}-${index}`} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+          {all}
+          <g fill="black">{cut.slice(index + 1)}</g>
+        </mask>
+      ))}
       <rect width="100%" height="100%" mask={`url(#${maskId})`} className="fill-scrim/45" />
-      <g className="fill-none stroke-brand stroke-[3]">{cut}</g>
+      {cut.map((rect, index) => (
+        <g key={index} data-lit="" mask={`url(#${maskId}-${index})`} className="fill-none stroke-brand stroke-[3]">
+          {rect}
+        </g>
+      ))}
     </svg>
   );
 }

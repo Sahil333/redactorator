@@ -86,7 +86,7 @@ readied to show again.
 | 2 | the top bar and the band | Each document starts at Auto, which automatically finds sensitive data. Choose the Auto settings that suit you, then Run Auto. | opens Auto settings, ticks United Kingdom, presses Save for this project, then Run Auto | both documents as they were when the demo was made: at Auto, nothing found, the project's choices as shipped |
 | 3 | the firm's email and phone in the list | Now you review. Untick what should stay, like the firm's own email and phone. | unticks them | Undo, twice |
 | 4 | the client's name on the letter, and the type picker once it opens | Auto missed a name? Drag across it, then choose what it is. | drags the mouse across "Amara Okafor", then picks Person | Undo |
-| 5 | the line of boxes and the client's phone number on the letter, their rows, and the menu, pill and card the merge opens | Edit what Auto found. Join an address split across boxes with Merge with… in its ⋯ menu. Drag an edge to hide more, or less. | Merge with… in the street's row, clicks the town and the postcode on the page, then Merge… and the way that leaves the text between readable; then selects the phone number and drags its end edge over "ext. 214" | Undo, twice |
+| 5 | the line of boxes and the client's phone number on the letter, their rows, and the menu, pill and card the merge opens | Edit what Auto found. Join an address split across boxes with Merge with… in its ⋯ menu. Drag an edge to hide more, or less. | Merge with… in the street's row, clicks the town and the postcode on the page, then Merge… and Concatenate merge; then selects the phone number and drags its end edge over "ext. 214" | Undo, twice |
 | 6 | the Redact and Pseudonymise switch and the eye | See the result: blacked out, or swapped for stand-ins like PERSON_1. | presses the eye, then Pseudonymise | the eye and the switch; so too on Next |
 | 7 | Approve | Approve when it looks right. This version is kept as it is. | presses Approve, waits for the file, and rests on the dialog's Approve | Cancel. Next presses the dialog's Approve |
 | 8 | the list of values | The invoice has the same name and address. After Auto, it asks if you want them hidden there too. | opens the invoice, presses Run Auto, then Hide all | Undo, and only Hide all shows again |
@@ -99,9 +99,8 @@ again from your account menu.", with Finish.
     rows that split, the other ways to merge, the cross on the
     page, find and Mark all, the Auto queue, Restore, the Stand-ins tab, Draw
     box and Settings.
-*   **The way to merge** and the pill's button are named in one place in
-    `app/tourSteps.ts` (`merging`): slice 8 of the phased workbench renames
-    the way "Concatenate merge".
+*   **The merge** is a Concatenate merge, so that "Town" and "Postcode" stay
+    readable.
 
 ## 4. The demo project
 
