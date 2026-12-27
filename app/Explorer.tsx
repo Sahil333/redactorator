@@ -183,7 +183,7 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, pro
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
         Documents <span className="text-xs font-normal text-ink-muted">{documents.length}</span>
       </h2>
-      <ul>
+      <ul data-tour="documents">
         {documents.map((document) =>
           document.ocr === "pending" ? (
             <ReadingRow key={document.id} document={document} entry={queued.get(document.id)} onReadNext={onReadNext} onRemove={() => onRemove(document)} />

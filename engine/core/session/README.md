@@ -19,8 +19,9 @@ parts into the published `SessionState`.
     `opening.newer`: a newer release keeps a record of the project,
     `.localguard/project-4.json`, so no file of a removed document is deleted
     (docs/designs/phased-workbench.md, section 10).
-  - `OpenSession`: `session`, `store`, `folder`, `parts`, `begin()` and
-    `ocrSettingChanged()`, which has the reading queue check the setting.
+  - `OpenSession`: `session`, `store`, `folder`, `parts`, `hasDemoModel`, set
+    for the tour's project, `begin()` and `ocrSettingChanged()`, which has the
+    reading queue check the setting.
   - `SessionHost`: what the engine root gives a Session: `state()`,
     `dispatch(from, change, ...effects)`, `client` (`PdfClient`), `codec`
     (`ImageCodec`, the host's image decoder and WebP writer, for image files), `detection`

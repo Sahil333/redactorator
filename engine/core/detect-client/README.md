@@ -45,6 +45,12 @@ The Session's detection effect runs the model client for a run's model stage
     - `stop()`: ends the worker; a stage in progress resolves as `stopped`.
   - `modelClient(start: () => WorkerChannel): ModelClient`: the client over
     the workers `start` makes.
+- `demoModel.ts`
+  - `demoModel(known): ModelClient`: the model of the tour's demo project
+    (docs/designs/walkthrough.md, section 8). It answers from the demo's pages
+    in `known`, each value found where the page reads it right after its label,
+    and starts no worker. A document with another page ends the stage as
+    `model-missing`.
 - `pageLoop.ts`
   - `Page`: a page's index and its characters, as both workers take them.
   - `pageLoop({ pages, send, answerOf, onPage })`: sends the first page at

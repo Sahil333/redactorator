@@ -1,10 +1,11 @@
 import type { EngineError, Result } from "../../../api/errors";
-import type { Session } from "../../../api/facade";
+import type { DemoPage, Session } from "../../../api/facade";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { StandInTable } from "../../../model/standIns";
 import type { Store } from "../../../storage/store";
 import { clearRemoved } from "../../session/effects/remove";
-import { openSession } from "../../session/facade";
+import { demoModel } from "../../detect-client/demoModel";
+import { openSession, type SessionHost } from "../../session/facade";
 import { hasNewerRecord, inRecord, readProject, type Kept } from "../../stored/projects";
 import { readStandIns, standInsFile } from "../../stored/standIns";
 import { removeUnnamed } from "../../stored/versions";
@@ -40,6 +41,10 @@ async function readForOpening(store: Store, folder: string) {
   return { current, standIns, newer };
 }
 
+/** What a Session is given: with `demo`, the demo's own model in place of the downloaded one, always ready. */
+const givenTo = (host: SessionHost, demo: readonly DemoPage[] | undefined): SessionHost =>
+  demo === undefined ? host : { ...host, state: () => ({ ...host.state(), model: { is: "ready" } }), model: demoModel(demo) };
+
 /**
  * Locks a listed project and reads it again, since another tab may have changed or deleted it
  * since, with its table of stand-ins; the Session holds the lock until it closes. A project of an
@@ -48,9 +53,10 @@ async function readForOpening(store: Store, folder: string) {
  * project open, with a notice that names its file once the project has opened. What removing a
  * document left behind is cleared first, unless a newer release keeps a record of the project:
  * then no file of a removed document is deleted, and a notice says that its work is not shown
- * (docs/designs/phased-workbench.md, section 10).
+ * (docs/designs/phased-workbench.md, section 10). `demo` gives the Session a model of its own, for
+ * the tour's project as it is made (docs/designs/walkthrough.md, section 8).
  */
-export async function openProject(host: LibraryHost, listed: { readonly folder: string; readonly id: string; readonly name: string }, store: Store): Promise<Result<Session>> {
+export async function openProject(host: LibraryHost, listed: { readonly folder: string; readonly id: string; readonly name: string }, store: Store, demo?: readonly DemoPage[]): Promise<Result<Session>> {
   const hold = await host.lock.acquire(listed.id);
   if (hold === undefined) return raised(host, { code: "open-elsewhere", data: { name: listed.name, doing: "open it" } });
   let read: Awaited<ReturnType<typeof readForOpening>>;
@@ -79,11 +85,11 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
     const { project, migrated } = kept;
     // A version folder a closed tab left, which no record names, goes; not while a newer record is there.
     if (!newer) await removeUnnamed(store, listed.folder, project);
-    const opened = openSession(host.session, { store, folder: listed.folder, project, migrated, standIns, newer }, hold, () => {
+    const opened = openSession(givenTo(host.session, demo), { store, folder: listed.folder, project, migrated, standIns, newer }, hold, () => {
       host.dispatch({ type: "closed" });
       void refresh(host);
     });
-    host.dispatch({ type: "opened", session: opened });
+    host.dispatch({ type: "opened", session: { ...opened, hasDemoModel: demo !== undefined } });
     notices(host, listed.folder, standIns, newer, kept);
     opened.begin();
     return { ok: true, value: opened.session };

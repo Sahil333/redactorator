@@ -4,26 +4,35 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
 endobj
 3 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
-endobj
-4 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
 endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
 5 0 obj
-<<  /Length 618 >>
+<<  /Length 952 >>
 stream
 BT /F1 12 Tf 72 720 Td (Hartley & Webb, Solicitors. office@example.org, +44 161 496 0000) Tj ET
 BT /F1 12 Tf 72 680 Td (Letter of engagement) Tj ET
-BT /F1 12 Tf 72 650 Td (Dear Amara Okafor,) Tj ET
-BT /F1 12 Tf 72 626 Td (We are pleased to act for you in the sale of 14 Orchard Lane, Bath.) Tj ET
-BT /F1 12 Tf 72 602 Td (Your National Insurance number is CE 29 48 61 B.) Tj ET
-BT /F1 12 Tf 72 578 Td (We will write to amara.okafor@example.com,) Tj ET
-BT /F1 12 Tf 72 554 Td (or call you on +44 20 7946 0123 ext. 214.) Tj ET
-BT /F1 12 Tf 72 518 Td (Yours sincerely,) Tj ET
-BT /F1 12 Tf 72 494 Td (Hartley & Webb) Tj ET
+q 0.6 G 0.75 w 72 626 180 24 re S Q
+BT /F1 9 Tf 72 655 Td (Street) Tj ET
+BT /F1 12 Tf 80 634 Td (14 Orchard Lane) Tj ET
+q 0.6 G 0.75 w 264 626 96 24 re S Q
+BT /F1 9 Tf 264 655 Td (Town) Tj ET
+BT /F1 12 Tf 272 634 Td (Bath) Tj ET
+q 0.6 G 0.75 w 372 626 120 24 re S Q
+BT /F1 9 Tf 372 655 Td (Postcode) Tj ET
+BT /F1 12 Tf 380 634 Td (BA1 2QF) Tj ET
+BT /F1 12 Tf 72 596 Td (Dear Amara Okafor,) Tj ET
+BT /F1 12 Tf 72 572 Td (We are pleased to act for you in the sale of your home.) Tj ET
+BT /F1 12 Tf 72 548 Td (Your National Insurance number is CE 29 48 61 B.) Tj ET
+BT /F1 12 Tf 72 524 Td (We will write to amara.okafor@example.com,) Tj ET
+BT /F1 12 Tf 72 500 Td (or call you on +44 20 7946 0123 ext. 214.) Tj ET
+BT /F1 12 Tf 72 464 Td (Yours sincerely,) Tj ET
+BT /F1 12 Tf 72 440 Td (Hartley & Webb) Tj ET
 
 endstream
 endobj
@@ -33,10 +42,10 @@ xref
 0000000015 00000 n 
 0000000064 00000 n 
 0000000121 00000 n 
-0000000247 00000 n 
+0000000218 00000 n 
 0000000344 00000 n 
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-1014
+1348
 %%EOF

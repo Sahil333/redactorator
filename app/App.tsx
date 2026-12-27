@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Engine, IncomingFile, Library, Session } from "../engine/api/facade";
 import type { EngineState, ProjectSummary } from "../engine/api/state";
@@ -13,7 +14,7 @@ import { focusHome, Home } from "./Home";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
 import { TourOffer, TourPlayer, TourStart, type TourEnd } from "./Tour";
-import { demoLetter, demoName, TourStopped } from "./tourSteps";
+import { demoChoices, demoFiles, demoName, demoPages, TourStopped, type Demo } from "./tourSteps";
 import { UpdateReady } from "./UpdateReady";
 import { engineStatus } from "./engineStatus";
 import { useEngineError } from "./useEngineError";
@@ -71,7 +72,7 @@ interface Waiting {
  * none are moving into a folder; a project the list doesn't hold sends the address back to the
  * projects. Returns the function that reads the address, which only sets state.
  */
-function useAddressedProject(projects: readonly ProjectSummary[] | undefined, ready: boolean, open: (projectId: string, how: Navigation) => void) {
+function useAddressedProject(projects: readonly ProjectSummary[] | undefined, ready: boolean, open: (projectId: string, how: Navigation) => void, isDemo: (projectId: string) => boolean) {
   const [waitingFor, setWaitingFor] = useState<Waiting | undefined>(undefined);
   const openWaiting = useEffectEvent(({ id, how }: Waiting, listed: readonly ProjectSummary[]) => {
     setWaitingFor(undefined);
@@ -83,7 +84,9 @@ function useAddressedProject(projects: readonly ProjectSummary[] | undefined, re
   }, [waitingFor, projects, ready]);
   return (remembered?: string) => {
     const id = projectInAddress();
-    if (id !== undefined) setWaitingFor({ id, how: "none" });
+    // The tour's demo is never opened as an ordinary project: one still there waits to be deleted.
+    if (id !== undefined && isDemo(id)) navigate("replace", homeAddress());
+    else if (id !== undefined) setWaitingFor({ id, how: "none" });
     // The address is made to name it, as if the person had opened it.
     else if (remembered !== undefined) setWaitingFor({ id: remembered, how: "replace" });
   };
@@ -97,11 +100,11 @@ interface Shown {
 
 /**
  * Opening a project, as a Session, and leaving it, kept in step with the address. `onOpened` runs
- * once a project opens.
+ * once a project opens. The address opens no project that `isDemo` says is the tour's.
  */
-function useOpenProject(facade: Engine | undefined, state: EngineState | undefined, onOpened: () => void) {
+function useOpenProject(facade: Engine | undefined, state: EngineState | undefined, onOpened: () => void, isDemo: (projectId: string) => boolean) {
   const library = state?.library;
-  const openFromAddress = useAddressedProject(library?.projects, library?.phase === "ready", (projectId, how) => void open(projectId, how));
+  const openFromAddress = useAddressedProject(library?.projects, library?.phase === "ready", (projectId, how) => void open(projectId, how), isDemo);
   // Set together with what the project takes as it starts, so it never starts without them.
   const [shown, setShown] = useState<Shown | undefined>(undefined);
   const session = state?.session !== undefined && facade?.session() === shown?.session ? shown?.session : undefined;
@@ -199,17 +202,25 @@ function useLeaveStepHolding(project: ReturnType<typeof useOpenProject>, account
 // anything from a document. A demo left by a closed tab is deleted at the next start.
 const demoKey = (accountId: AccountId) => `tour-demo/${accountId}`;
 
-/** The tour's demo letter, read from the app's own built files, which the service worker keeps. */
-const demoFile: IncomingFile = {
-  name: demoLetter.name,
-  path: demoLetter.name,
-  type: "application/pdf",
-  async read() {
-    const response = await fetch(demoLetter.address);
-    if (!response.ok) throw new Error("The demo letter could not be read");
-    return new Uint8Array(await response.arrayBuffer());
-  },
-};
+/** The tour's demo files, read once from the app's own built files, which the service worker keeps. */
+const demoIncoming = demoFiles.map(({ name, address }, index): IncomingFile => {
+  let kept: ArrayBuffer | undefined;
+  return {
+    name,
+    // The app adds files in the order of their paths; the letter comes first.
+    path: `${index}/${name}`,
+    type: "application/pdf",
+    async read() {
+      if (kept === undefined) {
+        const response = await fetch(address);
+        if (!response.ok) throw new Error("A demo file could not be read");
+        kept = await response.arrayBuffer();
+      }
+      // The engine takes the bytes it is given.
+      return new Uint8Array(kept.slice());
+    },
+  };
+});
 
 const tourStopped = "The tour stopped. You can take it again from your account menu.";
 
@@ -230,6 +241,9 @@ function useTour(
   const [touring, setTouring] = useState(false);
   // Whether the tour is still on as an await ends: one left meanwhile must not open its demo.
   const on = useRef(false);
+  // The demo being made: a tour started again meanwhile waits until the one left has been removed.
+  const making = useRef<Promise<void>>(undefined);
+  const [demoShown, setDemoShown] = useState(false);
 
   async function removeDemo() {
     const demo = localStorage.getItem(demoKey(account.id));
@@ -241,28 +255,48 @@ function useTour(
 
   async function makeDemo() {
     if (facade === undefined) throw new TourStopped();
-    const made = await allowance.granting(() => facade.library.projects.create([demoFile]));
-    const session = made.ok ? made.value.session : undefined;
-    if (session === undefined) throw new TourStopped();
-    if (!on.current) {
+    const made = await allowance.granting(() => facade.library.projects.create(demoIncoming, demoPages));
+    if (!made.ok || made.value.session === undefined) throw new TourStopped();
+    const { session, refused } = made.value;
+    // One of the files could not be read, or the tour was left meanwhile.
+    if (refused.length > 0 || !on.current) {
       if ((await session.close()).ok) await facade.library.projects.remove(session.projectId);
-      return;
+      throw new TourStopped();
     }
     localStorage.setItem(demoKey(account.id), session.projectId);
     session.project.rename(demoName);
+    session.choices.save(demoChoices);
     project.show(session, "push", []);
+    setDemoShown(true);
   }
 
-  function demo() {
+  const isDemoOpen = project.session !== undefined && project.session.projectId === localStorage.getItem(demoKey(account.id));
+
+  function demo(): Demo | undefined {
     const session = project.session;
-    const letter = state?.session && joined(state.session.project)[0];
-    return session !== undefined && letter !== undefined && localStorage.getItem(demoKey(account.id)) === session.projectId ? { session, letter: letter.id, running: state?.session?.detection.get(letter.id)?.run.state === "running" } : undefined;
+    const open = state?.session;
+    const [letter, invoice] = open === undefined ? [] : joined(open.project);
+    if (session === undefined || letter === undefined || invoice === undefined || localStorage.getItem(demoKey(account.id)) !== session.projectId) return undefined;
+    return { session, letter: letter.id, invoice: invoice.id, isRunning: (document) => open?.detection.get(document)?.run.state === "running" };
+  }
+
+  /** Puts both documents back as they were when the demo was made: taken out and added again, under their old ids, with no claim. */
+  async function resetDemo() {
+    const now = demo();
+    if (now === undefined) throw new TourStopped();
+    const { session, letter, invoice } = now;
+    const added = await allowance.granting(async () => {
+      for (const document of [letter, invoice]) if (!(await session.documents.remove(document)).ok) throw new TourStopped();
+      return session.documents.add(demoIncoming);
+    });
+    if (!added.ok || added.value.added.length < demoIncoming.length || !session.choices.save(demoChoices).ok) throw new TourStopped();
   }
 
   async function end(how: TourEnd) {
     on.current = false;
     await removeDemo();
-    setTouring(false);
+    // Drawn at once: the page takes no focus while it is still inert.
+    flushSync(() => setTouring(false));
     if (how === "failed") onStopped();
     onEnded();
   }
@@ -276,7 +310,9 @@ function useTour(
   const start = () =>
     void (async () => {
       if (touring || (project.session !== undefined && !(await project.leave("push")))) return;
+      await making.current?.catch(() => undefined);
       on.current = true;
+      setDemoShown(false);
       setTouring(true);
     })();
   const offered = account.tour === "new" && !touring && ready && folderReady && project.session === undefined;
@@ -292,7 +328,7 @@ function useTour(
         onDecline={() => setTour("answered")}
       />
     ),
-    player: touring && <TourPlayer makeDemo={makeDemo} demo={demo} onEnd={(how) => void end(how)} />,
+    player: touring && <TourPlayer makeDemo={() => (making.current = makeDemo())} demo={demo} resetDemo={resetDemo} isGone={demoShown && !isDemoOpen} onEnd={(how) => void end(how)} />,
   };
 }
 
@@ -319,7 +355,7 @@ export function App() {
   const project = useOpenProject(facade, state, () => {
     problem.drop();
     setRefused([]);
-  });
+  }, (projectId) => projectId === localStorage.getItem(demoKey(account.id)));
   const withLibrary = (act: (library: Library) => Promise<void>) => () => {
     if (facade !== undefined) void act(facade.library);
   };

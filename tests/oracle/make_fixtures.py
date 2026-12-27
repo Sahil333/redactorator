@@ -3460,20 +3460,39 @@ def write_leak_entries(path: Path) -> None:
     path.write_text(head + ",\n" + ",\n".join(entry_text(entry) for entry in leak_entries()) + "\n]\n")
 
 
-# app/public/demo-letter.pdf: the tour's demo letter (docs/designs/walkthrough.md, section 4), which
-# ships with the app. A client's name to mark by hand; the client's email and phone, with an extension
-# outside the number; the firm's own email and phone, which the tour unticks; and a National Insurance
-# number, which only the United Kingdom's patterns find. Every value is made up; the addresses and
-# numbers are of the kinds kept for examples and drama.
+# app/public/demo-letter.pdf and demo-invoice.pdf: the tour's demo project (docs/designs/walkthrough.md,
+# section 4), which ships with the app. The letter has the client's name to mark by hand; their
+# address in three boxes of a form, to merge; their email, and their phone with an extension that
+# Auto leaves out, to drag an edge over; the firm's own email and phone,
+# which the tour unticks; and a National Insurance number, which only the United Kingdom's patterns
+# find. The invoice, to the same client, has the name and the address again, the address as the
+# merged value reads, with no commas, so that it is asked about; and none of the firm's email or
+# phone, which the user would have to untick again. Every value is made up; the addresses and numbers
+# are of the kinds kept for examples and drama.
 DEMO_LETTER = [(720, "Hartley & Webb, Solicitors. office@example.org, +44 161 496 0000"),
                (680, "Letter of engagement"),
-               (650, "Dear Amara Okafor,"),
-               (626, "We are pleased to act for you in the sale of 14 Orchard Lane, Bath."),
-               (602, "Your National Insurance number is CE 29 48 61 B."),
-               (578, "We will write to amara.okafor@example.com,"),
-               (554, "or call you on +44 20 7946 0123 ext. 214."),
-               (518, "Yours sincerely,"),
-               (494, "Hartley & Webb")]
+               (596, "Dear Amara Okafor,"),
+               (572, "We are pleased to act for you in the sale of your home."),
+               (548, "Your National Insurance number is CE 29 48 61 B."),
+               (524, "We will write to amara.okafor@example.com,"),
+               (500, "or call you on +44 20 7946 0123 ext. 214."),
+               (464, "Yours sincerely,"),
+               (440, "Hartley & Webb")]
+# Each box of the letter's form: its left edge, its width, its label, and what is written in it.
+DEMO_BOXES = [(72, 180, "Street", "14 Orchard Lane"), (264, 96, "Town", "Bath"), (372, 120, "Postcode", "BA1 2QF")]
+DEMO_INVOICE = [(720, "INVOICE 2027/031"),
+                (680, "To Amara Okafor"),
+                (660, "14 Orchard Lane Bath BA1 2QF"),
+                (620, "Sale of your home, our work until 1 March: 850.00 pounds"),
+                (596, "Receipt to amara.okafor@example.com"),
+                (560, "Thank you, Amara Okafor."),
+                (524, "Hartley & Webb")]
+
+
+def demo_letter() -> bytes:
+    boxes = "".join(f"q 0.6 G 0.75 w {x} 626 {wide} 24 re S Q\n" + line(x, 655, 9, label) + line(x + 8, 634, 12, value)
+                    for x, wide, label, value in DEMO_BOXES)
+    return pages_pdf([letter_text(DEMO_LETTER[:2]) + boxes + letter_text(DEMO_LETTER[2:])])
 
 
 if __name__ == "__main__":
@@ -3509,8 +3528,8 @@ if __name__ == "__main__":
     for name, build in PHASE_7.items():
         (FIXTURES / name).write_bytes(build())
         print(f"wrote fixtures/{name}")
-    demo = FIXTURES.parent / "app" / "public" / "demo-letter.pdf"
-    demo.write_bytes(letter(DEMO_LETTER))
-    print("wrote app/public/demo-letter.pdf")
+    for name, data in [("demo-letter", demo_letter()), ("demo-invoice", letter(DEMO_INVOICE))]:
+        (FIXTURES.parent / "app" / "public" / f"{name}.pdf").write_bytes(data)
+        print(f"wrote app/public/{name}.pdf")
     write_leak_entries(Path(__file__).resolve().parent / "leak-vectors.json")
     print("wrote phase 7's entries into tests/oracle/leak-vectors.json")

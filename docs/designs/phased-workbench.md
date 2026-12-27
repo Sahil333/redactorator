@@ -1071,25 +1071,15 @@ notice, when one it waits for is not there. So it changes in the same slice as e
 | 3 | Nothing: "Hide where?" stands above the types, whose rows keep their text | Nothing |
 | 4 | It unticks a row by the row's first tick box | The row's own box stays first |
 | 5 | Accept is gone. The step that runs Auto waited for its button | Its step goes: nine steps until slice 6. The step that runs Auto waits for the run to end and for the findings' rows |
-| 6 | The two panels go. It marks by hand first, which would leave the Auto phase before the tour shows it | The order below. The demo project is made in the step on patterns |
+| 6 | The two panels go. It marks by hand first, which would leave the Auto phase before the tour shows it | Auto runs before the mark by hand. The demo project is made in the step on patterns |
+| 8 | The way to merge that the tour picks is renamed, and the pill's button changes | It picks Concatenate merge, by its `data-way` (`app/tourSteps.ts:concatenate`) |
+| 9 | It never names the phases, and says that other documents ask without showing it | A new story, below |
 
-**The order from slice 6.** The words are the prototype's: the owner words each step.
-
-| # | Step | Draft words |
-|---|---|---|
-| 1 | Projects | "A project groups related documents. Hide a name in one, and the others ask about it." |
-| 2 | Patterns, in the card | "Tell Auto which countries' ID numbers to look for." |
-| 3 | Run Auto | "Auto finds emails, phone and ID numbers. Download our AI model to find names too." |
-| 4 | Untick two rows | "Untick anything that should stay, like the firm's own email and phone." |
-| 5 | Drag an edge | "Drag the edges to adjust what Auto found." |
-| 6 | Mark the client's name by hand | "Auto missed a name? Drag across it, then choose what it is." |
-| 7 | The list | "Everything found or marked is in this list. Ticked values are hidden." |
-| 8 | Redact, Pseudonymise and the preview | "Redact removes them for good. Pseudonymise swaps each for a stand-in, like PERSON_1." |
-| 9 | Approve | "Approve when you're done. It saves this version for good." |
-| 10 | Download, lit and not pressed | "Download the cleaned file. To change something later, start a new version." |
-
-The hand mark comes after Auto because names are what patterns alone don't find. The tour shows neither the
-gate, which needs a second document, nor merging.
+**The tour from slice 9.** The owner chose a new story from three played in the prototype (27 December 2026):
+it follows the phases, on a letter and its invoice, and ends with the invoice asking about the name and
+address hidden in the letter. Its nine steps, their words, how each repeats until Next and what the demo
+project holds are in [walkthrough.md](./walkthrough.md), sections 2 to 4. It names the phases, and shows a
+merge and the gate, which the tour of slice 6 left out; it no longer shows the list by itself.
 
 ### 12. Risks
 
@@ -1544,6 +1534,16 @@ Dropped for now by the owner (27 December 2026), with no number.
 hash, the account's address and a custom type's name; each hash against its file, the pseudonymised one too;
 pages not read with OCR off; a run in version 1 named in version 2's; the page asks the network for nothing; a
 reference that holds HTML shows as text.
+
+### Slice 9. The tour
+
+| File | What changes, and why |
+|---|---|
+| `app/tourSteps.ts`, `app/Tour.tsx`, `app/App.tsx` | The nine steps; each repeats until Next, with Pause; two demo files |
+| `engine/core/detect-client/demoModel.ts`, `engine/core/library/effects/*.ts`, `engine/api/facade.ts` | The demo project's Session finds its addresses with a model of its own ([walkthrough.md](./walkthrough.md), section 8) |
+| `tests/oracle/make_fixtures.py`, `app/public/` | The letter with a line of boxes, and the invoice |
+
+**Tests.** `tour.spec.ts`: walkthrough.md, section 9.
 
 ### Verification Plan
 

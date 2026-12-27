@@ -5,6 +5,7 @@ import type { Box, PageIndex } from "../model/geometry";
 import type { DocumentFacts, GroundTruth } from "../model/groundTruth";
 import type { MarkType } from "../model/markTypes";
 import type { MergeHow } from "../model/merges";
+import type { KindId } from "../model/modelSpec";
 import type { RowReach } from "../model/places";
 import type { ProposalAnswer } from "../model/proposals";
 import type { Restored } from "../model/restore";
@@ -50,11 +51,21 @@ export interface ModelStore {
   remove(): Result<void>;
 }
 
+/** A page of the demo project, known by its `title`, and what the demo's own model finds on it: each `text` where the page reads it right after `label`. */
+export interface DemoPage {
+  readonly title: string;
+  readonly values: readonly { readonly label: string; readonly text: string; readonly kind: KindId }[];
+}
+
 export interface Library {
   readonly projects: {
     refresh(): Promise<Result<void>>;
-    /** Makes a project "Unnamed (n)" of the files that can be added, and opens it; no Session when none could be. */
-    create(files: readonly IncomingFile[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>>;
+    /**
+     * Makes a project "Unnamed (n)" of the files that can be added, and opens it; no Session when none could be.
+     * `demo`, for the tour alone, is what the model finds in the Session this opens, in place of the
+     * downloaded one (docs/designs/walkthrough.md, section 8). It is not stored, and no other Session has it.
+     */
+    create(files: readonly IncomingFile[], demo?: readonly DemoPage[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>>;
     /** Locks the project and reads it again, since another tab may have changed it since it was listed. */
     open(projectId: string): Promise<Result<Session>>;
     // Each locks the project and reads it again, so it changes the project as it is stored now.
@@ -227,12 +238,11 @@ export interface Session {
      * What it looks for is read at the press. A run starts once the document's stored page texts are read and what an earlier run found has
      * settled and is saved: its ticked places are marks from then on, its unticked ones visible
      * places. Refused with `save-failed` when that can't be saved, and with `findings-dropped` as
-     * `approval.plan` is. `once` replaces what Auto looks for in the project (`choicesOf`) for this run only. With `patternsOnly` the run has the pattern stage alone, whatever the
-     * choices say, and is not refused for the model's state (docs/designs/walkthrough.md, section 8).
+     * `approval.plan` is. `once` replaces what Auto looks for in the project (`choicesOf`) for this run only.
      * Refused with `busy-detecting` while Auto runs on the document, and `waiting-for-auto` while it
      * waits. A waiting run that can't start when its turn comes is told in `SessionState.notRun`.
      */
-    run(document: DocumentId, once?: AutoChoices, options?: { readonly patternsOnly?: boolean }): Promise<Result<void>>;
+    run(document: DocumentId, once?: AutoChoices): Promise<Result<void>>;
     /** Ends the run on the document, whose pages already searched keep their hits, or takes it out of the queue. The queue goes on. */
     stop(document: DocumentId): Result<void>;
   };

@@ -86,7 +86,7 @@ function publish(root: Root): EngineState {
     model: root.model.state,
     ...(root.session === undefined
       ? {}
-      : { session: sessionState({ worker: root.worker, settings: settings.settings, model: root.model.state, parts: root.session.parts }, root.session.folder) }),
+      : { session: sessionState({ worker: root.worker, settings: settings.settings, model: root.session.hasDemoModel ? { is: "ready" } : root.model.state, parts: root.session.parts }, root.session.folder) }),
   };
 }
 
@@ -127,7 +127,9 @@ export function createEngine(
   // Once the stored settings have been read, and whenever they, the open project's own choice or the model's state change.
   dispatcher.subscribe(() => {
     const { model: part, library, session: open } = dispatcher.getState();
-    if (startsByItself(part, [library.settings.settings, open?.parts.record.present.project.model])) models.download(false);
+    // The demo project's choice is answered by its own model.
+    const own = open?.hasDemoModel ? undefined : open?.parts.record.present.project.model;
+    if (startsByItself(part, [library.settings.settings, own])) models.download(false);
   });
   const { allowance } = start;
   /** Intake over the PDF worker within the allowance's budget; `held`, an open project's removed files, take their old ids. */

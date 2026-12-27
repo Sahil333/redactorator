@@ -22,17 +22,18 @@ calls these effects after its gate allows a command.
     rows (mark, approved and document counts; `unreadable` for problem entries).
   - `readFailed`: the `projects-read-failed` error.
 - `open.ts`
-  - `openProject(host, listed, store): Promise<Result<Session>>`: locks a
+  - `openProject(host, listed, store, demo?): Promise<Result<Session>>`: locks a
     listed project, reads it again with its table of stand-ins and whether a
     newer release keeps a record of it (`stored/projects.ts:hasNewerRecord`),
     clears what a removed document's deletes left
     (`session/effects/remove.ts:clearRemoved`), opens a Session that holds the
     lock, the table and `newer`, and dispatches `opened`. The
     close callback it gives the Session dispatches `closed` and refreshes the
-    list.
+    list. With `demo`, for the tour's project alone, the Session has a model of
+    its own, always ready (`../../detect-client/demoModel.ts`).
   - `raised(host, error)`: dispatches `problemRaised` and returns the error as
     a failed `Result`.
-- `create.ts`: `createFrom(host, files, store)`: runs intake on the chosen
+- `create.ts`: `createFrom(host, files, store, demo?)`: runs intake on the chosen
   files within the allowance's budget, dispatching `createProgress` as it
   starts on each chosen document, creates a project of those that were added and that the
   allowance grants once they are written (`keepClaimed`), named by `newName`
@@ -40,7 +41,7 @@ calls these effects after its gate allows a command.
   the optional `session` and the `refused` files. When the allowance grants
   none, no project is left and every written file is refused with
   `free-limit` or `count-unreachable`; that is not the `change-failed`
-  problem, which stays for real failures. `newName(projects)`:
+  problem, which stays for real failures. `demo` goes to `openProject`. `newName(projects)`:
   "Unnamed (n)", the lowest n no listed project, archived ones included, has
   as its name.
 - `manage.ts`: `whileLocked(host, listed, store, change)`: runs `change` on

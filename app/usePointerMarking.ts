@@ -82,7 +82,8 @@ export function usePointerMarking({ page, tool, targets, text, onMark, onPoint, 
       text.onPointerDown(event);
       return;
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // A press the tour makes has no pointer to capture (docs/designs/walkthrough.md, section 8).
+    if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
     if (tool === "box") setDrawing({ from: pointAt(event), to: pointAt(event) });
   }
 

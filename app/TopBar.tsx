@@ -317,7 +317,7 @@ function VersionButtons({ versions }: { readonly versions: Versions }) {
   return (
     <>
       {versions.onNewVersion !== undefined && (
-        <button type="button" onClick={versions.onNewVersion} className="h-8 rounded-md border border-rule px-3 hover:bg-paper-sunk">
+        <button type="button" onClick={versions.onNewVersion} data-tour="new-version" className="h-8 rounded-md border border-rule px-3 hover:bg-paper-sunk">
           New version
         </button>
       )}
@@ -419,7 +419,7 @@ export function TopBar(props: TopBarProps) {
   const { labelling, restoring, auto } = props;
   const shown = shownIn(props.standing);
   return (
-    <header className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5 max-[1400px]:gap-x-2 ${labelling ? "" : "min-[1280px]:flex-nowrap"}`}>
+    <header data-tour="bar" className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule bg-paper-raised px-4 py-2.5 max-[1400px]:gap-x-2 ${labelling ? "" : "min-[1280px]:flex-nowrap"}`}>
       <Logo />
       {labelling && (
         <span className="rounded border border-accent/40 bg-accent-wash px-1.5 py-0.5 text-xs text-accent">Labelling</span>
