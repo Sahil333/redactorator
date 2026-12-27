@@ -310,7 +310,7 @@ test("an unticked place holds back only its own value: where a ticked value cove
   await row(page, "Whitlock").getByRole("button", { name: "Places of Whitlock" }).click();
   await row(page, "Whitlock").getByRole("checkbox", { name: "Hide Whitlock, Place 1, page 1" }).uncheck();
   await expect(row(page, "Whitlock")).toContainText("1 of 2 places");
-  await markAlong(page, dana, "Person");
+  await markAlong(page, dana, "Company");
   await expect(row(page, "Whitlock")).toContainText("Partly hidden by Dana Whitlock");
   await expect(row(page, "Whitlock")).toContainText("1 of 2 places");
   await judge(lease, await approveAndDownload(page), onlyGone(dana, signedWhitlock));

@@ -2,18 +2,20 @@
 // next one takes, what changed since its draft began, what `version.json` holds, and the record once
 // an approval lands. Pure functions over the project.
 import type { CheckReport } from "./check";
-import type { Appearance, PageModel, ReaderTag, RemovalKind } from "./document";
+import type { Appearance, PageModel, PageText, ReaderTag, RemovalKind } from "./document";
 import type { PageIndex } from "./geometry";
-import { itemKey, type Mark } from "./marks";
-import { everyDocument, type DocumentId, type HiddenValue, type Project, type ProjectDocument, type Run, type Version } from "./project";
+import { coveredBox, type Mark } from "./marks";
+import { kept } from "./match";
+import { hidingRows } from "./rows";
+import { everyDocument, type DocumentId, type Project, type ProjectDocument, type Run, type Version } from "./project";
 
 /** The number `document`'s next version takes: one past its last, or past the last one it had before it was removed and added again. */
 export const nextNumber = ({ versions, lastVersion }: Pick<ProjectDocument, "versions" | "lastVersion">): number => (versions.at(-1)?.number ?? lastVersion ?? 0) + 1;
 
 /**
  * What an approval changes, by value, as its dialog counts it: for a first version, the values it
- * hides; otherwise the values newly hidden since the draft began, a value whose places the approval
- * adds among them, and those no longer hidden.
+ * hides; otherwise the values with a letter newly hidden since the draft began, in places the approval
+ * adds too, and those with one no longer hidden.
  */
 export interface Changes {
   readonly first: boolean;
@@ -21,13 +23,33 @@ export interface Changes {
   readonly shown: number;
 }
 
-/** The changes from `start`, the marks the draft began with, to `marks`; `added`, the marks the approval adds where the same values stand. */
-export function changesSince(start: readonly Mark[], marks: readonly Mark[], added: readonly Mark[], first: boolean): Changes {
-  const now = new Set(marks.map(itemKey));
-  if (first) return { first, hidden: now.size, shown: 0 };
-  const then = new Set(start.map(itemKey));
-  const newly = new Set([...[...now].filter((key) => !then.has(key)), ...added.map(itemKey)]);
-  return { first, hidden: newly.size, shown: [...then].filter((key) => !now.has(key)).length };
+type Lists = Pick<ProjectDocument, "marks">;
+
+/**
+ * How many rows of `rows` hide something that `other` leaves readable: a letter or digit under none of its marks, or a
+ * drawn box it does not cover. `isLetter` tells of the characters of a page.
+ */
+function hiddenOnlyBy(rows: Lists, other: Lists, isLetter: (page: PageIndex, at: number) => boolean): number {
+  const under = Map.groupBy(other.marks.flatMap(({ target }) => (target.kind === "text" ? target.pieces : [])), ({ page }) => page);
+  const isNew = ({ target }: Mark): boolean => {
+    if (target.kind === "box") return !coveredBox(other.marks, target.page, target.box);
+    return target.pieces.some(({ page, start, end }) => {
+      for (let at = start; at < end; at++) if (isLetter(page, at) && !under.get(page)?.some((piece) => piece.start <= at && at < piece.end)) return true;
+      return false;
+    });
+  };
+  return [...hidingRows(rows.marks).values()].filter((marks) => marks.some(isNew)).length;
+}
+
+/**
+ * The changes from `start`, what the draft began with, to `now`, what the approval makes of it. It
+ * counts what can be read, not rows, so a merge of values alone, or taking it apart, changes nothing
+ * (docs/designs/phased-workbench.md, section 7). `texts`: the document's pages.
+ */
+export function changesSince(start: Lists, now: Lists, texts: readonly PageText[], first: boolean): Changes {
+  if (first) return { first, hidden: hidingRows(now.marks).size, shown: 0 };
+  const isLetter = (page: PageIndex, at: number) => kept(texts[page]?.chars[at]?.c ?? "");
+  return { first, hidden: hiddenOnlyBy(now, start, isLetter), shown: hiddenOnlyBy(start, now, isLetter) };
 }
 
 /** A run of a version's history, with the number of the version whose draft it ran in. */
@@ -63,7 +85,7 @@ export interface VersionFacts {
  * it recorded. Undefined when the document or the hidden values changed since the plan was made
  * from `from`.
  */
-export function withVersion(current: Project, from: Project, planned: ProjectDocument, hidden: readonly HiddenValue[], version: Version): Project | undefined {
+export function withVersion(current: Project, from: Project, planned: ProjectDocument, hidden: Project["hidden"], version: Version): Project | undefined {
   const was = everyDocument(from).find(({ id }) => id === planned.id);
   const now = everyDocument(current).find(({ id }) => id === planned.id);
   if (was === undefined || now !== was || current.hidden !== from.hidden) return undefined;

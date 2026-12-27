@@ -2,13 +2,14 @@ import { use, useEffect, useId, useRef, type ReactNode, type RefObject } from "r
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { Box } from "../engine/model/geometry";
-import { boxesOn, itemKey, markName, type Mark, type MarkTarget } from "../engine/model/marks";
+import { boxesOn, markName, type Mark, type MarkTarget } from "../engine/model/marks";
 import { markShapes, type Pending, type PageTool, type Tool, markingTool } from "./marks";
+import { foundPlaceId, markPlaceId } from "./foundPlaces";
 import { FoundValues, pressFound, useFound } from "./FoundValues";
 import type { OpenReview } from "./useFindings";
 import { PlaceCross, useLinger } from "./PlaceCross";
 import { TypeTag } from "./TypeTag";
-import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle, rowId, showRowAtTop } from "./pageGeometry";
+import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
 import type { CrossId, PageTarget, Under } from "./pageTargets";
 import type { RenderDetail } from "./usePageImages";
 import { useKeyboardMarking } from "./useKeyboardMarking";
@@ -28,7 +29,7 @@ interface PageViewProps {
   readonly pending: Pending | undefined;
   /** The mark under the pointer here or in the list, the one clicked on its page or stepped to from its row, and what a click does to them. */
   readonly focus: PageFocus & {
-    /** Whether an edge of the value selected is being moved, which hides its cross until it settles (useEdgeMoving). */
+    /** Whether an edge of the value selected is being moved, which hides its cross until it is let go. */
     readonly moving: boolean;
   };
   /** The open findings review, whose values the page shows apart from the marks; undefined while none is open. */
@@ -76,6 +77,8 @@ const markColours = {
   own: { box: "border-mark", text: "outline-mark", wash: "bg-mark-wash", fill: "bg-mark/30", solid: "bg-mark" },
   new: { box: "border-accent", text: "outline-accent", wash: "bg-accent/15", fill: "bg-accent/30", solid: "bg-accent" },
 } as const;
+// A place picked to merge is outlined and filled in the accent blue, wherever it was found or marked.
+const pickedStyle = "absolute rounded-[1px] bg-accent/15 outline-2 outline-accent";
 const visibleColour = { box: "border-field", text: "outline-field", solid: "bg-ink-muted" } as const;
 
 /** How a place is drawn: hidden, as its own mark or a new one, or left visible. */
@@ -136,6 +139,8 @@ interface MarkLayerProps {
   /** The marks drawn stronger, with their type on a tag: the one pointed at or highlighted from the list, and the one clicked or stepped to. */
   readonly strong: ReadonlySet<Mark["id"]>;
   readonly outlined: boolean;
+  /** The places picked to merge. */
+  readonly picked: PageFocus["merging"]["picked"];
   readonly drawing: readonly Box[];
   /** The text selection being made, drawn as its mark would be. */
   readonly selected: MarkTarget | undefined;
@@ -147,7 +152,7 @@ interface MarkLayerProps {
  * The marks, a new mark waiting for its type, and the selection being made. Only the marks drawn
  * stronger show their type, on a tag above them, so tags never cover the text above the other marks.
  */
-function MarkLayer({ page, text, marks, visible, pending, strong, outlined, drawing, selected, focusBox, checked }: MarkLayerProps) {
+function MarkLayer({ page, text, marks, visible, pending, strong, outlined, picked, drawing, selected, focusBox, checked }: MarkLayerProps) {
   // A mark's upright boxes, then its leaning ones: each word of our OCR layer drawn by its quad.
   const shapesOf = (target: MarkTarget) => {
     const { boxes, quads } = markShapes(target, page.index, text);
@@ -161,10 +166,11 @@ function MarkLayer({ page, text, marks, visible, pending, strong, outlined, draw
             key={`${mark.id}-${index}`}
             {...(index === 0 && { id: markElementId(mark.id) })}
             {...(visible.has(mark.id) && { "data-visible": "" })}
-            className={markStyle(mark.target, strong.has(mark.id), lookOf(mark, visible), outlined)}
+            {...(picked.has(markPlaceId(mark.id)) && { "data-picked": "" })}
+            className={picked.has(markPlaceId(mark.id)) ? pickedStyle : markStyle(mark.target, strong.has(mark.id), lookOf(mark, visible), outlined)}
             style={style}
           >
-            {index === 0 && strong.has(mark.id) && <TypeTag page={page} box={boxesOn(mark.target, page.index)[0]} type={mark.type} colour={solidOf(lookOf(mark, visible))} />}
+            {index === 0 && strong.has(mark.id) && !picked.has(markPlaceId(mark.id)) && <TypeTag page={page} box={boxesOn(mark.target, page.index)[0]} type={mark.type} colour={solidOf(lookOf(mark, visible))} />}
           </div>
         )),
       )}
@@ -223,7 +229,7 @@ function MarkCrosses({ page, marks, visible, shown, onSelect, onToggle }: MarkCr
         where={`page ${page.index + 1}`}
         colour={solidOf(look)}
         shown={shown.has(mark.id)}
-        onPress={() => onToggle(itemKey(mark), { mark: mark.id })}
+        onPress={() => onToggle(markPlaceId(mark.id))}
         onFocus={() => onSelect(mark.id)}
       />,
     ];
@@ -286,12 +292,14 @@ const marksOf = (...ids: readonly (Mark["id"] | undefined)[]): ReadonlySet<Mark[
 
 /** The found values on the page, the marks and found values whose cross shows, and what the pointer does to them (usePointerMarking). */
 function useTargets({ page, pageText, marks, focus, review: open, tool, text, onMark }: Pick<PageViewProps, "page" | "pageText" | "marks" | "focus" | "review" | "tool" | "text" | "onMark">) {
-  const { moving } = focus;
-  const review = open && { review: open, moving };
+  const { merging } = focus;
+  // While values are picked to merge a click picks, so no cross shows.
+  const moving = focus.moving || merging.isOn;
+  const review = open && { review: open, moving, picked: merging.picked };
   const { found, crosses: foundCrosses, point } = useFound(page, pageText, review);
   const pointed = useLinger(focus.highlighted);
   const crossed = marksOf(...[pointed, focus.selected].filter((id) => !moving || id !== focus.selected));
-  const crosses = new Set<CrossId>(tool === "read" ? [] : [...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
+  const crosses = new Set<CrossId>(tool === "read" || merging.isOn ? [] : [...marks.flatMap(({ id }) => (crossed.has(id) ? [id] : [])), ...foundCrosses]);
 
   function pointAt(target: PageTarget | undefined) {
     focus.highlight(target?.kind === "mark" ? target.mark.id : undefined);
@@ -303,15 +311,21 @@ function useTargets({ page, pageText, marks, focus, review: open, tool, text, on
     // Let go first, as a folded group opens only when the selected type changes to its own, and drawn before its row is looked for.
     flushSync(() => focus.select(undefined));
     flushSync(() => focus.select(mark.id));
-    showRowAtTop(rowId(itemKey(mark)));
+    // Of a merged value too: its row has the place selected.
+    document.querySelector('[data-row]:has([aria-current="true"])')?.scrollIntoView({ block: "start", inline: "nearest" });
   }
 
   function press(under: Under | undefined, picks: boolean) {
-    if (under === undefined) focus.select(undefined);
-    else if (under.target.kind === "found") {
-      if (review !== undefined) pressFound(review, under.target, { cross: under.cross, picks }, focus.toggle);
-    } else if (under.cross) focus.toggle(itemKey(under.target.mark), { mark: under.target.mark.id });
-    else selectMark(under.target.mark);
+    if (under === undefined) {
+      if (!merging.isOn) focus.select(undefined);
+      return;
+    }
+    const { target, cross } = under;
+    if (!cross && tool !== "read" && (picks || merging.isOn)) merging.toggleAt(target.kind === "mark" ? markPlaceId(target.mark.id) : foundPlaceId(target.at));
+    else if (target.kind === "found") {
+      if (review !== undefined) pressFound(review, target, cross, focus.toggle);
+    } else if (cross) focus.toggle(markPlaceId(target.mark.id));
+    else selectMark(target.mark);
   }
 
   const pointer = usePointerMarking({ page, tool, targets: { marks, found, crosses }, text, onMark, onPoint: pointAt, onPress: press });
@@ -359,6 +373,7 @@ export function PageView({
         pending={pending}
         strong={marksOf(highlighted, selected)}
         outlined={focus.outlined}
+        picked={focus.merging.picked}
         drawing={[...pointer.drawn, ...keys.draft]}
         selected={text.selected}
         focusBox={keys.focusBox}

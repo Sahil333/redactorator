@@ -7,7 +7,7 @@ import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, 
 import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
-import { markKey, markSources, type Mark, type MarkTarget, type TextPiece } from "../../model/marks";
+import { edgedRoles, markKey, markSources, type Mark, type MarkTarget, type Merge, type MergePart, type TextPiece } from "../../model/marks";
 import { modelSpec, type KindId } from "../../model/modelSpec";
 import { isFingerprint, optionalOcrWords, optionalPictures, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
 import {
@@ -55,7 +55,8 @@ const PROJECT_VERSION = 3;
 // section 10): a document's draft, visible places and versions, a mark's source, reach and merge, a
 // removed file's last version, the reader tag it was last written with, and the `project.json` it
 // was taken over from. From slice 6 it may carry the project's own choice for the model (`model`,
-// beside `profile`), a draft whose Auto was skipped (`skipped`) and a mark's ends inside a word (`cut`), which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
+// beside `profile`), a draft whose Auto was skipped (`skipped`) and a mark's ends inside a word (`cut`), and from slice 7 on
+// a mark the values it is merged with (`merge`), what moved edges made of it (`edged`) and `asks`, all of which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
 export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -117,11 +118,31 @@ function parseTarget(value: unknown): MarkTarget | undefined {
   return value.kind === "text" && isText(value.text) && first ? { kind: "text", text: value.text, pieces: [first, ...rest], ...(cut && { cut }) } : undefined;
 }
 
-/** A mark's source, reach and merge, each when given; undefined when one is not what it should be. */
-function markExtras({ source, reach, merged }: Record<string, unknown>): Pick<Mark, "source" | "reach" | "merged"> | undefined {
+/** What moved edges made of a place, when given; undefined when it is not what it should be. */
+function optionalEdged(value: unknown): Pick<Mark, "edged"> | undefined {
+  if (value === undefined) return {};
+  if (!isRecord(value) || !isOffset(value.by) || (value.own !== undefined && value.own !== true)) return undefined;
+  const role = oneOf(edgedRoles, value.role);
+  const was = parseStrings(value.was);
+  return role && was && { edged: { by: value.by, role, was, ...(value.own === true && { own: true }) } };
+}
+
+/** The values a place is merged with, when given; undefined when it is not what it should be. */
+function optionalMerge(value: unknown): Pick<Mark, "merge"> | undefined {
+  if (value === undefined) return {};
+  if (!isRecord(value) || !isName(value.type) || (value.reach !== undefined && value.reach !== "here")) return undefined;
+  const parts = parseAll(value.parts, (part): MergePart | undefined => (isRecord(part) && isName(part.key) && isText(part.text) ? { key: part.key, text: part.text } : undefined));
+  const merge: Merge | undefined = parts !== undefined && parts.length > 1 ? { parts, type: value.type, ...(value.reach === "here" && { reach: value.reach }) } : undefined;
+  return merge && { merge };
+}
+
+/** A mark's source, reach and merge, what moved edges made of it and whether its value is still asked about, each when given; undefined when one is not what it should be. */
+function markExtras({ source, reach, merged, edged, asks, merge }: Record<string, unknown>): Pick<Mark, "source" | "reach" | "merged" | "edged" | "asks" | "merge"> | undefined {
   const known = source === undefined ? undefined : oneOf(markSources, source);
-  if ((source !== undefined && known === undefined) || (reach !== undefined && reach !== "here") || (merged !== undefined && merged !== true)) return undefined;
-  return { ...(known !== undefined && { source: known }), ...(reach === "here" && { reach }), ...(merged === true && { merged }) };
+  const moved = optionalEdged(edged);
+  const joined = optionalMerge(merge);
+  if ((source !== undefined && known === undefined) || (reach !== undefined && reach !== "here") || (merged !== undefined && merged !== true) || (asks !== undefined && asks !== true)) return undefined;
+  return moved && joined && { ...(known !== undefined && { source: known }), ...(reach === "here" && { reach }), ...(merged === true && { merged }), ...moved, ...(asks === true && { asks }), ...joined };
 }
 
 function parseMark(value: unknown, version: number): Mark | undefined {
@@ -135,8 +156,6 @@ function parseMark(value: unknown, version: number): Mark | undefined {
 
 /** A list of marks as the project's `version` writes them; a mark that can't be read makes it undefined. */
 export const parseMarks = (value: unknown, version: number) => parseAll(value, (mark) => parseMark(mark, version));
-
-
 
 // How far the user had got with a document in format 3; `download`, beside it, is read and dropped.
 const reviewStates = ["not-started", "in-review", "approved"] as const;
@@ -370,7 +389,6 @@ export function parseProject4(text: string): Project4 | StoredFileProblem {
   return { project, reader: data.reader };
 }
 
-/** A document as format 4 stores it, its fields in a fixed order. */
 function storedDocument4({ id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ocr, format, draft, versions, lastVersion }: ProjectDocument) {
   return { id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ...(ocr && { ocr }), ...(format && { format }), ...(draft && { draft }), versions, ...(lastVersion !== undefined && { lastVersion }) };
 }

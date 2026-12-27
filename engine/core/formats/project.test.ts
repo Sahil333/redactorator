@@ -141,6 +141,7 @@ describe("format 4", () => {
   const jane = { kind: "text", text: "Jane Roe", pieces: [{ page: firstPage, start: 0, end: 8, boxes: [box], text: "Jane Roe" }] } as const;
   const id = newDocumentId();
   const gone = newDocumentId();
+  const shamsHasan = { parts: [{ key: "shams", text: "Shams" }, { key: "hasan rizvi", text: "Hasan Rizvi" }], type: "company", reach: "here" as const };
   // Every field of section 10's shapes filled, those later slices fill included.
   const full: Project = {
     id: "p1",
@@ -154,10 +155,10 @@ describe("format 4", () => {
         sha256: "00",
         pages: 2,
         marks: [
-          { id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "manual", reach: "here", merged: true },
+          { id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "manual", reach: "here", merged: true, merge: shamsHasan },
           { id: 2, type: "person", linkId: "a", isNew: true, target: { kind: "box", page: firstPage, box } },
         ],
-        visible: [{ id: 3, type: "phone", linkId: "", isNew: false, target: jane, source: "pattern" }],
+        visible: [{ id: 3, type: "phone", linkId: "", isNew: false, target: jane, source: "pattern", asks: true, edged: { by: 1, role: "left", was: ["jane roe"], own: true } }],
         shown: ["jane roe"],
         removedSeen: ["metadata"],
         rejected: ["123"],
@@ -205,6 +206,9 @@ describe("format 4", () => {
       ['"reach":"here"', '"reach":"everywhere"'],
       ['"merged":true', '"merged":false'],
       ['"skipped":true', '"skipped":false'],
+      ['"asks":true', '"asks":false'],
+      ['"role":"left"', '"role":"gone"'],
+      ['"parts":[{"key":"shams","text":"Shams"},', '"parts":['],
       ['"stage":"model"', '"stage":"ocr"'],
       ['"kind":"pseudonymised"', '"kind":"report"'],
       ['"lastVersion":3', '"lastVersion":0'],

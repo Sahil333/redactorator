@@ -238,7 +238,8 @@ export const tourSteps: readonly TourStep[] = [
       const from = await hands.until(() => middleOf(rectOf(end)));
       const to = await hands.until(() => middleOf(onLetter(extensionEnd)));
       await drag(hands, end, from, to);
-      await hands.until(() => (end.getAttribute("aria-valuetext")?.endsWith(extension) === true ? true : undefined));
+      // The place is a mark once its edge has moved, with handles of its own.
+      await hands.until(() => (element('[role="slider"][aria-label^="End "]')?.getAttribute("aria-valuetext")?.endsWith(extension) === true ? true : undefined));
     },
   },
   {

@@ -47,6 +47,7 @@ import {
 } from "./app";
 import { chooseProfile, nothingNewText, field, findingRows, findingsFile, openWithModel, runAuto, runButton, section, stopButton, openProfileChooser } from "./auto";
 import { failWritesTo, fakeDetection, type DetectionWorkerScope, type FakeModelHit, type FakeModelPlan } from "./fakes";
+import { merge } from "./shapes";
 import { judge, regionOf, type Region } from "./oracle";
 import { wordPlaces } from "./places";
 
@@ -194,7 +195,7 @@ for (const { what, second, ends, keeps } of secondRuns) {
     await finding(page, firstCard).getByRole("link").click();
     await page.getByRole("slider", { name: /^End/ }).focus();
     for (let letter = 0; letter < " 6669".length - 1; letter++) await page.keyboard.press("ArrowLeft");
-    await expect(finding(page, firstCard)).toContainText("Edges moved");
+    await expect(row(page, firstCard.slice(0, -" 6669".length))).toContainText("1 place");
 
     await runButton(page).click();
     const page6 = currentStep(page).filter({ hasText: "Auto: page 6 of 12" });
@@ -253,8 +254,9 @@ test("Cancel in the approval's dialog changes nothing: ticks, a type, an edge, a
   await page.getByRole("slider", { name: /^End/ }).focus();
   await page.keyboard.press("ArrowRight");
   await finding(page, "Whitlock").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
-  await finding(page, "Hasan Rizvi").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
-  await valuesPanel(page).getByRole("button", { name: "Merge", exact: true }).click();
+  await finding(page, "Hasan Rizvi").getByRole("link").click();
+  await merge(page, "Only the values");
+  await expect(row(page, "Whitlock Hasan Rizvi")).toContainText("Merged");
   await saved(page);
   const state = await findingsFile(page, await documentId(page, firstProject, "will-lease.pdf"), "model.state");
   const [shown, stored, record, undo] = [await panelNow(page), await storedText(page, state), await storedDocument(page, "will-lease.pdf"), await undoButton(page).getAttribute("title")];

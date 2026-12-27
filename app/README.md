@@ -81,7 +81,7 @@ bar (`AutoControls`), the card of what Auto looks for (`AutoChoices`), and the l
 the document's values (`ReviewPanel`), which holds what Auto found, what was
 marked by hand and what was left visible, one row for each value (`useReview.ts`),
 with the edge handles on the pages. The user
-unticks, picks another type, moves an edge or merges findings, and approves.
+unticks, picks another type, moves an edge or merges values, and approves.
 Which identifiers each choice adds
 is listed in [engine/detect/README.md](../engine/detect/README.md).
 
@@ -457,7 +457,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `useFindings`, `Findings`, `OpenReview`, `StageStatus` (useFindings.ts): reads `detection` from
   the state for the open document and the project's run in progress, and wraps `detection.run` and `detection.stop`.
   It gives where each stage is and its notice, for the list's sections; the open review's findings, with
-  `findings.setPlaces`, `setEdges` and `merge`, sent to the review of the stage that holds the finding; and the selected
+  `findings.setPlaces`, sent to the review of the stage that holds the finding; and the selected
   finding whose edge handles the pages show, with the place gone to last: `select` puts focus on
   its first handle, as the row's link does, `show` leaves focus where it
   is, for a click on the page, a step through its places or its cross taking
@@ -466,8 +466,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   `messageLines` decides which lines about a stage's last run the message area
   shows (one, the pattern stage's, when neither
   stage found anything), for both the message area and the end of a run's
-  announcement. It keeps the sentence for a refused run or
-  merge, but for a save that failed, which has a message of its own.
+  announcement. It keeps the sentence for a refused run, but for a save that failed, which has a message of its own.
 - `useSelected`, `Selecting`, `SelectedFinding` (useSelected.ts): the mark or
   the finding selected, one state that `useFindings` and `useMarks` share, so
   selecting either lets go of the other. A click on neither, on a page or
@@ -483,9 +482,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   its finding as one step of undo, one place's tick, going to a place, and `toggle`, what the cross or the
   tick of a place on its page does.
 - `ReviewPanel` (ReviewPanel.tsx): the panel "Values": its heading, with a box that ticks or unticks every value and
-  how many there are ("13", "14 values, 3 new"); the gate; the bar over the rows while findings are picked to
-  merge, with Merge, disabled with the reason as its description and hover text, and Clear
-  (docs/designs/merge-findings.md); and the three sections, or an approved document's rows by type
+  how many there are ("13", "14 values, 3 new"); the gate; and the three sections, or an approved document's rows by type
   alone. `WhereLine` is the one line at the top as it scrolls, "Pattern › Phone · 15"; the list's scroll padding
   keeps what focus or a click brings into view clear of it. Focus left nowhere as a phase or a run takes its control away goes to the
   heading; after a removal it goes to the next row, and after a retype to the row's type control in its new group.
@@ -495,16 +492,19 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `ReviewRow` (ReviewRow.tsx): one value: its box (`TickBox`), a dash while some of its places are ticked; its name, a
   link that selects it, after "Mark again" or "New"; a picker of its types where Auto found several; its places, which
   open as a list, each with a box and the words around it, the arrows through them, and "9 not found by Auto", where the value stands and Auto
-  did not find it, with one box; its ⋯ menu, with Spread, Change type and Remove; and its notes: why Auto found
-  it, while it is selected, "Edges moved", "Partly hidden by", "From another document", "Made before versions",
+  did not find it, with one box; its ⋯ menu, with Spread, Change type, "Merge with…" or Split, and Remove; and its notes: why Auto found
+  it, while it is selected, "Merged", "Partly hidden by", "From another document", "Made before versions",
   "Stays in this document". Delete removes the row. `foundPlaces.ts` numbers a finding's places, the found first, for
   the rows, the pages and the selection. `data-found` marks a row with an open finding, and `data-marked` one with marks; `data-text`,
   `data-identifier` and `data-places` give tests the finding's value, its identifier id and its number of
-  places. Cmd or Ctrl with a click on the value, or with Enter, picks a found row to merge at the place gone to last, or
-  its first; a picked row is tinted in the accent colour and says "Picked".
-  `FoundValues` picks the place clicked with Cmd or Ctrl, and outlines a
-  picked place in the accent colour; a plain click there or on a row's value
-  clears the pick. The pick is `useFindings`' own state, never the engine's.
+  places. While an edge of its place moves, its name follows (`liveEdge.ts`).
+- `useMerging`, `Merging` (useMerging.ts), `MergeCard` (MergeCard.tsx): the places picked to merge
+  (docs/designs/phased-workbench.md, section 5), the app's own state and never the engine's. Cmd or Ctrl with a click or
+  Enter, or "Merge with…", picks the first; from then on a plain click or Enter picks a value or takes it out, on the
+  page or in the list, and no cross or handle shows. The pill at the foot of the pages says how many are picked: "Merge…" opens the
+  ways over it, each with a picture, and "Merge" merges at once where there is one. Escape closes the ways, then cancels.
+- `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
+  a drag renders one row's name and nothing else.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
   asks one question, with Cancel focused, and another answer at the left end
   of the buttons' row when it has one.
@@ -777,8 +777,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `FoundValues` (FoundValues.tsx): the open findings review's values
   on a page, every place of each, the ticked ones dashed and the unticked ones thin, which only draw. `pressFound` is what the page's surface
   does with a press on one: a click, or a drag with Select text, selects the
-  finding at that place and scrolls its row to the top of the list; Cmd or Ctrl
-  with a click picks it to merge; its cross unticks every place of it, and the tick on an unticked
+  finding at that place and scrolls its row to the top of the list; its cross unticks every place of it, and the tick on an unticked
   place takes them all back while none is ticked, else that place alone. A drag that starts on an
   unticked place, or on one Auto did not find, still selects text (`usePointerMarking.ts:onFoundValue`).
 - `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
@@ -806,10 +805,11 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   chosen, one step of undo, and is disabled with
   the reason while marks can't be changed. The count, each step and what was
   marked are said in visually hidden live regions.
-- `EdgeHandles`: the start and end handles of the value selected, a finding's or, in
-  review, a row's marks of text (`useReview.ts:edgeMarks`), at each of its places on a page (`EdgePlace`), sliders that the arrow keys move a letter at a time
-  and the pointer drags, with the span it marks outlined. The edge with
-  keyboard focus is a thicker bar, with no box around it.
+- `EdgeHandles`: the start and end handles of the value selected, at each of its places on a page (`EdgePlace`),
+  ticked or not (`useReview.ts:Review.edges`): sliders that the arrow keys move a letter at a time and the pointer drags,
+  with the span outlined. The engine hears of a move once: on letting go, or half a second after the last arrow key, sooner
+  on a press elsewhere, another key, or as the focus leaves. A press on a control of another row waits for its release,
+  as the rows would move from under the pointer. The edge with keyboard focus is a thicker bar, with no box around it.
 - `Splitter`, `PanelWidth`: resize a side panel by drag or arrow keys.
 - `TypePicker`, `PICKER_WIDTH`: the combobox that picks a mark type or adds a
   custom one. For a new mark (`here`, `PickHere`) "Hide where?" stands above the types: one pill, "All 4

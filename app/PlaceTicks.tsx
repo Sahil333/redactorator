@@ -151,12 +151,16 @@ interface RowMenuProps {
   readonly onRetype: () => void;
   /** What Change type is for, said to a screen reader. */
   readonly typeHint: string | undefined;
+  /** Picks the row to merge with others; undefined for one that can't be merged. */
+  readonly onMerge: (() => void) | undefined;
+  /** Takes a merged row apart; undefined for one that was not merged. */
+  readonly onSplit: (() => void) | undefined;
   /** Takes the row away, with all its places. */
   readonly onRemove: () => void;
 }
 
-/** The row's ⋯ menu: Spread, a switch; Change type; and Remove. */
-export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, typeHint, onRemove }: RowMenuProps) {
+/** The row's ⋯ menu: Spread, a switch; Change type; Merge with…; Split, of a merged row; and Remove. */
+export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, typeHint, onMerge, onSplit, onRemove }: RowMenuProps) {
   return (
     <Menu label={`More for ${name}`} disabled={disabled} boxed>
       {!stays && (
@@ -167,6 +171,8 @@ export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype
         </MenuSwitch>
       )}
       <MenuItem label="Change type" name={`Change type of ${where}`} icon="M4 16v-3.5l9-9 3.5 3.5-9 9Z" hint={typeHint} onSelect={onRetype} />
+      {onMerge && <MenuItem label="Merge with…" name={`Merge ${name} with other values`} icon="M10 4v12M4 10h12" onSelect={onMerge} />}
+      {onSplit && <MenuItem label="Split" name={`Split ${name}`} icon="M10 3v14M7 7l-3 3 3 3M13 7l3 3-3 3" onSelect={onSplit} />}
       <MenuItem label="Remove" name={`Remove ${where}`} icon="m5 5 10 10M15 5 5 15" onSelect={onRemove} />
     </Menu>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import type { PlacedImage } from "../engine/model/document";
 import type { Mark } from "../engine/model/marks";
 import type { MarkType } from "../engine/model/markTypes";
@@ -6,12 +6,12 @@ import { rowSections } from "../engine/model/places";
 import type { Phase } from "../engine/model/project";
 import { stageSources } from "../engine/model/settle";
 import { plural } from "./marks";
+import { MergeCard } from "./MergeCard";
 import { ReviewRow, type PageTexts, type RowShared } from "./ReviewRow";
 import { groupName, newFirst, ReviewSection } from "./ReviewSection";
 import type { PanelWidth } from "./Splitter";
 import { TickBox } from "./TickBox";
 import { TypeGroups, useFolded, type Folded } from "./TypeGroups";
-import type { OpenReview } from "./useFindings";
 import { useGateInView, type OpenValues, type Review, type ValueRow } from "./useReview";
 
 export const reviewPanelWidth: PanelWidth = { initial: 288, min: 240, max: 480 };
@@ -64,39 +64,6 @@ function Heading({ headingRef, rows, approved, canEdit, locked, onTickAll }: Hea
       </div>
       {locked !== undefined && <p className="border-b border-rule px-4 py-2 text-xs text-ink-muted">{locked}</p>}
     </>
-  );
-}
-
-/**
- * The bar over the rows while findings are picked to merge (docs/designs/merge-findings.md): how
- * many are picked, Merge, which says why when it can't merge them, and Clear. It stays in view as the list scrolls.
- */
-function MergeBar({ review, canEdit, onCleared }: { readonly review: OpenReview; readonly canEdit: boolean; readonly onCleared: () => void }) {
-  const { picks, mergeRefusal } = review;
-  return (
-    <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-rule bg-accent-wash px-4 py-2">
-      <span className="flex-1 text-sm font-semibold text-accent">{picks.length} picked</span>
-      <button
-        type="button"
-        disabled={!canEdit || mergeRefusal !== undefined}
-        title={mergeRefusal}
-        aria-description={mergeRefusal}
-        onClick={review.merge}
-        className="min-h-6 shrink-0 rounded-md bg-primary px-3 py-1 text-sm font-semibold whitespace-nowrap text-white enabled:hover:bg-primary/85 disabled:opacity-40"
-      >
-        Merge
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          review.clearPicks();
-          onCleared();
-        }}
-        className="min-h-6 shrink-0 rounded-md border border-rule bg-paper-raised px-3 py-1 text-sm whitespace-nowrap hover:bg-paper-sunk"
-      >
-        Clear
-      </button>
-    </div>
   );
 }
 
@@ -178,20 +145,14 @@ function useFocusAfterPhase(headingRef: RefObject<HTMLElement | null>, phase: Ph
   }, [headingRef, phase, isRunning]);
 }
 
-/** What the panel says while it lists nothing. */
-const emptyText = (phase: Phase) => (phase === "auto" ? "Run Auto, or select text to mark it." : "Nothing listed. Select text to mark it.");
-
 interface RowListProps {
   readonly rows: readonly ValueRow[];
   readonly shared: RowShared;
-  readonly found: OpenReview | undefined;
-  /** The keys of the findings picked to merge. */
-  readonly picks: ReadonlySet<string>;
   readonly highlighted: Mark["id"] | undefined;
   readonly changes: ReturnType<typeof useRowChanges>;
 }
 
-function RowList({ rows, shared, found, picks, highlighted, changes }: RowListProps) {
+function RowList({ rows, shared, highlighted, changes }: RowListProps) {
   return (
     <ul>
       {rows.map((row) => (
@@ -201,21 +162,21 @@ function RowList({ rows, shared, found, picks, highlighted, changes }: RowListPr
           shared={shared}
           at={shared.review.selectedIn(row)}
           highlighted={row.marks.some(({ id }) => id === highlighted)}
-          picked={picks.has(row.key)}
-          onPick={found === undefined || row.finding === undefined ? undefined : () => found.pick(row.key)}
           pickedByPointer={changes.pointerPick === row.key}
           onRetype={(type, byPointer) => changes.retype(row, type, byPointer)}
           onRemove={() => changes.remove(row)}
+          onSplit={() => changes.split(row)}
         />
       ))}
     </ul>
   );
 }
 
-const hasNothing = (rows: readonly ValueRow[], gate: ReactNode, { stages }: OpenValues["findings"]) => rows.length === 0 && gate === undefined && stages.length === 0;
-
-/** The review while findings in it are picked to merge. */
-const mergingIn = ({ review }: OpenValues["findings"]) => (review !== undefined && review.picks.length > 0 ? review : undefined);
+/** What the panel says while it lists nothing; undefined when there is something to list. */
+function emptyText(rows: readonly ValueRow[], gate: ReactNode, { stages }: OpenValues["findings"], phase: Phase): string | undefined {
+  if (rows.length > 0 || gate !== undefined || stages.length > 0) return undefined;
+  return phase === "auto" ? "Run Auto, or select text to mark it." : "Nothing listed. Select text to mark it.";
+}
 
 /** Which sections and types are folded; those of the row selected open. */
 function useGroups({ rows, selectedIn }: Review, approved: boolean): Folded {
@@ -223,7 +184,7 @@ function useGroups({ rows, selectedIn }: Review, approved: boolean): Folded {
   return useFolded(selected && (approved ? [selected.type] : [selected.section, groupName(selected.section, selected.type)]));
 }
 
-/** Retyping and removing a row: where focus goes after, and the group a retyped row moves to, which opens. */
+/** Retyping, removing and splitting a row: where focus goes after, and the group a retyped row moves to, which opens. */
 function useRowChanges(review: Review, approved: boolean, openGroup: (name: string) => void, refocus: ReturnType<typeof useFocusAfterChange>) {
   const [pointerPick, setPointerPick] = useState<string>();
   return {
@@ -241,6 +202,11 @@ function useRowChanges(review: Review, approved: boolean, openGroup: (name: stri
     remove(row: ValueRow) {
       refocus.removing(row.key);
       review.remove(row);
+    },
+    /** The rows it is split into come in its place, the first of which takes the focus. */
+    split(row: ValueRow) {
+      refocus.removing(row.key);
+      review.split(row);
     },
   };
 }
@@ -271,30 +237,39 @@ function Groups({ rows, approved, stages, folded, children }: GroupsProps) {
 interface ValueListProps {
   readonly listRef: RefObject<HTMLDivElement | null>;
   readonly gate: ReactNode;
-  /** The review while findings in it are picked to merge. */
-  readonly merging: OpenReview | undefined;
-  readonly canEdit: boolean;
-  readonly onCleared: () => void;
+  /** What stands in place of an empty list; undefined when there is something to list. */
+  readonly empty: string | undefined;
   readonly children: ReactNode;
 }
 
-/** What scrolls: the gate, then the rows; under the line that says where it is, or the merge bar while findings are picked. */
-function ValueList({ listRef, gate, merging, canEdit, onCleared, children }: ValueListProps) {
+/** What scrolls: the gate, then the rows, under the line that says where it is; or what an empty list says. */
+function ValueList({ listRef, gate, empty, children }: ValueListProps) {
+  if (empty !== undefined) return <p className="px-4 py-3 text-ink-muted">{empty}</p>;
   return (
-    <div
-      ref={listRef}
-      onKeyDown={(event) => {
-        // The type picker takes its own Escape.
-        if (event.key === "Escape" && !event.defaultPrevented) merging?.clearPicks();
-      }}
-      // What a scroll brings into view stands clear of the line at the top.
-      className="min-h-0 flex-1 scroll-pt-9 overflow-y-auto"
-    >
-      {merging === undefined && <WhereLine listRef={listRef} />}
+    // What a scroll brings into view stands clear of the line at the top.
+    <div ref={listRef} className="min-h-0 flex-1 scroll-pt-9 overflow-y-auto">
+      <WhereLine listRef={listRef} />
       {gate}
-      {merging !== undefined && <MergeBar review={merging} canEdit={canEdit} onCleared={onCleared} />}
       {children}
     </div>
+  );
+}
+
+/** Where the focus goes once a phase or a run takes its control away, and the gate brought into view as a run ends. */
+function useViewKept({ headingRef, listRef }: { readonly headingRef: RefObject<HTMLHeadingElement | null>; readonly listRef: RefObject<HTMLDivElement | null> }, phase: Phase, hasGate: boolean, isRunning: boolean) {
+  useFocusAfterPhase(headingRef, phase, isRunning);
+  useGateInView(listRef, hasGate, isRunning);
+}
+
+/** What says and shows the values picked to merge: the live region, and the card while some are. */
+function Picking({ canEdit, ...card }: ComponentProps<typeof MergeCard> & { readonly canEdit: boolean }) {
+  return (
+    <>
+      <p className="sr-only" aria-live="polite">
+        {card.merging.said}
+      </p>
+      {card.merging.isOn && canEdit && <MergeCard {...card} />}
+    </>
   );
 }
 
@@ -304,7 +279,7 @@ function ValueList({ listRef, gate, merging, canEdit, onCleared, children }: Val
  * inside each; an approved document's by type alone. The box beside the heading ticks or unticks them
  * all. The gate, when it shows, is at the top of the list.
  */
-export function ReviewPanel({ review, marking, findings, phase, canEdit, locked, images, labelling, gate, texts, onNeedText }: ReviewPanelProps) {
+export function ReviewPanel({ review, marking, findings, merging, phase, canEdit, locked, images, labelling, gate, texts, onNeedText }: ReviewPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const { rows } = review;
@@ -312,39 +287,19 @@ export function ReviewPanel({ review, marking, findings, phase, canEdit, locked,
   const isRunning = findings.lock?.kind === "running";
   const folded = useGroups(review, approved);
   const changes = useRowChanges(review, approved, folded.open, useFocusAfterChange(rows, headingRef, listRef));
-  useFocusAfterPhase(headingRef, phase, isRunning);
-  useGateInView(listRef, gate !== undefined, isRunning);
+  useViewKept({ headingRef, listRef }, phase, gate !== undefined, isRunning);
 
-  const found = findings.review;
-  const picks = new Set(found?.picks.map(({ key }) => key));
-  const shared: RowShared = {
-    review,
-    canEdit,
-    approved,
-    typeOptions: marking.typeOptions,
-    images,
-    marks: marking.marks,
-    labelling,
-    onHighlight: marking.highlight,
-    texts,
-    onNeedText,
-  };
+  const shared = { review, canEdit, approved, typeOptions: marking.typeOptions, images, marks: marking.marks, labelling, onHighlight: marking.highlight, merging: canEdit ? merging : undefined, texts, onNeedText };
 
   return (
     <aside aria-label="Values" data-tour="values" className="flex min-h-0 flex-1 flex-col">
       <Heading headingRef={headingRef} rows={rows} approved={approved} canEdit={canEdit} locked={locked} onTickAll={review.tickAll} />
-      <p className="sr-only" aria-live="polite">
-        {found?.pickSaid}
-      </p>
-      {hasNothing(rows, gate, findings) ? (
-        <p className="px-4 py-3 text-ink-muted">{emptyText(phase)}</p>
-      ) : (
-        <ValueList listRef={listRef} gate={gate} merging={mergingIn(findings)} canEdit={canEdit} onCleared={() => headingRef.current?.focus()}>
-          <Groups rows={rows} approved={approved} stages={findings.stages} folded={folded}>
-            {(grouped) => <RowList rows={grouped} highlighted={marking.highlighted} {...{ shared, found, picks, changes }} />}
-          </Groups>
-        </ValueList>
-      )}
+      <Picking merging={merging} canEdit={canEdit} {...{ rows, texts, onNeedText }} onCancelled={() => headingRef.current?.focus()} />
+      <ValueList listRef={listRef} gate={gate} empty={emptyText(rows, gate, findings, phase)}>
+        <Groups rows={rows} approved={approved} stages={findings.stages} folded={folded}>
+          {(grouped) => <RowList rows={grouped} highlighted={marking.highlighted} {...{ shared, changes }} />}
+        </Groups>
+      </ValueList>
     </aside>
   );
 }

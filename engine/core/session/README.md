@@ -147,9 +147,8 @@ parts into the published `SessionState`.
   stop at the start of the run while it goes (`selectors.ts:nextStep`).
   Undo and redo of the review's own steps have a command of their own
   (`reviewHistory`, docs/designs/review-undo.md): taken during a run, refused
-  with `no-findings` when no review is open; `setPlaces`, `setEdges`
-  and `merge` with `no-findings` when no review of their stage is
-  open, and are taken during the run (`gate.ts:detecting`,
+  with `no-findings` when no review is open; `setPlaces` with `no-findings` when no review of its stage is
+  open, and is taken during the run (`gate.ts:detecting`,
   docs/designs/model-stage.md, Technical Plan, section 8, and appendix C).
 - When the choices in force (`model/project.ts:choicesOf`: the project's own, else the settings', else
   what we ship; or those a run is given for itself) run the model and at least one kind is
@@ -301,9 +300,12 @@ parts into the published `SessionState`.
   reviews have of its value, until the next run, also what the run going finds of it later (`effects/findings.ts:removed`); from slice 3 it adds no
   key to `shown`, so a value hidden in another document is proposed again. A key in `shown`, of
   a value answered Keep visible, counts as an answer, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
-- `marks.setEdges` (`effects/markEdges.ts`, `engine/model/markEdges.ts`) moves the edges of a text mark of the open
-  document as `markMoved`, then spreads the new value, where `spreadHere`'s `movedFrom` moves the row's other
-  places that can read as it. A press that joins the step before it starts again from that step's snapshot.
+- `review.setEdges`, `merge` and `split` (`effects/shape.ts`) shape the rows of the open document or another: each
+  works on the page texts it holds, or reads them, waits for a mark that is still spreading, and lands whole as one
+  `rowsShaped`, one step of undo. A found row that is moved, or merged as only the values, settles in the same step
+  (`settled.ts:settledOn` with `only`) and leaves its review as a removed row does. A press on the same edge joins
+  the step before it (`nudged`). Refused with `unknown-mark` or `unknown-row`, and `search-failed` where the texts
+  can't be read.
 - `marks.setHidden` and the row commands pass the gate as `mark`, so an approved document takes
   none; they are refused with `unknown-mark` and `unknown-row` for what the document does not have.
   `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.

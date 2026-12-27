@@ -1,7 +1,8 @@
-import { itemKey, markKey, type Mark } from "../../../model/marks";
+import { itemKey, rowKey, markKey, type Mark } from "../../../model/marks";
 import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, withSkipped, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
 import { withVersion } from "../../../model/versions";
-import { holds, withHidden, withMarked, withReach, type Places } from "../../../model/places";
+import { holds, reachesHere, reaching, withHidden, withMarked, withoutAsking, withReach, withValueTicked, type Places } from "../../../model/places";
+import { onItsOwn } from "../../../model/rowEdges";
 import { withSettled } from "../../../model/settle";
 import { spreadHere } from "../../../model/spread";
 import type { ProposalAnswer } from "../../../model/proposals";
@@ -32,7 +33,7 @@ interface Edited {
 
 function withEdits(project: Project, id: DocumentId, { edits: { marks, visible, shown }, kind, rejected }: Edited): Project {
   // A value marked again is no longer one the user keeps visible here.
-  const keep = shown.filter((key) => !marks.some((mark) => markKey(mark) === key));
+  const keep = shown.filter((key) => !marks.some((mark) => markKey(mark) === key || rowKey(mark) === key));
   const documents = everyDocument(project).map((document): ProjectDocument => {
     if (document.id !== id) return document;
     const changed = { ...document, marks, visible, shown: keep, rejected: rejected ?? document.rejected };
@@ -67,44 +68,63 @@ function restored(project: Project, id: DocumentId, { marks, visible, shown }: E
 export const answerKind = (answer: ProposalAnswer, phase: Phase | undefined): EditKind => (answer === "hide" || phase === "review" ? "edit" : "note");
 
 /**
- * A document's places after an answer to its proposals: Hide ticks every place of each value,
- * those left visible before too, and its row reaches every place; Keep visible adds the
- * places made to the row their value has here, and the key of any other value to `shown`, so it
- * gets no row (docs/designs/phased-workbench.md, section 9).
+ * A document's places after an answer to its proposals: Hide ticks every place of each value asked
+ * about, those left visible before too, and its row reaches every place; Keep visible adds the places made to the row their value has here, and the key of any other value to
+ * `shown`, so it gets no row (docs/designs/phased-workbench.md, sections 5 and 9).
  */
-function answered(document: ProjectDocument, { answer, keys, marks: made }: Extract<SessionChange, { readonly type: "proposalsAnswered" }>): Edited {
+function answered(document: ProjectDocument, { answer, answered: proposals, marks: made }: Extract<SessionChange, { readonly type: "proposalsAnswered" }>): Edited {
   const { marks, visible, shown } = document;
   const kind = answerKind(answer, phaseOf(document));
   if (answer === "keep") {
-    const listed = new Set(made.map(markKey));
-    return { edits: { marks, visible: [...visible, ...made], shown: [...new Set([...shown, ...keys.filter((key) => !listed.has(key))])] }, kind };
+    const keys = new Set(proposals.map(({ key }) => key));
+    const answers = (mark: Mark) => mark.asks === true && keys.has(itemKey(mark));
+    const listed = new Set([...made, ...visible.filter(answers)].map(markKey));
+    const left = visible.map((mark) => (answers(mark) ? withoutAsking(mark) : mark));
+    return { edits: { marks, visible: [...left, ...made], shown: [...new Set([...shown, ...[...keys].filter((key) => !listed.has(key))])] }, kind };
   }
   // Every place of each value ticked, those left visible too, so none leaves the list unhidden.
-  let ticked: Places = { marks, visible };
-  for (const key of keys) ticked = withReach(ticked, key, "every") ?? ticked;
-  const more = made.filter((mark) => !holds(ticked.marks, mark.target));
-  return { edits: { marks: [...ticked.marks, ...more], visible: ticked.visible, shown }, kind };
+  let rows: Places = { marks, visible };
+  for (const { key } of proposals) rows = withValueTicked(rows, key);
+  rows = { ...rows, marks: [...rows.marks, ...made.filter((mark) => !holds(rows.marks, mark.target))] };
+  return { edits: { ...rows, shown }, kind };
 }
 
-/** A document's places, of `marks` and `visible`, with the item of `markId` changed by `update`; undefined when `markId` is no place of it. */
-function onItem({ marks, visible }: Places, markId: number, update: (mark: Mark) => Mark): Places | undefined {
-  const mark = [...marks, ...visible].find((each) => each.id === markId);
-  if (mark === undefined) return undefined;
-  const key = itemKey(mark);
-  const changed = (list: readonly Mark[]) => list.map((each) => (itemKey(each) === key ? update(each) : each));
-  return { marks: changed(marks), visible: changed(visible) };
+/** `rows` with each place that `isOne` tells of changed by `update`; undefined when there is none. */
+function onPlaces(rows: Places, isOne: (mark: Mark) => boolean, update: (mark: Mark) => Mark): Places | undefined {
+  if (![...rows.marks, ...rows.visible].some(isOne)) return undefined;
+  const changed = (list: readonly Mark[]) => list.map((mark) => (isOne(mark) ? update(mark) : mark));
+  return { marks: changed(rows.marks), visible: changed(rows.visible) };
 }
 
-/** A document's places after Remove: every place of the item `markId` belongs to goes, hidden and left visible (rule 7). */
-function removed({ marks, visible }: Places, markId: number): Places | undefined {
-  const mark = [...marks, ...visible].find((each) => each.id === markId);
-  if (mark === undefined) return undefined;
-  const key = itemKey(mark);
-  return { marks: marks.filter((each) => itemKey(each) !== key), visible: visible.filter((each) => itemKey(each) !== key) };
+/** `rows` with each row that a new mark of `made` joined of the mark's type, and reaching every place if any place of it does. */
+function asOneRow(rows: Places, made: readonly Mark[]): Places {
+  let one = rows;
+  for (const { target, type } of made) {
+    const row = rows.marks.find((mark) => mark.target === target);
+    if (row === undefined) continue;
+    const reach = reachesHere(rows, rowKey(row)) ? "here" : "every";
+    one = onPlaces(one, (mark) => rowKey(mark) === rowKey(row), (mark) => ({ ...reaching(mark, reach), type })) ?? one;
+  }
+  return one;
 }
 
-/** The edit that `places` make, keeping the document's kept-visible list; none when they are undefined. */
-const asEdit = (places: Places | undefined, shown: readonly string[], kind: EditKind = "edit"): Edited | undefined => places && { edits: { ...places, shown }, kind };
+/**
+ * A document's places after Remove: every place of the row `row` goes, hidden and left visible (rule 7). One of merged
+ * values that have a row of their own joins that row, left visible: a row lists every place of its text, or an approval could hide it unseen.
+ */
+function removed({ marks, visible }: Places, row: string): Places {
+  const stays = (mark: Mark) => rowKey(mark) !== row;
+  const rest = { marks: marks.filter(stays), visible: visible.filter(stays) };
+  const back = [...marks, ...visible].flatMap((mark): Mark[] => {
+    const { merge, edged: _edged, ...own } = mark;
+    const [there] = [...rest.marks, ...rest.visible].filter((each) => rowKey(each) === itemKey(mark));
+    return stays(mark) || merge === undefined || there === undefined ? [] : [{ ...reaching(own, reachesHere(rest, itemKey(mark)) ? "here" : "every"), type: there.type }];
+  });
+  return { ...rest, visible: [...rest.visible, ...back] };
+}
+
+/** The edit that `rows` make, keeping the document's kept-visible list; none when they are undefined. */
+const asEdit = (rows: Places | undefined, shown: readonly string[], kind: EditKind = "edit"): Edited | undefined => rows && { edits: { marks: rows.marks, visible: rows.visible, shown }, kind };
 
 /** A document's marks, visible places and kept-visible list after a mark command, or once its findings settled. */
 function edited(document: ProjectDocument, change: SessionChange): Edited | undefined {
@@ -112,24 +132,33 @@ function edited(document: ProjectDocument, change: SessionChange): Edited | unde
   switch (change.type) {
     case "markAdded": {
       const replaced = new Set(change.replaces);
-      return asEdit(withMarked({ marks: marks.filter((each) => !replaced.has(each.id)), visible }, change.marks, change.reach), shown);
+      return asEdit(asOneRow(withMarked({ marks: marks.filter((each) => !replaced.has(each.id)), visible }, change.marks, change.reach), change.marks), shown);
     }
     case "markSpread":
       return asEdit(spreadHere(document, change), shown);
-    case "placesHidden":
-      return asEdit(withHidden(document, change.places, change.hidden), shown);
+    // A row the user ticks, types or spreads follows no more moves of the row it split off from.
+    case "placesHidden": {
+      const places = withHidden(document, change.places, change.hidden);
+      const touched = new Set([...marks, ...visible].flatMap((mark) => (change.places.includes(mark.id) ? [rowKey(mark)] : [])));
+      return asEdit(places && onItsOwn(places, (mark) => touched.has(rowKey(mark))), shown);
+    }
     case "reachSet":
-      return asEdit(withReach(document, change.key, change.reach), shown);
-    case "markRetyped":
-      return asEdit(onItem(document, change.markId, (each) => ({ ...each, type: change.markType })), shown);
-    case "markMoved":
-      return asEdit({ marks: change.marks, visible: change.visible }, shown);
+      return asEdit(onItsOwn(withReach({ marks, visible }, change.row, change.reach) ?? { marks, visible }, (mark) => rowKey(mark) === change.row), shown);
+    case "markRetyped": {
+      const isOne = (mark: Mark) => rowKey(mark) === change.row;
+      const retyped = onPlaces(document, isOne, (each) => ({ ...each, type: change.markType }));
+      return asEdit(retyped && onItsOwn(retyped, isOne), shown);
+    }
+    case "rowsShaped":
+      return { edits: change.rows, kind: "edit", rejected: change.rows.rejected };
     case "markRemoved":
-      return asEdit(removed(document, change.markId), shown);
+      return asEdit(removed(document, change.row), shown);
     case "proposalsAnswered":
       return answered(document, change);
-    case "linked":
-      return asEdit(onItem(document, change.markId, (each) => ({ ...each, linkId: change.linkId })), shown, "note");
+    case "linked": {
+      const linked = [...marks, ...visible].find(({ id }) => id === change.markId);
+      return asEdit(linked && onPlaces(document, (mark) => itemKey(mark) === itemKey(linked), (each) => ({ ...each, linkId: change.linkId })), shown, "note");
+    }
     case "findingsSettled": {
       // The settled marks reach every place, so a row that reached only here reaches every place again.
       const settled = withSettled(document, change);
@@ -225,7 +254,7 @@ export function marks(part: MarksPart, change: SessionChange): MarksPart {
     case "placesHidden":
     case "reachSet":
     case "markRetyped":
-    case "markMoved":
+    case "rowsShaped":
     case "markRemoved":
     case "proposalsAnswered":
     case "linked":

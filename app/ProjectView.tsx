@@ -49,6 +49,7 @@ import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { showStepped, steppedText, stepText } from "./undoSteps";
 import { useMessages } from "./useMessages";
+import { useMerging } from "./useMerging";
 import { reviewOf, type OpenValues } from "./useReview";
 import { useSelected } from "./useSelected";
 import { useFileWarnings, useWarnings } from "./useWarnings";
@@ -239,7 +240,11 @@ function useValues(
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
   const marking = useMarks(session, shown, document ?? noPlaces, settings.customTypes, selecting, say);
   const lost = new Set(document && documentStatus.get(document.id)?.lost);
-  const values: OpenValues = { findings, marking, review: reviewOf(session, document, lost, marking, findings) };
+  const review = reviewOf(session, document, lost, marking, findings);
+  // Approved, a document has nothing to pick.
+  const pickable = document !== undefined && phaseOf(document) !== "approved" ? document.id : undefined;
+  const merging = useMerging({ session, document: pickable, review, select: marking.select, refuse: findings.refuse });
+  const values: OpenValues = { findings, marking, review, merging };
   return { values, said, say };
 }
 

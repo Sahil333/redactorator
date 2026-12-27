@@ -5,8 +5,9 @@
 // stretch; writing a document needs its exact ranges, trimmed on the page's characters.
 import type { PageChar } from "./document";
 import type { PageIndex } from "./geometry";
-import type { Mark, TextPiece, TextTarget } from "./marks";
-import { keptSpan, keyOf } from "./match";
+import { mergedKey, mergedText, type Mark, type TextPiece, type TextTarget } from "./marks";
+import { kept, keptSpan, keyOf } from "./match";
+import { keptText } from "./merges";
 import { typeOrder, type MarkType } from "./markTypes";
 import { rangeText } from "./pageText";
 import type { Texts } from "./selection";
@@ -87,13 +88,6 @@ const coverOf = (group: readonly TextMark[]) =>
 /** Whether working out the values of the document's stretches needs its page text: only when two marks partly overlap (cases C, D and E). */
 export const needsPageText = (marks: readonly Mark[]): boolean => groups(marks).some((group) => coverOf(group) === undefined);
 
-/** `text` without the characters at its two ends that a key drops. */
-function keptText(text: string): string {
-  const points = [...text];
-  const { start, end } = keptSpan(points);
-  return points.slice(start, end).join("");
-}
-
 /**
  * A covered group's value, from its marks alone (rule 3): the covering mark's text without its
  * end characters. The marks with the most characters in the stretch are those whose text keeps
@@ -147,6 +141,12 @@ function typeIn(marks: readonly TextMark[], ranges: readonly PageRange[]): MarkT
   return counted[0]?.type ?? REDACTED;
 }
 
+/** `value`, which the marks `group` make, as the merged one its place is a part of, which has a stand-in of its own (docs/designs/phased-workbench.md, section 5); else itself. */
+function asMerged<T extends StretchValue>(group: readonly TextMark[], value: T): T {
+  const parts = group.find(({ merge, target }) => merge !== undefined && keptText(target.text) === value.text)?.merge?.parts;
+  return parts === undefined ? value : { ...value, key: mergedKey(parts), text: mergedText(parts) };
+}
+
 /**
  * The value of each stretch the marks make, in the order stand-ins are given in (D1), from the
  * marks alone: undefined for a stretch of marks that partly overlap, whose value is read on the page.
@@ -154,7 +154,7 @@ function typeIn(marks: readonly TextMark[], ranges: readonly PageRange[]): MarkT
 export function markedValues(marks: readonly Mark[]): (StretchValue | undefined)[] {
   return groups(marks).map((group) => {
     const cover = coverOf(group);
-    return cover && valueOf(cover, group);
+    return cover && asMerged(group, valueOf(cover, group));
   });
 }
 
@@ -186,9 +186,37 @@ export function stretchValues(marks: readonly Mark[], texts: Texts): StretchValu
     const cover = coverOf(group);
     const value = cover === undefined ? onPage(group, texts) : valueOf(cover, group);
     if (typeof value === "string") return value;
-    values.push({ type: value.type, key: value.key, text: value.text });
+    values.push(asMerged(group, { type: value.type, key: value.key, text: value.text }));
   }
   return values;
+}
+
+/** A stretch, and the key of its own text, which a merge gives it another of. */
+interface Written {
+  readonly stretch: Stretch;
+  readonly keys: readonly string[];
+}
+
+/**
+ * `stretches`, in page order, with different values of one merge that stand side by side as one
+ * stretch over them all: nothing but spaces and signs stands between them, so one stand-in is written for them.
+ */
+function sideBySide(stretches: readonly Written[], texts: Texts): Stretch[] {
+  const joined: Written[] = [];
+  for (const now of stretches) {
+    const { stretch } = now;
+    const [own = ""] = now.keys;
+    const last = joined.at(-1);
+    const [from, to] = [last?.stretch.ranges.at(-1), stretch.ranges[0]];
+    const isNext = last !== undefined && last.stretch.key === stretch.key && last.stretch.type === stretch.type && stretch.key !== own && !last.keys.includes(own);
+    if (last === undefined || from === undefined || !isNext || from.page !== to.page || (texts.get(from.page)?.chars.slice(from.end, to.start) ?? []).some(({ c }) => kept(c))) {
+      joined.push(now);
+      continue;
+    }
+    const [first, ...rest] = [...last.stretch.ranges.slice(0, -1), { page: from.page, start: from.start, end: to.end }, ...stretch.ranges.slice(1)];
+    joined[joined.length - 1] = { stretch: { ...last.stretch, ranges: [first ?? from, ...rest] }, keys: [...last.keys, own] };
+  }
+  return joined.map(({ stretch }) => stretch);
 }
 
 /**
@@ -196,11 +224,11 @@ export function stretchValues(marks: readonly Mark[], texts: Texts): StretchValu
  * being written. `texts` holds the page text of every page a stretch's mark is on.
  */
 export function stretchesOf(marks: readonly Mark[], texts: Texts): DocumentStretches | "page-text-missing" | "mark-lost" {
-  const stretches: Stretch[] = [];
+  const stretches: Written[] = [];
   for (const group of groups(marks)) {
     const stretch = onPage(group, texts);
     if (typeof stretch === "string") return stretch;
-    stretches.push(stretch);
+    stretches.push({ stretch: asMerged(group, stretch), keys: [stretch.key] });
   }
-  return { removals: marks.filter(isRemoval), stretches };
+  return { removals: marks.filter(isRemoval), stretches: sideBySide(stretches, texts) };
 }

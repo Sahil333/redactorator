@@ -36,9 +36,9 @@ import {
   valuesPanel,
   review,
 } from "./app";
-import { chooseProfile, nothingNewText, findingOf, findingRows, labelled, preparedHits, runButton, settle, throughSurface } from "./auto";
+import { chooseProfile, nothingNewText, findingOf, findingRows, labelled, preparedHits, runButton, settle } from "./auto";
 import { test } from "./coverage";
-import { fakeDetection, holdApprovalSearch, type DetectionWorkerScope } from "./fakes";
+import { fakeDetection, type DetectionWorkerScope } from "./fakes";
 import { judge } from "./oracle";
 
 
@@ -67,8 +67,6 @@ const wholeCard: PointBox = [145.4, 109.1, 262.1, 125.6];
 const cardStart: PointBox = [145.4, 109.1, 202.1, 125.6];
 // merge-names.pdf's line "I, Shams Hasan Rizvi, of 14 Park Road" is at x 72, y 700, so "Rizvi" runs from x 160.7 to 186.7.
 const surname: PointBox = [160.7, 79.1, 186.7, 95.6];
-// On page 3 it ends "Later Shams called Priya Natarajan and Hasan Rizvi", from x 325.4 to 351.4.
-const lastSurname: PointBox = [325.4, 79.1, 351.4, 95.6];
 
 const projectFile = (folder: string) => `${folder}/.localguard/project-4.json`;
 
@@ -378,7 +376,7 @@ test("Hide of a value approved in another document that marks the only found val
   await approve(page, undefined);
 });
 
-test("a finding widened to a full name stays when Hide of a value approved in another document marks the short value inside it, and the whole name is removed", async ({ page }) => {
+test("a finding widened to a full name and unticked stays when Hide of a value approved in another document marks the short value inside it, and ticked again the whole name is removed", async ({ page }) => {
   await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
   const copy = join(await mkdtemp(join(tmpdir(), "auto-copy-")), "names-copy.pdf");
   await copyFile(namesPdf, copy);
@@ -394,89 +392,20 @@ test("a finding widened to a full name stays when Hide of a value approved in an
   for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
   await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
   // Ticked, it hides the short value too, so the gate would not ask.
-  await findingRows(page).first().getByRole("checkbox").uncheck();
+  await expect(marks(page)).toHaveText([/^Hasan Rizvi.* · 3 places/]);
+  await marks(page).getByRole("checkbox").first().uncheck();
 
   await show(page, "names-copy.pdf");
   await approve(page, asks());
   await review(page, "merge-names.pdf");
   await hideAll(page);
-  expect(await findingOf(findingRows(page).first())).toEqual({ text: "Rizvi", identifier: "person", places: 3 });
-  await findingRows(page).first().getByRole("checkbox").check();
-  await approve(page, asks());
-  await expect(marks(page)).toHaveText([/^Hasan Rizvi.* · 3 places/, /^Rizvi.* · 3 places/]);
+  await marks(page).filter({ hasText: /^Hasan Rizvi/ }).getByRole("checkbox").first().check();
+  await expect(marks(page)).toHaveText([/^Hasan Rizvi.* · 3 places/]);
   await judge(namesPdf, await applyAndDownload(page), [
     { check: "absent", values: ["Rizvi", "Hasan"] },
     { check: "kept", values: ["of 14 Park Road", "The lease was signed by", "in front of the agent.", "Later Shams called Priya Natarajan and"] },
     { check: "structure" },
   ]);
-});
-
-test("a marked place whose value is widened comes back into the finding, and focus stays on the handle being moved", async ({ page }) => {
-  await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
-  // While the search for its other places is held, the mark does not spread, so only this place is marked.
-  const release = await holdApprovalSearch(page);
-  await openApp(page);
-  await openPdf(page, namesPdf);
-  await chooseProfile(page, []);
-  await markText(page, 1, surname, "Person");
-  await runAuto(page, 1);
-  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
-  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true })).toBeFocused();
-
-  await page.locator('[id="finding-0-rizvi"]').click({ modifiers: ["ControlOrMeta"], ...throughSurface });
-  await page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true }).focus();
-
-  // Page 1's place, marked by hand, comes back before page 2's, which is picked and whose handle has focus.
-  await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toHaveAttribute("aria-valuetext", "n Rizvi");
-  await expect(page.getByRole("slider", { name: "Start of the finding, place 2 of 3", exact: true })).toBeFocused();
-  await expect(page.locator('[id="finding-1-rizvi"]')).toHaveAttribute("data-picked", "");
-  await expect(page.locator("[data-picked]")).toHaveCount(1);
-  for (let letter = 1; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
-  await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
-  // The five presses are one step, though the first changed the place's number.
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 2", exact: true })).toHaveAttribute("aria-valuetext", "Rizvi");
-  await page.getByRole("button", { name: "Redo", exact: true }).click();
-
-  // Selected at page 1's place, which leaves again as page 3's edge goes back: page 3's handle keeps focus.
-  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
-  await expect(page.getByRole("slider", { name: "Start of the finding, place 1 of 3", exact: true })).toBeFocused();
-  await page.getByRole("slider", { name: "Start of the finding, place 3 of 3", exact: true }).focus();
-  for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("slider", { name: "Start of the finding, place 2 of 2", exact: true })).toBeFocused();
-  for (let letter = 0; letter < "Hasan".length; letter++) await page.keyboard.press("ArrowLeft");
-  await expect(page.locator(":focus")).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
-
-  await release();
-  await judge(namesPdf, await applyAndDownload(page), [{ check: "absent", values: ["Rizvi", "Hasan"] }, { check: "structure" }]);
-});
-
-test("a finding selected at its last place, which leaves it again, is selected at the last it still has, and is no longer picked", async ({ page }) => {
-  await fakeDetection(page, preparedHits, [["Rizvi", "person", labelled]]);
-  // While the search for its other places is held, the mark does not spread, so only this place is marked.
-  const release = await holdApprovalSearch(page);
-  await openApp(page);
-  await openPdf(page, namesPdf);
-  await chooseProfile(page, []);
-  await markText(page, 3, lastSurname, "Person");
-  await runAuto(page, 1);
-  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click();
-  await page.keyboard.press("ArrowLeft");
-  const next = findingRows(page).getByRole("button", { name: /^Next place/ });
-  await next.click();
-  await next.click();
-  await expect(findingRows(page).first()).toContainText("3 of 3");
-  // From its row, as on the page the hand mark inside the widened value is the smaller of the two, and takes the click.
-  await findingRows(page).getByRole("link", { name: "Rizvi", exact: true }).click({ modifiers: ["ControlOrMeta"] });
-  await expect(valuesPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(1);
-  await page.getByRole("slider", { name: "Start of the finding, place 3 of 3", exact: true }).focus();
-  await page.keyboard.press("ArrowRight");
-  // The hand mark is still at the third place, so the row still lists it.
-  await expect(findingRows(page).first()).toContainText("2 of 3");
-  await expect(page.locator("[data-picked]")).toHaveCount(0);
-  await expect(valuesPanel(page).getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
-  await release();
 });
 
 test("approving with nothing ticked hides nothing and lists the value as left visible, and a later run does not offer it", async ({ page }) => {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { isPageIndex, pointBox } from "./geometry";
+import type { PageText } from "./document";
 import type { Mark } from "./marks";
 import { newDocumentId, phaseOf, withDraft, withoutDraft, type Project, type ProjectDocument, type Version } from "./project";
 import { changesSince, namesVersion, nextNumber, withVersion } from "./versions";
@@ -53,15 +54,35 @@ describe("version numbers", () => {
 });
 
 describe("what an approval changes", () => {
-  test("counts a first version's values, and later the values newly hidden, those whose places it adds, and those no longer hidden", () => {
-    const jane = textMark(1, "Jane Roe");
-    const sam = textMark(2, "Sam Okafor");
-    expect(changesSince([], [jane, sam, boxMark(3)], [], true)).toEqual({ first: true, hidden: 3, shown: 0 });
-    expect(changesSince([jane], [jane, sam], [], false)).toEqual({ first: false, hidden: 1, shown: 0 });
-    expect(changesSince([jane, sam], [sam], [], false)).toEqual({ first: false, hidden: 0, shown: 1 });
-    // A place approving adds of a value already hidden counts that value as newly hidden.
-    expect(changesSince([jane], [jane, textMark(4, "Jane Roe")], [textMark(4, "Jane Roe")], false)).toEqual({ first: false, hidden: 1, shown: 0 });
-    expect(changesSince([jane], [jane], [], false)).toEqual({ first: false, hidden: 0, shown: 0 });
+  const text = (letters: string): PageText => ({ chars: [...letters].map((c) => ({ c, box })) });
+  const page1 = [text("Jane Roe met Sam Okafor, and Jane.")];
+  const mark = (id: number, start: number, end: number, more: Partial<Mark> = {}): Mark => {
+    const letters = "Jane Roe met Sam Okafor, and Jane.".slice(start, end);
+    return { id, type: "person", linkId: "", isNew: false, target: { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [box], text: letters }] }, ...more };
+  };
+  const [jane, sam, alone] = [mark(1, 0, 8), mark(2, 13, 23), mark(4, 29, 33)];
+  const from = (marks: readonly Mark[]) => ({ marks });
+  const since = (start: ReturnType<typeof from>, now: ReturnType<typeof from>) => changesSince(start, now, page1, false);
+
+  test("counts a first version's rows, and later those with a letter newly hidden and those with one no longer hidden", () => {
+    expect(changesSince(from([]), from([jane, sam, boxMark(3)]), page1, true)).toEqual({ first: true, hidden: 3, shown: 0 });
+    expect(since(from([jane]), from([jane, sam]))).toEqual({ first: false, hidden: 1, shown: 0 });
+    expect(since(from([jane, sam]), from([sam]))).toEqual({ first: false, hidden: 0, shown: 1 });
+    expect(since(from([jane]), from([jane, alone]))).toEqual({ first: false, hidden: 1, shown: 0 });
+    expect(since(from([jane]), from([jane, boxMark(3)]))).toEqual({ first: false, hidden: 1, shown: 0 });
+    // Punctuation taken in at an edge hides no letter.
+    expect(since(from([sam]), from([mark(2, 13, 24)]))).toEqual({ first: false, hidden: 0, shown: 0 });
+  });
+
+  test("a merge of values alone, or taking it apart, changes nothing; one with the text between hides that text", () => {
+    const parts = [{ key: "jane roe", text: "Jane Roe" }, { key: "sam okafor", text: "Sam Okafor" }];
+    const merged = [jane, sam].map((mark) => ({ ...mark, merge: { parts, type: "person" } }));
+    expect(since(from([jane, sam]), from(merged))).toEqual({ first: false, hidden: 0, shown: 0 });
+    expect(since(from(merged), from([jane, sam]))).toEqual({ first: false, hidden: 0, shown: 0 });
+    expect(changesSince(from([]), from(merged), page1, true).hidden).toBe(1);
+    const stretch = mark(5, 0, 23, { merged: true });
+    expect(since(from([jane, sam]), from([jane, sam, stretch]))).toEqual({ first: false, hidden: 1, shown: 0 });
+    expect(changesSince(from([]), from([jane, { ...sam, type: "company" }, stretch]), page1, true).hidden).toBe(1);
   });
 });
 

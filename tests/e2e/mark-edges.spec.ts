@@ -72,7 +72,8 @@ test("a value Auto found in an earlier version is outlined and its edges move in
   await edge(page, "End", 1).focus();
   for (const _ of "HasanRizvi") await page.keyboard.press("ArrowRight");
   await expect(marks(page).filter({ hasText: "Shams Hasan Rizvi" })).toContainText("2 places");
-  await approve(page, /2 newly hidden/);
+  // "Hasan Rizvi", at each of its two places: one text of the file that is hidden from now on.
+  await approve(page, /1 newly hidden/);
 });
 
 test("letters passed on the way to a new edge leave nothing hidden: back at the value, its places alone are marked", async ({ page }) => {
@@ -133,16 +134,17 @@ for (const found of ["Shams Hasan Rizvi", "Shams Hasan"]) test(`an Only this mar
   await judge(mergeNames, await approveAndDownload(page), [{ check: "glyphs-absent", regions: [...at(mergeNames, "Shams Hasan Rizvi"), onTwo] }]);
 });
 
-test("a handle keeps the keyboard at any place of the value, over a comma too; a value left visible has none", async ({ page }) => {
+test("a handle keeps the keyboard at any place of the value, over a comma too; a value left visible can be moved as well", async ({ page }) => {
   await marked(page, mergeNames, "Shams", 3);
   const second = page.locator("#page-2").getByRole("slider", { name: /^End of the mark/ });
   await second.focus();
   for (const _ of "HasanRizvi") await page.keyboard.press("ArrowRight");
   await expect(second).toBeFocused();
   await expect(second).toHaveAttribute("aria-valuetext", /Rizvi$/);
+  await expect(marks(page)).toHaveText([/^Shams Hasan Rizvi.*2 places/, /^Shams.*1 place/]);
   await edge(page, "End", 1).focus();
   for (const _ of ",o") await page.keyboard.press("ArrowRight");
   await expect(edge(page, "End", 1)).toHaveAttribute("aria-valuetext", "Shams Hasan Rizvi, o");
   await valuesPanel(page).getByRole("checkbox", { name: "Hide every value" }).uncheck();
-  await expect(page.getByRole("slider", { name: /of the mark/ })).toHaveCount(0);
+  await expect(edge(page, "End", 1)).toBeVisible();
 });

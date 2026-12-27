@@ -7,12 +7,12 @@ import type { PageText } from "./document";
 import { pageChars, type PageChars } from "./edges";
 import { everyPlace, moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex } from "./geometry";
-import { itemKey, markedAgain, markKey, type Mark, type MarkSource, type TextTarget } from "./marks";
+import { itemKey, markedAgain, markKey, rowKey, type Mark, type MarkSource, type TextTarget } from "./marks";
 import { placesFinder, type KeyPlaces } from "./match";
 import { searchChars, textsByPage } from "./pageText";
-import { holds, joinUnticked, nextPlaceId, reachingEvery } from "./places";
+import { holds, isOnePlace, joinUnticked, nextPlaceId, reachingEvery } from "./places";
 import { hiddenElsewhere, type Project, type ProjectDocument } from "./project";
-import { resolve, type Owned, type ResolverInput } from "./resolver";
+import { resolve, type Owned } from "./resolver";
 import { textTarget, type Texts } from "./selection";
 import { readsAt } from "./textAnchor";
 
@@ -35,6 +35,11 @@ export interface SettleInput extends Pick<ProjectDocument, "marks" | "visible" |
   readonly asked: ReadonlySet<string>;
   /** Where each value stands in `texts`, kept by a caller that settles on the same texts again. */
   readonly others?: KeyPlaces;
+  /**
+   * The findings to settle, by key, when it is those rows alone, as an edge of one moves or it is
+   * merged (docs/designs/phased-workbench.md, section 5); the rest stay findings, and hold what they hold.
+   */
+  readonly only?: ReadonlySet<string>;
 }
 
 export interface Settled {
@@ -68,6 +73,8 @@ interface Settling {
   readonly place: FindingPlace;
   readonly finding: Finding;
   readonly source: MarkSource;
+  /** Set on a place an earlier build's merge made: its parts stay under it. */
+  readonly merged?: true;
 }
 
 /** An unticked place, and the same place as its moved edges or its merge make it read, when that is another text. */
@@ -83,9 +90,24 @@ interface StagePlaces {
 }
 
 /**
+ * What an earlier build's merge says of each place of `finding`, by its index: wherever the merged row
+ * reaches, its parts' rows do too, and are what the merged mark is split into.
+ */
+function mergedAt({ reach, parts }: Finding): (index: number) => Pick<Settling, "merged"> {
+  const isWhole = reach !== "here" && parts.some(({ length }) => length > 0);
+  return (index) => (isWhole || (parts[index]?.length ?? 0) > 0 ? { merged: true } : {});
+}
+
+/** What stood at a place as it was found: the parts an earlier build's merge took in there, or the place itself. */
+function foundAt({ parts }: Finding, index: number, place: FindingPlace): readonly FindingPlace[] {
+  const own = parts[index] ?? [];
+  return own.length === 0 ? [place] : own;
+}
+
+/**
  * Every place of `findings` by its tick, and the places the user unticked in the review that a mark
  * of another value covers now: the unticked ones of `whole`, the same findings with no mark in the
- * document, no value that starts unticked, and those inside a longer value. Undefined when one can't be built from `pages`. An unticked one is as found,
+ * document and no value that starts unticked. Undefined when one can't be built from `pages`. An unticked one is as found,
  * and a merged one is its parts (docs/designs/phased-workbench.md, section 6).
  */
 function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly Finding[], source: MarkSource): StagePlaces | undefined {
@@ -98,15 +120,20 @@ function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly
     isBuilt = false;
     return [];
   };
-  for (const finding of findings) for (const { span, ticked } of everyPlace(finding)) if (ticked) hidden.push(...at(finding, span));
+  for (const finding of findings) {
+    const isMerged = mergedAt(finding);
+    for (const [index, { span, ticked }] of everyPlace(finding).entries()) {
+      if (ticked) hidden.push(...at(finding, span).map((each) => ({ ...each, ...isMerged(index) })), ...(finding.parts[index] ?? []).flatMap((part) => at(finding, part)));
+    }
+  }
   for (const finding of [...findings, ...whole]) {
     for (const [index, { place, span, ticked }] of everyPlace(finding).entries()) {
       if (ticked) continue;
-      const parts = finding.parts[index] ?? [];
-      const isAsFound = parts.length === 0 && span.start === place.start && span.end === place.end;
+      const as = foundAt(finding, index, place);
+      const isAsFound = as.length === 1 && as[0]?.start === span.start && as[0].end === span.end;
       const [now] = isAsFound ? [] : at(finding, span);
-      const isMore = index >= finding.places.length;
-      for (const each of parts.length === 0 ? [place] : parts) shown.push(...at(finding, each).map((left) => ({ ...left, moreOff: isMore && moreOff(finding), ...(now && { now }) })));
+      const isOff = index >= finding.places.length && moreOff(finding);
+      shown.push(...as.flatMap((each) => at(finding, each)).map((left) => ({ ...left, moreOff: isOff, ...(now && { now }) })));
     }
   }
   return isBuilt ? { hidden, shown } : undefined;
@@ -124,7 +151,8 @@ function byValue(marks: readonly Mark[] = []) {
     same.push(mark);
   };
   marks.forEach(add);
-  return { all, add, holds: (target: TextTarget): boolean => holds(byKey.get(markKey({ target })) ?? [], target) };
+  const like = (target: TextTarget) => byKey.get(markKey({ target })) ?? [];
+  return { all, add, holds: (target: TextTarget): boolean => holds(like(target), target), has: (target: TextTarget): boolean => like(target).some((mark) => isOnePlace(mark.target, target)) };
 }
 
 /** The places that `shown` leaves visible, asked by value: whether one of them shares a character with a place of the same value. */
@@ -159,14 +187,16 @@ export function settle(input: SettleInput): Settled {
   const settled: StagePlaces[] = [];
   const unreadable: Stage[] = [];
   for (const each of input.stages) {
-    const against = (document: Pick<ResolverInput, "withInner"> & typeof standing) => findingsOf(each, chars, document, others);
-    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [], withInner: true }), stageSources[each.stage]) : undefined;
+    const against = (document: typeof standing) => findingsOf(each, chars, document, others);
+    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [] }), stageSources[each.stage]) : undefined;
     if (places === undefined) unreadable.push(each.stage);
     else settled.push(places);
   }
-  const shown = settled.flatMap((stage) => stage.shown);
-  const isUnticked = untickedAmong(shown);
-  const ticked = settled.flatMap((stage) => stage.hidden);
+  const isAsked = ({ finding }: Settling) => input.only === undefined || input.only.has(finding.key);
+  // Another row's untick holds back a place whether or not that row settles now.
+  const isUnticked = untickedAmong(settled.flatMap((stage) => stage.shown));
+  const shown = settled.flatMap((stage) => stage.shown).filter(isAsked);
+  const ticked = settled.flatMap((stage) => stage.hidden).filter(isAsked);
   const hidden = ticked.filter((each) => !isUnticked(each));
 
   // The values with a row that reaches every place, and those that only rows reaching only here have.
@@ -174,33 +204,35 @@ export function settle(input: SettleInput): Settled {
   const reaching = new Set([...every, ...[...ticked, ...shown].flatMap(({ key, finding }) => (finding.reach === "here" ? [] : (key ?? [])))]);
   const isHere = (key: string | undefined) => key !== undefined && !reaching.has(key);
 
-  // A value has one type: that of the places its row has already.
-  const typeHere = new Map([...marks, ...visible].toSorted((a, b) => b.id - a.id).map((mark) => [itemKey(mark), mark.type]));
+  // A row has one type: that of the places it has already.
+  const typeHere = new Map([...marks, ...visible].toSorted((a, b) => b.id - a.id).map((mark) => [rowKey(mark), mark.type]));
 
   let id = nextPlaceId({ marks, visible });
   const [made, left] = [byValue(), byValue()];
   const [hiding, leaving] = [byValue(standing.marks), byValue(standing.visible)];
-  const markOf = ({ target, key, finding, source }: Settling): Mark => ({ id: id++, type: (key === undefined ? undefined : typeHere.get(key)) ?? finding.type, linkId: "", target, isNew: false, source, ...(isHere(key) && { reach: "here" as const }) });
+  const markOf = ({ target, key, finding, source, merged }: Settling): Mark => ({ id: id++, type: (key === undefined ? undefined : typeHere.get(key)) ?? finding.type, linkId: "", target, isNew: false, source, ...(isHere(key) && { reach: "here" as const }), ...(merged && { merged }) });
   for (const each of hidden) if (!hiding.holds(each.target) && !made.holds(each.target)) made.add(markOf(each));
 
   // The values an approval hides at every place: those marked here before in a row that reaches every place, and those just made.
   const madeKeys = new Set(made.all.map(itemKey));
-  const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...[...madeKeys].filter((key) => !isHere(key))]);
+  const spreading = new Set([...marks.map(rowKey).filter((key) => every.has(key)), ...[...madeKeys].filter((key) => !isHere(key))]);
   const isWaiting = ({ key }: Settling) => key !== undefined && asked.has(key) && !spreading.has(key) && !madeKeys.has(key);
   // An untick doesn't widen a row that reaches only here.
-  const onlyHere = new Set([...marks, ...visible].map(itemKey).filter((key) => !every.has(key) && !spreading.has(key)));
-  const leave = (each: Settling, isJoining = false) => {
-    // A hand mark of the value may hold the place as found, though not as its moved edges make it.
-    const isHidden = hiding.holds(each.target) || made.holds(each.target);
-    if (!isHidden && !leaving.holds(each.target) && !left.holds(each.target)) left.add({ ...markOf(each), ...((isJoining || (each.key !== undefined && onlyHere.has(each.key))) && { reach: "here" }) });
+  const onlyHere = new Set([...marks, ...visible].map(rowKey).filter((key) => !every.has(key) && !spreading.has(key)));
+  const leave = (each: Settling, isJoining = false, asks = false) => {
+    // A hand mark of the value may hold the place as found, though not as its moved edges make it, or lack the sign at its end.
+    const isHidden = hiding.has(each.target) || made.has(each.target);
+    if (!isHidden && !leaving.holds(each.target) && !left.holds(each.target)) left.add({ ...markOf(each), ...((isJoining || (each.key !== undefined && onlyHere.has(each.key))) && { reach: "here" }), ...(asks && { asks }) });
   };
   // Of the values another row ticks, an unticked place is listed too, though nothing of them is hidden in the end.
   const wanted = new Set([...spreading, ...ticked.flatMap(({ key }) => key ?? [])]);
   const waiting = new Set<string>();
   /** Leaves the place visible, unless its value waits at the gate, which it would answer. */
   const settleShown = (each: Settling, isJoining = false) => {
-    if (each.key !== undefined && isWaiting(each)) waiting.add(each.key);
-    else leave(each, isJoining);
+    if (each.key === undefined || !isWaiting(each)) leave(each, isJoining);
+    // A row that settles alone stays listed, and leaves the gate asking.
+    else if (input.only !== undefined) leave(each, isJoining, true);
+    else waiting.add(each.key);
   };
   for (const each of shown) {
     if (each.now?.key !== undefined && wanted.has(each.now.key)) settleShown(each.now);
@@ -231,7 +263,7 @@ export function settle(input: SettleInput): Settled {
   };
 }
 
-const findingsOf = ({ hits, changes, owned }: StageFindings, pages: PageChars, against: Pick<ResolverInput, "withInner"> & ReturnType<typeof resolvedAgainst>, others: KeyPlaces): readonly Finding[] =>
+const findingsOf = ({ hits, changes, owned }: StageFindings, pages: PageChars, against: ReturnType<typeof resolvedAgainst>, others: KeyPlaces): readonly Finding[] =>
   resolve({ hits, changes, ...against, pages, others, ...(owned && { owned }) });
 
 /**

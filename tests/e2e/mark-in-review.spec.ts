@@ -157,19 +157,21 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
     await rowOf(page, "Rizvi").getByRole("link").click();
     await expect(startEdge(page, 1)).toBeFocused();
     for (const _ of "Hasan") await page.keyboard.press("ArrowLeft");
-    await expect(startEdge(page, 1)).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
+    await expect(markRow(page, "Hasan Rizvi")).toContainText("3 places");
+    await expect(rowOf(page, "Rizvi")).toHaveCount(0);
   };
   await widen();
   await drawBox(page, 2, leaseOnTwo, "Redacted");
   await undo(page, "mark a box");
   await undo(page, "edges of Rizvi");
-  await expect(rowOf(page, "Rizvi")).not.toContainText("Edges moved");
   await expectMarks(page, 1);
   await widen();
 
   await model.release();
   await expect(stopButton(page)).toHaveCount(0);
-  await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-places", "3");
+  // What the model finds on the pages it reads later is inside the widened value, which hides it.
+  await expect(rowOf(page, "Rizvi")).toHaveCount(0);
+  await expect(markRow(page, "Hasan Rizvi")).toContainText("3 places");
   await approve(page, undefined);
   // The card number is listed too, left visible.
   await expect(marks(page)).toHaveCount(4);
@@ -180,27 +182,23 @@ test("one pass while the model reads: untick, mark a missed value, widen a findi
   ]);
 });
 
-test("Mark all on a found value takes its row off Findings; undo brings it back with its tick, type and edges, its row's Remove does not, and the mark's cross leaves its places visible", async ({ page }) => {
+test("Mark all on a found value takes its row off Findings; undo brings it back with its tick and type, its row's Remove does not, and the mark's cross leaves its places visible", async ({ page }) => {
   await namesRun(page, { 0: [rizvi, shams], 1: [rizvi], 2: [rizvi] });
   await changeType(rowOf(page, "Rizvi"), /^Change type of Rizvi/);
   await page.getByRole("combobox", { name: "Type for Rizvi" }).fill("Company");
   await page.keyboard.press("Enter");
   await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-identifier", "company");
-  await rowOf(page, "Rizvi").getByRole("link").click();
-  for (const _ of "Hasan") await page.keyboard.press("ArrowLeft");
-  await expect(startEdge(page, 1)).toHaveAttribute("aria-valuetext", "Hasan Rizvi");
   await tickOf(page, "Rizvi").uncheck();
   const isBack = async () => {
     await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-identifier", "company");
     await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-places", "3");
-    await expect(rowOf(page, "Rizvi")).toContainText("Edges moved in 3 of 3 places");
     await expect(tickOf(page, "Rizvi")).not.toBeChecked();
   };
   const markIt = async () => {
-    await markAll(page, "Hasan Rizvi", "Person");
+    await markAll(page, "Rizvi", "Person");
     await expect(rowOf(page, "Rizvi")).toHaveCount(0);
     await expect(findingRows(page)).toHaveCount(2);
-    await expect(markRow(page, "Hasan Rizvi")).toContainText("Person · 3 places");
+    await expect(markRow(page, "Rizvi")).toContainText("Person · 3 places");
   };
   await isBack();
 
@@ -213,37 +211,19 @@ test("Mark all on a found value takes its row off Findings; undo brings it back 
 
   // The mark's cross unticks every place of it: they stay in the marks, left visible, and are not offered again.
   await markIt();
-  await pressCross(page, "Hasan Rizvi", 1, [122.7, 79.1, 186.7, 95.6]);
-  await expect(markRow(page, "Hasan Rizvi")).toContainText("3 places, left visible");
+  await pressCross(page, "Rizvi", 1, [160.7, 79.1, 186.7, 95.6]);
+  await expect(markRow(page, "Rizvi")).toContainText("3 places, left visible");
   await expect(findingRows(page)).toHaveCount(2);
-  await undo(page, "untick Hasan Rizvi");
+  await undo(page, "untick Rizvi");
   await undo(page, "mark 3 places");
   await isBack();
 
   await markIt();
-  await removeMark(markRow(page, "Hasan Rizvi"), /^Remove Hasan Rizvi/);
-  await expect(markRow(page, "Hasan Rizvi")).toHaveCount(0);
+  await removeMark(markRow(page, "Rizvi"), /^Remove Rizvi/);
+  await expect(markRow(page, "Rizvi")).toHaveCount(0);
   await expect(findingRows(page)).toHaveCount(2);
-  await undo(page, "remove Hasan Rizvi");
+  await undo(page, "remove Rizvi");
   await expect(rowOf(page, "Rizvi")).toHaveCount(0);
-});
-
-test("a finding widened over a hand mark stays listed, and once settled hides the whole name", async ({ page }) => {
-  await namesRun(page, { 0: [rizvi], 1: [rizvi], 2: [rizvi] });
-  await rowOf(page, "Rizvi").getByRole("link").click();
-  await expect(startEdge(page, 1)).toBeFocused();
-  for (const _ of "Hasan") await page.keyboard.press("ArrowLeft");
-  await markAll(page, "Rizvi", "Person");
-  await expectMarks(page, 3);
-  await expect(rowOf(page, "Rizvi")).toHaveAttribute("data-places", "3");
-  await expect(rowOf(page, "Rizvi")).toContainText("Edges moved in 3 of 3 places");
-  await settle(page);
-  await expect(markRow(page, "Hasan Rizvi")).toContainText("3 places");
-  await judge(namesPdf, await applyAndDownload(page), [
-    { check: "absent", values: ["Rizvi", "Hasan"] },
-    { check: "kept", values: ["The lease was signed by Shams", "of 14 Park Road, state as follows."] },
-    { check: "structure" },
-  ]);
 });
 
 test("the last finding marked by hand leaves no found row; it is back after Undo, and once the mark is removed only with the next run", async ({ page }) => {
@@ -344,24 +324,25 @@ test("undo and redo take ticks and marks in turn, a new step of either clears th
   await expect(redoButton(page)).toBeDisabled();
   await tickOf(page, member).check();
 
-  const end = page.getByRole("slider", { name: /^End of the finding, place 1 of/ });
-  const press = async (reads: string) => {
-    await rowOf(page, member).getByRole("link").click();
+  const end = page.getByRole("slider", { name: /^End of the (?:finding|mark), place 1 of/ });
+  const press = async (row: Locator, reads: string) => {
+    await row.getByRole("link").click();
     await end.focus();
     await page.keyboard.press("ArrowLeft");
-    await expect(end).toHaveAttribute("aria-valuetext", reads);
+    await expect(markRow(page, reads)).toContainText("2 places");
   };
-  await press("4471-2290-553");
+  const shorter = "4471-2290-553";
+  await press(rowOf(page, member), shorter);
   await markText(page, 1, acct, "Redacted");
-  await press("4471-2290-55");
-  await undo(page, `edges of ${member}`);
+  await press(markRow(page, shorter), "4471-2290-55");
+  await undo(page, `edges of ${shorter}`);
   await undo(page, "mark Acct");
   // A mark made and undone in between parts them too.
-  await press("4471-2290-55");
+  await press(markRow(page, shorter), "4471-2290-55");
+  await undo(page, `edges of ${shorter}`);
+  await expect(markRow(page, shorter)).toContainText("2 places");
   await undo(page, `edges of ${member}`);
-  await expect(rowOf(page, member)).toContainText("Edges moved");
-  await undo(page, `edges of ${member}`);
-  await expect(rowOf(page, member)).not.toContainText("Edges moved");
+  await expect(rowOf(page, member)).toBeVisible();
 });
 
 test("a mark made after another document was approved during the run can be undone", async ({ page }) => {
