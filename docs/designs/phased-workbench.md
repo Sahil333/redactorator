@@ -529,7 +529,9 @@ Every place of the selected row has handles, ticked or not. "Edges moved in 1 of
 
 Any values, of any section, by hand or found. "Merge with…" in a row's ⋯ menu, or Cmd-click (Ctrl-click elsewhere)
 on a value on the page or in the list, picks the first; plain clicks then pick the others, or take one out. A
-value picked in the list stands for the place last gone to in its row, else its first. A drawn
+value picked in the list stands for the place last gone to in its row, else its first. The pages scroll to that place
+if it is out of view, the row says "Picked · 1 of 3", and the row's ‹ › arrows and its list of places move the pick
+to another of its places (owner, 27 December 2026). A merged row is taken whole. A drawn
 box, and a place that no longer matches its page, can't be picked.
 
 A pill at the foot of the pages says "2 picked" (owner, 27 December 2026, chosen from three drawings). It stands clear
@@ -1466,6 +1468,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | Settled with slice 7, by its planning session, for the owner to object to | Punctuation at a value's ends splits no row. An edge dragged too far and corrected takes along the places split off on the way, until their row is ticked or retyped. Ticks go with their places. The approval dialog counts text newly hidden or no longer hidden, not rows. The card's picture shows the exact stretch; a value picked in the list stands for the place last gone to in its row, else its first. A merged value gets a stand-in of its own, its parts' never change, and it restores to its values in page order with a space between. A merge, a Split and a row split are each one step of undo. A drawn box can't be merged. Not built: stand-ins with letters (PERSON_1A), and taking one place out of a merge |
 | Settled while slice 7 was built, for the owner to object to | An unticked place of the selected row has edge handles too. A found row whose edge moved or that was merged as only the values loses its reason and its line "9 not found by Auto". A row left behind lists the places inside the longer text once that is unticked. A value marked by hand again in another type changes the type of its row. Arrow keys stop at a full stop, and pass spaces and dashes. Split of a merge of merges gives every value back. |
 
+| After slice 7 merged (27 December 2026) | A value picked to merge in the list shows which of its places it stands for, on its page and in its row, and the row's arrows move the pick |
 | After the owner tried slice 7 (27 December 2026) | Only the values takes the places picked, not every place of each value, so that one last name can be in two people's rows, as a tax form needs. A merged row reads as one line and spreads as one item, its whole text, never one of its values. A pill at the foot of the pages in place of the card. Queueing Auto runs on several documents is work of its own |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
