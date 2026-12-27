@@ -184,9 +184,10 @@ shows again until Next, which always leaves it finished. The callout's modal
 dialog takes every press, so none reaches the app under it. The page
 captures the pointer only for a press from a real one, since the tour's have
 none. The demo's addresses are found by a model of its own, given
-with its files (`tourSteps.ts:demoValues`). The demo is added with no claim on
+with its files (`tourSteps.ts:demoPages`). The demo is added with no claim on
 the allowance (`account/allowance.ts:granting`) and deleted when the tour
-ends; one a closed tab left is deleted at the next start (`App.tsx:useTour`).
+ends; one a closed tab left is deleted at the next start (`App.tsx:useTour`), and its address opens nothing. Back during the
+tour leaves it before a step can act on another project.
 The step in view is the player's own state.
 
 ## Interface
@@ -251,7 +252,7 @@ The step in view is the player's own state.
   no project open, the projects page or a page of the gate, on the projects
   page's background.
 - `TourOffer`, `TourPlayer`, `TourStart` (Tour.tsx) and
-  `tourSteps`, `endText`, `demoFiles`, `demoName`, `demoValues`, `demoChoices` (tourSteps.ts): the
+  `tourSteps`, `endText`, `demoFiles`, `demoName`, `demoPages`, `demoChoices` (tourSteps.ts): the
   tour's offer, its player with the light, the callout and the pointer, how the
   account menu starts it, and its script; `useTour` (App.tsx) makes and deletes
   the demo project. `focusHome` (Home.tsx) puts focus on the projects page's

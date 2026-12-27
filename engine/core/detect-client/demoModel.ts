@@ -1,4 +1,4 @@
-import type { DemoValue } from "../../api/facade";
+import type { DemoPage } from "../../api/facade";
 import type { Hit } from "../../model/findings";
 import { modelSpec } from "../../model/modelSpec";
 import type { ModelClient } from "./modelClient";
@@ -10,7 +10,7 @@ const isSpace = (char: string | undefined) => char === " " || char === "\n";
 const readsAt = (chars: Page["chars"], at: number, text: string) => chars.slice(at, at + text.length).join("") === text;
 
 /** Where the page reads the value: right after its label. */
-function hitsOf({ index, chars }: Page, { label, text, kind }: DemoValue): Hit[] {
+function hitsOf({ index, chars }: Page, { label, text, kind }: DemoPage["values"][number]): Hit[] {
   return chars.flatMap((_, at) => {
     if (!readsAt(chars, at, label)) return [];
     let start = at + label.length;
@@ -22,14 +22,19 @@ function hitsOf({ index, chars }: Page, { label, text, kind }: DemoValue): Hit[]
 
 /**
  * The model of the tour's demo project (docs/designs/walkthrough.md, section 8): it answers from
- * `values` and starts no worker, so a first-time user sees what the model finds with no download.
+ * `known` and starts no worker, so a first-time user sees what the model finds with no download.
+ * A document with any other page ends the stage as a missing model does: it is never said to be read.
  */
-export function demoModel(values: readonly DemoValue[]): ModelClient {
+export function demoModel(known: readonly DemoPage[]): ModelClient {
   return {
     run({ kinds, pages, onReady, onPage }) {
+      const read = pages.map((page) => ({ page, known: known.find(({ title }) => page.chars.join("").includes(title)) }));
+      if (read.some((each) => each.known === undefined)) return Promise.resolve({ ended: "model-missing" });
       onReady(modelSpec.id, 1);
-      const asked = values.filter(({ kind }) => kinds.includes(kind));
-      for (const page of pages) onPage(page.index, asked.flatMap((value) => hitsOf(page, value)), 0);
+      for (const { page, known } of read) {
+        const asked = known?.values.filter(({ kind }) => kinds.includes(kind)) ?? [];
+        onPage(page.index, asked.flatMap((value) => hitsOf(page, value)), 0);
+      }
       return Promise.resolve({ ended: "finished" });
     },
     // A run has ended by the time anything could stop it.

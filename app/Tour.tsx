@@ -94,21 +94,20 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (to:
   };
 }
 
-/** The app's own dialog, open under the player's. */
+/** A modal dialog of the app, open under the player's. */
 const appDialog = (root: HTMLDialogElement) => [...document.querySelectorAll("dialog:modal")].some((dialog) => dialog !== root);
 
 /**
  * Puts the pointer back above what a step opened in the top layer. A modal dialog of the app also
- * makes the callout inert until the callout's own dialog is shown again over it; that takes the
- * focus, which goes back to the button that had it, or else to `next`.
+ * makes the callout inert until the callout's own dialog is shown again over it; the focus it lost
+ * goes back to the button of the callout that had it last.
  */
-function raiseAbove({ root, pointer, next }: Layers) {
+function raiseAbove({ root, pointer, next, focused }: Layers) {
   if (root.current !== null && appDialog(root.current)) {
-    const focused = document.activeElement;
+    const last = focused.current;
     root.current.close();
     root.current.showModal();
-    if (focused instanceof HTMLElement && focused !== root.current && root.current.contains(focused)) focused.focus();
-    else next.current?.focus();
+    (last?.isConnected ? last : next.current)?.focus();
   }
   pointer.current?.hidePopover();
   pointer.current?.showPopover();
@@ -171,6 +170,8 @@ interface Layers {
   readonly root: { readonly current: HTMLDialogElement | null };
   readonly pointer: { readonly current: HTMLDivElement | null };
   readonly next: { readonly current: HTMLButtonElement | null };
+  /** The callout's button that had the focus last. */
+  readonly focused: { current: HTMLButtonElement | null };
 }
 
 /**
@@ -486,14 +487,19 @@ function useSteps(given: { readonly current: Given }, layers: Layers, onEnd: (ho
  * The tour as it plays: each step's light, its text in a still callout beside it, and its act with
  * the pointer, repeated until Next; with Finish after the last. The callout is a modal dialog over
  * the whole window, so no press or key from the person reaches the app under it: Escape leaves.
+ * `isGone`: the demo is no longer the project open, as after the browser's Back, which leaves too,
+ * before a step can act on another project.
  */
-export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: TourEnd) => void }) {
-  const layers: Layers = { root: useRef(null), pointer: useRef(null), next: useRef(null) };
+export function TourPlayer({ onEnd, isGone, ...app }: Given & { readonly isGone: boolean; readonly onEnd: (end: TourEnd) => void }) {
+  const layers: Layers = { root: useRef(null), pointer: useRef(null), next: useRef(null), focused: useRef(null) };
   const given = useLatest({ ...app, onEnd });
   const { step, shown, moves, said, pause, end, next } = useSteps(given, layers, (how) => given.current.onEnd(how));
   const { holes, place } = useLight(shown);
   const leave = useRef(() => end("left"));
   useKeptKeys(layers.root, leave);
+  useEffect(() => {
+    if (isGone) leave.current();
+  }, [isGone]);
   const canPause = pause !== undefined;
   // Pause goes with the last motion of a step, and the focus on it goes to Next.
   useEffect(() => {
@@ -509,6 +515,9 @@ export function TourPlayer({ onEnd, ...app }: Given & { readonly onEnd: (end: To
         ref={layers.root}
         aria-label="Tour"
         onCancel={(event) => event.preventDefault()}
+        onFocus={({ target }) => {
+          if (target instanceof HTMLButtonElement) layers.focused.current = target;
+        }}
         className="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 backdrop:bg-transparent"
       >
         <p aria-live="polite" className="sr-only">

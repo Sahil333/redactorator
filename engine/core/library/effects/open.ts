@@ -1,5 +1,5 @@
 import type { EngineError, Result } from "../../../api/errors";
-import type { DemoValue, Session } from "../../../api/facade";
+import type { DemoPage, Session } from "../../../api/facade";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { StandInTable } from "../../../model/standIns";
 import type { Store } from "../../../storage/store";
@@ -42,7 +42,7 @@ async function readForOpening(store: Store, folder: string) {
 }
 
 /** What a Session is given: with `demo`, the demo's own model in place of the downloaded one, always ready. */
-const givenTo = (host: SessionHost, demo: readonly DemoValue[] | undefined): SessionHost =>
+const givenTo = (host: SessionHost, demo: readonly DemoPage[] | undefined): SessionHost =>
   demo === undefined ? host : { ...host, state: () => ({ ...host.state(), model: { is: "ready" } }), model: demoModel(demo) };
 
 /**
@@ -56,7 +56,7 @@ const givenTo = (host: SessionHost, demo: readonly DemoValue[] | undefined): Ses
  * (docs/designs/phased-workbench.md, section 10). `demo` gives the Session a model of its own, for
  * the tour's project as it is made (docs/designs/walkthrough.md, section 8).
  */
-export async function openProject(host: LibraryHost, listed: { readonly folder: string; readonly id: string; readonly name: string }, store: Store, demo?: readonly DemoValue[]): Promise<Result<Session>> {
+export async function openProject(host: LibraryHost, listed: { readonly folder: string; readonly id: string; readonly name: string }, store: Store, demo?: readonly DemoPage[]): Promise<Result<Session>> {
   const hold = await host.lock.acquire(listed.id);
   if (hold === undefined) return raised(host, { code: "open-elsewhere", data: { name: listed.name, doing: "open it" } });
   let read: Awaited<ReturnType<typeof readForOpening>>;

@@ -1,4 +1,4 @@
-import type { DemoValue, Session } from "../engine/api/facade";
+import type { DemoPage, Session } from "../engine/api/facade";
 import { pointBox, type Box } from "../engine/model/geometry";
 import { choicesOf, defaultSettings, type DocumentId } from "../engine/model/project";
 
@@ -88,10 +88,17 @@ export const demoName = "Demo project";
 const [street, town, postcode] = ["14 Orchard Lane", "Bath", "BA1 2QF"];
 
 /** What the model finds in the demo: only the AI model finds addresses, and a first-time user has not downloaded it. */
-export const demoValues: readonly DemoValue[] = [
-  { label: "Street", text: street, kind: "address" },
-  { label: "Town", text: town, kind: "address" },
-  { label: "Postcode", text: postcode, kind: "address" },
+export const demoPages: readonly DemoPage[] = [
+  {
+    title: "Letter of engagement",
+    values: [
+      { label: "Street", text: street, kind: "address" },
+      { label: "Town", text: town, kind: "address" },
+      { label: "Postcode", text: postcode, kind: "address" },
+    ],
+  },
+  // It finds nothing here: the letter's values are asked about.
+  { title: "INVOICE 2027/031", values: [] },
 ];
 
 /** What Auto looks for in the demo project as it is made, whatever the user's own settings say: what we ship. */

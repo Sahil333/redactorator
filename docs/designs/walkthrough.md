@@ -122,11 +122,15 @@ again from your account menu.", with Finish.
 *   **Its name** is "Demo project". It is made in the account's projects
     folder like any project. The user's settings and other projects are not
     touched, and its choices, approval and stand-ins die with it.
-*   **It is deleted** at Finish, Leave and a failed step. While the tour
+*   **It is deleted** at Finish, Leave, a failed step and the browser's Back,
+    which leaves the tour before a step can act on another project. While the tour
     runs, its id is kept in this browser's localStorage
     (`tour-demo/<account id>`); a demo left behind by a closed tab, a crash or
     a sign-out in another tab is deleted the next time the app starts for
-    that account, and the key with it.
+    that account, and the key with it. Its address opens nothing, so a reload
+    during the tour shows the projects page.
+*   **Started again** while a demo just left is still being made, the tour
+    waits until that one is gone, so neither is counted.
 *   **A step that fails,** such as a demo file that can't be read or a run the
     engine refuses, ends the tour: the demo is deleted, the projects page
     shows, and the notification area says "The tour stopped. You can take it
@@ -187,8 +191,8 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     Untick what should stay, like the firm's own email and phone." Pause and
     Play say "Paused." and "Playing.". The workbench under the tour is
     `inert`, so it is not read. As the approval's dialog opens in step 7,
-    focus leaves Next and comes back at once, so a screen reader may name the
-    button again.
+    focus leaves the callout's button and comes back to it at once, so a
+    screen reader may name it again.
 *   **Pause** (WCAG 2.2.2): a step moves by itself for more than 5 seconds
     beside the text to read.
 *   **Reduced motion.** Each step plays once, then stays still, and Pause goes
@@ -199,14 +203,15 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 ## 8. What changes underneath
 
 *   **The engine: the demo's own model.** Only the AI model finds addresses, and a first-time user has
-    not downloaded it. So `library.projects.create(files, demo?)` takes, for the tour alone, a short list
-    of values: each its text, the label it follows on the page, and its kind. The Session it opens gets a
+    not downloaded it. So `library.projects.create(files, demo?)` takes, for the tour alone, the demo's
+    pages, each known by its title, with the values on it: each its text, the label it follows, and its kind. The Session it opens gets a
     model client that answers from that list (`engine/core/detect-client/demoModel.ts`) in place of the
     one that starts the model worker, and for that Session the model counts as ready. A run then goes as
     any run does: the patterns, then the model stage, its hits stored and resolved as the model's are.
     *   **It can't reach another project.** The list is an argument of the call that makes the project, and
         lives in the one Session that call opens. Nothing of it is stored. The demo project itself, opened
-        again after a closed tab, has the real model like any other.
+        again after a closed tab, has the real model like any other. And this one answers for the demo's own
+        pages alone: on any other document it fails as a missing model does, and never says it was read.
     *   **It starts no download.** The model's state in the engine stays as it is, so Settings and other
         projects say what is true; and the demo project's own choice of the model never starts the
         download that an earlier agreement allows.
@@ -264,7 +269,8 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     several moments of the first pass, of the rest and of a repeat, with the
     demo finished alike; Leave and Escape at several moments, with every file
     the browser keeps unchanged after, and the user's own copy of the letter
-    then asking for the real model; a demo file that can't be read; a demo
+    then asking for the real model; Back into the user's own project, a
+    reload, and a start while the demo just left is still being made; a demo file that can't be read; a demo
     left by a closed tab or a sign-out elsewhere; Pause and Play; the
     keyboard, and less motion; the menu's "Take the tour" and its cross; and
     the tour with the network off.

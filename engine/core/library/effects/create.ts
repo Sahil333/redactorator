@@ -1,5 +1,5 @@
 import type { Refusal, Result } from "../../../api/errors";
-import type { DemoValue, IncomingFile, Session } from "../../../api/facade";
+import type { DemoPage, IncomingFile, Session } from "../../../api/facade";
 import type { ProjectSummary } from "../../../api/state";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { Store } from "../../../storage/store";
@@ -20,7 +20,7 @@ export const newName = (projects: readonly ProjectSummary[]): string => unnamed(
  * opening it is a problem, and the refusals still come back. `demo`: what the Session's own model
  * finds, for the tour's project.
  */
-export async function createFrom(host: LibraryHost, files: readonly IncomingFile[], store: Store, demo?: readonly DemoValue[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>> {
+export async function createFrom(host: LibraryHost, files: readonly IncomingFile[], store: Store, demo?: readonly DemoPage[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>> {
   let refused: readonly Refusal[] = [];
   try {
     const taken = await host.intake(files, (at) => host.dispatch({ type: "createProgress", at }));

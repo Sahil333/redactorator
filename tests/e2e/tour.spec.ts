@@ -348,6 +348,72 @@ test("Leave, and Escape, at any moment end the tour, delete the demo with no not
   await expect(page.getByRole("dialog", { name: "Download the model?" })).toBeVisible();
 });
 
+test("Back during the tour leaves it and deletes the demo, and no step acts on the project it goes back to", async ({ page }) => {
+  await newAccount(page);
+  await offer(page).getByRole("button", { name: "No thanks" }).click();
+  await openPdf(page, fixturePath("app/public/demo-letter.pdf"));
+  await expect(inExplorer(page, "demo-letter.pdf")).toBeVisible();
+  const own = await profileEntry(page).getAttribute("title");
+  await takeTour(page);
+  await page.evaluate(() => history.go(-2));
+  await expect(tour(page)).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Unnamed (1)");
+  // Longer than step 2 takes.
+  await page.waitForTimeout(6000);
+  await expect(currentStep(page)).toContainText("Not run yet");
+  await expect(profileEntry(page)).toHaveAttribute("title", own ?? "");
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
+  await expect(projectsHeading(page)).toBeVisible();
+  await expect(demoProject(page)).toHaveCount(0);
+});
+
+test("a reload during the tour shows the projects page, with the demo deleted, not opened as a project", async ({ page }) => {
+  await newAccount(page);
+  await started(page);
+  await rushTo(page, 3);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeVisible();
+  await expect(demoProject(page)).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
+});
+
+test("left while the demo is being made and started again at once, the tour plays, and neither demo is counted or kept", async ({ page }) => {
+  // The first demo is held up while its second file is read.
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  await page.route("**/demo-invoice.pdf", async (route) => {
+    if (reads++ === 0) await held;
+    await route.continue();
+  });
+  const person = await newAccount(page);
+  await offer(page).getByRole("button", { name: "Start" }).click();
+  await expect.poll(() => reads).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(tour(page)).toHaveCount(0);
+  await accountButton(page).click();
+  await page.getByRole("menuitem", { name: "Take the tour" }).click();
+  release();
+  await atStep(page, 1);
+  await rushTo(page, 3);
+  expect(countedFor(person.email)).toBe(0);
+  await leave(page).click();
+  await expect(page.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeVisible();
+});
+
+test("a repeat of the approval gives the focus back to the button that had it", async ({ page }) => {
+  await newAccount(page);
+  await started(page);
+  await rushTo(page, 7);
+  await page.keyboard.press("Shift+Tab");
+  await expect(leave(page)).toBeFocused();
+  await done[7]?.(page);
+  await expect(leave(page)).toBeFocused();
+  await putBack[7]?.(page);
+  await done[7]?.(page);
+  await expect(leave(page)).toBeFocused();
+});
+
 test("the demo starts no download of the model for a user who agreed to it once and has it switched off", async ({ page, context }) => {
   await newAccount(page);
   await offer(page).getByRole("button", { name: "No thanks" }).click();

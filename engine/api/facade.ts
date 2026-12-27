@@ -51,11 +51,10 @@ export interface ModelStore {
   remove(): Result<void>;
 }
 
-/** A value the demo project's own model finds: `text`, where a page reads it right after `label`. */
-export interface DemoValue {
-  readonly label: string;
-  readonly text: string;
-  readonly kind: KindId;
+/** A page of the demo project, known by its `title`, and what the demo's own model finds on it: each `text` where the page reads it right after `label`. */
+export interface DemoPage {
+  readonly title: string;
+  readonly values: readonly { readonly label: string; readonly text: string; readonly kind: KindId }[];
 }
 
 export interface Library {
@@ -66,7 +65,7 @@ export interface Library {
      * `demo`, for the tour alone, is what the model finds in the Session this opens, in place of the
      * downloaded one (docs/designs/walkthrough.md, section 8). It is not stored, and no other Session has it.
      */
-    create(files: readonly IncomingFile[], demo?: readonly DemoValue[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>>;
+    create(files: readonly IncomingFile[], demo?: readonly DemoPage[]): Promise<Result<{ readonly session?: Session; readonly refused: readonly Refusal[] }>>;
     /** Locks the project and reads it again, since another tab may have changed it since it was listed. */
     open(projectId: string): Promise<Result<Session>>;
     // Each locks the project and reads it again, so it changes the project as it is stored now.
