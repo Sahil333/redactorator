@@ -6,6 +6,7 @@ import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
 import type { MarkType } from "./markTypes";
 import type { KindId } from "./modelSpec";
+import type { OneValue } from "./oneValues";
 
 /** The hidden folder that holds the app's records: in each project's folder, and at the store's root for the settings. */
 export const RECORDS_FOLDER = ".localguard";
@@ -42,7 +43,7 @@ export function shownPhaseOf(document: Pick<ProjectDocument, "draft" | "versions
 }
 
 /** What a first draft begins with: nothing, since no version came before it. */
-export const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
+export const emptyStart: DraftStart = { marks: [], visible: [], shown: [], oneValues: [] };
 
 /**
  * `document` with a draft: a first draft, with an empty start, when it has no version; otherwise a
@@ -51,7 +52,7 @@ export const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
 export function withDraft(document: ProjectDocument): ProjectDocument {
   if (document.draft !== undefined) return document;
   const last = document.versions.at(-1);
-  const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown }, runs: [] };
+  const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown, oneValues: document.oneValues }, runs: [] };
   return { ...document, draft };
 }
 
@@ -62,7 +63,7 @@ export function withSkipped(document: ProjectDocument): ProjectDocument {
   return drafted.draft === undefined ? drafted : { ...drafted, draft: { ...drafted.draft, skipped: true } };
 }
 
-/** `document` back at what its draft began with: its marks, visible places and kept-visible keys, with no draft. */
+/** `document` back at what its draft began with: its marks, visible places, kept-visible keys and one value merges, with no draft. */
 export function withoutDraft(document: ProjectDocument): ProjectDocument {
   const { draft, ...rest } = document;
   return draft === undefined ? document : { ...rest, ...draft.start };
@@ -75,8 +76,8 @@ export interface Run {
   readonly notSearched: readonly PageIndex[];
 }
 
-/** What a draft began with: the marks, visible places and kept-visible keys Discard goes back to. */
-export type DraftStart = Pick<ProjectDocument, "marks" | "visible" | "shown">;
+/** What a draft began with: the marks, visible places, kept-visible keys and one value merges Discard goes back to. */
+export type DraftStart = Pick<ProjectDocument, "marks" | "visible" | "shown" | "oneValues">;
 
 /**
  * What is being reviewed and not yet approved (docs/designs/phased-workbench.md, section 1): the
@@ -127,8 +128,10 @@ export interface ProjectDocument {
   readonly sha256: string;
   readonly pages: number;
   readonly marks: readonly Mark[];
-  /** The places the user left readable, each kept as a mark is. They are never written. */
+  /** The places the user left readable, or removed (`Mark.removed`), each kept as a mark is. They are never written. */
   readonly visible: readonly Mark[];
+  /** The rows of its list that a one value merge shows as one (`oneValues.ts`). */
+  readonly oneValues: readonly OneValue[];
   /** Present while the document is in review. */
   readonly draft?: Draft;
   /** Its approvals, oldest first. */

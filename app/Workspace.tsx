@@ -10,7 +10,7 @@ import type { PageTool, Tool } from "./marks";
 import { explorerWidth } from "./Explorer";
 import { ReviewPanel, reviewPanelWidth } from "./ReviewPanel";
 import type { PageTexts } from "./ReviewRow";
-import { pageFrameId, PageScale } from "./pageGeometry";
+import { pageFrameId, PageScale, SIDE_PANEL_ID } from "./pageGeometry";
 import type { CheckedPlace } from "./PageView";
 import { PageList, type StandInsShown } from "./PageList";
 import type { ProposalAnswer } from "../engine/model/proposals";
@@ -29,10 +29,6 @@ import type { FindBar } from "./useFindBar";
 import type { OpenValues, PageFocus } from "./useReview";
 
 const THUMBNAILS_ID = "thumbnails";
-const SIDE_PANEL_ID = "side-panel";
-
-/** Moves focus to the heading of the panel at the right, so a screen reader names it. */
-export const focusSidePanel = () => document.querySelector<HTMLElement>(`#${SIDE_PANEL_ID} h2`)?.focus();
 
 /** The side panels' widths in CSS pixels. They outlast one document, so the app keeps them. */
 export interface PanelWidths {
@@ -117,8 +113,8 @@ function toolOn({ output, canMark, tool }: Pick<WorkspaceProps, "output" | "canM
 /** How the pages show the marks and what they do to them: outlined, with handles on the edges of the one selected, but on an approved document or the cleaned pages. */
 function focusOn({ output, phase, values: { marking, review, merging } }: Pick<WorkspaceProps, "output" | "phase" | "values">): PageFocus {
   const outlined = phase !== "approved";
-  const { toggle, edges, moveEdges, focused } = review;
-  return { ...marking, outlined, merging, toggle, edges: outlined && output === undefined && !merging.isOn ? edges : undefined, moveEdges, focused };
+  const { press, edges, moveEdges, focused } = review;
+  return { ...marking, outlined, merging, press, edges: outlined && output === undefined && !merging.isOn ? edges : undefined, moveEdges, focused };
 }
 
 /** The marks the cleaned pages show: none. */

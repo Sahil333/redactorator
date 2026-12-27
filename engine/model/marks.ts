@@ -57,13 +57,30 @@ export interface Mark {
   readonly reach?: "here";
   /** Set on a mark a merge made over a stretch, whose values stay under it (docs/designs/phased-workbench.md, section 5). */
   readonly merged?: true;
+  /** Set with `merged` where nothing stood between the values: merging the values alone would have given the same. */
+  readonly plain?: true;
   /** What moved edges made of it (`rowEdges.ts`); absent on a place no move has touched. */
   readonly edged?: Edged;
   /** On a place left visible by an untick that did not answer the gate: its value is still asked about here. */
   readonly asks?: true;
   /** The row of several values this place is in, once merged as "only the values" (`merges.ts`). Other places of its value are where they were. */
   readonly merge?: Merge;
+  /** On a place left visible because the user removed it: it is in no row (`rowKey`). */
+  readonly removed?: Removed;
 }
+
+/**
+ * The removal that took a place out of the list (docs/designs/phased-workbench.md, section 3, "A removed value"). `by`
+ * numbers it among the document's; `ticked`: the place was hidden. `as`: absent for a place of the row removed, "place" for
+ * one removed alone, "under" for one that stood under a merged mark removed with it.
+ */
+export interface Removed {
+  readonly by: number;
+  readonly ticked?: true;
+  readonly as?: (typeof removedAs)[number];
+}
+
+export const removedAs = ["place", "under"] as const;
 
 /** One value of a merge: its key and text. */
 export interface MergePart {
@@ -173,11 +190,15 @@ export function mergedKey(parts: readonly MergePart[]): string {
   return key;
 }
 
+/** What names the row of a place, whether or not it is removed. */
+export const ownRowKey = (mark: Mark): string => (mark.merge === undefined ? itemKey(mark) : mergedKey(mark.merge.parts));
+
 /**
  * What names the row a place is in: its value's key, or for one merged with others that of their whole text, "Ludmila
- * Volkov", so a place where that text stands is in the row too, and it is what the row spreads.
+ * Volkov", so a place where that text stands is in the row too, and it is what the row spreads. A removed place is in no
+ * row: its removal names it, so nothing that acts on a row finds it.
  */
-export const rowKey = (mark: Mark): string => (mark.merge === undefined ? itemKey(mark) : mergedKey(mark.merge.parts));
+export const rowKey = (mark: Mark): string => (mark.removed === undefined ? ownRowKey(mark) : `removed:${mark.removed.by}`);
 
 export const markPages = (target: MarkTarget): readonly PageIndex[] =>
   target.kind === "box" ? [target.page] : target.pieces.map((piece) => piece.page);

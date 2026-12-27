@@ -316,18 +316,16 @@ test("an unticked place holds back only its own value: where a ticked value cove
   await judge(lease, await approveAndDownload(page), onlyGone(dana, signedWhitlock));
 });
 
-test("a cross on the page unticks every place of its value, and a tick takes them back; undo takes back ticks and reach", async ({ page }) => {
+test("a value unticked keeps a tick at each place on the page, which takes it back; undo takes back ticks and reach", async ({ page }) => {
   const outlined = page.locator("#page-1 [data-visible]");
   await openApp(page);
   await openPdf(page, lease);
   await markAlong(page, age, "Redacted");
   await expect(row(page, "30")).toContainText("Redacted · 4 places");
-  const untick = page.getByRole("button", { name: "Untick 30" }).first();
-  await untick.focus();
-  await untick.press("Enter");
+  const box = row(page, "30").getByRole("checkbox").first();
+  await box.uncheck();
   await expect(outlined).toHaveCount(4);
   const tick = page.getByRole("button", { name: "Tick 30", exact: true });
-  await expect(tick.first()).toBeFocused();
   await tick.first().press("Enter");
   await expect(outlined).toHaveCount(0);
 
@@ -343,15 +341,14 @@ test("a cross on the page unticks every place of its value, and a tick takes the
 
   await switchSpread(page, "30", false);
   await expect(notSpread(row(page, "30"))).toBeVisible();
-  // In a row that reaches only here, the cross still unticks what is hidden, and a tick takes one place.
-  await untick.focus();
-  await untick.press("Enter");
+  // In a row that reaches only here, a tick on the page takes one place.
+  await box.check();
+  await box.uncheck();
   await expect(outlined).toHaveCount(4);
   await tick.first().focus();
   await tick.first().press("Enter");
   await expect(outlined).toHaveCount(3);
-  await undoButton(page).click();
-  await undoButton(page).click();
+  for (let step = 0; step < 3; step++) await undoButton(page).click();
   await expect(outlined).toHaveCount(1);
   await expect(undoButton(page)).toHaveAccessibleDescription("stop spreading 30");
   await undoButton(page).click();

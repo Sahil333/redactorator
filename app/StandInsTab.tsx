@@ -23,7 +23,7 @@ interface Choosing {
   readonly ticked: ReadonlySet<StandIn>;
 }
 
-/** What a row offers: in the first step, "Link others into this"; in the second, a tick box on the other rows of the survivor's type. */
+/** What a row offers: in the first step, "One value merge"; in the second, a tick box on the other rows of the survivor's type. */
 interface RowActions {
   readonly choosing: Choosing | undefined;
   /** The stand-ins that have another row of their type to link. */
@@ -39,8 +39,8 @@ function RowAction({ row, actions }: { readonly row: StandInRow; readonly action
   const { choosing } = actions;
   if (choosing === undefined) {
     return actions.linkable.has(row.standIn) ? (
-      <button type="button" data-focus={row.standIn} onClick={() => actions.onChoose(row)} className={button}>
-        Link others into this
+      <button type="button" data-focus={row.standIn} aria-description={`Writes other stand-ins as ${row.standIn}.`} onClick={() => actions.onChoose(row)} className={button}>
+        One value merge
       </button>
     ) : null;
   }
@@ -58,14 +58,15 @@ function RowAction({ row, actions }: { readonly row: StandInRow; readonly action
   );
 }
 
-/** A row's spellings, its own first; each of the others has "Split off" outside the choosing. */
+/** A row's spellings, its own first; each of the others has "Split off" outside the choosing, but one that a merge in a document's list brings, which is taken apart there. */
 function Spellings({ row, actions }: { readonly row: StandInRow; readonly actions: RowActions }) {
   return (
     <ul className="flex flex-col gap-1">
       {row.spellings.map((spelling, index) => (
         <li key={spelling.key} className="flex items-baseline gap-3 break-words">
           <span>{spelling.text}</span>
-          {index > 0 && actions.choosing === undefined && (
+          {index === 0 && row.spellings.length > 1 && <span className="text-xs text-ink-muted">main</span>}
+          {index > 0 && spelling.isMerged !== true && actions.choosing === undefined && (
             <button type="button" aria-label={`Split off ${spelling.text}`} onClick={() => actions.onSplit(row, spelling)} className={button}>
               Split off
             </button>
@@ -195,7 +196,7 @@ function useFocusNext() {
 /**
  * The Stand-ins tab: one row for each stand-in in use, under its type, with its spellings, its type
  * and where it occurs, and a search box that filters them by stand-in or by spelling. Linking takes two steps:
- * "Link others into this" picks the stand-in that survives, then the other rows of its type are
+ * "One value merge" picks the stand-in that survives, then the other rows of its type are
  * ticked and confirmed; Cancel or Escape leaves without linking. A spelling that is not the
  * stand-in's own has "Split off". A screen reader is told each step, and what a link or a split did.
  */

@@ -7,6 +7,7 @@ import type { Proposal, ProposalAnswer } from "../engine/model/proposals";
 import { plural } from "./marks";
 import { pageFrameId } from "./pageGeometry";
 import { PlaceArrows } from "./PlaceTicks";
+import { OtherSpellings } from "./ReviewRow";
 import { samePlace, type ProposedStep } from "./ProposedPlaces";
 import { groupByType, TypeGroups, useFolded } from "./TypeGroups";
 
@@ -93,6 +94,7 @@ function ProposalRow({ proposal, at, onStep, canAnswer, onAnswer, pageImages, pa
       <button type="button" onClick={() => onStep(0)} className="block min-h-6 max-w-full truncate text-left leading-6 hover:underline">
         {first?.kind === "box" && page !== undefined ? <ImagePart image={pageImages.get(page)} box={first.box} pageWidth={pages[page]?.width ?? 1} /> : name}
       </button>
+      <OtherSpellings spellings={[proposal, ...(proposal.also ?? []).map((text) => ({ text }))]} />
       <div className="flex items-center text-xs text-ink-muted">
         <span className="min-h-6 min-w-0 truncate leading-6">
           <span className="sr-only">{type} · </span>

@@ -44,7 +44,7 @@ async function valuesOf(view: SessionView, source: Giving["source"], document: P
   if (status === undefined || status.failed !== undefined) return undefined;
   const texts = needsPageText(marks) ? await textsOf(source, document) : { ok: true as const, value: new Map<PageIndex, PageText>() };
   if (!texts.ok) return undefined;
-  const values = stretchValues(marks, texts.value);
+  const values = stretchValues(marks, document.oneValues, texts.value);
   return typeof values === "string" ? undefined : values;
 }
 

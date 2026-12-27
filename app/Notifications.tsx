@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from "react";
 
 /**
- * How a message behaves. A success goes by itself; progress lasts as long as its work; the others
+ * How a message behaves. A success goes by itself, and so does one that says for how long it shows; progress lasts as long as its work; the others
  * stay. A failure and a warning are read out at once. Any of them can be dismissed.
  */
 type Tone = "success" | "failure" | "warning" | "info" | "progress";
@@ -20,6 +20,8 @@ export interface Message {
   readonly actions?: readonly { readonly label: string; readonly disabled: boolean; readonly onClick: () => void }[];
   /** What dismissing it does beyond putting it away. */
   readonly onDismiss?: () => void;
+  /** It goes by itself after this many milliseconds; what it offers can then be had another way. */
+  readonly showsFor?: number;
 }
 
 const ids = new WeakMap<object, string>();
@@ -68,7 +70,7 @@ const MOST_SHOWN = 3;
 
 /**
  * The messages shown now, newest last, and how to put one away. A success goes by itself after about
- * six seconds unless `paused`; opening another document puts away every message not its own.
+ * six seconds, and any other after its own time, unless `paused`; opening another document puts away every message not its own.
  */
 function useNotifications(messages: readonly Message[], opening: string | undefined, paused: boolean) {
   const [tracked, setTracked] = useState<Tracked>(() => ({ opening, order: [], goOnOpening: [], hidden: new Set() }));
@@ -78,12 +80,15 @@ function useNotifications(messages: readonly Message[], opening: string | undefi
   const shown = now.order.flatMap((id) => (now.hidden.has(id) ? [] : (byId.get(id) ?? [])));
   const hide = (hiding: readonly string[]) => setTracked((current) => ({ ...current, hidden: new Set([...current.hidden, ...hiding]) }));
 
-  const going = shown.filter((message) => message.tone === "success").map((message) => message.id);
-  const goingKey = going.join(" ");
+  const going = shown.flatMap(({ id, tone, showsFor = tone === "success" ? SUCCESS_SHOWS_FOR : undefined }) => (showsFor === undefined ? [] : [`${showsFor} ${id}`]));
+  const goingKey = going.join(",");
   useEffect(() => {
     if (paused || goingKey === "") return;
-    const timer = setTimeout(() => setTracked((current) => ({ ...current, hidden: new Set([...current.hidden, ...goingKey.split(" ")]) })), SUCCESS_SHOWS_FOR);
-    return () => clearTimeout(timer);
+    const timers = goingKey.split(",").map((each) => {
+      const [time, id = ""] = each.split(" ");
+      return setTimeout(() => setTracked((current) => ({ ...current, hidden: new Set([...current.hidden, id]) })), Number(time));
+    });
+    return () => timers.forEach(clearTimeout);
   }, [goingKey, paused]);
 
   return { shown, hide };
@@ -96,6 +101,42 @@ const toneClass: Record<Tone, string> = {
   info: "border-rule bg-paper-raised text-ink",
   progress: "border-rule bg-paper-raised text-ink",
 };
+
+/** Whether the keyboard's focus is in the area, and whether it was as a button went away with its message, which leaves it nowhere. */
+function useFocusIn() {
+  const [isIn, setIsIn] = useState(false);
+  const wasIn = useRef(false);
+  return {
+    isIn,
+    /** Whether the focus went with a button, asked once: it is out of the area from then on. */
+    isLost(): boolean {
+      if (!wasIn.current || document.activeElement !== document.body) return false;
+      wasIn.current = false;
+      setIsIn(false);
+      return true;
+    },
+    onFocus() {
+      wasIn.current = true;
+      setIsIn(true);
+    },
+    onBlur({ relatedTarget }: FocusEvent) {
+      if (relatedTarget !== null) wasIn.current = false;
+      setIsIn(false);
+    },
+  };
+}
+
+/** A message that went with the button that had the focus, as Undo's does: the next message's first button takes it, or the caller's place. */
+function useRefocus(focus: ReturnType<typeof useFocusIn>, listRef: RefObject<HTMLElement | null>, shown: readonly Message[], onEmpty: () => void) {
+  const refocus = useEffectEvent(() => {
+    if (!focus.isLost()) return;
+    const next = listRef.current?.querySelector<HTMLElement>("button:enabled");
+    if (next) next.focus();
+    else onEmpty();
+  });
+  const ids = shown.map(({ id }) => id).join();
+  useEffect(() => refocus(), [ids]);
+}
 
 interface NotificationsProps {
   readonly messages: readonly Message[];
@@ -113,12 +154,16 @@ interface NotificationsProps {
  * read out; a failure or a warning is read out at once.
  */
 export function Notifications({ messages, opening, right, onEmpty }: NotificationsProps) {
-  const [paused, setPaused] = useState(false);
+  // Pointed at, or with the keyboard's focus in it, no message goes.
+  const [pointed, setPointed] = useState(false);
+  const focus = useFocusIn();
   const [expanded, setExpanded] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
-  const { shown, hide } = useNotifications(messages, opening, paused);
+  const { shown, hide } = useNotifications(messages, opening, pointed || focus.isIn);
+  useRefocus(focus, listRef, shown, onEmpty);
   const folded = expanded ? 0 : Math.max(0, shown.length - MOST_SHOWN);
   if (expanded && shown.length <= MOST_SHOWN) setExpanded(false);
+
 
   function dismiss(message: Message, item: HTMLElement) {
     // The message's button had focus and goes with it: the next message's first button takes it, or the caller's place.
@@ -133,8 +178,10 @@ export function Notifications({ messages, opening, right, onEmpty }: Notificatio
     <div
       className="pointer-events-none absolute bottom-16 z-30 flex w-80 max-w-[calc(100%-3rem)] flex-col items-stretch gap-2"
       style={{ right: right + 24 }}
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={focus.onFocus}
+      onBlur={focus.onBlur}
     >
       {shown.length > MOST_SHOWN && (
         <button

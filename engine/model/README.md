@@ -489,6 +489,9 @@ two lists; `RowReach` is `"every"` or `"here"`.
 - `joinUnticked(places, lost)`: rule 10, the keys of the values a later place joins unticked: none of
   its places is ticked, one left visible is lost, or its more places were unticked in a review that settled, which
   `reach: "here"` on those places says. The approval and a run's findings both follow it.
+- `removals.ts`: a removed place is one of `visible` with `removed`, whose `rowKey` is of no row. `withRemoved`, `withBroughtBack`,
+  `withListedBack` (a text with a row again has no removal), `withMarkedAgain`, `foundAgain` and `withOfferedAgain` (what a run gives
+  back), `removalsIn`, the list of them, and `gateAnswers`, the one place that says a removal answers the gate.
 - `partlyHiddenBy(marks, place)`: rule 8, the mark of another value that hides part of a visible place.
 
 ### Rows, moved edges and merges (`rows.ts`, `rowEdges.ts`, `edges.ts`, `merges.ts`)
@@ -504,9 +507,13 @@ document's lists (`Places`: `marks` and `visible`) and its page texts.
   `onItsOwn` ends the bond between rows that were one, and `rowJoined` says what a text's row gives a place that joins.
 - `edges.ts`: a page's characters as the edges read them (`edgePage`, `pageChars`): `endReading` and `startReading`,
   how far a text reaches from a still edge, and `trimmedRange`. `spanOf` applies the moves an earlier build stored.
-- `merges.ts`: `mergeWays(picked)`, what the picked places allow, `withStretch` (with the text between),
-  `partsOf` and `withPlacesMerged` (only the values: the places picked, each of which then has a `merge`), `withWholes`, which
+- `merges.ts`: `mergeWays(picked)`, what the picked places allow, `withStretch` (a Fill merge),
+  `partsOf` and `withPlacesMerged` (a Concatenate merge: the places picked, each of which then has a `merge`), `withWholes`, which
   adds the places where a merged row's whole text stands, and `withSplit`.
+- `oneValues.ts`: the rows a One value merge shows as one, `OneValue`, a list beside the places. `rowsWith(oneValues, row)`, every row to act
+  on for one; `withOneValue`, `withoutOneValue`, `withMain`; `oneValuesAfter`, what is left of them once rows changed; and `mainSpelling`, what a
+  place is written as.
+- `spellings.ts`: `readsAlike` and `allAlike`, whether texts are likely one value, and `mainOffered` and `typesOffered`.
 - `marks.ts:rowKey` names the row a place is in: its value's `itemKey`, or for a merged place the key of the whole text its
   values make. Use `rowKey` for what a row does, its spread and its stand-in too, and `itemKey` or `markKey` for the text at a
   place: one value can be in several rows.

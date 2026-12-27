@@ -1,8 +1,12 @@
 import { useEffect, useRef } from "react";
-import type { RowPlaceRef, Session } from "../engine/api/facade";
+import type { Session } from "../engine/api/facade";
+import type { RowPlaceRef } from "../engine/api/state";
 import type { Edge, Finding } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
 import { byPlace, firstPage, itemKey, mergedText, rowKey, markName, type Mark, type Merge } from "../engine/model/marks";
+import { mergeKindOf, type MergeKind } from "../engine/model/merges";
+import { mainText, oneValueOf, rowText, valueName, type OneValue } from "../engine/model/oneValues";
+import { removalsIn } from "../engine/model/removals";
 import type { MarkType } from "../engine/model/markTypes";
 import { sectionOf, type RowReach, type RowSection } from "../engine/model/places";
 import { coveredPlaces } from "../engine/model/rows";
@@ -32,13 +36,21 @@ export interface RowPlace {
   readonly of: { readonly mark: Mark } | { readonly found: NumberedPlace; readonly key: Finding["key"] };
 }
 
-export interface ValueRow {
-  /** The value's key, or its merge's, which names the row to the engine. */
+/** One spelling of a row: the name of the row it is, or was before a one value merge, and its text. */
+export interface RowSpelling {
   readonly key: string;
-  /** What it hides: its text, or the whole text of merged values, "Ludmila Volkov". */
+  readonly text: string;
+}
+
+export interface ValueRow {
+  /** The value's key, or its merge's, which names the row to the engine: of a one value merge, its main spelling's. */
+  readonly key: string;
+  /** What it hides: its text, the whole text of merged values, "Ludmila Volkov", or the main spelling of one value. */
   readonly name: string;
-  /** Whether a merge made it, which Split takes apart. */
-  readonly isMerged: boolean;
+  /** Its spellings, the main one first: one, but for a one value merge. */
+  readonly spellings: readonly [RowSpelling, ...RowSpelling[]];
+  /** Which merge made it, which Split takes apart; undefined when none did. */
+  readonly merge: MergeKind | undefined;
   readonly type: MarkType;
   readonly section: RowSection;
   /** A run found it since the last version. */
@@ -104,14 +116,21 @@ function familyOf(marks: readonly Mark[], findings: readonly Finding[]): Family 
 interface RowParts extends Pick<ValueRow, "key" | "marks" | "section" | "isNew"> {
   readonly findings: readonly Finding[];
   readonly merge: Merge | undefined;
+  readonly one: OneValue | undefined;
 }
+
+/** The spellings of a one value merge that stand in the document, as `keys` names their rows, its main one first, which names the row though it may stand nowhere. */
+const spellingsOf = (one: OneValue, keys: ReadonlySet<string>): ValueRow["spellings"] => [
+  { key: one.main, text: mainText(one) },
+  ...one.rows.flatMap(({ key, text }) => (key !== one.main && keys.has(key) ? [{ key, text }] : [])),
+];
 
 /** The name of a row: the whole text of merged values, or that of its first place. */
 const nameOf = (merge: Merge | undefined, { text, of }: RowPlace, findings: readonly Finding[]): string =>
   merge === undefined ? (text ?? findings.find(({ key }) => "key" in of && key === of.key)?.text ?? "") : mergedText(merge.parts);
 
 /** The row of a value, or of merged values, by its marks and places left visible, and what a run found of it; undefined for one with no place at all. */
-function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visible: ReadonlySet<Mark["id"]>, lost: ReadonlySet<Mark["id"]>): PlacedRow | undefined {
+function rowOf({ key, marks, findings, merge, one, section, isNew }: RowParts, visible: ReadonlySet<Mark["id"]>, lost: ReadonlySet<Mark["id"]>): PlacedRow | undefined {
   const found = findings.flatMap((finding) => numberedPlaces(finding).map((place) => placeFound(finding.key, place)));
   const marked = marks.toSorted(byPlace).map((mark) => placeOfMark(mark, visible, lost));
   const [first, ...rest] = [...marked, ...found].sort((a, b) => a.page - b.page || startOf(a) - startOf(b));
@@ -120,6 +139,7 @@ function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visibl
   const [finding] = findings;
   const places: ValueRow["places"] = [first, ...rest];
   const family = familyOf(marks, findings);
+  const name = one === undefined ? nameOf(merge, first, findings) : mainText(one);
   return {
     row: {
       key,
@@ -127,8 +147,9 @@ function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visibl
       isNew,
       marks,
       finding,
-      name: nameOf(merge, first, findings),
-      isMerged: marks.some((mark) => mark.merge !== undefined || mark.merged === true),
+      name,
+      spellings: one === undefined ? [{ key, text: name }] : spellingsOf(one, new Set([...marks.map(rowKey), ...findings.map((each) => each.key)])),
+      merge: one === undefined ? mergeKindOf(marks) : "one",
       type: marks[0]?.type ?? findings[0]?.type ?? "other",
       places,
       more: finding?.places.length === 0 ? 0 : (finding?.more.length ?? 0),
@@ -141,7 +162,7 @@ function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visibl
 }
 
 interface RowsInput {
-  readonly document: Pick<ProjectDocument, "draft">;
+  readonly document: Pick<ProjectDocument, "draft" | "oneValues">;
   /** The marks and places left visible that the list has, in the order they were made. */
   readonly places: readonly Mark[];
   readonly visible: ReadonlySet<Mark["id"]>;
@@ -167,22 +188,24 @@ function inOrder(rows: readonly PlacedRow[]): PlacedRow[] {
  * follow the document, by the first place Auto found or that was marked: so no tick, no approval
  * and no second run moves a row, and a page read later adds its rows after those of the pages before it.
  */
-function rowsOf({ document: { draft }, places, visible, lost, review }: RowsInput): ValueRow[] {
+function rowsOf({ document: { draft, oneValues }, places, visible, lost, review }: RowsInput): ValueRow[] {
   const began = draft?.from === undefined ? undefined : [...draft.start.marks, ...draft.start.visible];
   const before = began && { keys: new Set(began.map(itemKey)), ids: new Set(began.map(({ id }) => id)) };
-  const marksOf = Map.groupBy(places, rowKey);
-  const findingsOf = Map.groupBy(review?.findings ?? [], ({ key }) => key);
+  const marksOf = Map.groupBy(places, (mark) => valueName(oneValues, rowKey(mark)));
+  const findingsOf = Map.groupBy(review?.findings ?? [], ({ key }) => valueName(oneValues, key));
   const rows = [...new Set([...marksOf.keys(), ...findingsOf.keys()])].flatMap((key): PlacedRow[] => {
     const marks = marksOf.get(key) ?? [];
     // A stage that found a value another found leaves it to that one, so of two only the first has a row.
     const findings = [...new Map((findingsOf.get(key) ?? []).toReversed().map((finding) => [finding.key, finding])).values()].toReversed();
-    const merge = marks.find((mark) => mark.merge !== undefined)?.merge;
+    const one = oneValueOf(oneValues, key);
+    const merge = one === undefined ? marks.find((mark) => mark.merge !== undefined)?.merge : undefined;
     const first = merge?.parts[0]?.key ?? key;
-    const own = marks.find((mark) => itemKey(mark) === first) ?? marks[0];
+    // The section is that of the first value merged, or of the main spelling.
+    const own = marks.find((mark) => (merge === undefined ? rowKey(mark) : itemKey(mark)) === first) ?? marks[0];
     const section = own === undefined ? stageSources[review?.stageOf(findings[0]?.key ?? key) ?? "patterns"] : sectionOf(own.source);
     // A value whose edges the user moved, or that a merge made, was not found anew.
     const isNew = before !== undefined && section !== "manual" && ![...marks.map(itemKey), ...findings.map((finding) => finding.key)].some((each) => before.keys.has(each)) && !marks.some(({ id }) => before.ids.has(id));
-    const placed = rowOf({ key, marks, findings, merge, section, isNew }, visible, lost);
+    const placed = rowOf({ key, marks, findings, merge, one, section, isNew }, visible, lost);
     return placed === undefined ? [] : [placed];
   });
   return inOrder(rows).map(({ row }) => row);
@@ -199,9 +222,19 @@ export interface EdgePlaceOfRow {
   readonly focus: Edge | undefined;
 }
 
+/** A value the user removed, which can be brought back: its removal's number (`removals.ts`), its name, and how many places it took. */
+interface RemovedValue {
+  readonly by: number;
+  readonly name: string;
+  readonly count: number;
+}
+
 /** The open document's list: its rows, the one selected, and what the panel and the pages do to them. */
 export interface Review {
   readonly rows: readonly ValueRow[];
+  /** What the user removed, the latest last. */
+  readonly removed: readonly RemovedValue[];
+  readonly bringBack: (removed: RemovedValue) => void;
   /** The marks and visible places that a longer value has, in no row now and not drawn. */
   readonly covered: ReadonlySet<Mark["id"]>;
   /** The place of `row` selected, by its order among its places; undefined while none is. */
@@ -218,11 +251,10 @@ export interface Review {
   /** Ticks, or unticks, its "more places". */
   readonly tickMore: (row: ValueRow, ticked: boolean) => void;
   /**
-   * What the cross or the tick of a place on its page does. On a hidden place it unticks every place
-   * of the value. The tick of a visible one takes them all back while none is hidden, in a row that
-   * reaches every place; else that place alone.
+   * What a badge of a place on its page does. Its cross removes the value, at every place. The tick of a visible one takes them
+   * all back while none is hidden, in a row that reaches every place; else that place alone. Resolves once it is done.
    */
-  readonly toggle: (at: PlaceId) => void;
+  readonly press: (at: PlaceId, badge: Badge) => Promise<unknown>;
   /** The row selected, with its places of text that still match their page: each has edge handles. */
   readonly edges: { readonly row: ValueRow; readonly places: readonly EdgePlaceOfRow[] } | undefined;
   /** Moves the edges of a place to `start` on its first page and `end` on its last; `nudged`, from the keyboard. `focus`: the handle that keeps the focus. */
@@ -234,15 +266,20 @@ export interface Review {
   readonly remove: (row: ValueRow) => void;
   /** Takes a merged row apart. */
   readonly split: (row: ValueRow) => void;
+  /** Makes one of its spellings the main one. */
+  readonly setMain: (spelling: RowSpelling) => void;
   readonly link: Marks["link"];
 }
+
+/** What a place shows on its page to press: the cross that removes its value, or, where it is left visible, also the tick that hides it. */
+export type Badge = "cross" | "tick";
 
 /** Names a place of the list: a mark's or a found place's (`RowPlace.id`). */
 export type PlaceId = RowPlace["id"];
 
-/** What the pages show of the marks and do to them: which is highlighted, selected or picked, and the press of a place's cross, or its tick. */
+/** What the pages show of the marks and do to them: which is highlighted, selected or picked, and the press of a place's cross or its tick. */
 export type PageFocus = MarkFocus &
-  Pick<Review, "toggle" | "edges" | "moveEdges" | "focused"> & {
+  Pick<Review, "press" | "edges" | "moveEdges" | "focused"> & {
     /** Whether hidden places are outlined, as in a document in review, and not filled, as in an approved one. */
     readonly outlined: boolean;
     readonly merging: Pick<Merging, "isOn" | "picked" | "toggleAt">;
@@ -299,6 +336,10 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
   return {
     rows,
     covered,
+    removed: document === undefined ? [] : removedIn(document),
+    bringBack({ by }) {
+      if (id !== undefined) void session.review.bringBack(id, by);
+    },
     edges: selectedRow && {
       row: selectedRow,
       places: selectedRow.places.flatMap((place, at) => (place.pieces === undefined ? [] : [{ place, pieces: place.pieces, at, of: selectedRow.places.length, focus: focusOf(place) }])),
@@ -339,11 +380,11 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
     tickMore: ({ finding }, ticked) => {
       if (finding !== undefined) found?.setPlaces(finding.key, "more", ticked);
     },
-    toggle(at) {
+    async press(at, badge) {
       const named = placeNamed(rows, at);
-      if (named === undefined) return;
+      if (named === undefined || id === undefined) return;
       const { row, place } = named;
-      if (place.ticked) tick(row.key, false);
+      if (badge === "cross") await session.review.remove(id, row.key, refOf(place));
       else if (row.reach === "here" || row.places.some(({ ticked }) => ticked)) tickPlace(place);
       else tick(row.key, true);
     },
@@ -355,7 +396,10 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
       if (id !== undefined) session.review.retype(id, key, type);
     },
     remove({ key }) {
-      if (id !== undefined) session.review.remove(id, key);
+      if (id !== undefined) void session.review.remove(id, key);
+    },
+    setMain({ key }) {
+      if (id !== undefined) void session.review.setMain(id, key);
     },
     split({ key }) {
       if (id !== undefined) void session.review.split(id, key);
@@ -363,6 +407,15 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
     link: marking.link,
   };
 }
+
+/** What the user removed from `document`, each named as its row was. */
+const removedIn = ({ visible, oneValues }: ProjectDocument): RemovedValue[] =>
+  removalsIn(visible).map(({ by, rows, places }) => {
+    const one = rows.flatMap((row) => oneValueOf(oneValues, row) ?? [])[0];
+    // What stood under a merge went with it, and is none of its places.
+    const own = places.filter(({ removed }) => removed?.as !== "under");
+    return { by, name: one === undefined ? rowText(places[0]) : mainText(one), count: Math.max(1, own.length) };
+  });
 
 /** Whether the user is typing: a text field, a list to pick from or the type picker has focus. */
 const isTyping = () => document.activeElement?.matches('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]') === true;

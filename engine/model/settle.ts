@@ -11,6 +11,8 @@ import { itemKey, markedAgain, markKey, rowKey, type Mark, type MarkSource, type
 import { placesFinder, type KeyPlaces } from "./match";
 import { searchChars, textsByPage } from "./pageText";
 import { holds, isOnePlace, joinUnticked, nextPlaceId, reachingEvery } from "./places";
+import { inOneType } from "./oneValues";
+import { removedRows } from "./removals";
 import { hiddenElsewhere, type Project, type ProjectDocument } from "./project";
 import { resolve, type Owned } from "./resolver";
 import { textTarget, type Texts } from "./selection";
@@ -188,7 +190,7 @@ export function settle(input: SettleInput): Settled {
   const unreadable: Stage[] = [];
   for (const each of input.stages) {
     const against = (document: typeof standing) => findingsOf(each, chars, document, others);
-    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ marks: [], visible: standing.visible, rejected: [] }), stageSources[each.stage]) : undefined;
+    const places = each.hits.every((hit) => readsAt(pages, hit)) ? stagePlaces(pages, against(standing), against({ ...standing, marks: [], rejected: [] }), stageSources[each.stage]) : undefined;
     if (places === undefined) unreadable.push(each.stage);
     else settled.push(places);
   }
@@ -268,21 +270,21 @@ const findingsOf = ({ hits, changes, owned }: StageFindings, pages: PageChars, a
 
 /**
  * What a document's findings are resolved against, in its review as when they settle: its marks and
- * visible places that still match their pages, and the values whose rows start unticked: rejected, kept visible here by an
- * answer at the gate, or joining unticked (`joinUnticked`).
+ * visible places that still match their pages, the values whose rows start unticked: rejected, kept visible here by an
+ * answer at the gate, or joining unticked (`joinUnticked`); and those removed, which are not offered.
  */
 export function resolvedAgainst(
   { marks, visible, shown, rejected }: Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected">,
   lost: ReadonlySet<Mark["id"]>,
-): Pick<ProjectDocument, "marks" | "visible" | "rejected"> {
+): Pick<ProjectDocument, "marks" | "visible" | "rejected"> & { readonly removed: ReadonlySet<string> } {
   const stands = ({ id }: Mark) => !lost.has(id);
-  return { marks: marks.filter(stands), visible: visible.filter(stands), rejected: [...rejected, ...shown, ...joinUnticked({ marks, visible }, lost)] };
+  return { marks: marks.filter(stands), visible: visible.filter(stands), rejected: [...rejected, ...shown, ...joinUnticked({ marks, visible }, lost)], removed: removedRows(visible) };
 }
 
 /** `document` with what its findings settled to. A value hidden now is no longer one it was asked to keep visible (`shown`). */
-export function withSettled<T extends Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected">>(document: T, settled: Omit<Settled, "unreadable">): T {
+export function withSettled<T extends Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected" | "oneValues">>(document: T, settled: Omit<Settled, "unreadable">): T {
   const marks = [...document.marks.filter(({ id }) => !settled.replaces.includes(id)), ...settled.marks];
   const hidden = new Set(marks.map(itemKey));
   const stays = document.rejected.filter((key) => !settled.accepted.includes(key) && !settled.rejected.includes(key));
-  return { ...document, marks, visible: [...document.visible, ...settled.visible], shown: document.shown.filter((key) => !hidden.has(key)), rejected: [...stays, ...settled.rejected] };
+  return { ...inOneType({ ...document, marks, visible: [...document.visible, ...settled.visible] }), shown: document.shown.filter((key) => !hidden.has(key)), rejected: [...stays, ...settled.rejected] };
 }

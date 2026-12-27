@@ -34,7 +34,7 @@ const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } 
 export async function pseudonymised(host: Pick<ApplyHost, "source">, document: ProjectDocument, marks: readonly Mark[], table: StandInTable): Promise<Result<Edit[]>> {
   const texts = await textsOf(host.source, document);
   if (!texts.ok) return texts;
-  const found = stretchesOf(marks, texts.value);
+  const found = stretchesOf(marks, document.oneValues, texts.value);
   if (found === "page-text-missing") return { ok: false, error: { code: "busy-updating" } };
   if (found === "mark-lost") return { ok: false, error: { code: "mark-lost" } };
   const edits: Edit[] = found.removals.flatMap(toEdits);

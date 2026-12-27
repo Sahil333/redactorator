@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import type { Places } from "../engine/model/places";
+import { isRemoved } from "../engine/model/removals";
 import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
@@ -48,7 +49,7 @@ import { useFindBar } from "./useFindBar";
 import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { showStepped, steppedText, stepText } from "./undoSteps";
-import { useMessages } from "./useMessages";
+import { useMessages, type RemovalNotice } from "./useMessages";
 import { useMerging } from "./useMerging";
 import { reviewOf, type OpenValues } from "./useReview";
 import { useSelected } from "./useSelected";
@@ -60,7 +61,8 @@ import { isRemoval } from "../engine/model/stretches";
 import type { StandInsShown } from "./PageList";
 import { useSaid } from "./useSaid";
 import { useUndoKeys } from "./useUndoKeys";
-import { focusSidePanel, initialWidths, Workspace, type Gate, type PanelWidths } from "./Workspace";
+import { focusSidePanel } from "./pageGeometry";
+import { initialWidths, Workspace, type Gate, type PanelWidths } from "./Workspace";
 
 interface ProjectViewProps {
   readonly session: Session;
@@ -205,6 +207,13 @@ function useHistory(
   return history;
 }
 
+/** The last step on the open document, when it removed a value: what the message says of it, and takes back. */
+function removalOf(session: Session, { detection }: Pick<SessionState, "detection">, active: DocumentId | undefined, history: History | undefined): RemovalNotice | undefined {
+  const step = active === undefined ? undefined : detection.get(active)?.nextUndo;
+  if (active === undefined || history === undefined || step?.kind !== "edit" || step.change !== "removed") return undefined;
+  return { step, canUndo: history.canUndo, onUndo: history.onUndo, onOnlyHere: () => void session.review.onlyHere(active) };
+}
+
 /** Labelling mode's export of the open document's ground truth: its dialog, while it is open, and what opens it. */
 function useLabelExport(session: Session, document: ProjectDocument | undefined, shown: DocumentHandle | undefined) {
   const [exporting, setExporting] = useState(false);
@@ -225,6 +234,9 @@ function useLabelExport(session: Session, document: ProjectDocument | undefined,
 
 const noPlaces: Places = { marks: [], visible: [] };
 
+/** A document's places that its list has: a removed one is in none of its rows, and not drawn. */
+const listedPlaces = ({ marks, visible }: ProjectDocument): Places => ({ marks, visible: visible.filter((mark) => !isRemoved(mark)) });
+
 /**
  * The open document's values: its findings review and its marks, of which one is selected at a time,
  * the list they make, and what a screen reader is told of the marks and of undo.
@@ -238,7 +250,7 @@ function useValues(
   const selecting = useSelected();
   const { said, say } = useSaid();
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
-  const marking = useMarks(session, shown, document ?? noPlaces, settings.customTypes, selecting, say);
+  const marking = useMarks(session, shown, document === undefined ? noPlaces : listedPlaces(document), settings.customTypes, selecting, say);
   const lost = new Set(document && documentStatus.get(document.id)?.lost);
   const review = reviewOf(session, document, lost, marking, findings);
   // Approved, a document has nothing to pick.
@@ -545,7 +557,7 @@ function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refus
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable, model }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable" | "model">,
-  { missing, activeDocument, findings, cleaned, unreadableRefusals, restore, closeTab, approved }: {
+  { missing, activeDocument, findings, cleaned, unreadableRefusals, restore, closeTab, approved, removed }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
@@ -556,6 +568,7 @@ function useProjectMessages(
     readonly restore: Parameters<typeof useMessages>[0]["restore"];
     readonly closeTab: (tab: Tab) => void;
     readonly approved: Parameters<typeof useMessages>[0]["approved"];
+    readonly removed: RemovalNotice | undefined;
   },
 ) {
   const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
@@ -581,6 +594,7 @@ function useProjectMessages(
     problemAgain: problemUnreadable ? unreadableRefusals : 0,
     refusal,
     newMarks: newMarksOf(activeDocument),
+    removal: removed,
     approved,
     restore,
     modelReady,
@@ -841,6 +855,7 @@ export function ProjectView(props: ProjectViewProps) {
     unreadableRefusals: cleaned.unreadable,
     restore: { notice: restoring.notice, problem: restoring.problem },
     closeTab: tabs.close,
+    removed: removalOf(session, props.opened, active, history),
   });
 
   return (

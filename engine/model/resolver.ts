@@ -32,6 +32,8 @@ export interface ResolverInput {
   readonly visible?: readonly Mark[];
   /** The keys of the document's rejected values: offered again, their rows unticked until the user ticks them. */
   readonly rejected: readonly string[];
+  /** The names of the rows the user removed (`removals.ts`): not offered, whatever the run finds of them. */
+  readonly removed?: ReadonlySet<string>;
   /** What the user changed in the open findings review, by finding key. */
   readonly changes: ReadonlyMap<string, FindingChange>;
   /** The characters of the document's pages, as the detection worker read them: a moved edge is searched for in them. */
@@ -467,6 +469,7 @@ function findingOf({ found, placed, standing }: PlacedRow, input: ResolverInput,
     if (isMarked(covers.visible, found.key, place, () => true) || isMarked(covers.visible, value, span, () => true)) return false;
     return !(isMarked(covers.marked, found.key, place, hidden) || isMarked(covers.marked, value, span, hidden) || isInsideType(covers.typed, foundAs, place, hidden));
   });
+  if (input.removed?.has(found.key) === true) return undefined;
   const more = moreOf(standing, found.key, foundAs, change, input, covers);
   if (kept.length === 0 && more.length === 0) return undefined;
   const ticked = change?.ticked ?? !rejected.has(found.key);

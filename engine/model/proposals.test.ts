@@ -28,7 +28,7 @@ function textMark(id: number, text: PageText, start: number, end: number, type =
 }
 
 const documentOf = (id: DocumentId, marks: Mark[], shown: string[] = []): ProjectDocument => ({
-  id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, shown, removedSeen: [], rejected: [], visible: [], versions: [],
+  id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, shown, removedSeen: [], rejected: [], visible: [], oneValues: [], versions: [],
 });
 
 const projectOf = (documents: ProjectDocument[], hidden: HiddenValue[]): Project => ({ id: "p", name: "Letters", created: "2026-12-25T00:00:00.000Z", archived: false, documents, hidden });
@@ -69,6 +69,34 @@ describe("proposalsOf", () => {
     const [asked, askedOther] = [own, another].map((document) => proposalsOf(projectOf([document], [value]), document, standing));
     expect([asked?.[0]?.places.length, askedOther?.[0]?.places.length]).toEqual([2, 3]);
     expect(hideMarks(own, standing, asked ?? [])).toHaveLength(2);
+  });
+
+  test("asks once about a value that two documents spell, each with another second spelling, and hides every spelling here", () => {
+    const spelled = (id: DocumentId, second: string): ProjectDocument => ({
+      ...documentOf(id, []), versions: [{ number: 1, folder: "1", approved: "2026-12-27T00:00:00.000Z", files: [] }],
+      oneValues: [{ main: "dana", type: "person", rows: [{ key: "dana", text: "Dana", type: "person" }, { key: second, text: second, type: "person" }] }],
+    });
+    const [a, b] = [newDocumentId(), newDocumentId()];
+    const hidden = [dana([a, b]), { ...dana([a]), key: "say", text: "say" }];
+    const here2 = documentOf(here, []);
+    const asked = proposalsOf(projectOf([here2, spelled(a, "say"), spelled(b, "d a n a")], hidden), here2, standingOf(here, reading, hidden, [...places, { document: here, key: "say", page, start: 6, end: 9 }]));
+    expect(asked).toMatchObject([{ key: "dana", also: ["say"], places: [{}, {}, {}, {}], spelled: { rows: [{ key: "dana" }, { key: "say" }, { key: "d a n a" }] } }]);
+  });
+
+  test("names no spelling that is answered here already in the question about the others", () => {
+    const elsewhere: ProjectDocument = {
+      ...documentOf(other, []), versions: [{ number: 1, folder: "1", approved: "2026-12-27T00:00:00.000Z", files: [] }],
+      oneValues: [{ main: "dana", type: "person", rows: [{ key: "dana", text: "Dana", type: "person" }, { key: "say", text: "say", type: "person" }] }],
+    };
+    const hidden = [dana([other]), { ...dana([other]), key: "say", text: "say" }];
+    const standing = standingOf(here, reading, hidden, [...places, { document: here, key: "say", page, start: 6, end: 9 }]);
+    const asked = (document: ProjectDocument) => proposalsOf(projectOf([document, elsewhere], hidden), document, standing);
+    expect(asked(documentOf(here, []))).toMatchObject([{ key: "dana", also: ["say"] }]);
+    const removed = [0, 10, 16].map((start, id): Mark => ({ ...textMark(id + 1, text, start, start + 4), removed: { by: 1, ticked: true } }));
+    for (const answered of [{ ...documentOf(here, []), visible: removed }, documentOf(here, [], ["dana"])]) {
+      const [question, ...more] = asked(answered);
+      expect([question?.key, question?.spelled, more]).toEqual(["say", undefined, []]);
+    }
   });
 
   test("proposes nothing that this document alone hides, or that it keeps visible", () => {

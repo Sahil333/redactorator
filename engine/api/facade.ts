@@ -13,7 +13,7 @@ import type { TextPieceRange } from "../model/selection";
 import type { StandIn } from "../model/standIns";
 import type { Store } from "../storage/store";
 import type { Refusal, Result } from "./errors";
-import type { DocumentHandle, EngineState } from "./state";
+import type { DocumentHandle, EngineState, RowPlaceRef } from "./state";
 import type { CheckReport } from "../model/check";
 
 /** The one object the app, or a script, uses: commands by role, and the state. */
@@ -255,7 +255,7 @@ export interface Session {
   /**
    * The list of a document's values (docs/designs/phased-workbench.md, section 3). A row is one
    * value, its places marked, left visible and found by an open findings review together, and is
-   * named by its key: a finding's, or its marks' (`marks.ts:rowKey`). Each command acts on all of them as
+   * named by its key: a finding's, or its marks' (`marks.ts:rowKey`), or that of any spelling of a one value merge. Each command acts on all of them as
    * one step of undo, and is refused with `unknown-row` when the document has no such row.
    */
   readonly review: {
@@ -269,10 +269,15 @@ export interface Session {
      */
     setReach(document: DocumentId, row: string, reach: RowReach): Result<void>;
     /**
-     * Takes the row away, every place of it, hidden or left visible, and what Auto found of it, until
-     * the next run; a value hidden in another document is then proposed here again.
+     * Takes the row away, every place of it, hidden or left visible, what Auto found of it, and what a merge with the text between
+     * covered there (docs/designs/phased-workbench.md, section 3, "A removed value"). The next run that finds it lists it again, unticked. A value hidden in another
+     * document is answered here by it. `at`: the place whose cross was pressed, which the step tells `onlyHere` of. Refused as `setEdges` is.
      */
-    remove(document: DocumentId, row: string): Result<void>;
+    remove(document: DocumentId, row: string, at?: RowPlaceRef): Promise<Result<void>>;
+    /** Takes back the removal just made, and removes the one place its step names instead: one step in its place. Refused with `unknown-row` where the last step is no such removal. */
+    onlyHere(document: DocumentId): Promise<Result<void>>;
+    /** Puts the places of the removal `by` (`removals.ts`) back as they were. Refused with `unknown-row` when there is none. */
+    bringBack(document: DocumentId, by: number): Promise<Result<void>>;
     /**
      * Moves the edges of a place of text to `start` on its first page and `end` on its last. The
      * row's other places follow where they can read as the new text too; any other keeps what it had
@@ -291,7 +296,15 @@ export interface Session {
      * place where their whole text stands too; one in a merged row brings that row. Gives the mark at the first place. Refused as `setEdges` is, and where `mergeWays` does not allow it.
      */
     merge(document: DocumentId, places: readonly RowPlaceRef[], how: MergeHow): Promise<Result<{ readonly markId: number }>>;
-    /** Takes a merged row apart: its values are rows again, and the text between them is readable. Refused with `unknown-row`. */
+    /**
+     * Makes the rows of the picked places one value, spelled in several ways: every place of each, in one type, named by the row
+     * `main`, whose text each place's stand-in restores to (docs/designs/phased-workbench.md, section 5). Each row goes on spreading by
+     * its own text. A row merged already comes whole. Gives the mark at the first place picked. Refused as `setEdges` is, and with `unknown-row` where `main` is none of them.
+     */
+    mergeAsOne(document: DocumentId, places: readonly RowPlaceRef[], as: { readonly main: string; readonly type: MarkType }): Promise<Result<{ readonly markId: number }>>;
+    /** Makes the row `row` the main spelling of the one value merge it is in. Refused with `unknown-row` when it is in none. */
+    setMain(document: DocumentId, row: string): Promise<Result<void>>;
+    /** Takes a merged row apart: its values are rows again, of the types they had, and the text between them is readable. Refused with `unknown-row`. */
     split(document: DocumentId, row: string): Promise<Result<void>>;
     /** Takes the document past its Auto phase with no run: its first draft starts. Refused with `has-draft`, with `busy-detecting` while Auto runs on it, and with `waiting-for-auto` while it waits for a run. */
     skip(document: DocumentId): Result<void>;
@@ -370,9 +383,6 @@ export interface RestoredPdf {
   /** How many stand-ins it restored. */
   readonly count: number;
 }
-
-/** A place of a row: a mark or a place left visible, by its id; or one Auto found, by its value's key and where it stands. */
-export type RowPlaceRef = { readonly mark: number } | { readonly key: string; readonly place: FindingPlace };
 
 /** What a new mark covers: the text of the selection's pieces, from `selectionPieces`, or a drawn box. */
 export type TargetInput =

@@ -8,7 +8,7 @@ import type { SessionChange } from "./changes";
 import { sessionState } from "./selectors";
 import { firstParts, session } from "./slices";
 
-const document = (file: string): ProjectDocument => ({ id: newDocumentId(), file, sha256: "00", pages: 1, marks: [], shown: [], removedSeen: [], rejected: [], visible: [], versions: [] });
+const document = (file: string): ProjectDocument => ({ id: newDocumentId(), file, sha256: "00", pages: 1, marks: [], shown: [], removedSeen: [], rejected: [], visible: [], oneValues: [], versions: [] });
 
 /** The approval of `approved` in `project` landing, with nothing else changed. */
 const approval = (project: Project, approved: ProjectDocument): SessionChange => ({

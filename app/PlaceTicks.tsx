@@ -7,10 +7,10 @@ import type { PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import type { RowReach } from "../engine/model/places";
 import { plural } from "./marks";
-import { Menu, MenuItem, MenuSwitch } from "./Menu";
+import { Menu, MenuChoice, MenuItem, MenuSwitch } from "./Menu";
 import { stepFrom } from "./PlaceSteps";
 import { surroundings } from "./surroundings";
-import type { RowPlace } from "./useReview";
+import type { RowPlace, RowSpelling } from "./useReview";
 
 /** "3 places", "1 of 3 places" while some are left visible, or "3 places, left visible" while none is hidden. */
 export function hiddenText(count: number, hidden: number): string {
@@ -153,14 +153,19 @@ interface RowMenuProps {
   readonly typeHint: string | undefined;
   /** Picks the row to merge with others; undefined for one that can't be merged. */
   readonly onMerge: (() => void) | undefined;
+  /** The spellings of a one value merge, the main one first; one alone for any other row. */
+  readonly spellings: readonly [RowSpelling, ...RowSpelling[]];
+  readonly onMain: (spelling: RowSpelling) => void;
   /** Takes a merged row apart; undefined for one that was not merged. */
   readonly onSplit: (() => void) | undefined;
   /** Takes the row away, with all its places. */
   readonly onRemove: () => void;
 }
 
-/** The row's ⋯ menu: Spread, a switch; Change type; Merge with…; Split, of a merged row; and Remove. */
-export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, typeHint, onMerge, onSplit, onRemove }: RowMenuProps) {
+/** The row's ⋯ menu: Spread, a switch; Change type; Merge with…; Main spelling, of a one value merge; Split, of a merged row; and Remove. */
+export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, typeHint, onMerge, spellings, onMain, onSplit, onRemove }: RowMenuProps) {
+  // In one order whichever is the main one, so that none moves under the pointer.
+  const listed = spellings.toSorted((a, b) => (a.key < b.key ? -1 : 1));
   return (
     <Menu label={`More for ${name}`} disabled={disabled} boxed>
       {!stays && (
@@ -172,6 +177,17 @@ export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype
       )}
       <MenuItem label="Change type" name={`Change type of ${where}`} icon="M4 16v-3.5l9-9 3.5 3.5-9 9Z" hint={typeHint} onSelect={onRetype} />
       {onMerge && <MenuItem label="Merge with…" name={`Merge ${name} with other values`} icon="M10 4v12M4 10h12" onSelect={onMerge} />}
+      {spellings.length > 1 && (
+        <MenuChoice
+          label="Main spelling"
+          options={listed}
+          picked={spellings[0].key}
+          onPick={(key) => {
+            const spelling = spellings.find((each) => each.key === key);
+            if (spelling !== undefined && key !== spellings[0].key) onMain(spelling);
+          }}
+        />
+      )}
       {onSplit && <MenuItem label="Split" name={`Split ${name}`} icon="M10 3v14M7 7l-3 3 3 3M13 7l3 3-3 3" onSelect={onSplit} />}
       <MenuItem label="Remove" name={`Remove ${where}`} icon="m5 5 10 10M15 5 5 15" onSelect={onRemove} />
     </Menu>

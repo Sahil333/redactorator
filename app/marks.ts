@@ -2,6 +2,7 @@ import type { PageText } from "../engine/model/document";
 import type { Box, PageIndex, Quad } from "../engine/model/geometry";
 import { boxesOn, firstPage, type Mark, type MarkTarget } from "../engine/model/marks";
 import { rangeBoxes, rangeText } from "../engine/model/pageText";
+import type { MergeKind } from "../engine/model/merges";
 import type { Selection } from "../engine/model/selection";
 
 export type Tool = "text" | "box";
@@ -28,6 +29,9 @@ export function pagesLabel(target: MarkTarget): string {
   const last = target.kind === "text" ? (target.pieces.at(-1)?.page ?? 0) + 1 : first;
   return last === first ? `page ${first}` : `pages ${first}–${last}`;
 }
+
+/** What each merge is called (owner, 27 December 2026); where the first two would give the same, it is only a merge. */
+export const mergeNames: Readonly<Record<MergeKind, string>> = { between: "Fill merge", values: "Concatenate merge", one: "One value merge", plain: "Merge" };
 
 export const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 

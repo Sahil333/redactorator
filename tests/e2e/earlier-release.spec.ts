@@ -37,9 +37,9 @@ import {
   openSettings,
   review,
 } from "./app";
-import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
+import { checked, chooseProfile, findingRows, preparedHits, runButton, throughSurface } from "./auto";
 import { fakeDetection } from "./fakes";
-import { clickPlace, merge, rowOf, runOn, statement, statementHits } from "./shapes";
+import { clickPlace, linkOf, merge, rowOf, runOn, statement, statementHits } from "./shapes";
 
 const earlierNotice = "This project was changed in an earlier version. Those changes aren't shown here.";
 
@@ -163,13 +163,13 @@ test("a move before and after taking over copies everything", async ({ page }) =
   }, `${picked}/${READER}/project.json`)).toBe(written);
 });
 
-test("merges and moved edges are fields of their own, which the released build drops; every place they hide is a mark it reads", async ({ page }) => {
+test("merges, moved edges and removed values are fields of their own, which the released build drops; every place hidden is a mark it reads, and every one left readable a place it reads as unticked", async ({ page }) => {
   await runOn(page, [statement], statementHits);
   await approve(page, /9 values hidden/);
   await newVersion(page);
   await clickPlace(page, statement, "Shams", 1, true);
   await clickPlace(page, statement, "Hasan Rizvi", 1);
-  await merge(page, "Only the values");
+  await merge(page, "Concatenate merge");
   await clickPlace(page, statement, "Leela", 0, true);
   await clickPlace(page, statement, "Fernandes");
   await merge(page);
@@ -177,6 +177,12 @@ test("merges and moved edges are fields of their own, which the released build d
   await page.getByRole("slider", { name: /^End of the mark, place 1/ }).focus();
   for (const _ of ".S.") await page.keyboard.press("ArrowRight");
   await expect(rowOf(page, "MEERA K. S.")).toContainText("2 places");
+  await rowOf(page, "Dev Malhotra").getByRole("link").click();
+  await page.getByRole("button", { name: "Remove Dev Malhotra", exact: true }).first().click(throughSurface);
+  await expect(rowOf(page, "Dev Malhotra")).toHaveCount(0);
+  await linkOf(page, "Priya Natarajan").click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, "Mehta Rao").click();
+  await merge(page, "One value merge");
   await setMode(page, "Pseudonymise");
   await approveAndDownload(page);
   await saved(page);
@@ -185,8 +191,12 @@ test("merges and moved edges are fields of their own, which the released build d
   const { model: _model, ...project } = record;
   expect(Object.keys(project).filter((name) => !releasedProjectFields.has(name))).toEqual([]);
   const [document] = project.documents;
-  expect(Object.keys(document).filter((name) => !releasedDocumentFields.has(name))).toEqual([]);
-  const marksThen = document.marks.map(({ edged: _edged, merge: _merge, ...mark }: Record<string, unknown>) => mark);
+  // Dropped, a one value merge leaves the rows it joined, each still hidden.
+  expect(Object.keys(document).filter((name) => !releasedDocumentFields.has(name))).toEqual(["oneValues"]);
+  const asRead = ({ edged: _edged, merge: _merge, plain: _plain, removed: _removed, ...mark }: Record<string, unknown>) => mark;
+  const marksThen = document.marks.map(asRead);
+  expect(document.visible.filter(({ removed }: Record<string, unknown>) => removed !== undefined).map(({ target }: { target: { text: string } }) => target.text)).toContain("Dev Malhotra");
+  expect([...new Set(document.visible.map(asRead).flatMap(Object.keys))].filter((name) => !releasedMarkFields.has(String(name)))).toEqual([]);
   expect(document.marks.filter(({ merge }: Record<string, unknown>) => merge !== undefined)).toHaveLength(2);
   expect([...new Set(marksThen.flatMap(Object.keys))].filter((name) => !releasedMarkFields.has(String(name)))).toEqual([]);
   // The parts of a merge are marks of their own.

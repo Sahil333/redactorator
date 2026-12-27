@@ -7,9 +7,9 @@ import { markName, markPages, type Mark } from "../engine/model/marks";
 import { markTypeLabel, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { rangeText } from "../engine/model/pageText";
 import { partlyHiddenBy } from "../engine/model/places";
-import { pagesLabel, pagesList, plural } from "./marks";
+import { mergeNames, pagesLabel, pagesList, plural } from "./marks";
 import { PageLink } from "./PageLink";
-import { rowId, rowTickId } from "./pageGeometry";
+import { rowId } from "./pageGeometry";
 import { hiddenText, NotSpread, PlaceArrows, PlaceList, PlacesToggle, RowMenu } from "./PlaceTicks";
 import { TickBox } from "./TickBox";
 import { RowTypePicker } from "./TypePicker";
@@ -131,8 +131,9 @@ const tag = "shrink-0 rounded px-1 py-px text-[10px] leading-3 font-medium text-
 /** The row's name; of the row whose edge is moving, what it would read as. */
 const RowName = ({ row: { key, name } }: { readonly row: ValueRow }) => useLiveText(key) ?? name;
 
-/** "Picked", and of a value with several places which of them: "Picked · 1 of 3". */
+/** "Picked", and of a value with several places which of them: "Picked · 1 of 3"; or, where the merge takes them all, "Picked · all 3 places". */
 function pickedText(row: ValueRow, merging: Merging): string {
+  if (merging.takesAll && row.places.length > 1) return `Picked · all ${row.places.length} places`;
   const at = merging.pickedIn(row);
   const which = at.toSorted((a, b) => a - b).map((each) => each + 1).join(", ");
   return at.length === 0 || row.places.length < 2 ? "Picked" : `Picked · ${which} of ${row.places.length}`;
@@ -272,7 +273,13 @@ function RowPlaces({ row, shared, at, pickedAt, type }: Pick<ReviewRowProps, "ro
   );
 }
 
-/** What the row says under its places: why Auto found it, while it is selected; that it was merged; what hides part of it; and where it came from. */
+/** The other spellings of a one value merge, quietly under the main one: "also A S H O K R A O". */
+export function OtherSpellings({ spellings: [, ...others] }: { readonly spellings: readonly { readonly text: string }[] }) {
+  if (others.length === 0) return null;
+  return <p className="-mt-0.5 text-xs break-words text-ink-muted">also {others.map(({ text }) => text).join(", ")}</p>;
+}
+
+/** What the row says under its places: why Auto found it, while it is selected; which merge made it; what hides part of it; and where it came from. */
 function RowNotes({ row, shared: { marks, approved, images }, selected }: Pick<ReviewRowProps, "row" | "shared"> & { readonly selected: boolean }) {
   const { finding, places } = row;
   const why = selected && finding !== undefined ? reasonsText(finding) : undefined;
@@ -283,7 +290,7 @@ function RowNotes({ row, shared: { marks, approved, images }, selected }: Pick<R
     <>
       {partlyBy !== undefined && <p className="text-xs text-warn">Partly hidden by {markName(partlyBy)}</p>}
       {why !== undefined && <p className={note}>{why}</p>}
-      {!approved && row.isMerged && <p className={note}>Merged</p>}
+      {!approved && row.merge !== undefined && <p className={note}>{row.merge === "plain" ? "Merged" : mergeNames[row.merge]}</p>}
       {origin !== undefined && <p className={note}>{origin}</p>}
       {staysPut(row, images) && <p className={note}>Stays in this document</p>}
     </>
@@ -311,7 +318,7 @@ function removeOnDelete(event: KeyboardEvent, canEdit: boolean, remove: () => vo
   remove();
 }
 
-/** The row's ⋯ menu: Spread, Change type, Merge with…, Split and Remove. */
+/** The row's ⋯ menu: Spread, Change type, Merge with…, Main spelling, Split and Remove. */
 function RowActions({ row, where, shared: { review, images, canEdit, merging }, onRetype, onRemove, onSplit }: Pick<ReviewRowProps, "row" | "shared" | "onRemove" | "onSplit"> & { readonly where: string; readonly onRetype: () => void }) {
   const byModel = row.finding?.reasons.some(({ kind }) => kind === "model") === true;
   return (
@@ -326,7 +333,9 @@ function RowActions({ row, where, shared: { review, images, canEdit, merging }, 
         onRetype={onRetype}
         typeHint={byModel ? modelTypeHint : undefined}
         onMerge={merging && canMerge(row) ? () => merging.toggle(row) : undefined}
-        onSplit={row.isMerged ? onSplit : undefined}
+        spellings={row.spellings}
+        onMain={review.setMain}
+        onSplit={row.merge === undefined ? undefined : onSplit}
         onRemove={onRemove}
       />
     </div>
@@ -392,7 +401,6 @@ export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRet
     >
       {!approved && (
         <TickBox
-          id={rowTickId(row.key)}
           aria-label={`Hide ${where}`}
           all={ticksOf(places) === places.length}
           some={ticksOf(places) > 0}
@@ -408,6 +416,7 @@ export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRet
           </div>
           {!approved && !isPicking && <RowActions row={row} where={where} shared={shared} onRetype={() => setRetyping(true)} {...{ onRemove, onSplit }} />}
         </div>
+        <OtherSpellings spellings={row.spellings} />
         <div className="flex flex-wrap items-center gap-x-1">
           {hasCandidates && <CandidatePicker finding={finding} name={name} disabled={!canEdit} pickedByPointer={pickedByPointer} onChoose={onRetype} onAnother={() => setRetyping(true)} />}
           <RowPlaces row={row} shared={shared} at={goneTo} pickedAt={pickedAt} type={hasCandidates ? undefined : row.type} />

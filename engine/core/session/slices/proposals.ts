@@ -1,6 +1,7 @@
 import type { DocumentProposals } from "../../../api/state";
 import { everyDocument, type DocumentId, type Project, type ProjectDocument } from "../../../model/project";
-import { proposalsOf, type Proposal, type Standing } from "../../../model/proposals";
+import type { OneValue } from "../../../model/oneValues";
+import { oneValuesElsewhere, proposalsOf, type Proposal, type Standing } from "../../../model/proposals";
 import type { SessionChange } from "../changes";
 import { without } from "./maps";
 
@@ -52,9 +53,10 @@ export function proposals(part: ProposalsPart, change: SessionChange): Proposals
 
 // A document is a new object whenever its marks or kept-visible list change, and the state is
 // built again on every change of any part, so each document's proposals are worked out once for
-// its record, its search, the project's hidden values and how many documents it has: a removal or
-// an add can change who hides a value.
+// its record, its search, the project's hidden values, the one value merges of the other documents and how many documents
+// it has: a removal or an add can change who hides a value.
 interface Known {
+  readonly merges: readonly OneValue[];
   readonly search: DocumentSearch;
   readonly hidden: Project["hidden"];
   readonly count: number;
@@ -68,13 +70,15 @@ export function proposalsIn(project: Project, document: ProjectDocument, part: P
   const search = part.get(document.id);
   if (search === undefined) return undefined;
   const count = everyDocument(project).length;
+  const merges = oneValuesElsewhere(project, document.id);
   const last = known.get(document);
+  const isSame = last?.merges.length === merges.length && merges.every((merge, at) => merge === last.merges[at]);
   const shown = (values: readonly Proposal[], inVersion: readonly Proposal[] | undefined): DocumentProposals => ({ search: search.search, values, ...(inVersion && { inVersion }) });
-  if (last?.search === search && last.hidden === project.hidden && last.count === count) return shown(last.values, last.inVersion);
+  if (isSame && last.search === search && last.hidden === project.hidden && last.count === count) return shown(last.values, last.inVersion);
   const values = proposalsOf(project, document, search.standing);
   // A draft of a later version began with what its last version holds, so that version's file shows what its start does.
   const start = document.draft?.from === undefined ? undefined : document.draft.start;
   const inVersion = start && proposalsOf(project, { ...document, ...start }, search.standing);
-  known.set(document, { search, hidden: project.hidden, count, values, inVersion });
+  known.set(document, { merges, search, hidden: project.hidden, count, values, inVersion });
   return shown(values, inVersion);
 }

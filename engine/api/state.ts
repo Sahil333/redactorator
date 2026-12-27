@@ -1,13 +1,14 @@
 import type { CheckReport, FileWarnings } from "../model/check";
 import type { Changes } from "../model/versions";
 import type { Reach } from "../model/spread";
+import type { MergeKind } from "../model/merges";
 import type { RowReach } from "../model/places";
 import type { Proposal, ProposalAnswer } from "../model/proposals";
 import type { DocumentId, Project, Settings } from "../model/project";
 import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
 import type { NothingFound, RunRecord, Stage } from "../model/detection";
 import type { DownloadErrorCode, OcrStopCode, ReaderErrorCode } from "../model/errors";
-import type { DroppedReason, Finding } from "../model/findings";
+import type { DroppedReason, Finding, FindingPlace } from "../model/findings";
 import type { Mark } from "../model/marks";
 import type { PageIndex } from "../model/geometry";
 import type { MarkType } from "../model/markTypes";
@@ -170,13 +171,13 @@ export interface OcrState {
 
 /**
  * A stand-in in use: some document's marks make a value written with it. Its spellings, its own
- * first, its record's type, and its places and documents: the places marked, and the documents
+ * first, those that a document's one value merge writes with it (`isMerged`) among them, its record's type, and its places and documents: the places marked, and the documents
  * they are in. A value of marks that partly overlap counts as found the last time a file was made, and
  * not at all before that since the project opened.
  */
 export interface StandInRow {
   readonly standIn: StandIn;
-  readonly spellings: readonly Spelling[];
+  readonly spellings: readonly (Spelling & { readonly isMerged?: true })[];
   readonly type: MarkType;
   readonly reach: Reach;
 }
@@ -214,9 +215,13 @@ export type ReviewStep =
   | { readonly kind: "review"; readonly change: "placesTicked" | "placesUnticked"; readonly key: string; readonly text: string; readonly places: number }
   | { readonly kind: "review"; readonly change: "allTicked" | "allUnticked" };
 
+/** A place of a row: a mark or a place left visible, by its id; or one Auto found, by its value's key and where it stands. */
+export type RowPlaceRef = { readonly mark: number } | { readonly key: string; readonly place: FindingPlace };
+
 /**
  * A step on a document's marks: the user made `marks` marks, not counting the places a spread
- * added; removed a value's places, changed their type, moved an edge, merged values or took a merge apart; ticked or unticked places of it; or set
+ * added; removed a value's places or brought them back, changed their type, moved an edge, merged values, took a merge apart or
+ * picked the main spelling of one; ticked or unticked places of it; or set
  * how far its row reaches, every place ticking them all; or ticked or unticked every row of the list,
  * open findings among them. `text` is the value, absent
  * for a box; `mark` the id of the first of the marks made, of the first place ticked or unticked,
@@ -225,14 +230,18 @@ export type ReviewStep =
  */
 export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly key?: string; readonly mark: number } & (
   | { readonly change: "marked"; readonly marks: number }
-  | { readonly change: "removed" | "type" | "edges" | "merged" | "split" }
+  | { readonly change: "type" | "edges" | "main" | "broughtBack" }
+  /** `places`: how many places the removal took; `at`: the one whose cross was pressed, where it can be removed alone instead; `isAlone`: it took that place alone. */
+  | { readonly change: "removed"; readonly places: number; readonly at?: RowPlaceRef; readonly isAlone?: true }
+  /** `how`: which merge was made or taken apart. */
+  | { readonly change: "merged" | "split"; readonly how: MergeKind }
   | { readonly change: "ticked" | "unticked" }
   | { readonly change: "reach"; readonly reach: RowReach }
   | { readonly change: "allTicked" | "allUnticked" }
 );
 
-/** A step that shaped rows (docs/designs/phased-workbench.md, section 5): `text` and `key` name the row before it, or for a merge its first value's. */
-export type ShapeStep = EditStep & { readonly change: "edges" | "merged" | "split" };
+/** A step that shaped rows (docs/designs/phased-workbench.md, sections 3 and 5): `text` and `key` name the row before it, or for a merge its first value's. */
+export type ShapeStep = EditStep & { readonly change: "edges" | "merged" | "split" | "main" | "removed" | "broughtBack" };
 
 /**
  * An answer to proposals: Hide, or Keep visible in a document in review, of `values` values; `text`

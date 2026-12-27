@@ -367,11 +367,16 @@ records that the [slices](../slices/README.md) reduce.
     `dismissNotice` dispatches `noticeDismissed`, and removes the hits and state
     files of a `dropped` notice.
 - `rows.ts`
-  - `rowsOf(host)`: builds `Session["review"]`: `setTicked`, `retype`, `setReach` and `remove` on whole rows,
+  - `rowsOf(host)`: builds most of `Session["review"]`: `setTicked`, `retype` and `setReach` on whole rows,
     the marks' half first, and `skip`. A merged row's command acts on its places alone, not on the other places of its values.
 - `shape.ts`
-  - `shapeOf(host)`: the commands that shape rows, `setEdges`, `merge` and `split`, over `model/rowEdges.ts` and
-    `model/merges.ts` (docs/designs/phased-workbench.md, section 5).
+  - `shapeOf(host)`: the commands that shape rows, `setEdges`, `merge`, `mergeAsOne`, `setMain` and `split`, over `model/rowEdges.ts`,
+    `model/merges.ts` and `model/oneValues.ts` (docs/designs/phased-workbench.md, section 5).
+- `removals.ts`
+  - `removalsOf(host)`: `remove`, `onlyHere` and `bringBack`, over `model/removals.ts` (section 3 there). A shorter value that stood under
+    the one removed has a row again (`withUncovered`).
+- `shaping.ts`: what those two share: `shaperOf(host)`, which reads a document's page texts, settles the rows named and lands what a
+  command makes as one `rowsShaped`; `namedIn`, the place a `RowPlaceRef` names; `withEveryPlace`, every place of a text in its row.
 - `record.ts`
   - `choicesCommandsOf(host)`: builds `Session["choices"]`. `save` dispatches
     `choicesSaved` through `change`, so the project is saved.

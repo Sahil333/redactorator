@@ -7,8 +7,9 @@ import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, 
 import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
-import { edgedRoles, markKey, markSources, type Mark, type MarkTarget, type Merge, type MergePart, type TextPiece } from "../../model/marks";
+import { edgedRoles, markKey, markSources, removedAs, type Mark, type MarkTarget, type Merge, type MergePart, type Removed, type TextPiece } from "../../model/marks";
 import { modelSpec, type KindId } from "../../model/modelSpec";
+import type { OneValue, SpelledRow } from "../../model/oneValues";
 import { isFingerprint, optionalOcrWords, optionalPictures, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
 import {
   autoRuns,
@@ -56,7 +57,8 @@ const PROJECT_VERSION = 3;
 // removed file's last version, the reader tag it was last written with, and the `project.json` it
 // was taken over from. From slice 6 it may carry the project's own choice for the model (`model`,
 // beside `profile`), a draft whose Auto was skipped (`skipped`) and a mark's ends inside a word (`cut`), and from slice 7 on
-// a mark the values it is merged with (`merge`), what moved edges made of it (`edged`) and `asks`, all of which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
+// a mark the values it is merged with (`merge`), what moved edges made of it (`edged`) and `asks`, and from slice 8 on `plain`, the
+// removal that took it (`removed`), and a document its one value merges (`oneValues`), all of which earlier builds drop. It holds no review or download state, and no `from` on a hidden value.
 export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
@@ -136,13 +138,30 @@ function optionalMerge(value: unknown): Pick<Mark, "merge"> | undefined {
   return merge && { merge };
 }
 
+const isFlag = (value: unknown): value is true | undefined => value === undefined || value === true;
+
+/** The removal a place says took it, when given; undefined when it is not what it should be. */
+function optionalRemoved(value: unknown): Pick<Mark, "removed"> | undefined {
+  if (value === undefined) return {};
+  if (!isRecord(value) || !isOffset(value.by) || !isFlag(value.ticked)) return undefined;
+  const as = value.as === undefined ? undefined : oneOf(removedAs, value.as);
+  if (value.as !== undefined && as === undefined) return undefined;
+  const removed: Removed = { by: value.by, ...(value.ticked && { ticked: value.ticked }), ...(as && { as }) };
+  return { removed };
+}
+
+/** What each slice from 7 on added to a mark: what moved edges made of it, the values it is merged with, and its removal. */
+function optionalParts({ edged, merge, removed }: Record<string, unknown>): Pick<Mark, "edged" | "merge" | "removed"> | undefined {
+  const [moved, joined, gone] = [optionalEdged(edged), optionalMerge(merge), optionalRemoved(removed)];
+  return moved && joined && gone && { ...moved, ...joined, ...gone };
+}
+
 /** A mark's source, reach and merge, what moved edges made of it and whether its value is still asked about, each when given; undefined when one is not what it should be. */
-function markExtras({ source, reach, merged, edged, asks, merge }: Record<string, unknown>): Pick<Mark, "source" | "reach" | "merged" | "edged" | "asks" | "merge"> | undefined {
+function markExtras({ source, reach, merged, plain, asks, ...value }: Record<string, unknown>): Omit<Mark, "id" | "type" | "target" | "linkId" | "isNew"> | undefined {
   const known = source === undefined ? undefined : oneOf(markSources, source);
-  const moved = optionalEdged(edged);
-  const joined = optionalMerge(merge);
-  if ((source !== undefined && known === undefined) || (reach !== undefined && reach !== "here") || (merged !== undefined && merged !== true) || (asks !== undefined && asks !== true)) return undefined;
-  return moved && joined && { ...(known !== undefined && { source: known }), ...(reach === "here" && { reach }), ...(merged === true && { merged }), ...moved, ...(asks === true && { asks }), ...joined };
+  const parts = optionalParts(value);
+  if ((source !== undefined && known === undefined) || (reach !== undefined && reach !== "here") || !isFlag(merged) || !isFlag(plain) || !isFlag(asks)) return undefined;
+  return parts && { ...(known !== undefined && { source: known }), ...(reach === "here" && { reach }), ...(merged && { merged }), ...(plain && { plain }), ...(asks && { asks }), ...parts };
 }
 
 function parseMark(value: unknown, version: number): Mark | undefined {
@@ -152,6 +171,27 @@ function parseMark(value: unknown, version: number): Mark | undefined {
   const isNew = version === 1 ? false : value.isNew;
   const extras = markExtras(value);
   return target && extras && typeof isNew === "boolean" ? { id: value.id, type: value.type, target, linkId: value.linkId, isNew, ...extras } : undefined;
+}
+
+function parseSpelledRow(value: unknown): SpelledRow | undefined {
+  if (!isRecord(value) || (value.reach !== undefined && value.reach !== "here")) return undefined;
+  const { key, text, type } = value;
+  return isName(key) && isText(text) && isName(type) ? { key, text, type, ...(value.reach === "here" && { reach: value.reach }) } : undefined;
+}
+
+function parseOneValue(value: unknown): OneValue | undefined {
+  if (!isRecord(value) || !isName(value.main) || !isName(value.type)) return undefined;
+  const { main, type } = value;
+  const rows = parseAll(value.rows, parseSpelledRow);
+  return rows?.some(({ key }) => key === main) === true ? { main, type, rows } : undefined;
+}
+
+/** A document's one value merges; none when the file has none, as every build before slice 8 writes it. */
+export const parseOneValues = (value: unknown): readonly OneValue[] | undefined => (value === undefined ? [] : parseAll(value, parseOneValue));
+
+/** `lists` as they are written: with its one value merges only when it has any. */
+export function storedValues<T extends { readonly oneValues: readonly OneValue[] }>({ oneValues, ...lists }: T): Omit<T, "oneValues"> & { readonly oneValues?: readonly OneValue[] } {
+  return { ...lists, ...(oneValues.length > 0 && { oneValues }) };
 }
 
 /** A list of marks as the project's `version` writes them; a mark that can't be read makes it undefined. */
@@ -191,7 +231,7 @@ function parseDocument(value: unknown, version: number): { readonly document: Pr
   if (!base || !marks || !fields) return undefined;
   const { review, shown, removedSeen } = fields;
   const started = marks.length > 0 || review !== "not-started";
-  const document: ProjectDocument = { ...base, marks, visible: [], shown, removedSeen, ...(started && { draft: { start: emptyStart, runs: [] } }), versions: [] };
+  const document: ProjectDocument = { ...base, marks, visible: [], oneValues: [], shown, removedSeen, ...(started && { draft: { start: emptyStart, runs: [] } }), versions: [] };
   return { document, approved: review === "approved" };
 }
 
@@ -208,7 +248,8 @@ function parseDraftStart(value: unknown): DraftStart | undefined {
   const marks = parseMarks(value.marks, PROJECT_4_VERSION);
   const visible = parseMarks(value.visible, PROJECT_4_VERSION);
   const shown = parseStrings(value.shown);
-  return marks && visible && shown && { marks, visible, shown };
+  const oneValues = parseOneValues(value.oneValues);
+  return marks && visible && shown && oneValues && { marks, visible, shown, oneValues };
 }
 
 const isVersionNumber = (value: unknown): value is number => isOffset(value) && value > 0;
@@ -246,10 +287,11 @@ function parseDocument4(value: unknown): ProjectDocument | undefined {
   const removedSeen = parseRemovedSeen(value.removedSeen);
   const draft = optionalDraft(value.draft);
   const versions = parseAll(value.versions, parseVersion);
+  const oneValues = parseOneValues(value.oneValues);
   const { lastVersion } = value;
   if (lastVersion !== undefined && !isVersionNumber(lastVersion)) return undefined;
-  return base && marks && visible && shown && removedSeen && draft && versions
-    ? { ...base, marks, visible, shown, removedSeen, ...draft, versions, ...(lastVersion !== undefined && { lastVersion }) }
+  return base && marks && visible && oneValues && shown && removedSeen && draft && versions
+    ? { ...base, marks, visible, oneValues, shown, removedSeen, ...draft, versions, ...(lastVersion !== undefined && { lastVersion }) }
     : undefined;
 }
 
@@ -389,8 +431,9 @@ export function parseProject4(text: string): Project4 | StoredFileProblem {
   return { project, reader: data.reader };
 }
 
-function storedDocument4({ id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ocr, format, draft, versions, lastVersion }: ProjectDocument) {
-  return { id, file, sha256, pages, marks, visible, shown, removedSeen, rejected, ...(ocr && { ocr }), ...(format && { format }), ...(draft && { draft }), versions, ...(lastVersion !== undefined && { lastVersion }) };
+function storedDocument4({ id, file, sha256, pages, marks, visible, oneValues, shown, removedSeen, rejected, ocr, format, draft, versions, lastVersion }: ProjectDocument) {
+  const values = storedValues({ oneValues });
+  return { id, file, sha256, pages, marks, visible, ...values, shown, removedSeen, rejected, ...(ocr && { ocr }), ...(format && { format }), ...(draft && { draft: { ...draft, start: storedValues(draft.start) } }), versions, ...(lastVersion !== undefined && { lastVersion }) };
 }
 
 /** `project-4.json`, last written by the build of reader tag `reader`. */

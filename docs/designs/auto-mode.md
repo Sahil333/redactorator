@@ -20,6 +20,8 @@
 > choice, else the user's for all projects, else India, Finance and Legal, chosen in one card with the model's
 > kinds. The findings panel is the one list of values (section 3), whose rows follow the document within each
 > type, not the strength of the evidence.
+> **And slice 8 (section 3).** D18: a value removed by the cross or in its row's menu is offered again by the next
+> run, unticked; the record keeps where it stood.
 
 *   **Author:** Sahil Chaddha
 *   **Status:** Built. Revised twice on 2026-11-28, after each of two
