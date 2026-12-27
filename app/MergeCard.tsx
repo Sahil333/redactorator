@@ -122,12 +122,12 @@ function useFoot() {
 }
 
 /** A way in the card, with a stronger border while it is the one chosen. Pointing at it or focusing it chooses it: the pages, the rows and the pill then show what it takes. */
-function optionOf(way: MergeWay, { chosen, choose }: Merging) {
+function optionOf(way: MergeWay, kind: MergeKind, { chosen, choose }: Merging) {
   return {
     "data-option": way,
     "data-chosen": chosen === way ? "" : undefined,
-    onPointerEnter: () => choose(way),
-    onFocus: () => choose(way),
+    onPointerEnter: () => choose(way, kind),
+    onFocus: () => choose(way, kind),
     className: `relative flex flex-col gap-1 rounded-md border px-2.5 pt-0.5 pb-1.5 ${chosen === way ? "border-accent bg-accent-wash" : "border-field"}`,
   };
 }
@@ -152,7 +152,7 @@ function Way({ how, isPlain, merging, texts, rows }: Pick<MergeCardProps, "mergi
   const whole = wholeText(places);
   const kind = isPlain ? "plain" : how;
   return (
-    <div {...optionOf(how, merging)}>
+    <div {...optionOf(how, kind, merging)}>
       <button type="button" data-way={kind} aria-label={`${mergeNames[kind]}: ${how === "between" ? (stretch?.text ?? whole) : whole}`} onClick={() => merge(how, isPlain)} className="absolute inset-0 rounded-md" />
       <span className="pointer-events-none flex flex-col gap-1">
         <WayTitle kind={kind} />
@@ -191,7 +191,7 @@ function OneValueWay({ merging, choice, onChoice }: Pick<MergeCardProps, "mergin
   if (main === undefined || type === undefined) return null;
   return (
     <form
-      {...optionOf("one", merging)}
+      {...optionOf("one", "one", merging)}
       onSubmit={(event) => {
         event.preventDefault();
         mergeAsOne(main, type);

@@ -586,7 +586,8 @@ whole value out.
 
 *   **Pointing at a way in the card, or focusing it, chooses it:** it gets a blue border, names the button, and the pages
     and rows show what it takes. The way last chosen stays while the user moves a pick by the arrows of its row, or
-    on the page, though the card folds away; the arrow opens the card with it chosen.
+    on the page, though the card folds away; the arrow opens the card with it chosen. A screen reader is told its name and how
+    many places it takes: "One value merge, all 5 places", "Concatenate merge, 2 picked".
 *   It is let go of by closing the card with that arrow, by picking a further value, and by pointing at the pill's own button
     while the card is open, which shows its own merge again. A Fill merge chosen becomes a Concatenate merge once a pick is on another page.
 

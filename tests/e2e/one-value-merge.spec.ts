@@ -3,7 +3,7 @@
 // by its main spelling, whose spellings each go on spreading by their own text; it has one stand-in,
 // here and where another document hides it, and Restore writes the main spelling at each place. Every
 // approved file is judged by the outside checker.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
   approve, approveAndDownload, asks, downloadFromVersions, downloadVersionFile, fixturePath, inExplorer, newVersion, openStandIns, proposalGate, restorePasted, restoreResult, saved, setMode, show, standInRows, valuesPanel,
 } from "./app";
@@ -227,6 +227,94 @@ test("pointing at another merge shows what it takes, and it stays chosen as the 
   await expect(chooseMerge(page)).toBeVisible();
   await openWays(page);
   await expect(mergeCard(page).locator("[data-option]").last()).toHaveAttribute("data-option", "one");
+});
+
+/** Where each of `drawn` starts and ends, by page, in CSS pixels from its page's corner. */
+const spots = (drawn: Locator): Promise<{ readonly page: string; readonly from: number; readonly to: number; readonly top: number }[]> =>
+  drawn.evaluateAll((all) =>
+    all.map((each) => {
+      const sheet = each.closest(".page-sheet");
+      const [box, over] = [each.getBoundingClientRect(), sheet?.getBoundingClientRect()];
+      if (over === undefined) throw new Error("Drawn on no page");
+      return { page: each.closest('[id^="page-"]')?.id ?? "", from: Math.round(box.left - over.left), to: Math.round(box.right - over.left), top: Math.round(box.top - over.top) };
+    }),
+  );
+
+/** The places the pages show as picked. */
+async function shownPicked(page: Page) {
+  const all = await spots(page.locator(".page-sheet [data-picked]"));
+  return { spots: all, count: all.length };
+}
+
+/** Where each place of the row selected, the one just merged, starts: at its first edge handle. */
+const mergedStarts = (page: Page) => spots(page.getByRole("slider", { name: /^Start of the mark, place \d+ of/ }));
+
+for (const by of ["the pointer", "focus"] as const)
+  for (const moved of [false, true])
+    for (const { words, merged } of [
+      { words: "One value merge", merged: full },
+      { words: "Concatenate merge", merged: `${boxed} ${full}` },
+    ] as const)
+      test(`${words} chosen by ${by}${moved ? ", the pick then moved," : ""} merges exactly the places shown as picked, and says how many`, async ({ page }) => {
+        await formRun(page);
+        await pick(page, boxed, full);
+        await openWays(page);
+        // First another, so that the way is chosen anew.
+        for (const each of [words === "One value merge" ? "Fill merge" : "One value merge", words] as const) {
+          if (by === "the pointer") await way(page, each).hover();
+          else await way(page, each).locator("input:checked, [data-way]").first().focus();
+        }
+        const count = words === "One value merge" ? "all 5 places" : "2 picked";
+        await expect(announced(page, `${words}, ${count}`)).toBeAttached();
+        if (moved) {
+          await rowOf(page, full).getByRole("button", { name: `Next place of ${full}` }).click();
+          await expect(way(page, words)).toHaveCount(0);
+        }
+        const shown = await shownPicked(page);
+        expect(shown.count).toBe(words === "One value merge" ? 5 : 3);
+        await quickMerge(page, words).click();
+        await expect(rowOf(page, merged)).toContainText(`${shown.count} places`);
+        await expect(rowOf(page, merged)).toContainText(words);
+        const starts = await mergedStarts(page);
+        // Each place merged starts where one shown as picked did, and none other.
+        for (const start of starts) expect(shown.spots.some((spot) => spot.page === start.page && Math.abs(spot.from - (start.from + start.to) / 2) < 8 && Math.abs(spot.top - start.top) < 12)).toBe(true);
+        expect(new Set(starts.map(({ page: at, from, top }) => `${at} ${from} ${top}`)).size).toBe(shown.count);
+      });
+
+for (const by of ["the pointer", "focus"] as const)
+  test(`Fill merge chosen by ${by} hides from the first place shown as picked to the last`, async ({ page }) => {
+    await formRun(page);
+    await pick(page, full, other);
+    await openWays(page);
+    if (by === "the pointer") await way(page, "Fill merge").hover();
+    else await way(page, "Fill merge").locator("[data-way]").focus();
+    await expect(announced(page, "Fill merge, 2 picked")).toBeAttached();
+    const shown = await shownPicked(page);
+    expect(shown.count).toBe(2);
+    if (by === "focus") await page.keyboard.press("Enter");
+    else await way(page, "Fill merge").locator("[data-way]").click();
+    const start = page.getByRole("slider", { name: /^Start of the mark, place 1 of/ });
+    const end = page.getByRole("slider", { name: /^End of the mark, place 1 of/ });
+    const [[from], [to]] = [await spots(start), await spots(end)];
+    const [head, tail] = shown.spots.toSorted((a, b) => a.top - b.top || a.from - b.from);
+    if (from === undefined || to === undefined || head === undefined || tail === undefined) throw new Error("Nothing merged");
+    expect(Math.abs((from.from + from.to) / 2 - head.from)).toBeLessThan(8);
+    expect(Math.abs((to.from + to.to) / 2 - tail.to)).toBeLessThan(8);
+    expect(Math.abs(to.top - tail.top)).toBeLessThan(12);
+  });
+
+test("with Fill merge chosen, a pick moved to another page turns the pill to Concatenate merge, for the places shown as picked", async ({ page }) => {
+  await formRun(page);
+  await pick(page, full, other);
+  await openWays(page);
+  await way(page, "Fill merge").hover();
+  await rowOf(page, other).getByRole("button", { name: `Next place of ${other}` }).click();
+  await expect(quickMerge(page, "Concatenate merge")).toBeVisible();
+  await expect(rowOf(page, other)).toContainText("Picked · 2 of 2");
+  const shown = await shownPicked(page);
+  expect(shown.spots.map(({ page: at }) => at).toSorted()).toEqual(["page-1", "page-2"]);
+  await quickMerge(page, "Concatenate merge").click();
+  await expect(rowOf(page, `${full} ${other}`)).toContainText("2 places");
 });
 
 test("by the keyboard: the arrow opens the ways, the arrow keys choose the main spelling, Enter merges, and each way says what it does", async ({ page }) => {
