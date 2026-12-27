@@ -982,7 +982,7 @@ notice, when one it waits for is not there. So it changes in the same slice as e
 it follows the phases, on a letter and its invoice, and ends with the invoice asking about the name and
 address hidden in the letter. Its nine steps, their words, how each repeats until Next and what the demo
 project holds are in [walkthrough.md](./walkthrough.md), sections 2 to 4. It names the phases, and shows a
-merge and the gate, which the tour of slice 6 left out; it no longer drags an edge or shows the list by itself.
+merge and the gate, which the tour of slice 6 left out; it no longer shows the list by itself.
 
 ### 12. Risks
 

@@ -13,7 +13,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<<  /Length 943 >>
+<<  /Length 952 >>
 stream
 BT /F1 12 Tf 72 720 Td (Hartley & Webb, Solicitors. office@example.org, +44 161 496 0000) Tj ET
 BT /F1 12 Tf 72 680 Td (Letter of engagement) Tj ET
@@ -30,7 +30,7 @@ BT /F1 12 Tf 72 596 Td (Dear Amara Okafor,) Tj ET
 BT /F1 12 Tf 72 572 Td (We are pleased to act for you in the sale of your home.) Tj ET
 BT /F1 12 Tf 72 548 Td (Your National Insurance number is CE 29 48 61 B.) Tj ET
 BT /F1 12 Tf 72 524 Td (We will write to amara.okafor@example.com,) Tj ET
-BT /F1 12 Tf 72 500 Td (or call you on +44 20 7946 0123.) Tj ET
+BT /F1 12 Tf 72 500 Td (or call you on +44 20 7946 0123 ext. 214.) Tj ET
 BT /F1 12 Tf 72 464 Td (Yours sincerely,) Tj ET
 BT /F1 12 Tf 72 440 Td (Hartley & Webb) Tj ET
 
@@ -47,5 +47,5 @@ xref
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-1339
+1348
 %%EOF

@@ -3440,7 +3440,8 @@ def write_leak_entries(path: Path) -> None:
 
 # app/public/demo-letter.pdf and demo-invoice.pdf: the tour's demo project (docs/designs/walkthrough.md,
 # section 4), which ships with the app. The letter has the client's name to mark by hand; their
-# address in three boxes of a form, to merge; their email and phone; the firm's own email and phone,
+# address in three boxes of a form, to merge; their email, and their phone with an extension that
+# Auto leaves out, to drag an edge over; the firm's own email and phone,
 # which the tour unticks; and a National Insurance number, which only the United Kingdom's patterns
 # find. The invoice, to the same client, has the name and the address again, the address as the
 # merged value reads, with no commas, so that it is asked about; and none of the firm's email or
@@ -3452,7 +3453,7 @@ DEMO_LETTER = [(720, "Hartley & Webb, Solicitors. office@example.org, +44 161 49
                (572, "We are pleased to act for you in the sale of your home."),
                (548, "Your National Insurance number is CE 29 48 61 B."),
                (524, "We will write to amara.okafor@example.com,"),
-               (500, "or call you on +44 20 7946 0123."),
+               (500, "or call you on +44 20 7946 0123 ext. 214."),
                (464, "Yours sincerely,"),
                (440, "Hartley & Webb")]
 # Each box of the letter's form: its left edge, its width, its label, and what is written in it.

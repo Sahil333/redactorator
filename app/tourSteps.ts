@@ -46,6 +46,10 @@ export interface Hands {
   readonly until: <T>(find: () => T | undefined) => Promise<T>;
   /** Shows the pointer at `at` and waits for it to arrive, gliding there, or with `quick` in a moment, as within a drag. */
   readonly pointTo: (at: () => Point | undefined, quick?: boolean) => Promise<void>;
+  /** As `pointTo`, to what the step will press next, which is lit until the pointer goes on. */
+  readonly goTo: (what: () => Rect | undefined) => Promise<void>;
+  /** Shows a press where the pointer is: a moment there first, then a ring as `act` is done, then time to see what it did. */
+  readonly press: (act: () => void) => Promise<void>;
   /** Puts the pointer, and over a dialog of the app the callout too, back above what the step opened. */
   readonly raise: () => void;
 }
@@ -107,13 +111,18 @@ export const demoPages: readonly DemoPage[] = [
 export const demoChoices = choicesOf(undefined, defaultSettings);
 
 // Places on the demo letter in PDF points: the client's name, which the tour selects; the form's
-// line of boxes with their labels; the values in its second and third box; and a blank place.
+// line of boxes with their labels; the values in its second and third box; the client's phone number
+// with its extension, the number alone, which Auto finds, and the last letter of the extension; and a blank place.
 const clientName = pointBox(101.3, 185, 176, 199);
 const addressLine = pointBox(72, 128, 492, 166);
 const townValue = pointBox(273, 148, 296, 160);
 const postcodeValue = pointBox(381, 148, 429, 160);
+const phoneLine = pointBox(147, 281, 290, 295);
+const phoneValue = pointBox(147, 281, 243, 295);
+const extensionEnd = pointBox(286.5, 288, 286.5, 288);
 const blank = pointBox(520, 280, 530, 290);
 const clientPhone = "+44 20 7946 0123";
+const wholePhone = `${clientPhone} ext. 214`;
 const firmEmail = "office@example.org";
 const firmPhone = "+44 161 496 0000";
 
@@ -203,9 +212,10 @@ const taking = (find: () => HTMLElement | undefined) => () => {
 /** Clicks what `find` gives, once it takes a press, after the pointer has gone to it. */
 async function clickOn(hands: Hands, find: () => HTMLElement | undefined) {
   await hands.until(find);
-  await hands.pointTo(() => middleOf(rectOf(find())));
+  await hands.goTo(() => rectOf(find()));
+  const found = await hands.until(taking(find));
   // Looked up again: what was there may have been drawn anew meanwhile.
-  press(await hands.until(taking(find)));
+  await hands.press(() => press(taking(find)() ?? found));
 }
 
 /** Sends `type` of a mouse's primary button at `at` to `on`. */
@@ -218,31 +228,32 @@ function pointer(on: HTMLElement, type: "pointerdown" | "pointermove" | "pointer
 /** Clicks the letter at `place`. */
 async function clickLetter(hands: Hands, place: Box | undefined) {
   const at = () => middleOf(onLetter(place));
-  await hands.pointTo(at);
-  await clickPage(hands, at);
+  await hands.goTo(() => onLetter(place));
+  const [on, there] = [await hands.until(page), await hands.until(at)];
+  await hands.press(() => clickPage(page() ?? on, at() ?? there));
 }
 
-/** Clicks the letter's page at `at`, with no pointer shown. */
-async function clickPage(hands: Hands, at: () => Point | undefined) {
-  const on = await hands.until(page);
-  const there = await hands.until(at);
-  pointer(on, "pointerdown", there);
-  pointer(on, "pointerup", there);
+/** Clicks the letter's page, `on`, at `at`. */
+function clickPage(on: HTMLElement, at: Point) {
+  pointer(on, "pointerdown", at);
+  pointer(on, "pointerup", at);
 }
 
 /** Lets go of the value selected or pointed at on the letter, as a click beside it does. */
 async function letGo(hands: Hands) {
-  const at = () => middleOf(onLetter(blank));
-  pointer(await hands.until(page), "pointermove", await hands.until(at));
-  await clickPage(hands, at);
+  const [on, at] = [await hands.until(page), await hands.until(() => middleOf(onLetter(blank)))];
+  pointer(on, "pointermove", at);
+  clickPage(on, at);
 }
 
-/** Drags the mouse across the letter from `from` to `to`, the pointer moving with it a step at a time. */
-async function drag(hands: Hands, from: Point, to: Point) {
+/** Drags the mouse on what `find` gives from `from` to `to`, the pointer moving with it a step at a time. */
+async function drag(hands: Hands, find: () => HTMLElement | undefined, from: Point, to: Point) {
   const steps = 12;
   await hands.pointTo(() => from);
-  const send = async (type: Parameters<typeof pointer>[1], at: Point) => pointer(await hands.until(page), type, at);
-  await send("pointerdown", from);
+  // Looked up at each move: it may be drawn anew meanwhile.
+  const send = async (type: Parameters<typeof pointer>[1], at: Point) => pointer(await hands.until(find), type, at);
+  const on = await hands.until(find);
+  await hands.press(() => pointer(find() ?? on, "pointerdown", from));
   for (let step = 1; step <= steps; step++) {
     const at = { x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps };
     await send("pointermove", at);
@@ -258,7 +269,7 @@ async function selectName(hands: Hands) {
   for (let tries = 0; tries < 10; tries++) {
     const name = await hands.until(() => onLetter(clientName));
     const middle = name.top + name.height / 2;
-    await drag(hands, { x: name.left + 2, y: middle }, { x: name.left + name.width - 2, y: middle });
+    await drag(hands, page, { x: name.left + 2, y: middle }, { x: name.left + name.width - 2, y: middle });
     // Not cut short by Next, so a press during the step never spends the tries before the text has come.
     await new Promise((settled) => setTimeout(settled, 400));
     if (personOption() !== undefined) return;
@@ -271,10 +282,7 @@ const patternsButton = () => target("patterns");
 /** Opens the card of what Auto looks for, ticks the United Kingdom in it, and saves it for the project. */
 async function chooseCountry(hands: Hands) {
   await clickOn(hands, patternsButton);
-  hands.raise();
-  await hands.wait(500);
   await clickOn(hands, () => choice("United Kingdom"));
-  await hands.wait(400);
   await clickOn(hands, saveButton);
   await hands.until(() => (choicesCard() === undefined ? true : undefined));
 }
@@ -350,17 +358,24 @@ async function mergeAddress(hands: Hands) {
   (await hands.until(() => row(street))).scrollIntoView({ block: "center" });
   await hands.wait(200);
   await clickOn(hands, () => element('button[aria-haspopup="menu"]', row(street)));
-  hands.raise();
-  await hands.wait(300);
   await clickOn(hands, () => [...(rowMenu()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find((item) => item.textContent?.trim() === "Merge with…"));
   await clickLetter(hands, townValue);
   await clickLetter(hands, postcodeValue);
-  await hands.wait(300);
   await clickOn(hands, () => buttonIn(mergeCard, merging.open));
   await hands.until(mergeWay);
-  await hands.wait(1300);
+  await hands.wait(1000);
   await clickOn(hands, mergeWay);
   await hands.until(() => row(mergedAddress));
+}
+
+const endEdge = () => element('[role="slider"][aria-label^="End "]');
+
+/** Selects the client's phone number on the letter and drags its end edge over the extension that Auto left out. */
+async function widenPhone(hands: Hands) {
+  await clickLetter(hands, phoneValue);
+  const from = await hands.until(() => middleOf(rectOf(endEdge())));
+  await drag(hands, endEdge, from, await hands.until(() => middleOf(onLetter(extensionEnd))));
+  await hands.until(() => row(wholePhone));
 }
 
 /** Waits for the eye to show the cleaned pages, or the original ones. */
@@ -382,7 +397,7 @@ async function openApproval(hands: Hands) {
   await hands.until(() => inDialog("Approve"));
   hands.raise();
   await hands.until(readyApprove);
-  await hands.pointTo(() => middleOf(rectOf(inDialog("Approve"))));
+  await hands.goTo(() => rectOf(inDialog("Approve")));
   await hands.wait(1400);
 }
 
@@ -393,7 +408,7 @@ const hideAll = () => buttonIn("#proposal-gate", "Hide all");
 
 /** Presses the gate's Hide all, and waits for its questions to go. */
 async function hideInvoiceValues(hands: Hands) {
-  await hands.wait(900);
+  await hands.wait(1500);
   await clickOn(hands, hideAll);
   await hands.until(() => (hideAll() === undefined ? true : undefined));
 }
@@ -436,7 +451,6 @@ export const tourSteps: readonly TourStep[] = [
     act: async (hands) => {
       for (const text of [firmEmail, firmPhone]) {
         await clickOn(hands, () => tick(row(text)));
-        await hands.wait(400);
       }
     },
     back: undo("letter", 2),
@@ -458,15 +472,23 @@ export const tourSteps: readonly TourStep[] = [
     back: undo("letter", 1),
   },
   {
-    text: "An address split across boxes? Choose Merge with… in its ⋯ menu, then click the other parts to make one value.",
+    text: "Edit what Auto found. Join an address split across boxes with Merge with… in its ⋯ menu. Drag an edge to hide more, or less.",
     lit: () => onLetter(addressLine),
-    also: () => [phase(1)(), inList(around(...[street, town, postcode, mergedAddress].map((text) => rectOf(row(text))))), rectOf(rowMenu()), around(...[...document.querySelectorAll(`${mergeCard} > *`)].map(rectOf))],
+    also: () => [
+      phase(1)(),
+      onLetter(phoneLine),
+      inList(around(...[street, town, postcode, mergedAddress].map((text) => rectOf(row(text))))),
+      inList(rectOf(row(clientPhone) ?? row(wholePhone))),
+      rectOf(rowMenu()),
+      around(...[...document.querySelectorAll(`${mergeCard} > *`)].map(rectOf)),
+    ],
     side: "left",
     act: async (hands) => {
       await mergeAddress(hands);
+      await widenPhone(hands);
       await letGo(hands);
     },
-    back: undo("letter", 1),
+    back: undo("letter", 2),
   },
   {
     text: "See the result: blacked out, or swapped for stand-ins like PERSON_1.",
@@ -508,7 +530,6 @@ export const tourSteps: readonly TourStep[] = [
     act: async (hands) => {
       const [, invoice] = demoFiles;
       await clickOn(hands, () => documentButton(invoice.name));
-      await hands.wait(500);
       await runAuto(hands, "invoice", hideAll);
       await hideInvoiceValues(hands);
     },

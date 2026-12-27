@@ -8,7 +8,7 @@ import { approvalDialog, currentStep, documentButtons, downloadButton, eyeButton
 // own, as a person who has not answered the tour's offer, so none sees another's answer.
 test.use(signedOut);
 // A tour takes some seconds a step.
-test.describe.configure({ timeout: 120_000, mode: "parallel" });
+test.describe.configure({ timeout: 200_000, mode: "parallel" });
 
 /** Every step's text, in order, as section 3 of the design gives them. */
 const texts = [
@@ -16,7 +16,7 @@ const texts = [
   "Each document starts at Auto, which automatically finds sensitive data. Choose the Auto settings that suit you, then Run Auto.",
   "Now you review. Untick what should stay, like the firm's own email and phone.",
   "Auto missed a name? Drag across it, then choose what it is.",
-  "An address split across boxes? Choose Merge with… in its ⋯ menu, then click the other parts to make one value.",
+  "Edit what Auto found. Join an address split across boxes with Merge with… in its ⋯ menu. Drag an edge to hide more, or less.",
   "See the result: blacked out, or swapped for stand-ins like PERSON_1.",
   "Approve when it looks right. This version is kept as it is.",
   "The invoice has the same name and address. After Auto, it asks if you want them hidden there too.",
@@ -24,6 +24,7 @@ const texts = [
 ] as const;
 const endText = "That's it. The demo is deleted when you finish. Take the tour again from your account menu.";
 const [client, address, firmEmail, firmPhone] = ["Amara Okafor", "14 Orchard Lane Bath BA1 2QF", "office@example.org", "+44 161 496 0000"];
+const [phone, wholePhone] = ["+44 20 7946 0123", "+44 20 7946 0123 ext. 214"];
 const addressParts = ["14 Orchard Lane", "Bath", "BA1 2QF"];
 
 const offer = (page: Page) => page.getByRole("dialog", { name: "Take a 2-minute tour?" });
@@ -76,14 +77,14 @@ async function rushTo(page: Page, n: number, from = 1) {
 }
 
 /** A step's act takes some seconds once its text shows. */
-const acted = expect.configure({ timeout: 15_000 });
+const acted = expect.configure({ timeout: 30_000 });
 
 /** What a step has done as a pass ends, by step, counted from 1; the approval's last press comes with Next. */
 const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
   2: async (page) => {
     await acted(profileEntry(page)).toHaveAccessibleDescription("United Kingdom, India, Finance, Legal · Model: 7 kinds");
     await acted(currentStep(page)).toContainText("In review");
-    for (const value of [firmEmail, firmPhone, "CE 29 48 61 B", "amara.okafor@example.com", "+44 20 7946 0123", ...addressParts]) await acted(box(page, value)).toBeChecked();
+    for (const value of [firmEmail, firmPhone, "CE 29 48 61 B", "amara.okafor@example.com", phone, ...addressParts]) await acted(box(page, value)).toBeChecked();
   },
   3: async (page) => {
     await acted(box(page, firmEmail)).not.toBeChecked();
@@ -97,6 +98,8 @@ const done: Readonly<Record<number, (page: Page) => Promise<void>>> = {
   5: async (page) => {
     await acted(row(page, address)).toContainText("Merged");
     for (const part of addressParts) await acted(row(page, part)).toHaveCount(0);
+    await acted(row(page, wholePhone)).toHaveCount(1);
+    await acted(row(page, phone)).toHaveCount(0);
   },
   6: async (page) => {
     await acted(eyeButton(page)).toHaveAttribute("aria-pressed", "true");
@@ -128,6 +131,7 @@ const putBack: Readonly<Record<number, (page: Page) => Promise<void>>> = {
   4: async (page) => acted(row(page, client)).toHaveCount(0),
   5: async (page) => {
     for (const part of addressParts) await acted(row(page, part)).toHaveCount(1);
+    await acted(row(page, phone)).toHaveCount(1);
   },
   6: async (page) => {
     await acted(eyeButton(page)).toHaveAttribute("aria-pressed", "false");
@@ -145,7 +149,7 @@ async function expectFinished(page: Page) {
   await expect(currentStep(page)).toContainText("Approved");
   await expect(downloadButton(page)).toBeVisible();
   await expect(valuesPanel(page).locator("li[data-row]")).toHaveCount(7);
-  for (const value of [client, address, "CE 29 48 61 B", "amara.okafor@example.com", "+44 20 7946 0123"]) await expect(row(page, value)).not.toContainText("left visible");
+  for (const value of [client, address, "CE 29 48 61 B", "amara.okafor@example.com", wholePhone]) await expect(row(page, value)).not.toContainText("left visible");
   for (const value of [firmEmail, firmPhone]) await expect(row(page, value)).toContainText("left visible");
   await expect(inExplorer(page, "demo-letter.pdf")).toContainText("version 1");
   await expect(inExplorer(page, "demo-invoice.pdf")).toContainText("3 marks");
@@ -227,6 +231,8 @@ test("Start plays every step on a demo project, with no question and no download
   // The end has no step count of its own.
   await expect(callout(page)).not.toContainText(" of 9");
 
+  // Finish is the one button left.
+  await expect(tour(page).getByRole("button")).toHaveText(["Finish"]);
   await tour(page).getByRole("button", { name: "Finish" }).click();
   await expect(tour(page)).toHaveCount(0);
   await expect(projectsHeading(page)).toBeFocused();
@@ -273,7 +279,7 @@ async function watchCallout(page: Page): Promise<() => Promise<{ readonly places
 }
 
 for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
-  for (const steps of [[2, 3], [4, 5], [6, 7], [8]]) {
+  for (const steps of [[2, 3], [4], [5], [6, 7], [8]]) {
     test(`at ${width} pixels step${steps.length > 1 ? "s" : ""} ${steps.join(" and ")} repeat until Next, put back each time, and the callout stands still, in the window and clear of what the step lights and opens`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await newAccount(page);
@@ -284,14 +290,15 @@ for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
         at = n;
         const watched = await watchCallout(page);
         await done[n]?.(page);
-        for (let pass = 0; pass < 2; pass++) {
+        // Step 5 is the longest, and shows again once here.
+        for (let pass = 0; pass < (n === 5 ? 1 : 2); pass++) {
           await putBack[n]?.(page);
           await done[n]?.(page);
         }
         const { places, lit, covered } = await watched();
         expect(places).toHaveLength(1);
-        // The documents go and come back with no flicker of the light.
-        if (n === 2) expect(lit).toHaveLength(1);
+        // The documents go and come back, and the light never leaves the top bar and the band.
+        if (n === 2) for (const area of lit) expect(Number(area.split(",")[3])).toBeGreaterThan(100);
         expect(covered).toEqual([]);
         await atStep(page, n);
       }
@@ -301,13 +308,13 @@ for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
   }
 }
 
-// The first pass of a step takes from 2 to 9 seconds; then it rests for 3, and shows again.
+// The first pass of a step takes from 5 to 22 seconds; then it rests for 3, and shows again.
 for (const [moments, name] of [
   [[0, 0, 0, 0, 0, 0, 0, 0, 0], "at once"],
   [[100, 1500, 1200, 1300, 1700, 1300, 1200, 1100, 100], "as the first press comes"],
-  [[0, 2900, 2200, 2100, 3300, 2700, 2600, 2300, 0], "half way through"],
-  [[0, 4100, 5600, 6300, 5200, 6900, 4200, 3900, 0], "late in the first pass, or as it rests"],
-  [[0, 9100, 6900, 8200, 7100, 8000, 7300, 9800, 0], "as it is put back, or shows again"],
+  [[0, 5000, 2800, 3800, 11000, 3400, 2600, 4700, 0], "half way through"],
+  [[0, 11500, 7000, 9000, 20500, 8000, 6500, 11000, 0], "late in the first pass, or as it rests"],
+  [[0, 14500, 9800, 12500, 27500, 10500, 9500, 13500, 0], "as it is put back, or shows again"],
 ] as const) {
   test(`Next pressed ${name} leaves each step finished`, async ({ page }) => {
     await newAccount(page);
@@ -338,7 +345,7 @@ test("Leave, and Escape, at any moment end the tour, delete the demo with no not
   const before = await everyStoredFile(page);
   const counted = countedFor(person.email);
 
-  for (const [n, moment, how] of [[1, 0, "Leave"], [2, 1700, "Escape"], [2, 8500, "Leave"], [4, 1600, "Leave"], [5, 3600, "Escape"], [7, 2500, "Escape"], [8, 2600, "Leave"]] as const) {
+  for (const [n, moment, how] of [[1, 0, "Leave"], [2, 1700, "Escape"], [2, 14500, "Leave"], [4, 1600, "Leave"], [5, 17500, "Escape"], [7, 2500, "Escape"], [8, 2600, "Leave"]] as const) {
     await takeTour(page);
     await rushTo(page, n);
     await page.waitForTimeout(moment);
@@ -474,6 +481,8 @@ test("a demo project left by a closed tab, or by a sign-out elsewhere, is delete
   await elsewhere.goto("/");
   await signOut(elsewhere);
   await signInAs(elsewhere, person);
+  await expect(projectsHeading(elsewhere)).toBeVisible();
+  await elsewhere.close();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Hide personal data across a whole project" })).toBeVisible();
   await expect(demoProject(page)).toHaveCount(0);
@@ -533,6 +542,26 @@ test("Next, and Leave, pressed as step 2 starts over: the step is left finished,
   await expect(page.locator('body > div[aria-hidden="true"]')).toHaveCount(0);
   await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
   expect(countedFor(person.email)).toBe(0);
+});
+
+test("each press shows a ring where the pointer stands, on what it presses, which is lit", async ({ page }) => {
+  await newAccount(page);
+  await started(page);
+  await rushTo(page, 8);
+  /** Whether the ring shows, its middle and every lit area. */
+  const press = () =>
+    page.evaluate(() => {
+      const ring = document.querySelector("[data-press]");
+      const { left, top, width, height } = ring?.getBoundingClientRect() ?? new DOMRect();
+      const at = { x: left + width / 2, y: top + height / 2 };
+      const holds = (of: Element | null | undefined) => {
+        const box = of?.getBoundingClientRect();
+        return box !== undefined && at.x >= box.left && at.x <= box.right && at.y >= box.top && at.y <= box.bottom;
+      };
+      const invoice = [...document.querySelectorAll("nav button")].find((button) => button.textContent?.startsWith("demo-invoice.pdf"));
+      return { shows: ring !== null && Number(getComputedStyle(ring).opacity) > 0.9, onInvoice: holds(invoice), lit: [...document.querySelectorAll("[data-light] > g > rect")].some(holds) };
+    });
+  await expect.poll(press, { intervals: [30], timeout: 10_000 }).toEqual({ shows: true, onInvoice: true, lit: true });
 });
 
 test("the light covers the type picker only while it is open", async ({ page }) => {

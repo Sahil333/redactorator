@@ -43,9 +43,12 @@ Walked through as a new account, from sign-in to a downloaded file:
     open project.
 *   **The tour does each step in the real app,** on a demo project. Each step
     lights what it is about, a control, a panel or words on the page, and
-    the document's phase in the band, with the rest of the window dimmed. Its
-    text stands still in a callout beside it, with an arrow to it. When the
-    step clicks or drags, a pointer shows doing it. The workbench takes no
+    the document's phase in the band, with the rest of the window dimmed; so too
+    what it is about to press. Its text stands still in a callout beside it,
+    with an arrow to it. When the step clicks or drags, a pointer shows doing
+    it: it glides there from the callout, stands a moment, a ring opens where
+    it presses, and what that did shows for about a second before the pointer
+    goes on. The workbench takes no
     clicks or keys while the tour runs.
 *   **Each step repeats until Next** (owner, 2026-12-27: "while reading the
     text, the animation is already done"). A pass ends finished and rests for
@@ -57,7 +60,8 @@ Walked through as a new account, from sign-in to a downloaded file:
     Pause stops the motion where it is, and becomes Play. Next cuts the waits
     short and lets the pass run to its end, so a step is always left
     finished; it works while paused, and the next step plays. There is no
-    Back: an approval cannot be undone.
+    Back: an approval cannot be undone. The last tile, after step 9, has
+    Finish alone.
 *   **Leaving.** Leave, or Escape, ends the tour at any step. The demo
     project is deleted and the projects page shows. No notice is shown.
 *   **The end.** After the last step the callout stands in the middle of the
@@ -69,7 +73,8 @@ Walked through as a new account, from sign-in to a downloaded file:
 
 ## 3. The story, step by step
 
-About 1 minute 30 seconds with one pass of each step. "Lights" is what the
+About 1 minute 30 seconds with one pass of each step, which takes from 5 to
+22 seconds. "Lights" is what the
 step lights beside the phase; "Text" is what the callout says, as in the
 prototype the owner called final; "Does" is one pass; "Put back" is how it is
 readied to show again.
@@ -80,7 +85,7 @@ readied to show again.
 | 2 | the top bar and the band | Each document starts at Auto, which automatically finds sensitive data. Choose the Auto settings that suit you, then Run Auto. | opens Auto settings, ticks United Kingdom, presses Save for this project, then Run Auto | both documents as they were when the demo was made: at Auto, nothing found, the project's choices as shipped |
 | 3 | the firm's email and phone in the list | Now you review. Untick what should stay, like the firm's own email and phone. | unticks them | Undo, twice |
 | 4 | the client's name on the letter, and the type picker once it opens | Auto missed a name? Drag across it, then choose what it is. | drags the mouse across "Amara Okafor", then picks Person | Undo |
-| 5 | the line of boxes on the letter, the address's rows, and the menu, pill and card the merge opens | An address split across boxes? Choose Merge with… in its ⋯ menu, then click the other parts to make one value. | Merge with… in the street's row, clicks the town and the postcode on the page, then Merge… and the way that leaves the text between readable | Undo |
+| 5 | the line of boxes and the client's phone number on the letter, their rows, and the menu, pill and card the merge opens | Edit what Auto found. Join an address split across boxes with Merge with… in its ⋯ menu. Drag an edge to hide more, or less. | Merge with… in the street's row, clicks the town and the postcode on the page, then Merge… and the way that leaves the text between readable; then selects the phone number and drags its end edge over "ext. 214" | Undo, twice |
 | 6 | the Redact and Pseudonymise switch and the eye | See the result: blacked out, or swapped for stand-ins like PERSON_1. | presses the eye, then Pseudonymise | the eye and the switch; so too on Next |
 | 7 | Approve | Approve when it looks right. This version is kept as it is. | presses Approve, waits for the file, and rests on the dialog's Approve | Cancel. Next presses the dialog's Approve |
 | 8 | the list of values | The invoice has the same name and address. After Auto, it asks if you want them hidden there too. | opens the invoice, presses Run Auto, then Hide all | Undo, and only Hide all shows again |
@@ -89,8 +94,8 @@ readied to show again.
 After step 9: "That's it. The demo is deleted when you finish. Take the tour
 again from your account menu.", with Finish.
 
-*   **Left to be found:** Skip, a tick for one place, "Only this", moved
-    edges and rows that split, the other ways to merge, the cross on the
+*   **Left to be found:** Skip, a tick for one place, "Only this",
+    rows that split, the other ways to merge, the cross on the
     page, find and Mark all, the Auto queue, Restore, the Stand-ins tab, Draw
     box and Settings.
 *   **The way to merge** and the pill's button are named in one place in
@@ -104,8 +109,8 @@ again from your account menu.", with Finish.
     service worker keeps them and the tour works offline. They are fetched
     from the app's own origin, as the fonts are; no new outbound request.
     *   **The letter,** a fictional engagement letter from a firm: a line of
-        boxes for the client's street, town and postcode; their name, email
-        and phone; the firm's own email and phone, which step 3 unticks; and a
+        boxes for the client's street, town and postcode; their name and
+        email; their phone, with an extension that Auto leaves out; the firm's own email and phone, which step 3 unticks; and a
         UK National Insurance number, which only the United Kingdom's
         patterns find.
     *   **The invoice,** to the same client: the name twice, the address
@@ -240,8 +245,8 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     claim and no second read of the files. A still copy of the workbench stands
     over it for that third of a second, so it is seen as one change.
 *   **Presses the tour makes** (`app/useTextSelection.ts`,
-    `app/usePointerMarking.ts`): the page captures the pointer only for a
-    press from a real pointer (`event.isTrusted`). One the tour sends has no
+    `app/usePointerMarking.ts`, `app/EdgeHandles.tsx`): the page and the edge
+    handles capture the pointer only for a press from a real pointer (`event.isTrusted`). One the tour sends has no
     pointer the browser knows, and capturing it would fail; nothing a person
     does by hand changes.
 *   **A control that is off for a moment,** as Approve is while a file is
@@ -313,6 +318,9 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 | W25 | Step 2 and the model | The words stay: they do not say that names and addresses need the AI model | owner, 2026-12-27 |
 | W26 | Pause's place | After Next | owner, 2026-12-27 |
 | W27 | The light | Only on what is there; it no longer stays on the closed type picker | owner, 2026-12-27 |
+| W28 | The pace | Slower, with each press plain to see: it was "too fast paced and where/when the click happens is also not clear" | owner, 2026-12-27 |
+| W29 | Step 5 | About editing what was found: a merge, then an edge, in one step. Its words are a draft for the owner to word | owner, 2026-12-27 |
+| W30 | The callout's buttons | Next in the blue of the app's other main buttons; Finish alone on the last tile | owner, 2026-12-27 |
 
 ## 11. What the first build did, and why it changed
 
