@@ -165,14 +165,15 @@ const buttonIn = (within: string, text: string) => [...document.querySelectorAll
 
 const inDialog = (text: string) => buttonIn("dialog[open]", text);
 
-const choicesCard = () => element(".choices-card:popover-open");
+const openChoices = ".choices-card:popover-open";
+const choicesCard = () => element(openChoices);
 
 function choice(label: string): HTMLInputElement | undefined {
   const named = [...(choicesCard()?.querySelectorAll("label") ?? [])].find((each) => each.textContent?.trim() === label);
   return tick(named);
 }
 
-const saveButton = () => buttonIn(".choices-card:popover-open", "Save for this project");
+const saveButton = () => buttonIn(openChoices, "Save for this project");
 
 const typeOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.trim() === label);
 
@@ -266,19 +267,18 @@ async function chooseCountry(hands: Hands) {
   else card.style.cssText = `position-area: none; margin: 0; left: ${firstCard.left}px; top: ${firstCard.top}px`;
   hands.raise();
   await hands.wait(500);
-  const uk = () => choice("United Kingdom");
-  await clickOn(hands, uk);
+  await clickOn(hands, () => choice("United Kingdom"));
   await hands.wait(400);
   await clickOn(hands, saveButton);
   await hands.until(() => (choicesCard() === undefined ? true : undefined));
 }
 
-/** Presses Run Auto and waits for the run's findings on `document`, which `arrived` shows. */
-async function runAuto(hands: Hands, of: (demo: Demo) => DocumentId, arrived: () => unknown) {
+/** Presses Run Auto and waits for the run's findings on the document `of`, which `arrived` shows. */
+async function runAuto(hands: Hands, of: "letter" | "invoice", arrived: () => unknown) {
   await clickOn(hands, () => target("auto"));
   await hands.until(() => {
     const demo = hands.demo();
-    return demo !== undefined && !demo.isRunning(of(demo)) && arrived() !== undefined ? true : undefined;
+    return demo !== undefined && !demo.isRunning(demo[of]) && arrived() !== undefined ? true : undefined;
   });
 }
 
@@ -290,13 +290,10 @@ function cardZone(): Rect | undefined {
 }
 
 /** Undoes the last `steps` of the document. */
-const undo = (of: (demo: Demo) => DocumentId, steps: number) => async (hands: Hands) => {
+const undo = (of: "letter" | "invoice", steps: number) => async (hands: Hands) => {
   const demo = await hands.until(hands.demo);
-  for (let step = 0; step < steps; step++) if (!demo.session.history.undo(of(demo)).ok) throw new TourStopped();
+  for (let step = 0; step < steps; step++) if (!demo.session.history.undo(demo[of]).ok) throw new TourStopped();
 };
-
-const letterOf = ({ letter }: Demo) => letter;
-const invoiceOf = ({ invoice }: Demo) => invoice;
 
 // The merge the tour makes, by the words of the pill's button and of the way it chooses. Slice 8 of
 // docs/designs/phased-workbench.md renames the way: this is the one place to follow it.
@@ -386,7 +383,7 @@ export const tourSteps: readonly TourStep[] = [
     act: async (hands) => {
       firstCard = undefined;
       await chooseCountry(hands);
-      await runAuto(hands, letterOf, () => row(clientPhone) && row(street));
+      await runAuto(hands, "letter", () => row(clientPhone) && row(street));
     },
     // The found values stay: only the choosing shows again, from the choices before it.
     back: async (hands) => {
@@ -406,7 +403,7 @@ export const tourSteps: readonly TourStep[] = [
         await hands.wait(400);
       }
     },
-    back: undo(letterOf, 2),
+    back: undo("letter", 2),
   },
   {
     text: "Auto missed a name? Drag across it, then choose what it is.",
@@ -422,7 +419,7 @@ export const tourSteps: readonly TourStep[] = [
       await hands.until(() => row("Amara Okafor"));
       await letGo(hands);
     },
-    back: undo(letterOf, 1),
+    back: undo("letter", 1),
   },
   {
     text: "An address split across boxes? Choose Merge with… in its ⋯ menu, then click the other parts to make one value.",
@@ -433,7 +430,7 @@ export const tourSteps: readonly TourStep[] = [
       await mergeAddress(hands);
       await letGo(hands);
     },
-    back: undo(letterOf, 1),
+    back: undo("letter", 1),
   },
   {
     text: "See the result: blacked out, or swapped for stand-ins like PERSON_1.",
@@ -476,11 +473,11 @@ export const tourSteps: readonly TourStep[] = [
       const [, invoice] = demoFiles;
       await clickOn(hands, () => documentButton(invoice.name));
       await hands.wait(500);
-      await runAuto(hands, invoiceOf, hideAll);
+      await runAuto(hands, "invoice", hideAll);
       await hideInvoiceValues(hands);
     },
     // Opening the invoice and its run show once; then only its answer.
-    back: undo(invoiceOf, 1),
+    back: undo("invoice", 1),
     again: hideInvoiceValues,
   },
   {

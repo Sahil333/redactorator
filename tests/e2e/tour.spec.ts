@@ -193,7 +193,6 @@ test("Escape on the offer is No thanks", async ({ page }) => {
   await expect(offer(page)).toHaveCount(0);
 });
 
-
 test("Start plays every step on a demo project, with no question and no download of the model, and sends nothing but the answer and the reads of its two files; Finish deletes the demo", async ({ page }) => {
   const person = await newAccount(page);
   const sent: string[] = [];
