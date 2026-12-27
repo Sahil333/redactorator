@@ -93,7 +93,7 @@ test("letters passed on the way to a new edge leave nothing hidden: back at the 
 
 test("an edge dragged with the pointer sets where it is let go, and the value's cross hides meanwhile", async ({ page }) => {
   await marked(page, mergeNames, "Shams", 3);
-  const cross = page.getByRole("button", { name: "Untick Shams", exact: true }).first();
+  const cross = page.getByRole("button", { name: "Remove Shams", exact: true }).first();
   await expect(cross).toHaveCSS("opacity", "1");
   const from = await edge(page, "End", 1).boundingBox();
   const [to] = wordPlaces(mergeNames, "Hasan Rizvi");

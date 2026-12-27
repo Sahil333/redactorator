@@ -3,7 +3,7 @@ import type { PageModel } from "../engine/model/document";
 import type { Box } from "../engine/model/geometry";
 import { markTypeLabel, type MarkType } from "../engine/model/markTypes";
 import { PageScale } from "./pageGeometry";
-import { crossArea } from "./PlaceCross";
+import { badgeArea } from "./PlaceCross";
 
 interface TypeTagProps {
   readonly page: PageModel;
@@ -22,7 +22,7 @@ interface TypeTagProps {
 export function TypeTag({ page, box, type, colour }: TypeTagProps) {
   const scale = use(PageScale);
   if (box === undefined) return null;
-  const { left, top } = crossArea(page, box, scale);
+  const { left, top } = badgeArea(page, box, scale);
   const start = box.x0 * scale;
   return (
     <span className="absolute bottom-full mb-px flex" style={{ left: -start, width: top < box.y0 * scale ? left : page.width * scale }}>

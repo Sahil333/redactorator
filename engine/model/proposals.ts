@@ -7,8 +7,10 @@ import type { ImageAnchor } from "./images";
 import { kept } from "./match";
 import { byPlace, coveredBox, firstPage, markedText, markKey, rowKey, type Mark, type MarkTarget } from "./marks";
 import type { MarkType } from "./markTypes";
-import { hiddenElsewhere, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
+import { everyDocument, hiddenElsewhere, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { isPickedAt, nextPlaceId, reachesHere, type Places } from "./places";
+import { mainText, type OneValue } from "./oneValues";
+import { gateAnswers } from "./removals";
 import { imagePlaces, textTargetAt, type TextPlace } from "./spread";
 
 /** One place of a value in a document: its target, and for text the letters and digits in it, each with its page offset and box. */
@@ -42,7 +44,17 @@ export interface Proposal {
    * marks the other places in it, so the value keeps one type here, and its stand-in here differs.
    */
   readonly typeHere?: MarkType;
+  /**
+   * Set where another document holds the value spelled in several ways, a one value merge: that merge, which Hide makes here too;
+   * the question for each spelling that stands here; and the texts of those but the main one.
+   */
+  readonly spelled?: OneValue;
+  readonly each?: readonly Proposal[];
+  readonly also?: readonly string[];
 }
+
+/** The hidden values `proposals` ask about, each by itself: every spelling of one value. */
+export const valuesAsked = (proposals: readonly Proposal[]): readonly Proposal[] => proposals.flatMap((proposal) => proposal.each ?? [proposal]);
 
 /** Where a hidden value stands in `document`: in its text at `textPlaces`, and on the copies of its image in `reading`. */
 export function standingOf(document: DocumentId, reading: Reading, hidden: readonly HiddenValue[], textPlaces: readonly TextPlace[]): Standing {
@@ -101,17 +113,18 @@ function placesOf({ marks, visible }: Places, standing: Standing, key: string): 
 /**
  * `document`'s proposals: each value of `project.hidden` that another document hides, or whose
  * list is empty, and that stands here at a readable place that is not answered: its key is not in
- * `shown`, and the place is not one the user left visible (`visible`). In the
- * order of their first places.
+ * `shown`, and the place is not one the user left visible or removed (`visible`). The spellings of what another document
+ * holds as one value are one question. In the order of their first places.
  */
 export function proposalsOf(project: Project, document: ProjectDocument, standing: Standing): Proposal[] {
   const shown = new Set(document.shown);
   const marked = typesHere(document.marks);
+  const answers = gateAnswers(document.visible);
   const proposals: Proposal[] = [];
   for (const value of project.hidden) {
-    if (shown.has(value.key) || !hiddenElsewhere(value, document.id)) continue;
+    if (shown.has(value.key) || answers.values.has(value.key) || !hiddenElsewhere(value, document.id)) continue;
     // An unticked place holds back only its own value, and not where the untick left the gate asking.
-    const own = document.visible.filter((mark) => markKey(mark) === value.key && mark.asks !== true);
+    const own = answers.places.filter((mark) => markKey(mark) === value.key);
     const places = placesOf(document, standing, value.key).filter((place) => readable(document.marks, place) && !heldBy(own, value.key, place.target));
     if (places.length === 0) continue;
     const { key, text, type, image } = value;
@@ -121,7 +134,52 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
     const hideOnly = here !== undefined && !reachesHere(document, key);
     proposals.push({ key, text, type, ...(image && { image }), places: targets, hideOnly, ...(here !== undefined && here !== type && { typeHere: here }) });
   }
-  return proposals.toSorted(proposalOrder);
+  const kept = new Set(document.visible.map(markKey));
+  const isAnswered = (key: string) => shown.has(key) || answers.values.has(key) || kept.has(key);
+  return asOneQuestion(proposals, oneValuesElsewhere(project, document.id), isAnswered).toSorted(proposalOrder);
+}
+
+/** The one value merges of the latest approval of every document but `document`. */
+export const oneValuesElsewhere = (project: Project, document: DocumentId): readonly OneValue[] =>
+  everyDocument(project).flatMap(({ id, versions, draft, oneValues }) => (id === document || versions.length === 0 ? [] : (draft?.start.oneValues ?? oneValues)));
+
+/** `merges` with those that share a spelling as one, by the main spelling and the type of the first. */
+function together(merges: readonly OneValue[]): readonly OneValue[] {
+  const joined: OneValue[] = [];
+  for (const merge of merges) {
+    const same = joined.filter(({ rows }) => rows.some(({ key }) => merge.rows.some((row) => row.key === key)));
+    const [first = merge] = same;
+    const rows = new Map([...same, merge].flatMap((each) => each.rows).map((row) => [row.key, row]));
+    for (const each of same) joined.splice(joined.indexOf(each), 1);
+    joined.push({ ...first, rows: [...rows.values()] });
+  }
+  return joined;
+}
+
+/**
+ * `proposals` with those of one merge of `merges` as one, named by its main spelling. A spelling that `isAnswered` here, kept
+ * visible, unticked or removed, is no part of the question, which would name it and leave it readable.
+ */
+function asOneQuestion(proposals: readonly Proposal[], merges: readonly OneValue[], isAnswered: (key: string) => boolean): Proposal[] {
+  let left = [...proposals];
+  const asks = new Set(proposals.map(({ key }) => key));
+  const joined = together(merges).flatMap((merge): Proposal[] => {
+    const rows = merge.rows.filter(({ key }) => asks.has(key) || !isAnswered(key));
+    const main = rows.some(({ key }) => key === merge.main) ? merge.main : rows.find(({ key }) => asks.has(key))?.key;
+    if (main === undefined || rows.length < 2) return [];
+    const spelled: OneValue = { ...merge, main, rows };
+    const isIn = ({ key }: Proposal) => rows.some((row) => row.key === key);
+    const each = left.filter(isIn).toSorted((a, b) => Number(b.key === spelled.main) - Number(a.key === spelled.main));
+    const [first] = each;
+    // The main spelling alone is a value as any other.
+    if (first === undefined || (each.length === 1 && first.key === spelled.main)) return [];
+    left = left.filter((proposal) => !isIn(proposal));
+    const typeHere = each.find((proposal) => proposal.typeHere !== undefined)?.typeHere;
+    const places = each.flatMap((proposal) => proposal.places).toSorted((a, b) => byPlace({ target: a }, { target: b }));
+    const also = each.flatMap(({ key, text }) => (key === spelled.main ? [] : [text]));
+    return [{ key: spelled.main, text: mainText(spelled), type: spelled.type, places, hideOnly: each.every(({ hideOnly }) => hideOnly), ...(typeHere !== undefined && { typeHere }), spelled, each, also }];
+  });
+  return [...left, ...joined];
 }
 
 /** The type each row of `marks` has, by its key: its first mark's, since a row has one type. */
@@ -143,7 +201,7 @@ export const holdsApproval = (proposals: readonly Proposal[]): boolean => propos
 export function hideMarks(places: Places, standing: Standing, proposals: readonly Proposal[]): Mark[] {
   const made: Mark[] = [];
   let id = nextPlaceId(places);
-  for (const { key, type, typeHere } of proposals) {
+  for (const { key, type, typeHere } of valuesAsked(proposals)) {
     for (const { target } of placesOf(places, standing, key)) if (!heldBy(places.marks, key, target)) made.push({ id: id++, type: typeHere ?? type, linkId: "", isNew: false, target });
   }
   return made;
@@ -157,7 +215,7 @@ export function hideMarks(places: Places, standing: Standing, proposals: readonl
  */
 export function keepPlaces(places: Places, proposals: readonly Proposal[]): Mark[] {
   let id = nextPlaceId(places);
-  return proposals.flatMap(({ type: typeThere, typeHere: type = typeThere, places: targets }) =>
+  return valuesAsked(proposals).flatMap(({ type: typeThere, typeHere: type = typeThere, places: targets }) =>
     targets.flatMap((target): Mark[] => {
       const key = markKey({ target });
       // One listed unticked already is answered as it stands.

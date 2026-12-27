@@ -10,14 +10,14 @@ import { parseAppearance, parseRemovalKind, parseWrittenStandIn } from "../../mo
 import type { VersionFacts, VersionRun } from "../../model/versions";
 import type { CheckReport } from "../../model/check";
 import type { WrittenStandIn } from "../../model/document";
-import { PROJECT_4_VERSION, parseDraftRun, parseMarks, parseStrings, versioned } from "./project";
+import { PROJECT_4_VERSION, parseDraftRun, parseMarks, parseOneValues, parseStrings, storedValues, versioned } from "./project";
 
 const VERSION_FORMAT = "redactorator-version";
 const PSEUDONYMISED_FORMAT = "redactorator-pseudonymised";
 const VERSION_VERSION = 1;
 const PSEUDONYMISED_VERSION = 1;
 
-export const versionJson = (facts: VersionFacts): string => JSON.stringify({ format: VERSION_FORMAT, version: VERSION_VERSION, ...facts });
+export const versionJson = (facts: VersionFacts): string => JSON.stringify({ format: VERSION_FORMAT, version: VERSION_VERSION, ...storedValues(facts) });
 
 function parseVersionRun(value: unknown): VersionRun | undefined {
   const run = parseDraftRun(value);
@@ -37,13 +37,14 @@ export function parseVersionFacts(text: string): VersionFacts | undefined {
   const marks = parseMarks(data.marks, PROJECT_4_VERSION);
   const visible = parseMarks(data.visible, PROJECT_4_VERSION);
   const shown = parseStrings(data.shown);
+  const oneValues = parseOneValues(data.oneValues);
   const removed = parseAll(data.removed, parseRemovalKind);
   const warnings = parseCheckReport(data.warnings);
   const runs = parseAll(data.runs, parseVersionRun);
   const notRead = parseAll(data.notRead, (page) => (isPageIndex(page) ? page : undefined));
   if (!isOffset(number) || number === 0 || !isName(approved) || !isReaderTag(reader) || !isName(build)) return undefined;
-  return appearance && pages && marks && visible && shown && removed && warnings && runs && notRead
-    ? { number, approved, reader, build, appearance, pages, marks, visible, shown, removed, warnings, runs, notRead }
+  return appearance && pages && marks && visible && shown && oneValues && removed && warnings && runs && notRead
+    ? { number, approved, reader, build, appearance, pages, marks, visible, shown, oneValues, removed, warnings, runs, notRead }
     : undefined;
 }
 

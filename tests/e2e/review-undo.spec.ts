@@ -133,9 +133,9 @@ test("the cross on the page is a step too; its undo selects the row at its first
   await edgesReview(page, accountAndMember, 2);
   const found = page.locator(`#finding-0-${keyOf(account)}`);
   await found.hover(throughSurface);
-  await page.getByRole("button", { name: `Untick ${account}`, exact: true }).first().click(throughSurface);
-  await expect(tickOf(page, account)).not.toBeChecked();
-  await expect(found).not.toHaveAttribute("data-finding");
+  await page.getByRole("button", { name: `Remove ${account}`, exact: true }).first().click(throughSurface);
+  await expect(rowOf(page, account)).toHaveCount(0);
+  await expect(found).toHaveCount(0);
   await linkOf(page, member).click();
   await expect(linkOf(page, member)).toHaveAttribute("aria-current", "true");
 

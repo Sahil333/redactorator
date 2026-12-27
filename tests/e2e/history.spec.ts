@@ -40,7 +40,7 @@ import {
 } from "./app";
 import { delayApplied, holdApprovalSearch, holdPreparation, holdRead } from "./fakes";
 
-const undoButton = (page: Page) => page.getByRole("button", { name: "Undo" });
+const undoButton = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Undo" });
 const redoButton = (page: Page) => page.getByRole("button", { name: "Redo" });
 
 /** Undo or Redo names the step it acts on: its hover text, and its description. */

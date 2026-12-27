@@ -6,6 +6,7 @@ import type { Appearance, PageModel, PageText, ReaderTag, RemovalKind } from "./
 import type { PageIndex } from "./geometry";
 import { coveredBox, type Mark } from "./marks";
 import { kept } from "./match";
+import { valueName, type OneValue } from "./oneValues";
 import { hidingRows } from "./rows";
 import { everyDocument, type DocumentId, type Project, type ProjectDocument, type Run, type Version } from "./project";
 
@@ -23,10 +24,16 @@ export interface Changes {
   readonly shown: number;
 }
 
-type Lists = Pick<ProjectDocument, "marks">;
+type Lists = Pick<ProjectDocument, "marks" | "oneValues">;
+
+/** How many values the rows `rows` are, those of a one value merge one. */
+const valuesOf = (rows: Iterable<string>, { oneValues }: Pick<Lists, "oneValues">): number => new Set([...rows].map((row) => valueName(oneValues, row))).size;
+
+/** How many values of a document hide a place. */
+export const hidingValues = (lists: Lists): number => valuesOf(hidingRows(lists.marks).keys(), lists);
 
 /**
- * How many rows of `rows` hide something that `other` leaves readable: a letter or digit under none of its marks, or a
+ * How many values of `rows` hide something that `other` leaves readable: a letter or digit under none of its marks, or a
  * drawn box it does not cover. `isLetter` tells of the characters of a page.
  */
 function hiddenOnlyBy(rows: Lists, other: Lists, isLetter: (page: PageIndex, at: number) => boolean): number {
@@ -38,7 +45,7 @@ function hiddenOnlyBy(rows: Lists, other: Lists, isLetter: (page: PageIndex, at:
       return false;
     });
   };
-  return [...hidingRows(rows.marks).values()].filter((marks) => marks.some(isNew)).length;
+  return valuesOf([...hidingRows(rows.marks)].flatMap(([row, marks]) => (marks.some(isNew) ? [row] : [])), rows);
 }
 
 /**
@@ -47,7 +54,7 @@ function hiddenOnlyBy(rows: Lists, other: Lists, isLetter: (page: PageIndex, at:
  * (docs/designs/phased-workbench.md, section 7). `texts`: the document's pages.
  */
 export function changesSince(start: Lists, now: Lists, texts: readonly PageText[], first: boolean): Changes {
-  if (first) return { first, hidden: hidingRows(now.marks).size, shown: 0 };
+  if (first) return { first, hidden: hidingValues(now), shown: 0 };
   const isLetter = (page: PageIndex, at: number) => kept(texts[page]?.chars[at]?.c ?? "");
   return { first, hidden: hiddenOnlyBy(now, start, isLetter), shown: hiddenOnlyBy(start, now, isLetter) };
 }
@@ -70,6 +77,8 @@ export interface VersionFacts {
   readonly marks: readonly Mark[];
   readonly visible: readonly Mark[];
   readonly shown: readonly string[];
+  /** The rows a one value merge shows as one, which its pseudonymised file writes with one stand-in. */
+  readonly oneValues: readonly OneValue[];
   readonly removed: readonly RemovalKind[];
   readonly warnings: CheckReport;
   /** This version's runs and every earlier version's. */

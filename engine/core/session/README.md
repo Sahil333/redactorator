@@ -297,16 +297,20 @@ parts into the published `SessionState`.
   already its row's, so a row keeps its section (`facade.ts:addMarks`, `model/places.ts:rowSource`).
 - `review.skip`, and a first mark by hand, start a first draft with `skipped`, which stays once that mark is undone
   (`model/project.ts:withSkipped`). Skip is refused with `has-draft` past Auto `busy-detecting` during a run and `waiting-for-auto` while one waits.
-- `review.remove` takes a row away, every place of it, hidden or left visible, and what the open
-  reviews have of its value, until the next run, also what the run going finds of it later (`effects/findings.ts:removed`); from slice 3 it adds no
-  key to `shown`, so a value hidden in another document is proposed again. A key in `shown`, of
+- `review.remove` takes a row off the list, every place of it, hidden or left visible, and what the open
+  reviews have of its value, also what the run going finds of it later (`effects/removals.ts`, `effects/findings.ts`). Its places stay in `visible`,
+  marked `removed` (`model/removals.ts`), so the document answers for the value at the gate, and `review.bringBack` can put them back. The next
+  run that finds the value offers it again, unticked: `removedFound`, which is no step and changes the steps kept too. `review.onlyHere` replaces the
+  removal just made by one of its places, in the same step. A key in `shown`, of
   a value answered Keep visible, counts as an answer, and marking the value again takes the key off (`slices/marks.ts:withEdits`).
-- `review.setEdges`, `merge` and `split` (`effects/shape.ts`) shape the rows of the open document or another: each
+- `review.setEdges`, `merge`, `mergeAsOne`, `setMain` and `split` (`effects/shape.ts`) shape the rows of the open document or another: each
   works on the page texts it holds, or reads them, waits for a mark that is still spreading, and lands whole as one
-  `rowsShaped`, one step of undo. A found row that is moved, or merged as only the values, settles in the same step
+  `rowsShaped`, one step of undo. A found row that is moved, merged as a Concatenate merge or as one value, or removed, settles in the same step
   (`settled.ts:settledOn` with `only`) and leaves its review as a removed row does. A press on the same edge joins
   the step before it (`nudged`). Refused with `unknown-mark` or `unknown-row`, and `search-failed` where the texts
   can't be read.
+- Rows of a One value merge are listed in the document's `oneValues` (`model/oneValues.ts`), each still a row by its own text. A
+  command on one of them acts on all (`rowsWith`), and they always have one type.
 - `marks.setHidden` and the row commands pass the gate as `mark`, so an approved document takes
   none; they are refused with `unknown-mark` and `unknown-row` for what the document does not have.
   `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.

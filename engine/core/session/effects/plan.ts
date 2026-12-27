@@ -6,7 +6,7 @@ import type { Session } from "../../../api/facade";
 import type { ApprovalPlan } from "../../../api/state";
 import type { Appearance, Reading, RemovalKind } from "../../../model/document";
 import { toEdits, type Mark } from "../../../model/marks";
-import { holdsApproval, proposalsOf, standingOf, type Proposal } from "../../../model/proposals";
+import { holdsApproval, proposalsOf, standingOf, valuesAsked, type Proposal } from "../../../model/proposals";
 import { emptyStart, everyDocument, joined, type DocumentId, type Project, type ProjectDocument, type Version, type VersionFile } from "../../../model/project";
 import type { Stage } from "../../../model/detection";
 import { approve, keysToFind, type Approval, type TextPlace } from "../../../model/spread";
@@ -71,7 +71,7 @@ function proposalsAt(project: Project, document: ProjectDocument, { readings, pl
 function asking({ parts }: SessionView, { project }: Approval, id: DocumentId, worked: Worked): DocumentId[] {
   const own = new Set(project.hidden.filter(({ hiddenBy }) => hiddenBy.includes(id)).map(({ key }) => key));
   return joined(project)
-    .filter((document) => document.id !== id && proposalsAt(project, settledDocument(parts, document, project), worked).some(({ key }) => own.has(key)))
+    .filter((document) => document.id !== id && valuesAsked(proposalsAt(project, settledDocument(parts, document, project), worked)).some(({ key }) => own.has(key)))
     .map((document) => document.id);
 }
 
@@ -205,6 +205,7 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
       marks: at.planned.marks,
       visible: at.planned.visible,
       shown: at.planned.shown,
+      oneValues: at.planned.oneValues,
       removed: at.removed,
       warnings: written.warnings,
       runs: await runsOf(document, at.number),

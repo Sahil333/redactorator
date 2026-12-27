@@ -19,6 +19,8 @@
 > **And slice 6 (section 3).** The two tabs are gone (section 5): one panel, "Values", has a row for each
 > value, whether Auto found it or it was marked. A found value marked by hand keeps its section, Pattern or
 > Model. What is done to a row that has both is one step of undo.
+> **And slice 8 (section 3).** The cross removes the value at every place, found or marked by hand, in one step, and a
+> message offers Undo and "Only here". An unticked place shows the cross beside its tick.
 
 --------------------------------------------------------------------------------
 

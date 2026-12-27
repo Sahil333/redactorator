@@ -1723,6 +1723,28 @@ def merge_form() -> bytes:
     return pages_pdf(["".join(line(x, y, 12, text) for x, y, text in cells)])
 
 
+# spelled-form.pdf and spelled-letter.pdf: one name spelled in three ways, for the one value merge
+# (docs/designs/phased-workbench.md, section 5): a form with a letter to a box, which reads "N O R A" and
+# "O K A F O R"; the name in full, twice on page 1 and once on page 2; and "NORA 0KAFOR", with a zero, on
+# page 2. "Tomas Berg" is another person. The letter has it in full, and with the zero.
+def boxed(x: float, y: float, word: str) -> str:
+    """`word` a letter to a box, the boxes drawn."""
+    return "".join(f"0.8 w {x + 15 * i} {y - 5} 15 17 re S\n" + line(x + 15 * i + 4, y, 12, letter) for i, letter in enumerate(word))
+
+
+def spelled_form() -> bytes:
+    first = ["I, NORA OKAFOR, agree to the rules.", "Send the card to NORA OKAFOR.", "Proposed by Tomas Berg."]
+    second = ["Received from NORA 0KAFOR in March.", "Paid by NORA OKAFOR.", "Checked by Tomas Berg."]
+    return pages_pdf([line(72, 700, 12, "First name") + boxed(180, 700, "NORA") + line(72, 670, 12, "Surname") + boxed(180, 670, "OKAFOR")
+                      + "".join(line(72, 620 - 30 * i, 12, text) for i, text in enumerate(first)),
+                      "".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(second))])
+
+
+def spelled_letter() -> bytes:
+    lines = ["Dear NORA OKAFOR,", "The card reads NORA 0KAFOR.", "Yours, the club"]
+    return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(lines))])
+
+
 # age-lease.pdf and age-invoice.pdf: an age that also stands elsewhere as an ordinary number, for
 # hiding one place only (docs/designs/phased-workbench.md, slice 3, CUJ 2). "30" four times in the
 # lease, the first the tenant's age; "Whitlock" alone, and inside "Dana Whitlock"; the invoice
@@ -3478,7 +3500,7 @@ if __name__ == "__main__":
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
-                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("merge-names", merge_names), ("merge-statement", merge_statement), ("merge-letter", merge_letter), ("merge-form", merge_form), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
+                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("merge-names", merge_names), ("merge-statement", merge_statement), ("merge-letter", merge_letter), ("merge-form", merge_form), ("spelled-form", spelled_form), ("spelled-letter", spelled_letter), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
                         *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:

@@ -77,16 +77,23 @@ export async function clickPlace(page: Page, file: string, text: string, nth = 0
 }
 
 export const mergeCard = (page: Page): Locator => page.getByRole("dialog", { name: "Merge", exact: true });
-/** A way to merge, among those "Merge…" opens, by the words over its picture. */
-export const way = (page: Page, words: "With the text between" | "Only the values"): Locator => mergeCard(page).getByRole("button", { name: new RegExp(`^${words}: `) });
-/** Opens the ways to merge. */
-export const openWays = (page: Page): Promise<void> => mergeCard(page).getByRole("button", { name: "Merge…", exact: true }).click();
-/** Merges the values picked: at once where there is one way to, else as `words` says. */
-export async function merge(page: Page, words?: "With the text between" | "Only the values"): Promise<void> {
-  if (words === undefined) await mergeCard(page).getByRole("button", { name: "Merge", exact: true }).click();
+/** The three merges, and the plain one where the first two would give the same. */
+type MergeName = "Fill merge" | "Concatenate merge" | "One value merge" | "Merge";
+/** The pill's button where there is a choice, which opens the ways. */
+export const chooseMerge = (page: Page): Locator => mergeCard(page).getByRole("button", { name: "Merge…", exact: true });
+/** A way to merge, among those the card opens, by the words over its picture. */
+export const way = (page: Page, words: MergeName): Locator => mergeCard(page).locator("[data-option]").filter({ has: page.locator("b", { hasText: new RegExp(`^${words}$`) }) });
+/** The pill's button, by the merge it does in one press. */
+export const quickMerge = (page: Page, words: MergeName): Locator => mergeCard(page).getByRole("button", { name: words, exact: true });
+/** Opens the ways to merge: by "Merge…", or by the arrow beside the button that does the likeliest. */
+export const openWays = (page: Page): Promise<void> => mergeCard(page).getByRole("button", { name: /^(Merge…|Other ways to merge)$/ }).click();
+/** Merges the values picked as `words` says: in one press where that is the likeliest way, else among the ways. */
+export async function merge(page: Page, words: MergeName = "Merge"): Promise<void> {
+  if ((await quickMerge(page, words).count()) > 0) await quickMerge(page, words).click();
   else {
     await openWays(page);
-    await way(page, words).click();
+    if (words === "One value merge") await way(page, words).getByRole("button", { name: /^One value merge: / }).click();
+    else await way(page, words).click();
   }
   await expect(mergeCard(page)).toHaveCount(0);
 }

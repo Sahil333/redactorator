@@ -253,16 +253,14 @@ test("why Auto found a value shows on the selected row only", async ({ page }) =
 
 test("in a second version what a run finds says New, leads its type and its type the section; a first draft and a hand mark say nothing", async ({ page }) => {
   await openWith(page, { hits: { 0: [person("Will")], 2: [{ ...person("Dana Whitlock"), identifier: "company" }, person("Hasan Rizvi")] } }, lease);
-  await runAuto(page);
+  await markWord(page, lease, "Will");
   await expect(valuesPanel(page).getByText("New", { exact: true })).toHaveCount(0);
-  for (const name of ["Dana Whitlock", "Hasan Rizvi"]) await removeMark(row(page, name), /^Remove /);
-  await expect(names(valueRows(page))).toHaveText(["Will"]);
   await approve(page, undefined);
   await newVersion(page);
   await markWord(page, lease, "Flat 2");
   await runAuto(page);
-  await expect(valuesPanel(page).getByRole("heading", { level: 4 })).toHaveText(["Person · 1", "Person · 2", "Company · 1"]);
-  await expect(names(valueRows(page))).toHaveText(["Flat 2", "Hasan Rizvi", "Will", "Dana Whitlock"]);
+  await expect(valuesPanel(page).getByRole("heading", { level: 4 })).toHaveText(["Person · 2", "Person · 1", "Company · 1"]);
+  await expect(names(valueRows(page))).toHaveText(["Flat 2", "Will", "Hasan Rizvi", "Dana Whitlock"]);
   for (const name of ["Hasan Rizvi", "Dana Whitlock"]) await expect(row(page, name).getByText("New", { exact: true })).toBeVisible();
   for (const name of ["Will", "Flat 2"]) await expect(row(page, name).getByText("New", { exact: true })).toHaveCount(0);
   await expect(valuesPanel(page)).toContainText("4 values, 2 new");
@@ -270,7 +268,7 @@ test("in a second version what a run finds says New, leads its type and its type
   await expect(valuesPanel(page).getByText("New", { exact: true })).toHaveCount(0);
 });
 
-test("Remove takes a found row away while the run goes, no later page brings it back, Undo does, and the next run finds it again", async ({ page }) => {
+test("Remove takes a found row away while the run goes, no later page brings it back, Undo does, and the next run lists it again, unticked", async ({ page }) => {
   const model = await openWith(page, { hits: { 0: [person("Will"), person("Flat 2")], 2: [person("Will"), person("Hasan Rizvi")] }, pages: { 2: "hold" } }, lease);
   await runButton(page).click();
   await expect(row(page, "Will")).toBeVisible();
@@ -286,10 +284,9 @@ test("Remove takes a found row away while the run goes, no later page brings it 
   await undoButton(page).click();
   await expect(row(page, "Will")).toContainText("11 places");
   await removeMark(row(page, "Will"), /^Remove Will/);
-  // A hand mark's row goes too, and what the run still has of it.
   await runButton(page).click();
   await model.release();
-  await expect(row(page, "Will")).toBeVisible();
+  await expect(row(page, "Will")).toContainText("11 places, left visible");
   await expect(approveButton(page)).toBeEnabled();
   await removeMark(row(page, "Will"), /^Remove Will/);
   await approve(page, /2 values hidden/);

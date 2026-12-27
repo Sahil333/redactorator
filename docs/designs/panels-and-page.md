@@ -14,6 +14,8 @@
 > **And slice 6 (section 3):** the marks panel, the findings panel and their tabs (section 13) are one list of
 > values, in three sections, by type inside each, or by type alone once approved. The rows of a type follow
 > the document.
+> **And slice 8 (section 3):** the cross removes again: it takes the value off the list at every place, found or marked by
+> hand. The row's box unticks. "Removed", at the end of the list, brings values back.
 
 Four pieces of the owner's feedback of 2026-12-19 about the marks panel, the
 findings panel, the Stand-ins tab and the page view. In the owner's words:

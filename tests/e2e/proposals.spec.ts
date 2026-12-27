@@ -4,6 +4,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import {
+  messageWith,
   addDocuments,
   aJaneRoe,
   approvalDialog,
@@ -420,7 +421,7 @@ test("a download waiting for its document's check is dropped when the document s
   expect(await page.evaluate(() => Reflect.get(window, "savedFile"))).toBeUndefined();
 });
 
-test("a value that one document stops hiding stays hidden while another hides it; its row removed is asked about again, and unticked it is not", async ({ page }) => {
+test("a value that one document stops hiding stays hidden while another hides it; neither its row removed nor its row unticked is asked about again", async ({ page }) => {
   await openLetters(page);
   await approveJaneInA(page);
   await review(page, "letter-b.pdf");
@@ -429,11 +430,11 @@ test("a value that one document stops hiding stays hidden while another hides it
 
   await show(page, "letter-a.pdf");
   await newVersion(page);
-  // Removing its row takes every place off the list, so the value hidden in letter-b.pdf is asked
-  // about again; unticking keeps it listed and readable, which answers it (docs/designs/phased-workbench.md, section 3).
+  // Removing it answers the value hidden in letter-b.pdf, as unticking it does (docs/designs/phased-workbench.md, section 3).
   await removeMark(page, "Remove Jane Roe on page 1");
-  await expect(gateRow(page, "Jane Roe")).toBeVisible();
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(messageWith(page, "Removed “Jane Roe”")).toBeVisible();
+  await expect(proposalGate(page)).toHaveCount(0);
+  await page.getByRole("banner").getByRole("button", { name: "Undo", exact: true }).click();
   await marks(page).getByRole("checkbox", { name: "Hide Jane Roe on page 1" }).uncheck();
   await expect(proposalGate(page)).toHaveCount(0);
   await approve(page, undefined);

@@ -26,7 +26,7 @@ const whole = "Shams Hasan Rizvi";
 async function mergeApart(page: Page): Promise<void> {
   await clickPlace(page, statement, shams, 1, true);
   await clickPlace(page, statement, hasan, 1);
-  await merge(page, "Only the values");
+  await merge(page, "Concatenate merge");
 }
 
 test("one last name, two people: in a table each first name merges with the last name under it, and each person has a stand-in of their own", async ({ page }) => {
@@ -37,13 +37,13 @@ test("one last name, two people: in a table each first name merges with the last
   await clickPlace(page, form, "Okafor", 0);
   // Only what was clicked is picked, not the name's other places.
   await expect(page.locator("#page-1 [data-picked]")).toHaveCount(2);
-  await merge(page, "Only the values");
+  await merge(page, "Concatenate merge");
   await expect(rowOf(page, "Mira Okafor")).toContainText("2 places");
   await expect(rowOf(page, "Okafor")).toContainText("2 places");
 
   await clickPlace(page, form, "Tomas", 0, true);
   await clickPlace(page, form, "Okafor", 1);
-  await merge(page, "Only the values");
+  await merge(page, "Concatenate merge");
   await expect(rowOf(page, "Tomas Okafor")).toContainText("2 places");
   await expect(rowOf(page, "Mira Okafor")).toContainText("2 places");
   await expect(rowOf(page, "Okafor")).toContainText("1 place");
@@ -110,10 +110,10 @@ test("with the text between, everything from the first to the last is hidden, wh
   await clickPlace(page, statement, hasan, 1);
   await openWays(page);
   // What is hidden already between the values is shown lighter.
-  await expect(way(page, "Only the values").locator("[data-hides]")).toHaveText([shams, hasan]);
-  await expect(way(page, "Only the values").locator("[data-picture]")).toHaveText(/^1\. Shams called Priya Natarajan and Hasan Rizvi on 3 March/);
-  await expect(way(page, "With the text between").locator("[data-hides]")).toHaveText(["Shams called Priya Natarajan and Hasan Rizvi"]);
-  await way(page, "With the text between").click();
+  await expect(way(page, "Concatenate merge").locator("[data-hides]")).toHaveText([shams, hasan]);
+  await expect(way(page, "Concatenate merge").locator("[data-picture]")).toHaveText(/^1\. Shams called Priya Natarajan and Hasan Rizvi on 3 March/);
+  await expect(way(page, "Fill merge").locator("[data-hides]")).toHaveText(["Shams called Priya Natarajan and Hasan Rizvi"]);
+  await way(page, "Fill merge").click();
 
   const between = "Shams called Priya Natarajan and Hasan Rizvi";
   await expect(rowOf(page, between)).toContainText("1 place");
@@ -140,7 +140,7 @@ test("only the values: one row, named by the whole text in one line, with the pl
   await mergeApart(page);
   // The two picked, and the whole name on each page.
   await expect(rowOf(page, whole)).toContainText("4 places");
-  await expect(rowOf(page, whole)).toContainText("Merged");
+  await expect(rowOf(page, whole)).toContainText("Concatenate merge");
   const line = await linkOf(page, whole).boundingBox();
   expect(line?.height).toBeLessThan(30);
   // "Shams" stands nowhere else, and "Hasan Rizvi" once more.
@@ -173,7 +173,8 @@ test("a value of each section merges with one marked by hand, over the pages; th
   await mergeWith(page, rowOf(page, "14 Park Road"));
   await linkOf(page, "4111 1111 1111 1111").click();
   await rowOf(page, priya).click();
-  await merge(page);
+  // On two pages there is one way to merge the places, which the button does at once.
+  await merge(page, "Concatenate merge");
   const merged = rowOf(page, `14 Park Road ${priya} 4111 1111 1111 1111`);
   await expect(merged).toContainText("3 places");
   const manual = valuesPanel(page).getByRole("group", { name: "Manual" });
@@ -226,8 +227,8 @@ test("a value picked in the list shows which of its places it stands for, and th
   await linkOf(page, "Leela").click();
   await clickPlace(page, statement, hasan, 1);
   await expect(rowOf(page, hasan)).toContainText(/Picked · 2 of \d/);
-  await merge(page, "Only the values");
-  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("Merged");
+  await merge(page, "Concatenate merge");
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("Concatenate merge");
   await clickPlace(page, statement, shams, 1);
   await expect(linkOf(page, "Shams Hasan Rizvi")).toHaveAttribute("aria-current", "true");
 });
@@ -284,7 +285,7 @@ test("three values, the third while two are picked; one picked again is taken ou
   await linkOf(page, hasan).click({ modifiers: ["ControlOrMeta"] });
   await linkOf(page, priya).click();
   await openWays(page);
-  await expect(way(page, "With the text between").locator("[data-hides]")).toHaveText(["Priya Natarajan and Hasan Rizvi"]);
+  await expect(way(page, "Fill merge").locator("[data-hides]")).toHaveText(["Priya Natarajan and Hasan Rizvi"]);
 });
 
 test("by the keyboard alone: from the menu, plain Enter picks, Tab reaches the card, and a screen reader hears each step", async ({ page }) => {
@@ -318,10 +319,10 @@ test("by the keyboard alone: from the menu, plain Enter picks, Tab reaches the c
   await linkOf(page, "Leela").press("Enter");
   const more = mergeCard(page).getByRole("button", { name: "Merge…" });
   await more.press("Enter");
-  await expect(way(page, "Only the values")).toBeFocused();
+  await expect(way(page, "Concatenate merge").getByRole("button", { name: /^Concatenate merge: / })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
-  await expect(way(page, "Only the values")).toHaveCount(0);
+  await expect(way(page, "Concatenate merge")).toHaveCount(0);
   await mergeCard(page).getByRole("button", { name: "Cancel" }).focus();
   await page.keyboard.press("Escape");
   await expect(mergeCard(page)).toHaveCount(0);
@@ -372,14 +373,14 @@ test("a merge holds through a reload, a later run, Discard draft and an update o
   await approve(page, /Nothing has changed\./);
 });
 
-test("a merge an earlier build stored with its findings opens as a merged row, which comes apart", async ({ page }) => {
+test("a merge an earlier build stored with its findings opens as a row filled between them, which comes apart", async ({ page }) => {
   await runOn(page, [names], { 0: [person(shams), person(hasan)] });
   await saved(page);
   const state = `${await projectFolder(page, firstProject)}/.localguard/${READER}/findings-4/${await documentId(page, firstProject, "merge-names.pdf")}.model.state.json`;
   const stored = Object(await storedJson(page, state));
   await writeStored(page, state, JSON.stringify({ ...stored, changes: { "shams hasan rizvi": { joins: [["shams", "hasan rizvi"]], ticked: true, type: "person" } } }));
   await page.reload();
-  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("Merged");
+  await expect(rowOf(page, "Shams Hasan Rizvi")).toContainText("Fill merge");
   await split(page, rowOf(page, "Shams Hasan Rizvi"));
   await expect(rowOf(page, shams)).toContainText("3 places");
 });
@@ -446,7 +447,7 @@ test("pseudonymised, each value of a merge has one stand-in, one for two side by
   await expect(restoreResult(page)).toContainText("Shams Hasan Rizvi called. Shams and Hasan Rizvi did not.");
 });
 
-test("a merge is one document's: Shams keeps its own stand-in in another, and Link others into this and Split off work on the merged one", async ({ page }) => {
+test("a merge is one document's: Shams keeps its own stand-in in another, and One value merge and Split off in its tab work on the merged one", async ({ page }) => {
   await openWithModel(page, { hits: { 0: [person(shams), person(hasan)] } });
   await openPdf(page, statement, letter);
   await chooseProfile(page, []);

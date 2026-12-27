@@ -9,6 +9,7 @@ import { itemKey, markKey, rowKey, type Edged, type Mark, type MarkSource, type 
 import { cutAt, cutOf, keptSpan, plainKey, type KeyPlaces } from "./match";
 import type { MarkType } from "./markTypes";
 import { apart, keptText, withWholes, type MergedAs } from "./merges";
+import { isRemoved } from "./removals";
 import { isOnePlace, nextPlaceId, reachesHere, reaching, rowSource, sectionOf, type Places, type RowReach } from "./places";
 import { selectedTarget, textTarget, type Texts } from "./selection";
 
@@ -55,7 +56,7 @@ function targetOver({ pages }: EdgesOn, ranges: readonly FindingPlace[], byHand:
 }
 
 /** A target over `range` that reads as `key`, its ends inside a word where the key says so. */
-function targetAs({ pages }: EdgesOn, range: FindingPlace, key: string): TextTarget | undefined {
+export function targetAs({ pages }: Pick<EdgesOn, "pages">, range: FindingPlace, key: string): TextTarget | undefined {
   const made = textTarget(pages, [range]);
   const cut = cutOf(key);
   return typeof made === "string" ? undefined : { ...made, ...(cut && { cut }) };
@@ -217,7 +218,7 @@ function moveOf(rows: Places, id: Mark["id"], edge: Edge, at: number, on: EdgesO
   const was = itemKey(mark);
   const by = mark.edged?.role === "moved" ? mark.edged.by : mark.id;
   const moving: Followed = { edge, key, fringe: fringeOf(on, target, edge), isCut: isCutAt(on, target.pieces, edge) };
-  const mates = every.filter(isText).filter((each) => each !== mark && !on.lost.has(each.id) && mergedRowOf(each) === mergedRowOf(mark) && (itemKey(each) === was || isKinOf(each, by)));
+  const mates = every.filter(isText).filter((each) => each !== mark && !isRemoved(each) && !on.lost.has(each.id) && mergedRowOf(each) === mergedRowOf(mark) && (itemKey(each) === was || isKinOf(each, by)));
   const followed = mates.flatMap((mate): [Mark["id"], TextTarget][] => {
     const to = followedTarget(on, mate, moving);
     return to === undefined ? [] : [[mate.id, to]];
@@ -355,7 +356,12 @@ function withMovedEdge(rows: Places, id: Mark["id"], edge: Edge, at: number, on:
   ({ marks, visible } = withoutJoined({ marks, visible }, move, stands.targets));
 
   const next = () => nextPlaceId({ marks: [...rows.marks, ...marks], visible: [...rows.visible, ...visible] });
-  if (joining === undefined && row === undefined) (as.reach === "every" && !wasLeft ? marks : visible).push(...joinedPlaces(on, { marks, visible }, move, next()));
+  if (joining === undefined && row === undefined) {
+    // One where the user removed the old text joins unticked, or the removal would be undone unseen.
+    const gone = rows.visible.filter((each) => isRemoved(each) && itemKey(each) === was);
+    const isGone = ({ target }: Mark) => target.kind === "text" && target.pieces.some((piece) => gone.some((each) => each.target.kind === "text" && each.target.pieces.some((other) => overlaps(piece, other))));
+    for (const joined of joinedPlaces(on, { marks, visible }, move, next())) (as.reach === "every" && !wasLeft && !isGone(joined) ? marks : visible).push(joined);
+  }
   const texts = new Set([...rows.marks, ...rows.visible].filter((each) => mates.has(each.id)).map(itemKey));
   texts.delete(key);
   // Once its row has the name it reads as now.

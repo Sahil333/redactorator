@@ -8,7 +8,7 @@ import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
-import { coveredBox, markedText, markKey, markName, mergedText, rowKey, type Mark, type MarkTarget, type TextTarget } from "./marks";
+import { coveredBox, itemKey, markedText, markKey, markName, mergedText, rowKey, type Mark, type MarkTarget, type TextTarget } from "./marks";
 import { isPickedAt, joinUnticked, nextPlaceId, reachesHere, type Places } from "./places";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { listedMarks } from "./rows";
@@ -66,10 +66,10 @@ const leftVisible = (visible: readonly Mark[], place: Place) => heldAt(visible.f
  */
 function placeMark(marks: readonly Mark[], visible: readonly Mark[], value: HiddenValue, texts: readonly PageText[], place: Place, from: Mark | undefined): Mark | undefined {
   const all = [...marks, ...visible];
-  // The row is a merge also while the places picked for it are unticked.
-  const isPicked = "start" in place && isPickedAt(all, place) && all.some((mark) => mark.merge !== undefined && rowKey(mark) === place.key);
+  // The row is a merge also while the places picked for it are unticked, and one with the text between is as much one (`withWholes`).
+  const isPicked = "start" in place && isPickedAt(all, place) && all.some((mark) => (mark.merge !== undefined || mark.merged === true) && rowKey(mark) === place.key);
   const target = isPicked || heldAt(marks, place) || leftVisible(visible, place) ? undefined : targetAt(texts, place, value.image);
-  return target && { id: nextPlaceId({ marks, visible }), type: value.type, linkId: "", isNew: false, target, ...(from?.source && { source: from.source }), ...((from?.merged === true || from?.merge !== undefined) && { merged: true as const }) };
+  return target && { id: nextPlaceId({ marks, visible }), type: value.type, linkId: "", isNew: false, target, ...(from?.source && { source: from.source }), ...((from?.merged === true || from?.merge !== undefined) && { merged: true as const }), ...(from?.plain && { plain: from.plain }) };
 }
 
 /** A mark of each row of `marks`, by its key, one that says what it is merged with first: a place a row spreads to is marked as the mark it spreads was. */
@@ -230,13 +230,18 @@ export interface SpreadHere {
  * none of them is among the places. The other documents get the values only when this one is approved.
  */
 export function spreadHere<T extends Places>(places: T, { document, made, reading, places: textPlaces, firstId }: SpreadHere): T | undefined {
-  const own = [...places.marks, ...places.visible].filter((mark) => mark.merge === undefined && made.includes(mark.target));
+  const all = [...places.marks, ...places.visible];
+  const standing = all.filter((mark) => made.includes(mark.target));
+  const own = standing.filter((mark) => mark.merge === undefined);
   const sources = new Map(anchored(own, reading).map((mark) => [mark.id, mark]));
-  const values = ownValues({ id: document, marks: [...sources.values()] });
+  // One that took the stand of a merged place is in the merge, and its value spreads where it has a row of its own.
+  const rows = standing.flatMap((mark) => (mark.merge === undefined ? [] : (all.find((each) => rowKey(each) === itemKey(mark)) ?? [])));
+  const spreading = [...sources.values(), ...rows];
+  const values = ownValues({ id: document, marks: spreading });
   const found: Place[] = [...textPlaces, ...imagePlaces(values.values(), new Map([[document, reading]]))];
   const marks = places.marks.map((mark) => sources.get(mark.id) ?? mark);
   const visible = places.visible.map((mark) => sources.get(mark.id) ?? mark);
-  const madeBy = sourcesByKey([...sources.values()]);
+  const madeBy = sourcesByKey(spreading);
   let added = 0;
   for (const [at, place] of found.entries()) {
     const value = values.get(place.key);

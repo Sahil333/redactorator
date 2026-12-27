@@ -328,7 +328,7 @@ test("once a run is over undo reaches the steps before it; a second run with not
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Dana Whitlock"));
 });
 
-test("on the page, a tick on an unticked place takes it back alone, and a cross unticks every place of the value", async ({ page }) => {
+test("on the page, a tick on an unticked place takes it back alone, and a cross removes the value at every place, the unticked ones too", async ({ page }) => {
   await runOn(page, [lease], { hits: willHits });
   await runButton(page).click();
   await moreBox(page, "Will", 9).uncheck();
@@ -338,10 +338,10 @@ test("on the page, a tick on an unticked place takes it back alone, and a cross 
   await expect(finding(page, "Will")).toContainText("2 / 11");
   await tick.first().click(throughSurface);
   await expect(drawn(page, false, 1)).toHaveCount(2);
-  await page.locator("#page-1").getByRole("button", { name: "Untick Will", exact: true }).first().click(throughSurface);
+  await page.locator("#page-1").getByRole("button", { name: "Remove Will", exact: true }).first().click(throughSurface);
   await expect(drawn(page, true, 1)).toHaveCount(0);
-  await expect(rowBox(page, "Will")).not.toBeChecked();
-  await expect(rowBox(page, "Will")).toHaveJSProperty("indeterminate", false);
+  await expect(drawn(page, false, 1)).toHaveCount(0);
+  await expect(finding(page, "Will")).toHaveCount(0);
 });
 
 /** What an update finds: the older reader's text and findings with `was` read as `now`, which this build's text does not hold. */

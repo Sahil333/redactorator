@@ -7,7 +7,7 @@ import { markShapes, type Pending, type PageTool, type Tool, markingTool } from 
 import { foundPlaceId, markPlaceId } from "./foundPlaces";
 import { FoundValues, pressFound, useFound } from "./FoundValues";
 import type { OpenReview } from "./useFindings";
-import { PlaceCross, useLinger } from "./PlaceCross";
+import { PlaceBadges, useLinger } from "./PlaceCross";
 import { TypeTag } from "./TypeTag";
 import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
 import type { CrossId, PageTarget, Under } from "./pageTargets";
@@ -204,32 +204,32 @@ interface MarkCrossesProps {
   /** The marks and found values whose cross shows: pointed at a moment ago, highlighted from the list, clicked or stepped to. */
   readonly shown: ReadonlySet<CrossId>;
   readonly onSelect: (mark: Mark["id"]) => void;
-  /** Presses the cross of a hidden place, or the tick of a visible one. */
-  readonly onToggle: Review["toggle"];
+  /** Presses the cross of a place, or the tick of a visible one. */
+  readonly onPress: Review["press"];
 }
 
 /**
- * A cross on each place of the page, at its first box here, that unticks every place of its value,
- * or on a place left visible a tick that takes it back (`useReview.ts`, `toggle`;
- * docs/designs/phased-workbench.md, section 3, rule 6). The page's surface takes the pointer for it (usePointerMarking); the keyboard reaches it
- * by Tab, and keeps it: the place stays, drawn the other way.
+ * A cross on each place of the page, at its first box here, that removes its value at every place,
+ * and on a place left visible also a tick that takes it back (`useReview.ts`, `press`;
+ * docs/designs/phased-workbench.md, section 3, rules 6 and 7). The page's surface takes the pointer for them (usePointerMarking); the keyboard reaches them
+ * by Tab.
  */
-function MarkCrosses({ page, marks, visible, shown, onSelect, onToggle }: MarkCrossesProps) {
+function MarkCrosses({ page, marks, visible, shown, onSelect, onPress }: MarkCrossesProps) {
   return marks.flatMap((mark) => {
     const [first] = boxesOn(mark.target, page.index);
     if (first === undefined) return [];
     const look = lookOf(mark, visible);
     return [
-      <PlaceCross
+      <PlaceBadges
         key={mark.id}
         page={page}
         box={first}
-        label={`${look === "visible" ? "Tick" : "Untick"} ${markName(mark)}`}
-        icon={look === "visible" ? "tick" : "cross"}
+        name={markName(mark)}
+        ticked={look !== "visible"}
         where={`page ${page.index + 1}`}
         colour={solidOf(look)}
         shown={shown.has(mark.id)}
-        onPress={() => onToggle(markPlaceId(mark.id))}
+        onPress={(badge) => onPress(markPlaceId(mark.id), badge)}
         onFocus={() => onSelect(mark.id)}
       />,
     ];
@@ -320,15 +320,15 @@ function useTargets({ page, pageText, marks, focus, review: open, tool, text, on
       if (!merging.isOn) focus.select(undefined);
       return;
     }
-    const { target, cross } = under;
-    if (!cross && tool !== "read" && (picks || merging.isOn)) merging.toggleAt(target.kind === "mark" ? markPlaceId(target.mark.id) : foundPlaceId(target.at));
+    const { target, badge } = under;
+    if (badge === undefined && tool !== "read" && (picks || merging.isOn)) merging.toggleAt(target.kind === "mark" ? markPlaceId(target.mark.id) : foundPlaceId(target.at));
     else if (target.kind === "found") {
-      if (review !== undefined) pressFound(review, target, cross, focus.toggle);
-    } else if (cross) focus.toggle(markPlaceId(target.mark.id));
+      if (review !== undefined) pressFound(review, target, badge, focus.press);
+    } else if (badge !== undefined) void focus.press(markPlaceId(target.mark.id), badge);
     else selectMark(target.mark);
   }
 
-  const pointer = usePointerMarking({ page, tool, targets: { marks, found, crosses }, text, onMark, onPoint: pointAt, onPress: press });
+  const pointer = usePointerMarking({ page, tool, targets: { marks, visible: focus.visibleIds, found, crosses }, text, onMark, onPoint: pointAt, onPress: press });
   return { found, crosses, pointer, shown: review };
 }
 
@@ -379,8 +379,8 @@ export function PageView({
         focusBox={keys.focusBox}
         checked={checked}
       />
-      <MarkingSurface tool={tool} pointer={pointer} keys={keys} page={page} marks={marks} visible={focus.visibleIds} shown={crosses} onSelect={focus.select} onToggle={focus.toggle} />
-      <FoundValues page={page} found={found} shown={shown} crosses={crosses} onToggle={focus.toggle} />
+      <MarkingSurface tool={tool} pointer={pointer} keys={keys} page={page} marks={marks} visible={focus.visibleIds} shown={crosses} onSelect={focus.select} onPress={focus.press} />
+      <FoundValues page={page} found={found} shown={shown} crosses={crosses} onPress={focus.press} />
       {children}
     </div>
   );

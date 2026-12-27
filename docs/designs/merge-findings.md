@@ -15,6 +15,8 @@
 > by hand or found, on two pages too. "Merge with…" in a row's menu or Cmd-click picks the first, plain clicks the
 > others, and a pill at the foot of the pages merges, with the text between or only the values. Split in
 > the row's menu takes a merge apart. Merges are stored with the project, no longer with the findings.
+> **And slice 8 (section 5 there).** The two are named Fill merge and Concatenate merge, beside a third, One value
+> merge, for one value spelled in several ways. The pill's button does the likeliest in one press.
 
 The owner's feedback of 2026-12-19, in their words: "Discover the merging
 experience of multiple findings into one when doing the review - cmd + select

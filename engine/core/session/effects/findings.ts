@@ -9,9 +9,10 @@ import type { MarkType } from "../../../model/markTypes";
 import { joined, phaseOf, type DocumentId } from "../../../model/project";
 import { isPageIndex } from "../../../model/geometry";
 import { pageChars } from "../../../model/edges";
-import { placesFinder } from "../../../model/match";
+import { keyOf, placesFinder } from "../../../model/match";
 import { searchChars, textsByPage } from "../../../model/pageText";
 import { resolve, type ResolverInput } from "../../../model/resolver";
+import { foundAgain } from "../../../model/removals";
 import { resolvedAgainst } from "../../../model/settle";
 import { readsAt } from "../../../model/textAnchor";
 import { READER_TAG } from "../../../pdf-protocol/messages";
@@ -98,11 +99,13 @@ export interface FindingsReview {
    */
   changeRows(document: DocumentId, keys: readonly string[] | "all", change: RowChange, isHalf: boolean): boolean;
   /**
-   * The user removed the row `row`, of the values `values`, or shaped it (`shape.ts`): every place of
-   * them leaves the open reviews, so none comes back before the next run. One step of undo, or with `isHalf` the
-   * other half of the step just made on its marks, which `join`, if given, had join an earlier one. Whether a review was open to change.
+   * The user shaped the row `row`, of the values `values` (`shape.ts`): every place of
+   * them leaves the open reviews, so none comes back before the next run. The
+   * other half of the step just made on its marks, which `join`, if given, had join an earlier one.
    */
-  removeRow(document: DocumentId, row: string, values: readonly string[], how: { readonly isHalf: boolean; readonly join?: string }): boolean;
+  removeRow(document: DocumentId, row: string, values: readonly string[], join?: string): void;
+  /** The user made the removal `by` now: a run that goes doesn't offer its value again. */
+  removalMade(document: DocumentId, by: number): void;
   /**
    * The values `keys` were just kept visible at the gate, which makes no row: those the open reviews
    * have leave them, in that same step of undo, and the next run lists them again, unticked.
@@ -232,11 +235,28 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   const texts = new Map<DocumentId, SearchedText>();
   /** The rows removed or shaped since the last run on each document began, in order: a stage whose review opens later leaves them out too. */
   const removedInRun = new Map<DocumentId, readonly Removal[]>();
+  /** The removals each document had as its last run began, which that run gives back where it finds them again. */
+  const removedBefore = new Map<DocumentId, Set<number>>();
   const standing = (document: DocumentId) => (removedInRun.get(document) ?? []).filter(({ isUndone }) => !isUndone);
   /** The changes a stage's review of `document` opens with, as its run goes. */
   const firstChanges = (document: DocumentId, text: SearchedText) => withRemoved(standing(document), { changes: new Map(), findings: [], text });
   const searched = (pages: readonly PageText[]): SearchedText => ({ pages, chars: pageChars(pages), others: placesFinder(pages, searchChars) });
   const filesOf = (document: DocumentId, stage: Stage) => (stage === "patterns" ? findingsFiles : modelFindingsFiles)(recordsIn(source.folder, READER_TAG), document);
+
+  /**
+   * Lists again, unticked, what the user had removed before this run and `hits` find
+   * (docs/designs/phased-workbench.md, section 3, "A removed value").
+   */
+  function offerRemoved(document: DocumentId, hits: readonly Hit[]) {
+    const now = view();
+    const record = now && documentIn(now, document);
+    const before = removedBefore.get(document);
+    if (record === undefined || before === undefined || before.size === 0 || now?.parts.operation.closing === true) return;
+    const again = foundAgain(record.visible, before, hits.map(({ page, start, end, text }) => ({ key: keyOf(text), place: { page, start, end } })));
+    if (again.size === 0) return;
+    change({ type: "removedFound", document, again });
+    for (const stage of stages) resolveAgain(document, stage);
+  }
 
   /** Stores the open findings review's state: its run, and the user's changes. */
   function storeState(document: DocumentId, stage: Stage) {
@@ -358,6 +378,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
    * the page just read, keeping the user's changes; its state file is written as it first opens.
    */
   function showRead(document: DocumentId, stored: ModelHits) {
+    offerRemoved(document, stored.hits);
     const now = view();
     const text = texts.get(document);
     if (now === undefined || text === undefined || now.parts.operation.closing) return;
@@ -498,7 +519,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     if (now === undefined || record === undefined || legacy.length === 0) return;
     const open = settledOn(now.parts, record, pages, { only: new Set(legacy) });
     if (open === undefined || open.settled.unreadable.length > 0) return;
-    const { marks, visible, shown, rejected } = open.document;
+    const { marks, visible, shown, rejected, oneValues } = open.document;
     const edits: Partial<Record<Stage, ReadonlyMap<string, FindingChange>>> = {};
     for (const stage of stages) {
       const review = reviews?.[stage];
@@ -507,25 +528,24 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       const plain = new Map([...review.changes].map(([key, { moves: _moves, joins: _joins, ...change }]) => [key, change]));
       edits[stage] = withRemoved(moved.map((key) => ({ row: key, values: [key], number: 0, isUndone: false })), { ...review, changes: plain });
     }
-    change({ type: "rowsShaped", document, rows: { marks, visible, shown, rejected } });
+    change({ type: "rowsShaped", document, rows: { marks, visible, shown, rejected, oneValues } });
     dispatch({ type: "reviewRestored", document, edits });
     resolveAndStore(document, stages);
   }
 
   /** Removes the row `row` (`FindingsReview.removeRow`). */
-  function removeRow(document: DocumentId, row: string, values: readonly string[], { isHalf, join }: { readonly isHalf: boolean; readonly join?: string }): boolean {
+  function removeRow(document: DocumentId, row: string, values: readonly string[], join?: string) {
     const now = view();
     const open = now === undefined ? [] : openOn(now, document);
     const found = open.flatMap(({ review }) => review.findings).find(({ key }) => values.includes(key));
-    if (now === undefined || (!isHalf && found === undefined)) return false;
-    const removal: Removal = { row, values, number: now.parts.undoOrder.counter + (isHalf ? 0 : 1), isUndone: false };
+    if (now === undefined) return;
+    const removal: Removal = { row, values, number: now.parts.undoOrder.counter, isUndone: false };
     // A new step ends what could be redone.
     removedInRun.set(document, [...standing(document), removal]);
-    if (open.length === 0) return false;
+    if (open.length === 0) return;
     const changed = open.flatMap(({ stage, review }) => [...withRemoved([removal], review)].flatMap(([key, change]) => (review.changes.get(key) === change ? [] : [{ stage, keys: [key], change }])));
-    dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: "removed", key: row, text: found?.text ?? row }, isHalf, ...(join !== undefined && { join }) });
+    dispatch({ type: "findingChanged", document, changed, step: { kind: "review", change: "removed", key: row, text: found?.text ?? row }, isHalf: true, ...(join !== undefined && { join }) });
     resolveAndStore(document, stages);
-    return true;
   }
 
   return {
@@ -555,9 +575,12 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     keptVisible(document, keys) {
       const listed = new Set(Object.values(view()?.parts.findings.present.get(document) ?? {}).flatMap(({ findings }) => findings.map(({ key }) => key)));
       const own = keys.filter((key) => listed.has(key));
-      if (own.length > 0) removeRow(document, own.join(), own, { isHalf: true });
+      if (own.length > 0) removeRow(document, own.join(), own);
     },
     removeRow,
+    removalMade(document, by) {
+      removedBefore.get(document)?.delete(by);
+    },
     removalStepped: (document, number, direction) => stepRemovals(document, number, direction, {}),
     textOf(document) {
       const known = texts.get(document);
@@ -621,12 +644,16 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     started(document, pages) {
       texts.set(document, searched(pages));
       removedInRun.delete(document);
+      const now = view();
+      const record = now && documentIn(now, document);
+      removedBefore.set(document, new Set(record?.visible.flatMap(({ removed }) => removed?.by ?? [])));
       for (const stage of stages) forget(document, stage);
     },
     ended(document, record, hits) {
       const stage = "patterns";
       const files = filesOf(document, stage);
       file(files.run, runJson(record));
+      offerRemoved(document, hits);
       const now = view();
       const text = texts.get(document);
       // A run the Session's closing stopped loses its hits, as a reload does.
@@ -698,6 +725,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     modelEnded(document, record, stored) {
       const stage = "model";
       const files = filesOf(document, stage);
+      offerRemoved(document, stored.hits);
       const now = view();
       const text = texts.get(document);
       // A stage the Session's closing stopped keeps its hits file, with no ending: the project's next opening ends it.

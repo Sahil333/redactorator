@@ -15,6 +15,8 @@
 > pseudonymised file is made the first time it is shown or downloaded, from the version's marks, and kept.
 > **And slice 7 (section 5 there).** A value merged with others as "only the values" is written with the stand-in
 > of their whole text at each place merged, one for two side by side, and restores to that text.
+> **And slice 8 (section 5 there).** "Link others into this" is called "One value merge" in the Stand-ins tab. A One value
+> merge in a document's list writes all its spellings with the main one's stand-in, with no link in the table.
 
 > **The check warns, and never refuses** (owner, 16 December 2026;
 > [warn-never-refuse.md](warn-never-refuse.md)). Every rule of the check below

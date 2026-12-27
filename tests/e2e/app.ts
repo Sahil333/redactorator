@@ -770,7 +770,7 @@ export const standInRow = (page: Page, standIn: string): Locator => page.getByRo
 /** Links `others` into `survivor` on the Stand-ins tab in front: chooses the survivor, ticks each other, and confirms. */
 export async function linkStandIns(page: Page, survivor: string, others: readonly string[]): Promise<void> {
   const panel = page.getByRole("tabpanel");
-  await standInRow(page, survivor).getByRole("button", { name: "Link others into this" }).click();
+  await standInRow(page, survivor).getByRole("button", { name: "One value merge" }).click();
   for (const other of others) await panel.getByRole("checkbox", { name: `Link ${other} into ${survivor}` }).check();
   await panel.getByRole("button", { name: `Link ${others.length} stand-in${others.length === 1 ? "" : "s"} into ${survivor}` }).click();
   await expect(panel.getByRole("group", { name: `Linking into ${survivor}` })).toHaveCount(0);

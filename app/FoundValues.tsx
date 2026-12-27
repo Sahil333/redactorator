@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
-import { boxStyle, findingPlaceId, rowId, rowTickId, showIfOutOfView, showRowAtTop } from "./pageGeometry";
+import { boxStyle, findingPlaceId, rowId, showIfOutOfView, showRowAtTop } from "./pageGeometry";
 import { foundPlaceId } from "./foundPlaces";
 import { foundOn, type CrossId, type FoundPlace } from "./pageTargets";
-import { PlaceCross, useLinger } from "./PlaceCross";
+import { PlaceBadges, useLinger } from "./PlaceCross";
 import { TypeTag } from "./TypeTag";
 import type { OpenReview } from "./useFindings";
-import type { PageFocus, Review } from "./useReview";
+import type { Badge, PageFocus, Review } from "./useReview";
 
 /** The open findings review as a page shows it. */
 export interface ReviewOnPage {
@@ -45,16 +45,10 @@ function selectDrawn({ review }: ReviewOnPage, { finding, place }: FoundPlace) {
   flushSync(() => review.show(finding.key, place));
 }
 
-/** Presses the cross of a found value's place, which lets go of the value, so that no edge handles are left; or the tick of an unticked one. */
-function toggle({ review }: ReviewOnPage, { at, ticked }: FoundPlace, onToggle: Review["toggle"]) {
-  onToggle(foundPlaceId(at));
-  if (ticked) review.deselect();
-}
-
 /** What a press on a found value does: on its cross or its tick, presses it; otherwise selects it there, with its row at the top of the list. */
-export function pressFound(shown: ReviewOnPage, value: FoundPlace, cross: boolean, onToggle: Review["toggle"]) {
-  if (cross) {
-    toggle(shown, value, onToggle);
+export function pressFound(shown: ReviewOnPage, value: FoundPlace, badge: Badge | undefined, onPress: Review["press"]) {
+  if (badge !== undefined) {
+    void onPress(foundPlaceId(value.at), badge);
     return;
   }
   selectDrawn(shown, value);
@@ -67,7 +61,7 @@ interface FoundValueProps {
   readonly shown: ReviewOnPage;
   /** Whether its cross shows. */
   readonly crossed: boolean;
-  readonly onToggle: Review["toggle"];
+  readonly onPress: Review["press"];
 }
 
 /**
@@ -75,7 +69,7 @@ interface FoundValueProps {
  * kept in view, also when its page's text arrives only after a step through the places took the
  * pages there. So is one picked to merge.
  */
-function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) {
+function FoundValue({ page, value, shown, crossed, onPress }: FoundValueProps) {
   const { review } = shown;
   const { finding, place, ticked, boxes } = value;
   const firstRef = useRef<HTMLDivElement>(null);
@@ -108,21 +102,15 @@ function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) 
           {index === 0 && crossed && <TypeTag page={page} box={box} type={finding.type} colour={colour.solid} />}
         </div>
       ))}
-      <PlaceCross
+      <PlaceBadges
         page={page}
         box={first}
-        label={`${ticked ? "Untick" : "Tick"} ${finding.text}`}
-        icon={ticked ? "cross" : "tick"}
+        name={finding.text}
+        ticked={ticked}
         where={`place ${place + 1} of ${finding.places.length + finding.more.length}, page ${page.index + 1}`}
         colour={colour.solid}
         shown={crossed}
-        onPress={(byKeyboard) => {
-          if (byKeyboard) {
-            selectDrawn(shown, value);
-            document.getElementById(rowTickId(finding.key))?.focus();
-          }
-          toggle(shown, value, onToggle);
-        }}
+        onPress={(badge) => onPress(foundPlaceId(value.at), badge)}
         onFocus={() => review.show(finding.key, place)}
       />
     </>
@@ -135,7 +123,7 @@ interface FoundValuesProps {
   readonly shown: ReviewOnPage | undefined;
   /** The marks and found values whose cross shows. */
   readonly crosses: ReadonlySet<CrossId>;
-  readonly onToggle: Review["toggle"];
+  readonly onPress: Review["press"];
 }
 
 /**
@@ -144,11 +132,11 @@ interface FoundValuesProps {
  * last gone to is filled. They only draw: the page's surface takes the pointer for them
  * (usePointerMarking), and the keyboard reaches each cross by Tab.
  */
-export function FoundValues({ page, found, shown, crosses, onToggle }: FoundValuesProps) {
+export function FoundValues({ page, found, shown, crosses, onPress }: FoundValuesProps) {
   if (shown === undefined) return null;
   // Keyed by the place as found, whose number changes as other places leave the finding or come back.
   return found.map((value) => {
     const { finding, at } = value;
-    return <FoundValue key={`${finding.key}-${at.start}-${at.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} onToggle={onToggle} />;
+    return <FoundValue key={`${finding.key}-${at.start}-${at.end}`} page={page} value={value} shown={shown} crossed={crosses.has(finding.key)} onPress={onPress} />;
   });
 }
