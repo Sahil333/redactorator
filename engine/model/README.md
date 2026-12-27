@@ -129,7 +129,7 @@ docs/designs/warn-never-refuse.md.
   three and `save-failed`, why the reading queue stopped (`ocrStopCodes`;
   docs/designs/ocr-and-images.md, "Shapes decided here").
 
-### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `edges.ts`, `resolver.ts`, `settle.ts`)
+### Auto mode (`findings.ts`, `detection.ts`, `identifiers.ts`, `resolver.ts`, `settle.ts`)
 
 The contracts of docs/designs/auto-mode.md, Technical Plan, section 3, and the
 resolver.
@@ -138,7 +138,7 @@ resolver.
   `FindingPlace`, `Candidate`, `Finding`, and `FindingChange`, what the user
   changed in an open findings review: `removed` lists the places taken away with a row the user
   removed, which the resolver leaves out, and `unticked` each place unticked, found or more, by where
-  it stands. A `Finding` has the places Auto found, its more places (`more`), and a tick for each,
+  it stands. `legacyRows` are the rows an earlier build moved or merged, which settle as their review opens. A `Finding` has the places Auto found, its more places (`more`), and a tick for each,
   with the key each place reads as now. `agreed(findings)`: the rows with one tick for each place,
   where a moved edge made two of them one value; `keepingVisible` finds the ticks that hold such a
   place visible.
@@ -167,17 +167,6 @@ resolver.
   integer.
 - `identifiers.ts`: `identifierPacks`, each of the 65 identifier type ids and
   its pack.
-- `edges.ts`: moved edges (docs/designs/auto-mode-polish.md, "Piece 1: the
-  model of an edge move"). A move (`EdgeMove`) is one edge and the text it
-  added or removed, as the page's normalised view reads it. `edgePage(chars)`
-  reads a page into that view once. `spanOf(page, place, moves)` applies a
-  row's moves in order to one place, each where its text lies just beyond
-  (adds) or just inside (removes) that edge, and skips one that does not fit.
-  `movesAt(page, found, span, start, end)` is the moves that take a place's
-  span to a range, two for an edge that crosses the value as found; undefined
-  for a range out of the page, that changes nothing, is off the span, or holds
-  no letter or digit. `searchedPages` and `pageChars` give the pages' characters
-  from page texts, the latter each page as it is first asked for.
 - `resolver.ts`: `resolve({ hits, marks, visible, rejected, changes, pages, owned, others })`, the
   findings of one ended run. A row whose key is rejected starts unticked. `owned`
   (`Owned`: keys and places) is what the pattern stage found in the run, given
@@ -191,22 +180,20 @@ resolver.
   hits alone, the default's evidence strongest first, then the first place, so
   no change of the user's and no mark moves a row. The user's changes apply by
   key: the tick, the type (`Finding.type`; its `reasons` are empty for a type
-  no candidate has), and the moves, which give each place its span
-  (`Finding.spans`), worked out from `pages`, the characters of the document's
-  pages. A place where a text mark of its own key, or of its span's key,
+  no candidate has), and what only an earlier build stored, moved edges and merges, worked out from `pages`, the
+  characters of the document's pages. A place where a text mark of its own key, or of its span's key,
   overlaps it is left out, and one the user left visible for its value. The caller passes the marks
   and visible places without the lost ones.
-  With `others` (`match.ts:placesFinder`), a row also has its more places: where its value, as found
-  and as its places read now, stands in the text, each with the moves applied (`moreSpans`), but for a place a row has, a mark of it hides, the user left
-  visible or a merge took in (docs/designs/phased-workbench.md, section 3). A move that does not fit a place leaves it as it
-  was. A place wholly inside a longer ticked place of another finding found as the same type is left out,
-  unless `withInner` asks for it. A row stays while one is
+  With `others` (`match.ts:placesFinder`), a row also has its more places: where its value stands in the text (`moreSpans`), but for a place a row has, a mark of it hides, or
+  the user left visible (docs/designs/phased-workbench.md, section 3). A place inside a longer one stays in the finding:
+  `rows.ts` leaves it out of the list. A row stays while one is
   left, so a hand mark or a merge over its found places never drops it (`resolver.ts:rowsOf`).
 - `settle.ts`: `settle(input)`, the marks and visible places a findings review stands for, each of the type its value has here already, used by
   an approval, the preview, a new run and an update to a new reader tag (docs/designs/phased-workbench.md, section 6). A ticked
   place becomes a mark over its span, its target built by `textTarget` as a hand mark's is; an
   unticked one a visible place as it was found, a merged one its parts, and for the longer text too
-  where that is hidden elsewhere in the document. Ids follow the highest of both lists, and `source`
+  where that is hidden elsewhere in the document. With `only`, the rows of those keys alone settle, as an edge of one
+  moves or it is merged, and an unticked value that waits at the gate is listed with `asks`. Ids follow the highest of both lists, and `source`
   is the stage's. An unticked value in `asked`, and hidden nowhere here, adds no visible place and is
   `rejected`. Every place of a value it hides ends in one of the two lists, also one inside a mark of
   another value, and an untick holds there too. A stage whose hits no longer read is `unreadable` and settles nothing. A lost mark or
@@ -270,8 +257,9 @@ resolver.
 - `marks.ts`: `TextPiece` (with `text`, its letters), `MarkTarget`, `TextTarget`, `Mark`, `nextId`,
   `markSources` / `MarkSource` (a mark's optional `source`: `pattern`, `model`, `manual`, or
   `project` for one Hide made at the gate; absent on one made before versions), a mark's optional
-  `reach: "here"`, set when its row reaches only here, and `merged: true`, which slice 7 fills
-  (docs/designs/phased-workbench.md, section 1),
+  `reach: "here"`, set when its row reaches only here, `merged: true`, on one that covers a merge's values and the text
+  between, `edged`, its part in a move of an edge, and `asks`, on a visible place whose value still waits at the gate
+  (docs/designs/phased-workbench.md, sections 1 and 5),
   `markKey`, `itemKey`, `markPages`, `boxesOn`, `firstPage`, `markName`,
   `markedText`, whether a text mark of the same value holds the whole of a place, and `coveredBox`,
   whether a box mark covers a box,
@@ -503,6 +491,26 @@ two lists; `RowReach` is `"every"` or `"here"`.
   `reach: "here"` on those places says. The approval and a run's findings both follow it.
 - `partlyHiddenBy(marks, place)`: rule 8, the mark of another value that hides part of a visible place.
 
+### Rows, moved edges and merges (`rows.ts`, `rowEdges.ts`, `edges.ts`, `merges.ts`)
+
+What the rows of the list are, and what shapes them (docs/designs/phased-workbench.md, section 5). Pure, over a
+document's lists (`Places`: `marks` and `visible`) and its page texts.
+
+- `rows.ts`: `coveredPlaces`, the marks and visible places a longer ticked place covers: one of the same type, or a
+  merged one whatever the type. A covered place is in no row, count, spread or proposal. `listedMarks` and
+  `listedFindings` are those left, and `hidingRows` the rows that hide something, as counts have them.
+- `rowEdges.ts`: `withMovedEdges(rows, id, start, end, on)`, a place's edges moved, with the row's other places that
+  follow, those left behind as a row of their own, and those that join. No place left behind loses what it hid.
+  `onItsOwn` ends the bond between rows that were one, and `rowJoined` says what a text's row gives a place that joins.
+- `edges.ts`: a page's characters as the edges read them (`edgePage`, `pageChars`): `endReading` and `startReading`,
+  how far a text reaches from a still edge, and `trimmedRange`. `spanOf` applies the moves an earlier build stored.
+- `merges.ts`: `mergeWays(picked)`, what the picked places allow, `withStretch` (with the text between),
+  `partsOf` and `withPlacesMerged` (only the values: the places picked, each of which then has a `merge`), `withWholes`, which
+  adds the places where a merged row's whole text stands, and `withSplit`.
+- `marks.ts:rowKey` names the row a place is in: its value's `itemKey`, or for a merged place the key of the whole text its
+  values make. Use `rowKey` for what a row does, its spread and its stand-in too, and `itemKey` or `markKey` for the text at a
+  place: one value can be in several rows.
+
 ### Spreading hidden values (`spread.ts`)
 
 - `Reach`: how many places, in how many documents, a stand-in is written.
@@ -514,8 +522,6 @@ two lists; `RowReach` is `"every"` or `"here"`.
   record after approving document `id`, and `hidden`, how many more places
   of its own values it hid there. It changes the approved document and
   `project.hidden` only.
-- `markEdges.ts`: `movedTarget(texts, mark, start, end)`, the target of a text mark once its edges
-  moved, and `withMovedMark(places, id, target)`, the places with it there, in its new value's row.
 - `keysOfTargets(targets)`, `SpreadHere`, `spreadHere(places, spread)`: a new mark's spread within its own
   document (docs/designs/spread-in-document.md), its places hidden, or left visible where the row reaches only here as it lands.
 - `otherPlaces(target, reading, textPlaces)`: how many other places of a value a document has, for the

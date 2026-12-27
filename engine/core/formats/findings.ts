@@ -90,11 +90,11 @@ function parseKeyedPlace(value: unknown): KeyedPlace | undefined {
 }
 
 /** A change's reach, places unticked, places removed and "more places", of which the two lists are filled; undefined when one is not what it should be. */
-function parsePlaces({ reach, unticked, removed, more }: Record<string, unknown>): Pick<FindingChange, "reach" | "unticked" | "removed" | "more"> | undefined {
+function parsePlaces({ reach, unticked, removed, gone, more }: Record<string, unknown>): Pick<FindingChange, "reach" | "unticked" | "removed" | "gone" | "more"> | undefined {
   const places = parseList(unticked, parsePlace);
-  const gone = parseList(removed, parseKeyedPlace);
-  if (places === undefined || gone === undefined || (reach !== undefined && reach !== "here") || (more !== undefined && more !== false)) return undefined;
-  return { ...(reach === "here" && { reach }), ...(places.list && { unticked: places.list }), ...(gone.list && { removed: gone.list }), ...(more === false && { more }) };
+  const taken = parseList(removed, parseKeyedPlace);
+  if (places === undefined || taken === undefined || (gone !== undefined && gone !== true) || (reach !== undefined && reach !== "here") || (more !== undefined && more !== false)) return undefined;
+  return { ...(reach === "here" && { reach }), ...(places.list && { unticked: places.list }), ...(taken.list && { removed: taken.list }), ...(gone === true && { gone }), ...(more === false && { more }) };
 }
 
 // A change as an older build wrote it, with `candidate` or `edge`, makes the whole file one this build cannot read.

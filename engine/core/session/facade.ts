@@ -37,7 +37,7 @@ import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { rowsOf } from "./effects/rows";
-import { markEdgesOf } from "./effects/markEdges";
+import { shapeOf } from "./effects/shape";
 import { foundRows } from "./slices/findings";
 import { spreaderOf } from "./effects/spreadHere";
 import { readFindings, type StoredFindings } from "../stored/findings";
@@ -375,9 +375,8 @@ export function openSession(
     if (!at.ok) return at;
     if (next === undefined) return done;
     change({ type: direction, document });
-    const { tag, isBoth } = next;
-    if (isBoth === true) findings.step(document, direction);
-    else if (tag.kind === "edit" && tag.change === "removed" && tag.key !== undefined) findings.removalStepped(document, tag.key, direction);
+    if (next.isBoth === true) findings.step(document, direction);
+    else findings.removalStepped(document, next.number, direction);
     return done;
   };
 
@@ -400,7 +399,6 @@ export function openSession(
         change({ type: "placesHidden", document, places: [...places], hidden });
         return done;
       },
-      setEdges: markEdgesOf({ allowed, change, spreader }),
       places: placesOf,
     },
     proposals: proposals.commands,
@@ -423,11 +421,9 @@ export function openSession(
     detection: { run: detection.run, stop: detection.stop },
     findings: {
       setPlaces: findings.setPlaces,
-      setEdges: findings.setEdges,
-      merge: findings.merge,
       dismissNotice: findings.dismissNotice,
     },
-    review: rowsOf({ allowed, change, findings, rememberType }),
+    review: { ...rowsOf({ allowed, change, findings, rememberType }), ...shapeOf({ allowed, change, findings, spreading: spreader.underWay }) },
     choices: choicesCommandsOf(recorded),
     project: projectOf(recorded),
     output: {

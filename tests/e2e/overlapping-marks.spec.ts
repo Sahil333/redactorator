@@ -48,7 +48,8 @@ test("a text mark inside a wider one of the same type: with labels on neither bo
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await markText(page, 1, roe, "Person");
-  await expect(marks(page)).toHaveCount(2);
+  // Hidden by the wider one, "Roe" is in no row while that is ticked.
+  await expect(marks(page)).toHaveCount(1);
   await printTypes(page);
 
   const output = await applyAndDownload(page);

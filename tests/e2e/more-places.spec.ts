@@ -198,43 +198,26 @@ test("a place unticked and then covered by a hand mark comes back unticked once 
   await lostOnly(lease, await approveAndDownload(page), [...at(lease, "Will").slice(1), ...at(lease, "will")]);
 });
 
-test("a merge that takes in a value's found place leaves its other places a row; unticked, the merge settles as its parts", async ({ page }) => {
-  await runOn(page, [mergeNames], { hits: { 0: [person("Shams"), person("Hasan Rizvi")] } });
-  await runButton(page).click();
-  await finding(page, "Shams").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
-  await finding(page, "Hasan Rizvi").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
-  await valuesPanel(page).getByRole("button", { name: "Merge", exact: true }).click();
-  await expect(finding(page, "Shams Hasan Rizvi")).toBeVisible();
-  // "Shams" stands on pages 2 and 3 too, "Hasan Rizvi" as well, once inside the whole name, whose row has that place while it is ticked.
-  await expect(finding(page, "Shams")).toContainText("1 place");
-  await rowBox(page, "Shams Hasan Rizvi").uncheck();
-  await expect(finding(page, "Shams")).toContainText("2 places");
-  const [, ...shams] = at(mergeNames, "Shams");
-  const [, ...hasan] = at(mergeNames, "Hasan Rizvi");
-  // With the card number the patterns found, on page 4.
-  await lostOnly(mergeNames, await approveAndDownload(page), [...shams, ...hasan, ...at(mergeNames, "4111 1111 1111 1111")]);
-  await expect(row(page, "Shams")).toContainText("2 of 3 places");
-  // The next run finds the parts again, and offers neither.
-  await newVersion(page);
-  await runButton(page).click();
-  await expect(messageWith(page, nothingNewText)).toBeVisible();
-  await expect(findingRows(page)).toHaveCount(0);
-});
+/** Moves an edge of the value selected from the keyboard, once for each of `letters`. */
+async function nudge(page: Page, edge: Locator, key: "ArrowLeft" | "ArrowRight", letters: string): Promise<void> {
+  await edge.focus();
+  for (const _ of letters) await page.keyboard.press(key);
+}
 
 test("a value shortened by its edge gets the other places of the shorter text", async ({ page }) => {
   await runOn(page, [lease], { hits: { 2: [person("Dana Whitlock")] } });
   await runButton(page).click();
   await expect(finding(page, "Dana Whitlock")).toContainText("1 place");
   await finding(page, "Dana Whitlock").getByRole("link").click();
-  await expect(page.getByRole("slider", { name: /^Start/ })).toBeFocused();
-  for (let letter = 0; letter < "Dana".length; letter++) await page.keyboard.press("ArrowRight");
-  await expect(moreBox(page, "Dana Whitlock", 1)).toBeChecked();
+  await nudge(page, page.getByRole("slider", { name: /^Start/ }), "ArrowRight", "Dana");
+  await expect(row(page, "Whitlock")).toContainText("2 places");
+  await expect(finding(page, "Dana Whitlock")).toHaveCount(0);
   await lostOnly(lease, await approveAndDownload(page), at(lease, "Whitlock"));
 });
 
-/** What the selected finding hides at each place on `pageNumber`, as its start handles tell a screen reader. */
+/** What the selected value hides at each place on `pageNumber`, as its start handles tell a screen reader. */
 const edgesOn = (page: Page, pageNumber: number): Promise<(string | null)[]> =>
-  page.locator(`#page-${pageNumber}`).getByRole("slider", { name: /^Start of the finding/ }).evaluateAll((handles) => handles.map((each) => each.getAttribute("aria-valuetext")));
+  page.locator(`#page-${pageNumber}`).getByRole("slider", { name: /^Start of the/ }).evaluateAll((handles) => handles.map((each) => each.getAttribute("aria-valuetext")));
 
 test("a place Auto did not find has edge handles that move the others too, and an edge taken too far at one place leaves the others hidden", async ({ page }) => {
   await runOn(page, [mergeNames], { hits: { 0: [person("Shams")] } });
@@ -242,18 +225,16 @@ test("a place Auto did not find has edge handles that move the others too, and a
   await expect(finding(page, "Shams")).toContainText("3 places");
   await finding(page, "Shams").getByRole("link").click();
   await finding(page, "Shams").getByRole("button", { name: "Next place of Shams" }).click();
-  await page.locator("#page-2").getByRole("slider", { name: /^End of the finding, place 2 of 3/ }).focus();
-  for (const _ of "HasanRizvi") await page.keyboard.press("ArrowRight");
+  await nudge(page, page.locator("#page-2").getByRole("slider", { name: /^End of the finding, place 2 of 3/ }), "ArrowRight", "HasanRizvi");
   await expect.poll(() => edgesOn(page, 1)).toEqual(["Shams Hasan Rizvi"]);
-  await expect(finding(page, "Shams")).toContainText("Edges moved in 2 of 3 places");
+  await expect(row(page, "Shams Hasan Rizvi")).toContainText("2 places");
+  await expect(row(page, "Shams")).toContainText("1 place");
 
   // On page 1 the end goes on over ", of", which stands nowhere else.
-  await page.locator("#page-1").getByRole("slider", { name: /^End/ }).focus();
-  for (const _ of ",of") await page.keyboard.press("ArrowRight");
-  await expect.poll(() => edgesOn(page, 1)).toEqual(["Shams Hasan Rizvi, of"]);
-  await expect(finding(page, "Shams")).toContainText("3 places");
-  await expect(drawn(page, true, 2)).not.toHaveCount(0);
-  await expect(drawn(page, true, 3)).toHaveCount(1);
+  await nudge(page, page.locator("#page-1").getByRole("slider", { name: /^End/ }), "ArrowRight", ",of");
+  await expect(row(page, "Shams Hasan Rizvi, of")).toContainText("1 place");
+  await expect(row(page, "Shams Hasan Rizvi")).toContainText("1 place");
+  await expect(row(page, "Shams")).toContainText("1 place");
   const onTwo = at(mergeNames, "Hasan Rizvi")[1];
   if (onTwo === undefined) throw new Error("No second Hasan Rizvi");
   // With the card number the patterns found, on page 4.
@@ -273,23 +254,19 @@ test("a value inside a longer one of its type is listed only at its other places
   await expect(finding(page, "Shams")).toContainText("3 places, left visible");
 });
 
-test("two rows that a moved edge made one value show one tick at the place they share, and a tick in either takes it back", async ({ page }) => {
+test("a value shortened to another found one's text joins its row, whose one tick is for every place", async ({ page }) => {
   await runOn(page, [lease], { hits: { 2: [person("Dana Whitlock"), person("Whitlock")] } });
   await runButton(page).click();
   await finding(page, "Dana Whitlock").getByRole("link").click();
-  await expect(page.getByRole("slider", { name: /^Start/ })).toBeFocused();
-  for (let letter = 0; letter < "Dana".length; letter++) await page.keyboard.press("ArrowRight");
-  await expect(finding(page, "Dana Whitlock")).toContainText("Edges moved");
-  // The shortened row holds the value's other place too.
-  await expect(moreBox(page, "Dana Whitlock", 1)).toBeChecked();
+  await nudge(page, page.getByRole("slider", { name: /^Start/ }), "ArrowRight", "Dana");
+  await expect(finding(page, "Dana Whitlock")).toHaveCount(0);
+  await expect(finding(page, "Whitlock")).toHaveCount(1);
+  await expect(finding(page, "Whitlock")).toContainText("2 places");
   await rowBox(page, "Whitlock").uncheck();
-  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", true);
-  await rowBox(page, "Dana Whitlock").click();
-  await expect(rowBox(page, "Whitlock")).toBeChecked();
-  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", false);
+  await expect(finding(page, "Whitlock")).toContainText("2 places, left visible");
   await undoButton(page).click();
-  await expect(rowBox(page, "Whitlock")).not.toBeChecked();
-  await expect(rowBox(page, "Dana Whitlock")).toHaveJSProperty("indeterminate", true);
+  await undoButton(page).click();
+  await expect(finding(page, "Dana Whitlock")).toContainText("1 place");
 });
 
 test("unticking a found value does not answer the gate: it still asks, also after a second run, which starts the value unticked", async ({ page }) => {

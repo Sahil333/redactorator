@@ -53,6 +53,24 @@ describe("proposalsOf", () => {
     expect(proposed(documentOf(here, []))[0]?.places).toHaveLength(3);
   });
 
+  test("holds the approval for a value this document hides only where it is merged with others, whose places alone it hides", () => {
+    const merge = { parts: [{ key: "mr", text: "Mr" }, { key: "dana", text: "Dana" }], type: "person" };
+    expect(proposed(documentOf(here, [{ ...textMark(1, text, 0, 4), merge }]))).toMatchObject([{ hideOnly: false, places: [{}, {}] }]);
+  });
+
+  test("asks nothing where a value of its own merge of that text stands, and hides nothing there", () => {
+    const merge = { parts: [{ key: "da", text: "Da" }, { key: "na", text: "Na" }], type: "person" };
+    const other = { parts: [{ key: "da", text: "Da" }, { key: "roe", text: "Roe" }], type: "person" };
+    const [own, another] = [merge, other].map((each) => documentOf(here, [{ ...textMark(1, text, 0, 2), merge: each }]));
+    if (own === undefined || another === undefined) throw new Error("No documents");
+    const value = { ...dana([newDocumentId()]), key: "da na" };
+    const there = places.map((place) => ({ ...place, key: "da na" }));
+    const standing = standingOf(here, reading, [value], there);
+    const [asked, askedOther] = [own, another].map((document) => proposalsOf(projectOf([document], [value]), document, standing));
+    expect([asked?.[0]?.places.length, askedOther?.[0]?.places.length]).toEqual([2, 3]);
+    expect(hideMarks(own, standing, asked ?? [])).toHaveLength(2);
+  });
+
   test("proposes nothing that this document alone hides, or that it keeps visible", () => {
     expect(proposed(documentOf(here, []), [dana([here])])).toEqual([]);
     expect(proposed(documentOf(here, [], ["dana"]))).toEqual([]);
@@ -103,16 +121,17 @@ describe("hideMarks", () => {
     const project = projectOf([document, documentOf(other, [])], hidden);
     const standing = standingOf(here, reading, hidden, [at(here, 0), at(here, 10)]);
     expect(proposalsOf(project, document, standing)).toMatchObject([{ hideOnly: true, type: "person", typeHere: "company" }]);
-    expect(hideMarks(project, { marks, visible: [] }, standing, ["dana"])).toMatchObject([{ id: 2, type: "company", target: { pieces: [{ start: 10 }] } }]);
+    expect(hideMarks({ marks, visible: [] }, standing, proposalsOf(project, document, standing))).toMatchObject([{ id: 2, type: "company", target: { pieces: [{ start: 10 }] } }]);
   });
 
 
   test("marks every place of each value that no mark of it holds whole, in its type, the ids following on", () => {
     const [here, other] = [newDocumentId(), newDocumentId()];
     const hidden = [dana([other])];
-    const marks = [textMark(4, text, 0, 4), textMark(7, text, 8, 20, "other")];
-    const project = projectOf([documentOf(here, marks)], hidden);
-    const made = hideMarks(project, { marks, visible: [] }, standingOf(here, reading, hidden, [at(here, 0), at(here, 10), at(here, 16)]), ["dana"]);
+    const marks = [textMark(4, text, 0, 4), textMark(7, text, 8, 14, "other")];
+    const document = documentOf(here, marks);
+    const standing = standingOf(here, reading, hidden, [at(here, 0), at(here, 10), at(here, 16)]);
+    const made = hideMarks({ marks, visible: [] }, standing, proposalsOf(projectOf([document], hidden), document, standing));
     expect(made).toMatchObject([
       { id: 8, type: "person", target: { text: "Dana", pieces: [{ start: 10 }] } },
       { id: 9, type: "person", target: { text: "Dana", pieces: [{ start: 16 }] } },

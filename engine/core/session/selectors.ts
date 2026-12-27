@@ -1,7 +1,8 @@
 import type { DocumentDetection, DocumentStatus, SessionState, StageReview, ToApprove, UndoStep } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
 import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
-import { itemKey } from "../../model/marks";
+import type { Mark } from "../../model/marks";
+import { hidingRows, listedFindings } from "../../model/rows";
 import { spellings, writtenWith, type StandIn } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
 import { gate, type SessionView } from "./gate";
@@ -26,7 +27,7 @@ function limitOn({ parts }: SessionView, document: DocumentId): number {
  * lower. A step of a row with marks and findings has a half in each, of one number: the marks' names
  * it, and `isBoth` says that the review's goes with it. Undefined when there is none, or none above the limit.
  */
-export function nextStep(view: SessionView, document: DocumentId, direction: "undo" | "redo"): { readonly command: "history" | "reviewHistory"; readonly tag: UndoStep; readonly isBoth?: true } | undefined {
+export function nextStep(view: SessionView, document: DocumentId, direction: "undo" | "redo"): { readonly command: "history" | "reviewHistory"; readonly tag: UndoStep; readonly number: number; readonly isBoth?: true } | undefined {
   const limit = limitOn(view, document);
   const nextIn = <T>(part: HistoryPart<unknown, unknown, T>) => {
     const { past, future } = stepsOf(part, document);
@@ -35,10 +36,10 @@ export function nextStep(view: SessionView, document: DocumentId, direction: "un
   };
   const marked = nextIn(view.parts.record);
   const reviewed = nextIn(view.parts.findings);
-  if (reviewed !== undefined && marked !== undefined && reviewed.number === marked.number) return { command: "history", tag: marked.tag, isBoth: true };
+  if (reviewed !== undefined && marked !== undefined && reviewed.number === marked.number) return { command: "history", tag: marked.tag, number: marked.number, isBoth: true };
   const isReviews = reviewed !== undefined && (marked === undefined || (reviewed.number > marked.number) === (direction === "undo"));
-  if (isReviews) return { command: "reviewHistory", tag: reviewed.tag };
-  return marked && { command: "history", tag: marked.tag };
+  if (isReviews) return { command: "reviewHistory", tag: reviewed.tag, number: reviewed.number };
+  return marked && { command: "history", tag: marked.tag, number: marked.number };
 }
 
 /** The table of stand-ins' revision a file made now in the Session's mode depends on: none in Redact. */
@@ -168,22 +169,32 @@ function standInRows(view: SessionView): SessionState["standIns"] {
 /** Each stage's value of `of`. */
 const byStage = <T>(of: (stage: Stage) => T): Record<Stage, T> => ({ patterns: of("patterns"), model: of("model") });
 
-/** The published part of each stage's open findings review. */
-function reviewsOf(open: OpenReviews | undefined): DocumentDetection["reviews"] {
+// The state is built again on every change of any part, so what a document's reviews list is worked out once for its record and its findings.
+const listedOnce = new WeakMap<OpenReviews, { readonly marks: readonly Mark[]; readonly lost: readonly number[] | undefined; readonly reviews: DocumentDetection["reviews"] }>();
+
+/** The published part of each stage's open findings review on `document`: its findings with the places the list has (`rows.ts`). */
+function reviewsOf({ parts }: SessionView, { id, marks }: ProjectDocument): DocumentDetection["reviews"] {
+  const open = parts.findings.present.get(id);
+  if (open === undefined) return {};
+  const lost = parts.documents.get(id)?.lost;
+  const known = listedOnce.get(open);
+  if (known?.marks === marks && known.lost === lost) return known.reviews;
+  const shown = agreedReviews(open);
+  const listed = new Map(listedFindings(stages.flatMap((stage) => shown[stage]?.findings ?? []), { marks, lost: new Set(lost) }).map((finding) => [finding.key, finding]));
   const reviews: Partial<Record<Stage, StageReview>> = {};
-  const shown = open && agreedReviews(open);
   for (const stage of stages) {
-    const review = shown?.[stage];
-    if (review !== undefined) {
-      const { run, findings, ended, notSearched } = review;
-      reviews[stage] = { run, findings, notSearched, ...(ended !== undefined && { ended }) };
-    }
+    const review = shown[stage];
+    if (review === undefined) continue;
+    const { run, findings, ended, notSearched } = review;
+    reviews[stage] = { run, findings: findings.flatMap(({ key }) => listed.get(key) ?? []), notSearched, ...(ended !== undefined && { ended }) };
   }
+  listedOnce.set(open, { marks, lost, reviews });
   return reviews;
 }
 
 /** Auto mode on `document`: its run, each stage's findings review and notice about its last run, and what the gate allows. */
-function documentDetection(view: SessionView, document: DocumentId): DocumentDetection {
+function documentDetection(view: SessionView, record: ProjectDocument): DocumentDetection {
+  const document = record.id;
   const { run, notices } = view.parts.detection.get(document) ?? { run: { state: "idle" }, notices: {} };
   const nextUndo = nextStep(view, document, "undo")?.tag;
   const nextRedo = nextStep(view, document, "redo")?.tag;
@@ -193,7 +204,7 @@ function documentDetection(view: SessionView, document: DocumentId): DocumentDet
   return {
     run,
     ...(waiting > 0 && { waiting }),
-    reviews: reviewsOf(view.parts.findings.present.get(document)),
+    reviews: reviewsOf(view, record),
     notices,
     ...(nextUndo === undefined ? {} : { nextUndo }),
     ...(nextRedo === undefined ? {} : { nextRedo }),
@@ -229,9 +240,9 @@ function proposalsState({ parts }: SessionView): SessionState["proposals"] {
 
 const valuesByDocument = new WeakMap<ProjectDocument, number>();
 
-/** How many values `document` hides. */
+/** How many rows of `document` hide a place. */
 function valuesIn(document: ProjectDocument): number {
-  const values = valuesByDocument.get(document) ?? new Set(document.marks.map(itemKey)).size;
+  const values = valuesByDocument.get(document) ?? hidingRows(document.marks).size;
   valuesByDocument.set(document, values);
   return values;
 }
@@ -269,7 +280,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     toApprove: new Map(joined(project).map((each) => [each.id, toApprove(view, each)])),
     ...(approveRefused === undefined ? {} : { approveRefused }),
     documentStatus: documentStatus(view),
-    detection: new Map(joined(project).map(({ id }) => [id, documentDetection(view, id)])),
+    detection: new Map(joined(project).map((each) => [each.id, documentDetection(view, each)])),
     notRun: view.parts.autoQueue.notRun,
     ocr: ocrState(view.parts),
     unread: [...view.parts.ocr.unread.values()],

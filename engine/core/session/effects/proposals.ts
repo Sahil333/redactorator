@@ -6,7 +6,7 @@ import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import type { Reading } from "../../../model/document";
 import { hideMarks, keepPlaces, standingOf, type Standing } from "../../../model/proposals";
-import { markKey } from "../../../model/marks";
+import { markKey, rowKey } from "../../../model/marks";
 import { everyDocument, joined, type DocumentId, type HiddenValue, type Project } from "../../../model/project";
 import { hiddenTextKeys, type TextPlace } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
@@ -139,11 +139,11 @@ export function searcherOf({ source, view, allowed, dispatch, change, onKept }: 
         if (found === undefined || settled === undefined || unique.length === 0 || answered.length < unique.length) return unknownProposal;
         const standing = proposals.get(document)?.standing ?? new Map();
         // Kept visible, only a value with a row here, or with a ticked finding, gets places: any other gets no row.
-        const rows = new Set([...settled.marks, ...found.visible].map(markKey));
+        const rows = new Set([...settled.marks, ...found.visible].flatMap((mark) => [markKey(mark), rowKey(mark)]));
         const listed = answered.filter(({ key }) => rows.has(key));
         // Both answers' places come from the gate (docs/designs/phased-workbench.md, section 1).
-        const made = answer === "hide" ? hideMarks(project, found, standing, unique) : keepPlaces(found, listed);
-        change({ type: "proposalsAnswered", document, keys: unique, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })) });
+        const made = answer === "hide" ? hideMarks(found, standing, answered) : keepPlaces(found, listed);
+        change({ type: "proposalsAnswered", document, answered, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })) });
         if (answer === "keep") onKept(document, unique.filter((key) => !rows.has(key)));
         return { ok: true, value: undefined };
       },

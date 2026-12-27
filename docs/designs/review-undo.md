@@ -10,6 +10,8 @@
 > those before the run. The steps end as an approval or the next run settles the findings.
 > **And slice 6 (section 3):** a found row can be removed, and its Spread switched off, each a step of undo. A
 > step on a row that has marks too is one step over both.
+> **And slice 7 (section 5):** a merge, a Split, and a row that splits or joins as an edge moves are each one step.
+> A move from the keyboard counts half a second after the last press.
 
 The owner's feedback of 2026-12-19, in their words: "Add undo/redo while
 reviewing findings."

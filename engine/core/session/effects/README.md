@@ -339,20 +339,17 @@ records that the [slices](../slices/README.md) reduce.
     in their place when the document is prepared again while the Session is open,
     and drops a review that no longer reads there. A tick in one row ticks the
     place in every other row that reads as the same value there
-    (`model/findings.ts:keepingVisible`). `setPlaces`, `setEdges` and `changeRows`, the findings' half of a row's
+    (`model/findings.ts:keepingVisible`). `setPlaces` and `changeRows`, the findings' half of a row's
     tick, type, reach or removal, dispatch one `findingChanged` for their findings,
     one step of the review's undo with its tag (`changeRows` with `isHalf` when the row's marks just
-    made a step, whose number it shares; `setEdges` with a `join` token when `nudged` moved one edge), then
+    made a step, whose number it shares), then
     resolve again and store the state of each stage it changed. `step` undoes
     or redoes a step of the review (`reviewUndo`, `reviewRedo`), then resolves
-    and stores every open stage again (docs/designs/review-undo.md); a key that is no finding, or a range that changes nothing
-    or is off the place's span is refused with `unknown-finding`. `removeRow` takes a row out of the open reviews, with every place that reads as one of its values there or in
+    and stores every open stage again (docs/designs/review-undo.md); a key that is no finding is refused with `unknown-finding`. `removeRow` takes a row out of the open reviews, with every place that reads as one of its values there or in
     another row (`removals`), one step of the review's undo or the other half of the step on its marks, and keeps it out of
-    what the run going finds later (`removedInRun`, `firstChanges`); a review opened after a removal follows its undo and redo too (`stepRemoval`). `setEdges` adds the
-    moves the range makes at that place (`edges.ts:movesAt`), read from the
-    page characters the review keeps (`OpenFindings.pages`), to the finding's
-    moves; where the row's more places are unticked, so are those of the text
-    it then reads. `setPlaces` lists what it unticks by where it stands, and with
+    what the run going finds later (`removedInRun`, `firstChanges`); a review opened after a removal follows its undo and redo too (`stepRemoval`). `settleLegacy` settles the rows
+    whose edges an earlier build moved, or that it merged, as their review opens, before any step of undo.
+    `setPlaces` lists what it unticks by where it stands, and with
     the places a mark covers now too, which come back as they were left (`uncovered`). `modelRead` writes the model stage's hits file after each page and
     resolves its hits so far without what the pattern stage owns
     (`OpenFindings.owned`), opening its review, with no ending, once it has a
@@ -371,7 +368,10 @@ records that the [slices](../slices/README.md) reduce.
     files of a `dropped` notice.
 - `rows.ts`
   - `rowsOf(host)`: builds `Session["review"]`: `setTicked`, `retype`, `setReach` and `remove` on whole rows,
-    the marks' half first, and `skip`.
+    the marks' half first, and `skip`. A merged row's command acts on its places alone, not on the other places of its values.
+- `shape.ts`
+  - `shapeOf(host)`: the commands that shape rows, `setEdges`, `merge` and `split`, over `model/rowEdges.ts` and
+    `model/merges.ts` (docs/designs/phased-workbench.md, section 5).
 - `record.ts`
   - `choicesCommandsOf(host)`: builds `Session["choices"]`. `save` dispatches
     `choicesSaved` through `change`, so the project is saved.

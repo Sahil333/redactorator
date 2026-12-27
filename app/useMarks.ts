@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { Session, TargetInput } from "../engine/api/facade";
 import type { DocumentHandle } from "../engine/api/state";
-import { itemKey, type Mark } from "../engine/model/marks";
+import type { Edge } from "../engine/model/findings";
+import { rowKey, type Mark } from "../engine/model/marks";
 import { builtInMarkTypes, customMarkType, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { hiddenAt, reachesHere, type Places, type RowReach } from "../engine/model/places";
 import type { Pending } from "./marks";
@@ -36,7 +37,7 @@ function useStanding(session: Session, handle: DocumentHandle | undefined, pendi
   const hider = pending && hiddenAt(places.marks, pending.target);
   return {
     count: pending !== undefined && counted?.pending === pending ? counted.others + 1 : undefined,
-    isHidden: hider !== undefined && !reachesHere(places, itemKey(hider)),
+    isHidden: hider !== undefined && !reachesHere(places, rowKey(hider)),
   };
 }
 
@@ -107,6 +108,10 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
     pending,
     highlighted,
     selected: places.find(({ id }) => selected?.kind === "mark" && selected.mark === id)?.id,
+    /** The edge of the mark selected whose handle is still to take the focus. */
+    focus: selected?.kind === "mark" ? selected.focus : undefined,
+    /** That handle has taken it. */
+    focused: () => setSelected((was) => (was?.kind === "mark" && was.focus !== undefined ? { kind: "mark", mark: was.mark } : was)),
     typeOptions,
     lastType,
     propose: (proposed: Pending) => {
@@ -127,7 +132,7 @@ export function useMarks(session: Session, handle: DocumentHandle | undefined, {
       if (documentKey !== undefined) session.labelling.link(documentKey, mark.id, linkId);
     },
     highlight: setHighlighted,
-    /** Selects the mark, or nothing, a finding included. */
-    select: (mark: Mark["id"] | undefined) => setSelected(mark === undefined ? undefined : { kind: "mark", mark }),
+    /** Selects the mark, or nothing, a finding included. `focus`: which of its edge handles takes the focus; `orFound`: the value Auto found to select if the mark is gone. */
+    select: (mark: Mark["id"] | undefined, focus?: Edge, orFound?: string) => setSelected(mark === undefined ? undefined : { kind: "mark", mark, ...(focus && { focus }), ...(orFound !== undefined && { orFound }) }),
   };
 }

@@ -206,19 +206,17 @@ export type RunNotice =
 /**
  * A step of an open findings review (docs/designs/review-undo.md): the user ticked or unticked
  * the finding `key`, whose value reads `text`, or `places` of its places alone, changed its type
- * or how far its row reaches, moved its edges, or removed its row; merged findings into the value `key`, which reads `text`, its first part
- * `first` (docs/designs/merge-findings.md); or ticked or unticked every finding of every stage's review.
+ * or how far its row reaches, or removed its row; or ticked or unticked every finding of every stage's review.
  */
 export type ReviewStep =
-  | { readonly kind: "review"; readonly change: "ticked" | "unticked" | "type" | "edges" | "removed"; readonly key: string; readonly text: string }
+  | { readonly kind: "review"; readonly change: "ticked" | "unticked" | "type" | "removed"; readonly key: string; readonly text: string }
   | { readonly kind: "review"; readonly change: "reach"; readonly reach: RowReach; readonly key: string; readonly text: string }
   | { readonly kind: "review"; readonly change: "placesTicked" | "placesUnticked"; readonly key: string; readonly text: string; readonly places: number }
-  | { readonly kind: "review"; readonly change: "merged"; readonly key: string; readonly text: string; readonly first: string }
   | { readonly kind: "review"; readonly change: "allTicked" | "allUnticked" };
 
 /**
  * A step on a document's marks: the user made `marks` marks, not counting the places a spread
- * added; removed a value's places, changed their type, or moved an edge; ticked or unticked places of it; or set
+ * added; removed a value's places, changed their type, moved an edge, merged values or took a merge apart; ticked or unticked places of it; or set
  * how far its row reaches, every place ticking them all; or ticked or unticked every row of the list,
  * open findings among them. `text` is the value, absent
  * for a box; `mark` the id of the first of the marks made, of the first place ticked or unticked,
@@ -227,11 +225,14 @@ export type ReviewStep =
  */
 export type EditStep = { readonly kind: "edit"; readonly text?: string; readonly key?: string; readonly mark: number } & (
   | { readonly change: "marked"; readonly marks: number }
-  | { readonly change: "removed" | "type" | "edges" }
+  | { readonly change: "removed" | "type" | "edges" | "merged" | "split" }
   | { readonly change: "ticked" | "unticked" }
   | { readonly change: "reach"; readonly reach: RowReach }
   | { readonly change: "allTicked" | "allUnticked" }
 );
+
+/** A step that shaped rows (docs/designs/phased-workbench.md, section 5): `text` and `key` name the row before it, or for a merge its first value's. */
+export type ShapeStep = EditStep & { readonly change: "edges" | "merged" | "split" };
 
 /**
  * An answer to proposals: Hide, or Keep visible in a document in review, of `values` values; `text`

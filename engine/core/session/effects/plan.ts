@@ -7,7 +7,7 @@ import type { ApprovalPlan } from "../../../api/state";
 import type { Appearance, Reading, RemovalKind } from "../../../model/document";
 import { toEdits, type Mark } from "../../../model/marks";
 import { holdsApproval, proposalsOf, standingOf, type Proposal } from "../../../model/proposals";
-import { everyDocument, joined, type DocumentId, type Project, type ProjectDocument, type Version, type VersionFile } from "../../../model/project";
+import { emptyStart, everyDocument, joined, type DocumentId, type Project, type ProjectDocument, type Version, type VersionFile } from "../../../model/project";
 import type { Stage } from "../../../model/detection";
 import { approve, keysToFind, type Approval, type TextPlace } from "../../../model/spread";
 import { changesSince, namesVersion, nextNumber, withVersion, type VersionFacts } from "../../../model/versions";
@@ -163,10 +163,8 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
       dispatch({ type: "approvalCancelled" });
       return proposalsOpen;
     }
-    const was = new Set(before.marks.map(({ id }) => id));
-    const added = after.marks.filter(({ id }) => !was.has(id));
     const number = nextNumber(before);
-    const changes = changesSince(before.draft?.start.marks ?? [], after.marks, added, before.versions.length === 0);
+    const changes = changesSince(before.draft?.start ?? emptyStart, after, worked.readings.get(document)?.texts ?? [], before.versions.length === 0);
     const plan: ApprovalPlan = { planId, document, version: number, changes, asks: asking(at, approval, document, worked), removed: approval.removed, file: { state: "writing" }, committing: false };
     const opened: Open = { from, planned: after, project: approval.project, number, folder: crypto.randomUUID(), appearance: at.settings.appearance, removed };
     open.set(planId, opened);
@@ -240,7 +238,7 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
       return noPlan;
     }
     const version: Version = { number: at.number, folder: at.folder, approved, files };
-    const hidden = at.project.hidden;
+    const { hidden } = at.project;
     const landed = () => host.change({ type: "approved", document, from: at.from, planned: at.planned, hidden, version });
     dispatch({ type: "approvalCommitting", planId, committing: true });
     const outcome = await host.commit((latest) => withVersion(latest, at.from, at.planned, hidden, version), landed);

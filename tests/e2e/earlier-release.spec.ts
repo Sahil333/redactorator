@@ -8,6 +8,7 @@ import { test } from "./coverage";
 import {
   aJaneRoe,
   approve,
+  approveAndDownload,
   asTodaysBuild,
   currentStep,
   documentId,
@@ -18,11 +19,13 @@ import {
   letterB,
   markText,
   marks,
+  newVersion,
   notifications,
   openApp,
   openPdf,
   projectFolder,
   saved,
+  setMode,
   show,
   standInForFolderPicker,
   storedJson,
@@ -36,11 +39,14 @@ import {
 } from "./app";
 import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
 import { fakeDetection } from "./fakes";
+import { clickPlace, merge, rowOf, runOn, statement, statementHits } from "./shapes";
 
 const earlierNotice = "This project was changed in an earlier version. Those changes aren't shown here.";
 
 // The fields the build released before slice 6 (f60a079) reads and writes. It drops any other, so what this build adds must be one.
 const releasedProjectFields = new Set(["format", "version", "reader", "id", "name", "created", "archived", "documents", "hidden", "profile", "held", "takenFrom"]);
+const releasedDocumentFields = new Set(["id", "file", "sha256", "pages", "marks", "visible", "shown", "removedSeen", "rejected", "ocr", "format", "draft", "versions", "lastVersion"]);
+const releasedMarkFields = new Set(["id", "type", "linkId", "target", "isNew", "source", "reach", "merged"]);
 const releasedSettingsFields = new Set(["format", "version", "appearance", "customTypes", "auto", "kinds", "ocr"]);
 
 /** Goes to the projects page. */
@@ -155,6 +161,38 @@ test("a move before and after taking over copies everything", async ({ page }) =
     for (const each of names) at = await at.getDirectoryHandle(each);
     return (await at.getFileHandle(name)).getFile().then((file) => file.text());
   }, `${picked}/${READER}/project.json`)).toBe(written);
+});
+
+test("merges and moved edges are fields of their own, which the released build drops; every place they hide is a mark it reads", async ({ page }) => {
+  await runOn(page, [statement], statementHits);
+  await approve(page, /9 values hidden/);
+  await newVersion(page);
+  await clickPlace(page, statement, "Shams", 1, true);
+  await clickPlace(page, statement, "Hasan Rizvi", 1);
+  await merge(page, "Only the values");
+  await clickPlace(page, statement, "Leela", 0, true);
+  await clickPlace(page, statement, "Fernandes");
+  await merge(page);
+  await rowOf(page, "MEERA K").getByRole("link").click();
+  await page.getByRole("slider", { name: /^End of the mark, place 1/ }).focus();
+  for (const _ of ".S.") await page.keyboard.press("ArrowRight");
+  await expect(rowOf(page, "MEERA K. S.")).toContainText("2 places");
+  await setMode(page, "Pseudonymise");
+  await approveAndDownload(page);
+  await saved(page);
+
+  const record = Object(await storedJson(page, await recordPath(page)));
+  const { model: _model, ...project } = record;
+  expect(Object.keys(project).filter((name) => !releasedProjectFields.has(name))).toEqual([]);
+  const [document] = project.documents;
+  expect(Object.keys(document).filter((name) => !releasedDocumentFields.has(name))).toEqual([]);
+  const marksThen = document.marks.map(({ edged: _edged, merge: _merge, ...mark }: Record<string, unknown>) => mark);
+  expect(document.marks.filter(({ merge }: Record<string, unknown>) => merge !== undefined)).toHaveLength(2);
+  expect([...new Set(marksThen.flatMap(Object.keys))].filter((name) => !releasedMarkFields.has(String(name)))).toEqual([]);
+  // The parts of a merge are marks of their own.
+  expect(marksThen.filter(({ target }: { target: { text: string } }) => ["Shams", "Hasan Rizvi"].includes(target.text))).toHaveLength(7);
+  // The table of stand-ins has the form it had.
+  expect(await storedJson(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`)).toMatchObject({ version: 1, given: expect.arrayContaining([expect.objectContaining({ text: "Shams Hasan Rizvi" })]) });
 });
 
 test("a record a later slice writes keeps every field it filled when this build saves it", async ({ page }) => {

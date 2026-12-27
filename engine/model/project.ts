@@ -76,11 +76,7 @@ export interface Run {
 }
 
 /** What a draft began with: the marks, visible places and kept-visible keys Discard goes back to. */
-export interface DraftStart {
-  readonly marks: readonly Mark[];
-  readonly visible: readonly Mark[];
-  readonly shown: readonly string[];
-}
+export type DraftStart = Pick<ProjectDocument, "marks" | "visible" | "shown">;
 
 /**
  * What is being reviewed and not yet approved (docs/designs/phased-workbench.md, section 1): the
@@ -263,7 +259,8 @@ export function withoutDocument(project: Project, held: HeldFile): Project {
  */
 export function withDocuments(project: Project, added: readonly ProjectDocument[]): Project {
   const ids = new Set(added.map(({ id }) => id));
-  const hidden = project.hidden.map((value) => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value));
+  const without = (value: HiddenValue): HiddenValue => (value.hiddenBy.some((id) => ids.has(id)) ? { ...value, hiddenBy: value.hiddenBy.filter((id) => !ids.has(id)) } : value);
+  const hidden = project.hidden.map(without);
   // A file added again takes the number of its last version with its old id (docs/designs/phased-workbench.md, section 8).
   const handed = new Map((project.held ?? []).flatMap(({ id, lastVersion }) => (lastVersion === undefined ? [] : [[id, lastVersion] as const])));
   const joining = added.map((document) => {
@@ -320,6 +317,6 @@ export function choicesOf(project: Pick<Project, "profile" | "model"> | undefine
  * Whether a document other than `document` hides the value, or its list is empty, as an earlier
  * build can leave it; false when `document` alone hides it, so it is not proposed there.
  */
-export function hiddenElsewhere(value: HiddenValue, document: DocumentId): boolean {
+export function hiddenElsewhere(value: Pick<HiddenValue, "hiddenBy">, document: DocumentId): boolean {
   return value.hiddenBy.length === 0 || value.hiddenBy.some((id) => id !== document);
 }

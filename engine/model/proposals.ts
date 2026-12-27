@@ -5,10 +5,10 @@ import type { PageText, Reading } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import type { ImageAnchor } from "./images";
 import { kept } from "./match";
-import { byPlace, coveredBox, firstPage, markedText, markKey, type Mark, type MarkTarget } from "./marks";
+import { byPlace, coveredBox, firstPage, markedText, markKey, rowKey, type Mark, type MarkTarget } from "./marks";
 import type { MarkType } from "./markTypes";
 import { hiddenElsewhere, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
-import { nextPlaceId, reachesHere, type Places } from "./places";
+import { isPickedAt, nextPlaceId, reachesHere, type Places } from "./places";
 import { imagePlaces, textTargetAt, type TextPlace } from "./spread";
 
 /** One place of a value in a document: its target, and for text the letters and digits in it, each with its page offset and box. */
@@ -23,7 +23,7 @@ export type Standing = ReadonlyMap<string, readonly StandingPlace[]>;
 /** The answers to a proposal: hide the value at every place here, or keep it visible here. */
 export type ProposalAnswer = "hide" | "keep";
 
-/** A value hidden in another document that this document has not answered. */
+/** A value hidden in another document that this document has not answered: a text, of merged values the whole of it, or a part of an image. */
 export interface Proposal {
   readonly key: string;
   readonly text: string;
@@ -92,6 +92,12 @@ const proposalOrder = (a: Proposal, b: Proposal) => {
   return first === undefined || second === undefined ? 0 : byPlace({ target: first }, { target: second });
 };
 
+/** Where the value `key` stands. Not where a value of this document's own merge of that text does: the text is no place of it there. */
+function placesOf({ marks, visible }: Places, standing: Standing, key: string): readonly StandingPlace[] {
+  const picked = [...marks, ...visible].filter((mark) => mark.merge !== undefined && rowKey(mark) === key);
+  return (standing.get(key) ?? []).filter(({ target }) => target.kind === "box" || !target.pieces.some((piece) => isPickedAt(picked, piece)));
+}
+
 /**
  * `document`'s proposals: each value of `project.hidden` that another document hides, or whose
  * list is empty, and that stands here at a readable place that is not answered: its key is not in
@@ -104,9 +110,9 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
   const proposals: Proposal[] = [];
   for (const value of project.hidden) {
     if (shown.has(value.key) || !hiddenElsewhere(value, document.id)) continue;
-    // An unticked place holds back only its own value.
-    const own = document.visible.filter((mark) => markKey(mark) === value.key);
-    const places = (standing.get(value.key) ?? []).filter((place) => readable(document.marks, place) && !heldBy(own, value.key, place.target));
+    // An unticked place holds back only its own value, and not where the untick left the gate asking.
+    const own = document.visible.filter((mark) => markKey(mark) === value.key && mark.asks !== true);
+    const places = placesOf(document, standing, value.key).filter((place) => readable(document.marks, place) && !heldBy(own, value.key, place.target));
     if (places.length === 0) continue;
     const { key, text, type, image } = value;
     const targets = places.map(({ target }) => target).toSorted((a, b) => byPlace({ target: a }, { target: b }));
@@ -118,13 +124,10 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
   return proposals.toSorted(proposalOrder);
 }
 
-/** The type each value is marked with in `marks`, by key: its first mark's, since a value has one type. */
+/** The type each row of `marks` has, by its key: its first mark's, since a row has one type. */
 function typesHere(marks: readonly Mark[]): Map<string, MarkType> {
   const types = new Map<string, MarkType>();
-  for (const mark of marks) {
-    const key = markKey(mark);
-    if (key !== undefined && !types.has(key)) types.set(key, mark.type);
-  }
+  for (const mark of marks) if (!types.has(rowKey(mark))) types.set(rowKey(mark), mark.type);
   return types;
 }
 
@@ -132,21 +135,16 @@ function typesHere(marks: readonly Mark[]): Map<string, MarkType> {
 export const holdsApproval = (proposals: readonly Proposal[]): boolean => proposals.some(({ hideOnly }) => !hideOnly);
 
 /**
- * The marks Hide makes for `keys`: one at every place of each value in `standing` that no mark of
- * that value holds whole, those left visible included, its ids following on from the document's
+ * The marks Hide makes for `proposals`: one at every place of each value in `standing`
+ * that no mark of that value holds whole, those left visible included, its ids following on from the document's
  * places. A value the document marks already keeps its type here; any other takes the type it is
  * hidden with.
  */
-export function hideMarks(project: Project, places: Places, standing: Standing, keys: readonly string[]): Mark[] {
+export function hideMarks(places: Places, standing: Standing, proposals: readonly Proposal[]): Mark[] {
   const made: Mark[] = [];
-  const here = typesHere(places.marks);
   let id = nextPlaceId(places);
-  for (const key of keys) {
-    const type = here.get(key) ?? project.hidden.find((each) => each.key === key)?.type;
-    if (type === undefined) continue;
-    for (const { target } of standing.get(key) ?? []) {
-      if (!heldBy(places.marks, key, target)) made.push({ id: id++, type, linkId: "", isNew: false, target });
-    }
+  for (const { key, type, typeHere } of proposals) {
+    for (const { target } of placesOf(places, standing, key)) if (!heldBy(places.marks, key, target)) made.push({ id: id++, type: typeHere ?? type, linkId: "", isNew: false, target });
   }
   return made;
 }
@@ -159,8 +157,13 @@ export function hideMarks(project: Project, places: Places, standing: Standing, 
  */
 export function keepPlaces(places: Places, proposals: readonly Proposal[]): Mark[] {
   let id = nextPlaceId(places);
-  return proposals.flatMap(({ key, type, typeHere, places: targets }) =>
-    targets.map((target): Mark => ({ id: id++, type: typeHere ?? type, linkId: "", isNew: false, target, ...(reachesHere(places, key) && { reach: "here" as const }) })),
+  return proposals.flatMap(({ type: typeThere, typeHere: type = typeThere, places: targets }) =>
+    targets.flatMap((target): Mark[] => {
+      const key = markKey({ target });
+      // One listed unticked already is answered as it stands.
+      if (key === undefined || heldBy(places.visible, key, target)) return [];
+      return [{ id: id++, type, linkId: "", isNew: false, target, ...(reachesHere(places, key) && { reach: "here" as const }) }];
+    }),
   );
 }
 

@@ -1,6 +1,6 @@
 import type { EditStep, ProposalStep, ReviewStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
-import { byPlace, itemKey, type Mark } from "../../../model/marks";
+import { byPlace, rowKey, type Mark } from "../../../model/marks";
 import { everyDocument, phaseOf, type DocumentId, type Project } from "../../../model/project";
 import { spreadHere } from "../../../model/spread";
 import type { StandInTable } from "../../../model/standIns";
@@ -72,14 +72,14 @@ type MarkStep = EditStep | ProposalStep;
 const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(project).find((each) => each.id === id);
 
 /** What a step on `mark`'s value says of it: the value, unless it is a box, and the mark. */
-const named = (mark: Mark): Pick<EditStep, "kind" | "text" | "key" | "mark"> => ({ kind: "edit", mark: mark.id, ...(mark.target.kind === "text" && { text: mark.target.text, key: itemKey(mark) }) });
+const named = (mark: Mark): Pick<EditStep, "kind" | "text" | "key" | "mark"> => ({ kind: "edit", mark: mark.id, ...(mark.target.kind === "text" && { text: mark.target.text, key: rowKey(mark) }) });
 
 /** The first place, in page order, hidden or left visible, of the item in `document` that `isOne` tells one of. */
 function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => boolean): Mark | undefined {
   const found = documentIn(part, document);
   const places = [...(found?.marks ?? []), ...(found?.visible ?? [])];
   const one = places.find(isOne);
-  return one && places.filter((mark) => itemKey(mark) === itemKey(one)).toSorted(byPlace)[0];
+  return one && places.filter((mark) => rowKey(mark) === rowKey(one)).toSorted(byPlace)[0];
 }
 
 type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" | "placesHidden" | "reachSet" }>;
@@ -102,12 +102,12 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
     case "placesHidden":
       return tickStep(change, before);
     case "reachSet": {
-      const first = firstOf(before, change.document, (mark) => itemKey(mark) === change.key);
+      const first = firstOf(before, change.document, (mark) => rowKey(mark) === change.row);
       return first && { ...named(first), change: "reach", reach: change.reach };
     }
     case "markRemoved":
     case "markRetyped": {
-      const first = firstOf(before, change.document, ({ id }) => id === change.markId);
+      const first = firstOf(before, change.document, (mark) => rowKey(mark) === change.row);
       return first && { ...named(first), change: change.type === "markRemoved" ? "removed" : "type" };
     }
   }
@@ -120,10 +120,9 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
 function answerStep(change: Extract<SessionChange, { readonly type: "proposalsAnswered" }>, before: MarksPart): ProposalStep | undefined {
   const document = documentIn(before, change.document);
   if (answerKind(change.answer, document && phaseOf(document)) === "note") return undefined;
-  const [key] = change.keys;
-  const value = change.keys.length === 1 ? before.project.hidden.find((each) => each.key === key && each.image === undefined) : undefined;
+  const [one, ...more] = change.answered;
   const [first] = change.marks;
-  return { kind: "proposal", answer: change.answer, values: change.keys.length, ...(value && { text: value.text }), ...(first && { mark: first.id }) };
+  return { kind: "proposal", answer: change.answer, values: change.answered.length, ...(one !== undefined && more.length === 0 && one.image === undefined && { text: one.text }), ...(first && { mark: first.id }) };
 }
 
 /**
@@ -146,8 +145,8 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
         const tag = editStep(change, before);
         return tag && { document: change.document, tag };
       }
-      case "markMoved":
-        return { document: change.document, tag: { kind: "edit", change: "edges", mark: change.mark, text: change.text, key: change.key }, ...(change.join !== undefined && { join: change.join }) };
+      case "rowsShaped":
+        return change.step && { document: change.document, tag: change.step, ...(change.join !== undefined && { join: change.join }) };
       case "proposalsAnswered": {
         const tag = answerStep(change, before);
         return tag && { document: change.document, tag };

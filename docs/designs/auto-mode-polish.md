@@ -6,6 +6,10 @@
     Phase 4 by hand.
 *   **Date:** 2026-11-29
 
+> **Changed by [phased-workbench.md](./phased-workbench.md), slice 7 (section 5).** A row is named by the text it
+> hides now, not by the text found. It splits and joins as its edges move, and "Edges moved in 1 of 3 places" is
+> gone.
+
 This document lists what changes after the author tested Auto mode by hand,
 and groups the changes into five pieces of work. It adds to
 [auto-mode.md](./auto-mode.md), the design of Phase 4. Where the two differ,
