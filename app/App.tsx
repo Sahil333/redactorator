@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Engine, IncomingFile, Library, Session } from "../engine/api/facade";
 import type { EngineState, ProjectSummary } from "../engine/api/state";
@@ -275,7 +276,8 @@ function useTour(
   async function end(how: TourEnd) {
     on.current = false;
     await removeDemo();
-    setTouring(false);
+    // Drawn at once: the page takes no focus while it is still inert.
+    flushSync(() => setTouring(false));
     if (how === "failed") onStopped();
     onEnded();
   }
