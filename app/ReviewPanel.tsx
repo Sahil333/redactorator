@@ -11,7 +11,7 @@ import { ReviewRow, type PageTexts, type RowShared } from "./ReviewRow";
 import { groupName, newFirst, ReviewSection } from "./ReviewSection";
 import type { PanelWidth } from "./Splitter";
 import { TickBox } from "./TickBox";
-import { TypeGroups, useFolded, type Folded } from "./TypeGroups";
+import { Chevron, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useGateInView, type OpenValues, type Review, type ValueRow } from "./useReview";
 
 export const reviewPanelWidth: PanelWidth = { initial: 288, min: 240, max: 480 };
@@ -173,8 +173,8 @@ function RowList({ rows, shared, highlighted, changes }: RowListProps) {
 }
 
 /** What the panel says while it lists nothing; undefined when there is something to list. */
-function emptyText(rows: readonly ValueRow[], gate: ReactNode, { stages }: OpenValues["findings"], phase: Phase): string | undefined {
-  if (rows.length > 0 || gate !== undefined || stages.length > 0) return undefined;
+function emptyText({ rows, removed }: Review, gate: ReactNode, { stages }: OpenValues["findings"], phase: Phase): string | undefined {
+  if (rows.length > 0 || (removed.length > 0 && phase !== "approved") || gate !== undefined || stages.length > 0) return undefined;
   return phase === "auto" ? "Run Auto, or select text to mark it." : "Nothing listed. Select text to mark it.";
 }
 
@@ -232,6 +232,50 @@ function Groups({ rows, approved, stages, folded, children }: GroupsProps) {
       {children}
     </ReviewSection>
   ));
+}
+
+/** What the user removed, at the end of the list, folded until it is asked for: each with Bring back (docs/designs/phased-workbench.md, section 3, "A removed value"). */
+function RemovedValues({ review: { removed, bringBack }, approved, canEdit }: { readonly review: Review; readonly approved: boolean; readonly canEdit: boolean }) {
+  const [open, setOpen] = useState(false);
+  const headingRef = useRef<HTMLButtonElement>(null);
+  if (approved || removed.length === 0) return null;
+  return (
+    <section aria-label="Removed" data-removed="">
+      <h3 className="flex h-9 items-center border-b border-rule bg-paper-sunk px-4 text-[13px]">
+        <button ref={headingRef} type="button" aria-expanded={open} onClick={() => setOpen((was) => !was)} className="flex min-h-6 items-center gap-1 rounded text-ink-muted">
+          Removed · {removed.length}
+          <Chevron open={open} />
+        </button>
+      </h3>
+      {open && (
+        <ul>
+          {removed.map((each) => (
+            <li key={each.by} className="flex items-center gap-2 border-b border-rule py-2 pr-2 pl-4">
+              <div className="min-w-0 flex-1">
+                <p className="truncate" title={each.name}>
+                  {each.name}
+                </p>
+                <p className="text-xs text-ink-muted">{plural(each.count, "place")}</p>
+              </div>
+              <button
+                type="button"
+                aria-label={`Bring back ${each.name}`}
+                disabled={!canEdit}
+                onClick={() => {
+                  bringBack(each);
+                  // The button goes with its line.
+                  headingRef.current?.focus();
+                }}
+                className="min-h-6 shrink-0 rounded border border-rule px-2 text-xs enabled:hover:bg-paper-sunk disabled:opacity-40"
+              >
+                Bring back
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 interface ValueListProps {
@@ -295,10 +339,12 @@ export function ReviewPanel({ review, marking, findings, merging, phase, canEdit
     <aside aria-label="Values" data-tour="values" className="flex min-h-0 flex-1 flex-col">
       <Heading headingRef={headingRef} rows={rows} approved={approved} canEdit={canEdit} locked={locked} onTickAll={review.tickAll} />
       <Picking merging={merging} canEdit={canEdit} {...{ rows, texts, onNeedText }} onCancelled={() => headingRef.current?.focus()} />
-      <ValueList listRef={listRef} gate={gate} empty={emptyText(rows, gate, findings, phase)}>
+      <ValueList listRef={listRef} gate={gate} empty={emptyText(review, gate, findings, phase)}>
         <Groups rows={rows} approved={approved} stages={findings.stages} folded={folded}>
           {(grouped) => <RowList rows={grouped} highlighted={marking.highlighted} {...{ shared, changes }} />}
         </Groups>
+        {/* Folded again in each phase. */}
+        <RemovedValues key={phase} review={review} approved={approved} canEdit={canEdit} />
       </ValueList>
     </aside>
   );

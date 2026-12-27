@@ -197,7 +197,7 @@ and the facade do that.
   which the facade and the findings effect work out: the document's lost marks
   of the same letters on a page a new mark shares (`engine/model/marks.ts:markedAgain`;
   CUJ 7). One `markAdded` carries every mark of a search's Mark all.
-- Only `markAdded`, `markRetyped`, `markRemoved`, `placesHidden` and `reachSet`, tagged `edit`,
+- Only `markAdded`, `markRetyped`, `rowsShaped`, `placesHidden` and `reachSet`, tagged `edit`,
   and `proposalsAnswered`, tagged `proposal`, are undoable on the
   marks (`index.ts:marksKeeping`). `proposalsAnswered` with `"keep"` is
   undoable only in a document in review (`index.ts:answerStep`, by
@@ -242,8 +242,8 @@ and the facade do that.
 - A change of a row with marks and findings makes a step in each history, of one number (`isHalf`). Where
   one of the two is gone, dropped as the oldest or ended with its document's marks, the other goes too, with every
   step reached only through it (`history.ts:withWholeSteps`).
-- `rowsShaped` sets the lists a moved edge, a merge or a Split gives: `marks`, `visible`, `shown` and
-  `rejected`, whole. What a place is merged with is on the mark, so it is undone and redone with it.
+- `rowsShaped` sets the lists a moved edge, a merge or a Split gives: `marks`, `visible`, `shown`,
+  `rejected` and `oneValues`, whole; so do a removal, Bring back and a One value merge. What a place is merged with is on the mark, so it is undone and redone with it.
 - Undo and redo reach the wrapped slice only as a `restored` change, or in a
   review a `reviewRestored` one, which sets the changes of each stage still
   open (`history.ts:step`). Restoring keeps each mark's current `linkId`
@@ -285,8 +285,9 @@ and the facade do that.
   drops that value from the document's kept-visible `shown` list
   (`marks.ts:withEdits`). A `restored` change, so an undo or redo, is applied
   as an `edit` and does the same (`marks.ts:restored`).
-- `markRetyped` and `markRemoved` act on every place of the same item, hidden or left visible,
-  matched by `itemKey`; `markRemoved` adds nothing to `shown` (`marks.ts:edited`).
+- `markRetyped` acts on every place of the rows it names, hidden or left visible, matched by `rowKey` (`marks.ts:edited`).
+- `removedFound`, the removals a run found again, is a note: it is no step, and it changes the lists in every step kept, so
+  that no undo takes the values off the list (`index.ts:marksKeeping`).
 - `markAdded` with `reach` "every" ticks every place of its values and sets their rows to reach every
   place; with "here" it ticks its one place (`model/places.ts:withMarked`). `placesHidden` moves places
   between `marks` and `visible`, and `reachSet` sets a row's reach, "every" ticking every place

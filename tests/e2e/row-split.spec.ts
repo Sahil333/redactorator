@@ -37,7 +37,7 @@ test("the owner's example, by mouse: only the row's text follows the drag; let g
   await drag(page, "End", 1, statement, whole, 0, true);
   // Nothing but the text has changed yet, and the value's cross is away.
   await expect(rowOf(page, whole)).toContainText("3 places");
-  await expect(page.getByRole("button", { name: `Untick ${clerk}`, exact: true }).first()).toHaveCSS("opacity", "0");
+  await expect(page.getByRole("button", { name: `Remove ${clerk}`, exact: true }).first()).toHaveCSS("opacity", "0");
   await page.mouse.up();
   await expect.poll(async () => person1(await rows(page))).toEqual([`${whole}: 2 places`, `${clerk}: 1 place`]);
   const all = await rows(page);

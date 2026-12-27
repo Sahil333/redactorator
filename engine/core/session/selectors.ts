@@ -1,10 +1,13 @@
-import type { DocumentDetection, DocumentStatus, SessionState, StageReview, ToApprove, UndoStep } from "../../api/state";
+import type { DocumentDetection, DocumentStatus, SessionState, StageReview, StandInRow, ToApprove, UndoStep } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
 import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
 import type { Mark } from "../../model/marks";
-import { hidingRows, listedFindings } from "../../model/rows";
-import { spellings, writtenWith, type StandIn } from "../../model/standIns";
+import { isRemoved } from "../../model/removals";
+import { spelledOtherwise } from "../../model/oneValues";
+import { listedFindings } from "../../model/rows";
+import { spellings, writtenWith, type StandIn, type StandInTable } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
+import { hidingValues } from "../../model/versions";
 import { gate, type SessionView } from "./gate";
 import type { OutputTag } from "./changes";
 import { settledDocument } from "./settled";
@@ -105,13 +108,15 @@ function can(view: SessionView): SessionState["can"] {
   };
 }
 
-/** Each document's status, with lost places only while the document still has them, hidden or left visible. */
+/** The ids of a document's places in the list: hidden, or left visible and not removed. */
+const listedIds = (document: Pick<ProjectDocument, "marks" | "visible"> | undefined): ReadonlySet<Mark["id"]> => new Set([...(document?.marks ?? []), ...(document?.visible.filter((mark) => !isRemoved(mark)) ?? [])].map(({ id }) => id));
+
+/** Each document's status, with lost places only while the document's list still has them. */
 function documentStatus({ parts }: SessionView): ReadonlyMap<DocumentId, DocumentStatus> {
   const documents = everyDocument(parts.record.present.project);
   return new Map(
     [...parts.documents].map(([id, status]) => {
-      const found = documents.find((document) => document.id === id);
-      const marks = new Set([...(found?.marks ?? []), ...(found?.visible ?? [])].map((mark) => mark.id));
+      const marks = listedIds(documents.find((document) => document.id === id));
       const lost = status.lost.filter((mark) => marks.has(mark));
       return [id, lost.length === status.lost.length ? status : { ...status, lost }];
     }),
@@ -125,7 +130,7 @@ const markedByDocument = new WeakMap<ProjectDocument, (StretchValue | undefined)
 function valuesOfMarks(document: ProjectDocument): (StretchValue | undefined)[] {
   const known = markedByDocument.get(document);
   if (known !== undefined) return known;
-  const values = markedValues(document.marks);
+  const values = markedValues(document.marks, document.oneValues);
   markedByDocument.set(document, values);
   return values;
 }
@@ -141,9 +146,20 @@ function documentValues({ parts }: SessionView, recorded: ProjectDocument): Stre
   if (parts.detection.get(recorded.id)?.run.state === "running" && found !== undefined) return [...found];
   const document = settledDocument(parts, recorded);
   const lost = new Set(parts.documents.get(document.id)?.lost);
-  const values = lost.size === 0 ? valuesOfMarks(document) : markedValues(document.marks.filter((mark) => !lost.has(mark.id)));
+  const values = lost.size === 0 ? valuesOfMarks(document) : markedValues(document.marks.filter((mark) => !lost.has(mark.id)), document.oneValues);
   const last = found?.length === values.length ? found : [];
   return values.flatMap((value, index) => value ?? last[index] ?? []);
+}
+
+/** The spellings of each stand-in that a one value merge of a document writes with it, with those the table has. */
+function withMergedSpellings(view: SessionView, table: StandInTable): ReadonlyMap<StandIn, StandInRow["spellings"]> {
+  const merged = new Map<StandIn, StandInRow["spellings"]>();
+  for (const { key, text, main } of joined(view.parts.record.present.project).flatMap((document) => spelledOtherwise(settledDocument(view.parts, document)))) {
+    const standIn = writtenWith(table, main);
+    const known = standIn && (merged.get(standIn) ?? spellings(table, standIn));
+    if (standIn !== undefined && known?.every((each) => each.key !== key)) merged.set(standIn, [...known, { key, text, isMerged: true }]);
+  }
+  return merged;
 }
 
 /** The Stand-ins tab's rows: each stand-in some document's value is written with, in the order given, with how far it reaches. */
@@ -152,6 +168,7 @@ function standInRows(view: SessionView): SessionState["standIns"] {
   if (table === "unreadable") return "unreadable";
   if (view.parts.mode === "redact") return [];
   const reach = new Map<StandIn, { readonly places: number; readonly documents: ReadonlySet<DocumentId> }>();
+  const merged = withMergedSpellings(view, table);
   for (const document of joined(view.parts.record.present.project)) {
     for (const value of documentValues(view, document)) {
       const standIn = writtenWith(table, value);
@@ -162,7 +179,7 @@ function standInRows(view: SessionView): SessionState["standIns"] {
   }
   return table.given.flatMap(({ standIn, type }) => {
     const at = reach.get(standIn);
-    return at === undefined ? [] : [{ standIn, spellings: spellings(table, standIn), type, reach: { places: at.places, documents: at.documents.size } }];
+    return at === undefined ? [] : [{ standIn, spellings: merged.get(standIn) ?? spellings(table, standIn), type, reach: { places: at.places, documents: at.documents.size } }];
   });
 }
 
@@ -240,9 +257,9 @@ function proposalsState({ parts }: SessionView): SessionState["proposals"] {
 
 const valuesByDocument = new WeakMap<ProjectDocument, number>();
 
-/** How many rows of `document` hide a place. */
+/** How many values of `document` hide a place. */
 function valuesIn(document: ProjectDocument): number {
-  const values = valuesByDocument.get(document) ?? hidingRows(document.marks).size;
+  const values = valuesByDocument.get(document) ?? hidingValues(document);
   valuesByDocument.set(document, values);
   return values;
 }
@@ -251,7 +268,8 @@ function valuesIn(document: ProjectDocument): number {
 function toApprove({ parts }: SessionView, document: ProjectDocument): ToApprove {
   const settled = parts.detection.get(document.id)?.run.state === "running" ? document : settledDocument(parts, document);
   const lost = parts.documents.get(document.id)?.lost ?? [];
-  return { values: valuesIn(settled), lost: lost.length === 0 ? 0 : lost.filter((id) => [...settled.marks, ...settled.visible].some((mark) => mark.id === id)).length };
+  const listed = lost.length === 0 ? undefined : listedIds(settled);
+  return { values: valuesIn(settled), lost: lost.filter((id) => listed?.has(id)).length };
 }
 
 /** The open Session's part of the published state. */

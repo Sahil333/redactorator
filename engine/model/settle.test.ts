@@ -66,7 +66,7 @@ const saidOf = (texts: readonly PageText[], text: string, ...nths: readonly numb
 /** What the text reads as once a document with `marks` and `visible` is approved: each hidden letter as "█". */
 function approvedText(texts: readonly PageText[], marks: readonly Mark[], visible: readonly Mark[], lost: ReadonlySet<number> = new Set()): string[] {
   const id = newDocumentId();
-  const document: ProjectDocument = { id, file: "a.pdf", sha256: "00", pages: texts.length, marks, visible, shown: [], removedSeen: [], rejected: [], versions: [] };
+  const document: ProjectDocument = { id, file: "a.pdf", sha256: "00", pages: texts.length, marks, visible, oneValues: [], shown: [], removedSeen: [], rejected: [], versions: [] };
   const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, hidden: [], documents: [document] };
   const keys = [...new Set(marks.map(itemKey))];
   const places = findAll(texts.map(searchChars), keys).map(({ key, page, start, end }) => ({ document: id, key: keys[key] ?? "", page: pageAt(page), start, end }));

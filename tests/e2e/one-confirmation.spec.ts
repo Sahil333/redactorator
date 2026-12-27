@@ -255,8 +255,8 @@ test("Cancel in the approval's dialog changes nothing: ticks, a type, an edge, a
   await page.keyboard.press("ArrowRight");
   await finding(page, "Whitlock").getByRole("link").click({ modifiers: ["ControlOrMeta"] });
   await finding(page, "Hasan Rizvi").getByRole("link").click();
-  await merge(page, "Only the values");
-  await expect(row(page, "Whitlock Hasan Rizvi")).toContainText("Merged");
+  await merge(page, "Concatenate merge");
+  await expect(row(page, "Whitlock Hasan Rizvi")).toContainText("Concatenate merge");
   await saved(page);
   const state = await findingsFile(page, await documentId(page, firstProject, "will-lease.pdf"), "model.state");
   const [shown, stored, record, undo] = [await panelNow(page), await storedText(page, state), await storedDocument(page, "will-lease.pdf"), await undoButton(page).getAttribute("title")];
@@ -441,7 +441,7 @@ test("an empty Findings tab goes away once the run has ended, with a line that s
   await expect(finding(page, "Dana Whitlock")).toBeVisible();
 });
 
-test("Remove under Marks takes a value Auto found away for good: it is no finding again, also after a reload, until the next run; Undo brings the row back", async ({ page }) => {
+test("Remove under Marks takes a value Auto found off the list, also after a reload, until the next run lists it unticked; Undo brings the row back", async ({ page }) => {
   await openLease(page);
   await runAuto(page);
   await rowBox(page, "Dana Whitlock").uncheck();
@@ -461,7 +461,8 @@ test("Remove under Marks takes a value Auto found away for good: it is no findin
   await expect(row(page, "Hasan Rizvi")).toBeVisible();
   await expect(findingRows(page)).toHaveCount(0);
   await runAuto(page);
-  await expect(finding(page, "Dana Whitlock")).toBeVisible();
+  await expect(row(page, "Dana Whitlock")).toContainText("1 place, left visible");
+  await expect(findingRows(page)).toHaveCount(0);
 });
 
 test("Keep visible takes the value off the list, also after a reload; Undo asks again; the next run lists it unticked, and the approved file shows it", async ({ page }) => {

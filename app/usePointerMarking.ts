@@ -30,7 +30,7 @@ const isMarkable = ({ x0, y0, x1, y1 }: Box) => x1 - x0 >= MIN_BOX_POINTS && y1 
  * unticked place, or one of the more places, which can be any word of the text, it does, as from a mark.
  */
 function onFoundValue(under: Under | undefined): boolean {
-  if (under?.target.kind !== "found" || under.cross) return false;
+  if (under?.target.kind !== "found" || under.badge !== undefined) return false;
   const { finding, place, ticked } = under.target;
   return ticked && place < finding.places.length;
 }
@@ -94,7 +94,7 @@ export function usePointerMarking({ page, tool, targets, text, onMark, onPoint, 
       return;
     }
     const under = underAt(event);
-    setCrossUnder(under?.cross ? crossOf(under.target) : undefined);
+    setCrossUnder(under?.badge === undefined ? undefined : crossOf(under.target));
     onPoint(under?.target);
   }
 
@@ -106,9 +106,9 @@ export function usePointerMarking({ page, tool, targets, text, onMark, onPoint, 
     const { under } = press;
     const clicked = Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) <= CLICK_SLOP;
     // A click on a cross presses it, and makes no text mark of a jitter across letters.
-    if (clicked && under?.cross) text.onPointerCancel();
+    if (clicked && under?.badge !== undefined) text.onPointerCancel();
     else text.onPointerUp();
-    pressTaken.current = under !== undefined && (under.cross || onFoundValue(under));
+    pressTaken.current = under !== undefined && (under.badge !== undefined || onFoundValue(under));
     if (clicked || (tool === "text" && onFoundValue(under))) {
       onPress(under, clicked && asksToPick(event));
       return;

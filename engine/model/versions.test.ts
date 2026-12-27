@@ -19,6 +19,7 @@ const documentOf = (marks: readonly Mark[], more: Partial<ProjectDocument> = {})
   pages: 1,
   marks,
   visible: [],
+  oneValues: [],
   shown: [],
   removedSeen: [],
   rejected: [],
@@ -36,10 +37,10 @@ describe("a document's phase and drafts", () => {
   });
 
   test("a first draft begins with nothing; one of a later version with what the last version holds; Discard goes back to it", () => {
-    expect(withDraft(documentOf([textMark(1, "Jane")])).draft).toEqual({ start: { marks: [], visible: [], shown: [] }, runs: [] });
+    expect(withDraft(documentOf([textMark(1, "Jane")])).draft).toEqual({ start: { marks: [], visible: [], shown: [], oneValues: [] }, runs: [] });
     const approved = documentOf([textMark(1, "Jane")], { shown: ["x"], versions: [version(1), version(2)] });
     const draft = withDraft(approved);
-    expect(draft.draft).toEqual({ from: 2, start: { marks: approved.marks, visible: [], shown: ["x"] }, runs: [] });
+    expect(draft.draft).toEqual({ from: 2, start: { marks: approved.marks, visible: [], shown: ["x"], oneValues: [] }, runs: [] });
     const edited = { ...draft, marks: [...draft.marks, boxMark(2)], shown: [] };
     expect(withoutDraft(edited)).toEqual(approved);
   });
@@ -61,7 +62,7 @@ describe("what an approval changes", () => {
     return { id, type: "person", linkId: "", isNew: false, target: { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [box], text: letters }] }, ...more };
   };
   const [jane, sam, alone] = [mark(1, 0, 8), mark(2, 13, 23), mark(4, 29, 33)];
-  const from = (marks: readonly Mark[]) => ({ marks });
+  const from = (marks: readonly Mark[], oneValues: ProjectDocument["oneValues"] = []) => ({ marks, oneValues });
   const since = (start: ReturnType<typeof from>, now: ReturnType<typeof from>) => changesSince(start, now, page1, false);
 
   test("counts a first version's rows, and later those with a letter newly hidden and those with one no longer hidden", () => {
@@ -83,6 +84,14 @@ describe("what an approval changes", () => {
     const stretch = mark(5, 0, 23, { merged: true });
     expect(since(from([jane, sam]), from([jane, sam, stretch]))).toEqual({ first: false, hidden: 1, shown: 0 });
     expect(changesSince(from([]), from([jane, { ...sam, type: "company" }, stretch]), page1, true).hidden).toBe(1);
+  });
+
+  test("rows that a one value merge shows as one are one value, and the merge alone changes nothing", () => {
+    const rows = [{ key: "jane roe", text: "Jane Roe", type: "person" }, { key: "sam okafor", text: "Sam Okafor", type: "person" }];
+    const merged = from([jane, sam], [{ main: "jane roe", type: "person", rows }]);
+    expect(changesSince(from([]), merged, page1, true).hidden).toBe(1);
+    expect(since(from([jane, sam]), merged)).toEqual({ first: false, hidden: 0, shown: 0 });
+    expect(since(from([]), merged)).toEqual({ first: false, hidden: 1, shown: 0 });
   });
 });
 

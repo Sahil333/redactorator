@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import type { EditStep, ProposalStep, ReviewStep, UndoStep } from "../engine/api/state";
 import type { RowReach } from "../engine/model/places";
-import { plural } from "./marks";
+import { mergeNames, plural } from "./marks";
 import { numberedPlaces } from "./foundPlaces";
 import { showFindingPlace, showMark } from "./pageGeometry";
 import type { OpenReview } from "./useFindings";
@@ -15,13 +15,17 @@ function editText(step: EditStep): string {
     case "marked":
       return step.marks > 1 ? `mark ${plural(step.marks, "place")}` : `mark ${what}`;
     case "removed":
-      return `remove ${what}`;
+      return step.isAlone ? `remove a place of ${what}` : `remove ${what}`;
     case "type":
       return `type of ${what}`;
     case "edges":
       return `edges of ${what}`;
+    case "broughtBack":
+      return `bring back ${what}`;
+    case "main":
+      return `main spelling ${what}`;
     case "merged":
-      return `merge of ${what}`;
+      return `${mergeNames[step.how].toLowerCase()} of ${what}`;
     case "split":
       return `split of ${what}`;
     case "ticked":

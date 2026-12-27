@@ -63,6 +63,12 @@ export function quadStyle(page: PageModel, [start, end, , lowerStart]: Quad) {
   };
 }
 
+/** The panel at the right, which has the list of values. */
+export const SIDE_PANEL_ID = "side-panel";
+
+/** Moves focus to the heading of the panel at the right, so a screen reader names it. */
+export const focusSidePanel = () => document.querySelector<HTMLElement>(`#${SIDE_PANEL_ID} h2`)?.focus();
+
 /** Names the element that shows a mark's first box. */
 export const markElementId = (mark: number) => `mark-${mark}`;
 
@@ -71,9 +77,6 @@ export const findingPlaceId = (key: string, place: number) => `finding-${place}-
 
 /** The DOM id of the row of the value `key` in the list. */
 export const rowId = (key: string) => `row-${key}`;
-
-/** The DOM id of that row's tick, where keyboard focus goes once a found value's cross on the page has unticked it. */
-export const rowTickId = (key: string) => `tick-${key}`;
 
 /** Scrolls a panel's row to the top of its list, or as near as the list's end allows. */
 export const showRowAtTop = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start", inline: "nearest" });

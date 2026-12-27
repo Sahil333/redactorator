@@ -442,6 +442,8 @@ The step in view is the player's own state.
   after Reopen, and the files not added.
 - `useMessages` (useMessages.ts): the messages, each from where it is kept:
   the open document's line per stage or its refusal, none while a run goes;
+  its last step while that removed a value, with Undo and "Only here", for nine seconds (`showsFor`), longer while it has the
+  pointer or the focus;
   its dropped findings with Run, one
   for each sentence (a model stage cut off before any page has Dismiss only), the PDF worker's error (a refused cleaned file, or the
   engine stopping, whether or not a document's pages show), why the document
@@ -466,7 +468,7 @@ The step in view is the player's own state.
   finding whose edge handles the pages show, with the place gone to last: `select` puts focus on
   its first handle, as the row's link does, `show` leaves focus where it
   is, for a click on the page, a step through its places or its cross taking
-  focus, and `deselect` selects none, for its cross pressed. For a
+  focus, and `deselect` selects none. For a
   dropped findings review's notice `findings.dismissNotice` (`DroppedNotice`).
   `messageLines` decides which lines about a stage's last run the message area
   shows (one, the pattern stage's, when neither
@@ -484,21 +486,22 @@ The step in view is the player's own state.
   each value of its marks, its places left visible and its finding, in page order, and says its section, by what found
   it first, and whether a run found it since the last version. `reviewOf` gives what the panel and the pages do to a
   row: the engine's `review` commands, which name a row by its value's key and act on its marks and
-  its finding as one step of undo, one place's tick, going to a place, and `toggle`, what the cross or the
-  tick of a place on its page does.
+  its finding as one step of undo, one place's tick, going to a place, and `press`, what the cross or the
+  tick of a place on its page does. Rows of a One value merge are one `ValueRow`, with its `spellings` and its `merge`.
 - `ReviewPanel` (ReviewPanel.tsx): the panel "Values": its heading, with a box that ticks or unticks every value and
   how many there are ("13", "14 values, 3 new"); the gate; and the three sections, or an approved document's rows by type
   alone. `WhereLine` is the one line at the top as it scrolls, "Pattern › Phone · 15"; the list's scroll padding
   keeps what focus or a click brings into view clear of it. Focus left nowhere as a phase or a run takes its control away goes to the
   heading; after a removal it goes to the next row, and after a retype to the row's type control in its new group.
+  `RemovedValues` is the last section, "Removed · 8", folded, with Bring back for each; an approved document has none.
 - `ReviewSection`, `newFirst` (ReviewSection.tsx): Manual, Pattern or Model: a heading that folds it and says how
   many values it has and where its stage is, its stage's notice, and its rows under a heading per type
   (`TypeGroups`), a type a run found something new for first.
 - `ReviewRow` (ReviewRow.tsx): one value: its box (`TickBox`), a dash while some of its places are ticked; its name, a
   link that selects it, after "Mark again" or "New"; a picker of its types where Auto found several; its places, which
   open as a list, each with a box and the words around it, the arrows through them, and "9 not found by Auto", where the value stands and Auto
-  did not find it, with one box; its ⋯ menu, with Spread, Change type, "Merge with…" or Split, and Remove; and its notes: why Auto found
-  it, while it is selected, "Merged", "Partly hidden by", "From another document", "Made before versions",
+  did not find it, with one box; its ⋯ menu, with Spread, Change type, the main spelling where there are several, "Merge with…" or Split, and Remove; and its notes: why Auto found
+  it, while it is selected, which merge made it (`marks.ts:mergeNames`), the other spellings of a One value merge ("also …"), "Partly hidden by", "From another document", "Made before versions",
   "Stays in this document". Delete removes the row. `foundPlaces.ts` numbers a finding's places, the found first, for
   the rows, the pages and the selection. `data-found` marks a row with an open finding, and `data-marked` one with marks; `data-text`,
   `data-identifier` and `data-places` give tests the finding's value, its identifier id and its number of
@@ -507,8 +510,10 @@ The step in view is the player's own state.
   (docs/designs/phased-workbench.md, section 5), the app's own state and never the engine's. Cmd or Ctrl with a click or
   Enter, or "Merge with…", picks the first; from then on a plain click or Enter picks a value or takes it out, on the
   page or in the list, and no cross or handle shows. A value picked in the list stands for one of its places: the pages show
-  it (`Review.show`), its row says "Picked · 1 of 3", and the row's arrows and list of places move the pick (`movePick`, `stepPick`). The pill at the foot of the pages says how many are picked: "Merge…" opens the
-  ways over it, each with a picture, and "Merge" merges at once where there is one. Escape closes the ways, then cancels.
+  it (`Review.show`), its row says "Picked · 1 of 3", and the row's arrows and list of places move the pick (`movePick`, `stepPick`). The pill at the foot of the pages says how many are picked. Its button does the likeliest merge at once, named by it, or is
+  "Merge…", which opens the ways over it, each with a picture and an "i"; the arrow beside it opens the others. The way last pointed at or
+  focused (`choose`) stays chosen: it names the button, and `takesAll` says that a One value merge shows every place of each value as
+  picked. The main spelling and the type picked in the card are the pill's too (`OneValueChoice`). Escape closes the ways, then cancels. In tests a way is `[data-option]` and its button `[data-way]`.
 - `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
   a drag renders one row's name and nothing else.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
@@ -689,12 +694,12 @@ The step in view is the player's own state.
   with its own first, type, places and documents), a search box that filters
   by stand-in or spelling, ignoring case, the empty line before any stand-in
   is in use, and the sentence for `stand-ins-unreadable` when the table
-  can't be read. The rows sit under a header row per type, which folds. Linking takes two steps: "Link others into this", on a row
+  can't be read. The rows sit under a header row per type, which folds. Linking takes two steps: "One value merge", on a row
   whose type has another row, makes that stand-in the survivor; the other rows
   of its type then show a tick box, and "Link 2 stand-ins into PERSON_1"
   confirms (`session.standIns.link`); Cancel or Escape leaves without
   linking. A spelling that is not the stand-in's own has "Split off"
-  (`session.standIns.split`). Focus moves to the first tick box, then back to
+  (`session.standIns.split`), but one that a One value merge in a document's list brings (`isMerged`), which is split there. Focus moves to the first tick box, then back to
   the survivor's button; a status line, for screen readers only, says each
   step and what a link or a split did.
 - `StandInMarks` (StandInMarks.tsx): on the pseudonymised pages, a dotted
@@ -772,9 +777,9 @@ The step in view is the player's own state.
   the pointer (`usePointerMarking`), whenever the engine takes marks, a file
   being made or the PDF worker stopped included. A click selects the mark or
   the found value under it, whose tab it brings forward and whose row it scrolls to the top of its panel, or
-  none; each has a cross (`PlaceCross`) after the surface that unticks every place of a mark ("Untick
-  …"), which stay drawn with a thin outline and a tick that takes them back ("Tick …", `useReview.ts:reviewOf`), or unticks the
-  finding. The
+  none; each has a cross (`PlaceBadges`) after the surface that removes the value at every place ("Remove
+  …"), and a place left visible, drawn with a thin outline, a tick before it that takes it back ("Tick …",
+  `useReview.ts:reviewOf`). The
   surface presses a cross on a click, and a drag that starts on it draws or
   selects as anywhere else.
 - `targetUnder`, `foundOn`, `PageTargets`, `PageTarget`, `Under`, `CrossId`
@@ -784,13 +789,13 @@ The step in view is the player's own state.
 - `FoundValues` (FoundValues.tsx): the open findings review's values
   on a page, every place of each, the ticked ones dashed and the unticked ones thin, which only draw. `pressFound` is what the page's surface
   does with a press on one: a click, or a drag with Select text, selects the
-  finding at that place and scrolls its row to the top of the list; its cross unticks every place of it, and the tick on an unticked
+  finding at that place and scrolls its row to the top of the list; its cross removes the value, and the tick on an unticked
   place takes them all back while none is ticked, else that place alone. A drag that starts on an
   unticked place, or on one Auto did not find, still selects text (`usePointerMarking.ts:onFoundValue`).
-- `PlaceCross` (PlaceCross.tsx): the small circle in the outline's colour
+- `PlaceBadges`, `badgesOf`, `badgeArea`, `onBadge` (PlaceCross.tsx): the small circle in the outline's colour, and the tick beside it,
   diagonally above a mark's or found value's end, in a 24-pixel click area
   whose corner is on that of its first box, or below it on a page's first line
-  (`crossArea`); shown while it is pointed at, selected or focused. It takes no
+  (`badgeArea`); shown while it is pointed at, selected or focused. It takes no
   pointer: the page's surface presses it, and only while it shows.
 - `useFindBar`, `FindBar` (useFindBar.ts), `useSearch`, `SearchBar`,
   `shownOf` (SearchBar.tsx), `search`, `SearchMatch` (search.ts) and

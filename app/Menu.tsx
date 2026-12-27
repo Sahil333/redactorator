@@ -116,6 +116,41 @@ export function MenuItem({ label, icon, detail, why, hint, name, onSelect }: { r
   );
 }
 
+interface MenuChoiceProps {
+  readonly label: string;
+  /** What can be picked, by its key, and which is. */
+  readonly options: readonly { readonly key: string; readonly text: string }[];
+  readonly picked: string;
+  readonly onPick: (key: string) => void;
+}
+
+/** One choice of several in a menu, under its heading, the one picked with a tick; a line after it sets it apart. */
+export function MenuChoice({ label, options, picked, onPick }: MenuChoiceProps) {
+  return (
+    <div role="group" aria-label={label} className="mb-1 border-b border-rule pb-1">
+      <p aria-hidden="true" className="px-3 pt-1.5 pb-0.5 text-xs font-semibold text-ink-muted">
+        {label}
+      </p>
+      {options.map(({ key, text }) => (
+        <button
+          key={key}
+          type="button"
+          role="menuitemradio"
+          aria-checked={key === picked}
+          onPointerEnter={(event) => event.currentTarget.focus()}
+          onClick={() => onPick(key)}
+          className="flex w-full max-w-64 items-center gap-2.5 rounded px-3 py-1.5 text-left enabled:hover:bg-paper-sunk focus:bg-paper-sunk"
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 shrink-0 fill-none stroke-current stroke-[1.75] [stroke-linecap:round] [stroke-linejoin:round]">
+            {key === picked && <path d="m3.5 8.5 3 3 6-7" />}
+          </svg>
+          <span className="min-w-0 truncate">{text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 interface MenuSwitchProps {
   readonly label: string;
   readonly icon: ReactNode;

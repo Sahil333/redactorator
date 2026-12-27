@@ -1,8 +1,9 @@
 import type { EngineError } from "../engine/api/errors";
-import type { DocumentHandle, SessionState } from "../engine/api/state";
+import type { DocumentHandle, EditStep, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
 import { downloadProgress, errorText, nothingNewText, notRunText, stoppedText, unreadText } from "./errors";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
+import { plural } from "./marks";
 import { droppedSentences } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
@@ -26,6 +27,44 @@ function restoreMessages({ notice, problem }: Sources["restore"]): (Message | un
 
 /** "3 new marks. Check each one, then approve this document.": marks an earlier build's approval of another document brought, still flagged new. */
 const newMarksText = (count: number) => `${count === 1 ? "1 new mark" : `${count} new marks`}. Check each one, then approve this document.`;
+
+/** The last step on the open document, when it removed a value, and what takes it back, or takes that one place instead. */
+export interface RemovalNotice {
+  readonly step: Extract<EditStep, { readonly change: "removed" }>;
+  readonly canUndo: boolean;
+  readonly onUndo: () => void;
+  readonly onOnlyHere: () => void;
+}
+
+const REMOVAL_SHOWS_FOR = 9000;
+/** A removal older than this is not said again once Undo makes it the last step. */
+const REMOVAL_IS_NEWS_FOR = 60_000;
+const MOST_NAMED = 40;
+
+const removedAt = new WeakMap<object, number>();
+
+/** Whether the removal `step` was made a short while ago, counted from when it was first the last step. */
+function isNews(step: object): boolean {
+  const now = performance.now();
+  const first = removedAt.get(step) ?? now;
+  removedAt.set(step, first);
+  return now - first < REMOVAL_IS_NEWS_FOR;
+}
+
+/** "Removed “Grace”, 4 places", with Undo, and Only here where its cross was pressed at one of several places. Undo takes back this removal, since it is the last step: the message goes with the next one. */
+function removalMessage({ step, canUndo, onUndo, onOnlyHere }: RemovalNotice): Message | undefined {
+  if (!isNews(step)) return undefined;
+  const { text, places, isAlone } = step;
+  const name = text === undefined ? "a box" : `“${text.length > MOST_NAMED ? `${text.slice(0, MOST_NAMED)}…` : text}”`;
+  return {
+    id: occurrenceOf(step),
+    tone: "info",
+    text: `Removed ${name}${places > 1 || isAlone === true ? `, ${plural(places, "place")}` : ""}`,
+    staysOnOpening: false,
+    showsFor: REMOVAL_SHOWS_FOR,
+    actions: [...(step.at === undefined ? [] : [{ label: "Only here", disabled: !canUndo, onClick: onOnlyHere }]), { label: "Undo", disabled: !canUndo, onClick: onUndo }],
+  };
+}
 
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
@@ -53,6 +92,7 @@ interface Sources {
   readonly refusal: { readonly text: string } | undefined;
   /** The open document's marks still flagged new, which an earlier build's approval of another document brought. */
   readonly newMarks: { readonly document: DocumentId; readonly count: number } | undefined;
+  readonly removal: RemovalNotice | undefined;
   /** After an approval, that it landed; a new object for each approval. */
   readonly approved: { readonly text: string } | undefined;
   /** The last restore's count, and why the last save or copy of a restore result did nothing. */
@@ -169,7 +209,7 @@ function reviewMessages(newMarks: Sources["newMarks"], openings: number, approve
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, approved, restore, modelReady, notRun, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, removal, approved, restore, modelReady, notRun, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -193,6 +233,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     problemMessage(problem, `${problems}-${problemAgain}`),
     refusal && { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: false },
     ...reviewMessages(newMarks, openings, approved),
+    removal && removalMessage(removal),
     ...restoreMessages(restore),
     modelReady && { id: occurrenceOf(modelReady), tone: "success", text: downloadProgress.ready, staysOnOpening: false },
     ...notRunMessages(notRun, reading.files),

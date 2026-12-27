@@ -2,12 +2,13 @@ import type { Result } from "../../api/errors";
 import type { AllowancePort, IncomingFile, Session, TargetInput } from "../../api/facade";
 import type { DocumentHandle, EngineState } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
-import { itemKey, markedAgain, type Mark, type MarkSource, type MarkTarget } from "../../model/marks";
+import { itemKey, markedAgain, rowKey, type Mark, type MarkSource, type MarkTarget } from "../../model/marks";
 import { hiddenAt, listed, nextPlaceId, rowSource, sectionOf, withHidden, type Places, type RowReach } from "../../model/places";
 import { keyOf } from "../../model/match";
 import { customTypeName, type MarkType } from "../../model/markTypes";
 import type { PageText } from "../../model/document";
 import { stages, type Stage } from "../../model/detection";
+import { removedRows } from "../../model/removals";
 import { stageSources } from "../../model/settle";
 import { everyDocument, pending, type DocumentId, type HeldFile, type Project, type Settings } from "../../model/project";
 import type { StandInTable } from "../../model/standIns";
@@ -37,6 +38,7 @@ import { linkingOf } from "./effects/standIns";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { rowsOf } from "./effects/rows";
+import { removalsOf } from "./effects/removals";
 import { shapeOf } from "./effects/shape";
 import { foundRows } from "./slices/findings";
 import { spreaderOf } from "./effects/spreadHere";
@@ -310,6 +312,13 @@ export function openSession(
 
   const spreader = spreaderOf({ source, view, allowed, dispatch, change });
 
+  /** The marks of the rows removed among `before` that a mark by hand for `reach` gave back: with "every" they go on to every place of their texts as it does. */
+  function broughtBack(document: DocumentId, before: Places, reach: RowReach): readonly Mark[] {
+    const removed = removedRows(before.visible);
+    const now = view()?.parts.record.present.project;
+    return reach === "here" || removed.size === 0 || now === undefined ? [] : (documentIn(now, document)?.marks.filter((mark) => removed.has(rowKey(mark))) ?? []);
+  }
+
   /**
    * Adds a mark of `type` at each of `targets`, all of them one step of undo, and none when any
    * target is refused. Their ids follow on from the first, which it returns. Each then spreads to
@@ -351,7 +360,7 @@ export function openSession(
     const spreads = added.filter((mark) => reach === "every" || !(listed(places, itemKey(mark)) || inFindings.has(itemKey(mark))));
     change({ type: "markAdded", document: handle.document, marks: added, replaces, reach });
     rememberType(type);
-    if (spreads.length > 0) spreader.spread(handle.document, spreads);
+    if (spreads.length > 0) spreader.spread(handle.document, [...spreads, ...broughtBack(handle.document, places, reach)]);
     return { ok: true, value: first };
   }
 
@@ -380,6 +389,18 @@ export function openSession(
     if (next.isBoth === true) findings.step(document, direction);
     else findings.removalStepped(document, next.number, direction);
     return done;
+  };
+
+  const shaping = {
+    allowed,
+    change,
+    findings,
+    spreading: spreader.underWay,
+    lastStep(document: DocumentId) {
+      const now = view();
+      return now && nextStep(now, document, "undo")?.tag;
+    },
+    undo: step("undo"),
   };
 
   const session: Session = {
@@ -425,7 +446,7 @@ export function openSession(
       setPlaces: findings.setPlaces,
       dismissNotice: findings.dismissNotice,
     },
-    review: { ...rowsOf({ allowed, change, findings, rememberType }), ...shapeOf({ allowed, change, findings, spreading: spreader.underWay }) },
+    review: { ...rowsOf({ allowed, change, findings, rememberType }), ...shapeOf(shaping), ...removalsOf(shaping) },
     choices: choicesCommandsOf(recorded),
     project: projectOf(recorded),
     output: {

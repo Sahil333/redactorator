@@ -34,13 +34,15 @@ export const reachingEvery = ({ marks, visible }: Places): ReadonlySet<string> =
  * approval, so that nothing the user left visible is hidden again by itself (docs/designs/
  * phased-workbench.md, section 3, rule 10). In a row that reaches every place: no place of it is
  * ticked; one it left visible is among `lost`; or its more places were unticked in a review that settled,
- * which says so by `reach: "here"` on each (`settle.ts`). A row that reaches only here decides nothing.
+ * which says so by `reach: "here"` on each (`settle.ts`). A row that reaches only here decides nothing. A place removed
+ * alone that was unticked, or is lost, counts as one left visible.
  */
 export function joinUnticked({ marks, visible }: Places, lost: ReadonlySet<Mark["id"]>): ReadonlySet<string> {
   const ticked = new Set(marks.map(rowKey));
   const every = reachingEvery({ marks, visible });
   const isLeft = (place: Mark) => !ticked.has(rowKey(place)) || lost.has(place.id) || place.reach === "here";
-  return new Set(visible.filter((place) => every.has(rowKey(place)) && isLeft(place)).map(rowKey));
+  const isOut = (place: Mark) => place.removed?.as !== undefined && (lost.has(place.id) || (place.removed.as === "place" && place.removed.ticked !== true && !ticked.has(itemKey(place))));
+  return new Set(visible.flatMap((place) => (isOut(place) ? [itemKey(place)] : every.has(rowKey(place)) && isLeft(place) ? [rowKey(place)] : [])));
 }
 
 /** Whether there is a row `key` (`rowKey`): a place hidden or left visible. */
@@ -88,7 +90,7 @@ export const isOnePlace = (a: MarkTarget, b: MarkTarget): boolean => isWithin(a,
 
 /**
  * Whether a place picked for a merge stands at `at`. There the whole text of a merge is no place of it: in a table, "Tomas" and
- * the last name under the person beside him read as one name too.
+ * the last name under the person beside him read as one name too. Nor is it once that merge is removed: its places stay readable.
  */
 export const isPickedAt = (list: readonly Mark[], { page, start, end }: { readonly page: number; readonly start: number; readonly end: number }): boolean =>
   list.some(({ merge, target }) => merge !== undefined && target.kind === "text" && target.pieces.some((piece) => piece.page === page && piece.start < end && start < piece.end));
@@ -98,11 +100,11 @@ export const hiddenAt = (marks: readonly Mark[], target: MarkTarget): Mark | und
 
 /**
  * Rule 6: the places `ids` hidden, or left visible, each keeping its id and reach. Undefined when
- * one of them is no place of the document.
+ * one of them is no place of the document's list.
  */
 export function withHidden({ marks, visible }: Places, ids: readonly Mark["id"][], hidden: boolean): Places | undefined {
   const moving = new Set(ids);
-  if (ids.length === 0 || ids.some((id) => ![...marks, ...visible].some((mark) => mark.id === id))) return undefined;
+  if (ids.length === 0 || ids.some((id) => ![...marks, ...visible].some((mark) => mark.id === id && mark.removed === undefined))) return undefined;
   const from = hidden ? visible : marks;
   const moved = from.filter(({ id }) => moving.has(id)).map((mark) => (hidden ? withoutAsking(mark) : mark));
   const stays = from.filter(({ id }) => !moving.has(id));

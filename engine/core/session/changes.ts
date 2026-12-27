@@ -20,8 +20,8 @@ import type { PagesNotRead } from "../stored/ocr";
 import type { QueuedRun } from "./slices/autoQueue";
 import type { SearchedText } from "./slices/findings";
 
-/** What the user changes in a document, and undo and redo take back: its marks, its visible places and its kept-visible keys. */
-export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown">;
+/** What the user changes in a document, and undo and redo take back: its marks, its visible places, its kept-visible keys and its one value merges. */
+export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown" | "oneValues">;
 
 /**
  * What the user changed in a document's open findings reviews, by stage, which undo and redo in
@@ -56,16 +56,16 @@ export type SessionChange =
   | { readonly type: "markAdded"; readonly document: DocumentId; readonly marks: readonly Mark[]; readonly replaces: readonly Mark["id"][]; readonly reach: RowReach }
   /** The places `places`, mark ids of `marks` or `visible`, hidden or left visible: one step of undo (rule 6). `isAll`: with every row of the list. */
   | { readonly type: "placesHidden"; readonly document: DocumentId; readonly places: readonly Mark["id"][]; readonly hidden: boolean; readonly isAll?: true }
-  /** The row `row` (`marks.ts:rowKey`) reaching every place, every place ticked, or only here, no tick changed: one step of undo (rules 3 and 5). */
-  | { readonly type: "reachSet"; readonly document: DocumentId; readonly row: string; readonly reach: RowReach }
+  /** The rows `rows` (`marks.ts:rowKey`), one value, reaching every place, every place ticked, or only here, no tick changed: one step of undo (rules 3 and 5). */
+  | { readonly type: "reachSet"; readonly document: DocumentId; readonly rows: readonly string[]; readonly reach: RowReach }
   /** New marks spread to the other places of their values in their document, in every step of its undo and redo that holds them (docs/designs/spread-in-document.md). */
   | ({ readonly type: "markSpread" } & SpreadHere)
   /** New marks stand, but the other places of their values in their document could not be found, so none is marked. */
   | { readonly type: "spreadFailed" }
-  /** Retypes every place of the row `row`, since a row has one type. */
-  | { readonly type: "markRetyped"; readonly document: DocumentId; readonly row: string; readonly markType: MarkType }
+  /** Retypes every place of the rows `rows`, one value, since a value has one type. */
+  | { readonly type: "markRetyped"; readonly document: DocumentId; readonly rows: readonly string[]; readonly markType: MarkType }
   /**
-   * An edge moved, or a merge made or taken apart, which leaves the document's places as
+   * An edge moved, a merge made or taken apart, or a value removed or brought back, which leaves the document's places as
    * `rows` (docs/designs/phased-workbench.md, section 5): one step of undo, `step`, or with `join` a part of the newest step made with
    * that same token. With no
    * `step`, the rows an earlier build's review had reshaped, settled as it opens: no step.
@@ -73,12 +73,12 @@ export type SessionChange =
   | {
       readonly type: "rowsShaped";
       readonly document: DocumentId;
-      readonly rows: Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected">;
+      readonly rows: Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected" | "oneValues">;
       readonly step?: ShapeStep;
       readonly join?: string;
     }
-  /** Removes every place of the row `row`, hidden and left visible (rule 7). */
-  | { readonly type: "markRemoved"; readonly document: DocumentId; readonly row: string }
+  /** A run found the values of the removals `again`: they are in the list again, unticked, in every step of undo that holds them too. No step. */
+  | { readonly type: "removedFound"; readonly document: DocumentId; readonly again: ReadonlySet<number> }
   /**
    * The user answered the proposals `answered` (docs/designs/phased-workbench.md, section 9): "hide"
    * adds `marks`, one at every place of each value, those left visible before included; "keep" adds `marks` as visible places, of the values that have a row here, and keeps every other

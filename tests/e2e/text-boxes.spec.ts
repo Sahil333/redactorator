@@ -65,7 +65,7 @@ test("after a link, focus moves to the Stand-ins tab's search box, which shows n
   await openStandIns(page);
   const panel = page.getByRole("tabpanel");
 
-  await tabTo(page, standInRow(page, "PERSON_1").getByRole("button", { name: "Link others into this" }));
+  await tabTo(page, standInRow(page, "PERSON_1").getByRole("button", { name: "One value merge" }));
   await page.keyboard.press("Enter");
   const tick = panel.getByRole("checkbox", { name: "Link PERSON_2 into PERSON_1" });
   await expect(tick).toBeFocused();

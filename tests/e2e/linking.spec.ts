@@ -44,7 +44,7 @@ const standInAt = (box: PointBox, standIn: string) => ({ check: "stand-in" as co
 
 const panel = (page: Page) => page.getByRole("tabpanel");
 const said = (page: Page) => panel(page).getByRole("status");
-const linkButton = (page: Page, standIn: string) => standInRow(page, standIn).getByRole("button", { name: "Link others into this" });
+const linkButton = (page: Page, standIn: string) => standInRow(page, standIn).getByRole("button", { name: "One value merge" });
 const tickBox = (page: Page, standIn: string, into: string) => panel(page).getByRole("checkbox", { name: `Link ${standIn} into ${into}` });
 const choosingBar = (page: Page, into: string) => panel(page).getByRole("group", { name: `Linking into ${into}` });
 
@@ -293,7 +293,7 @@ test("with the table unreadable the tab offers no link and no split", async ({ p
   await openStandIns(page);
   const unreadable = errorText({ code: "stand-ins-unreadable" }) ?? "";
   await expect(panel(page).getByText(unreadable, { exact: true }).first()).toBeVisible();
-  await expect(panel(page).getByRole("button", { name: /Link others into this|Split off/ })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: /One value merge|Split off/ })).toHaveCount(0);
 });
 
 test("the keyboard links and splits off, with each control named and each step told to a screen reader, and no key hint shown", async ({ page }) => {

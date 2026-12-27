@@ -309,7 +309,7 @@ test("on a value too short for its type's tag and its cross, the tag moves left 
   await markText(page, 1, dear, "Driving Licence");
   const tag = page.locator("#page-1").getByText("Driving Licence", { exact: true });
   await expect(tag).toBeVisible();
-  const [at, cross] = await Promise.all([tag.boundingBox(), page.getByRole("button", { name: "Untick Dear", exact: true }).boundingBox()]);
+  const [at, cross] = await Promise.all([tag.boundingBox(), page.getByRole("button", { name: "Remove Dear", exact: true }).boundingBox()]);
   if (at === null || cross === null) throw new Error("The tag or the cross is not on screen");
   expect(Math.abs(at.x + at.width - cross.x)).toBeLessThanOrEqual(1);
   const [left] = await toScreen(page, 1, dear[0], dear[1]);

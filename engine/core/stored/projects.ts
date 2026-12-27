@@ -409,6 +409,7 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
         pages: reading.texts.length,
         marks: [],
         visible: [],
+        oneValues: [],
         versions: [],
         shown: [],
         removedSeen: [],

@@ -32,9 +32,9 @@ write project folders.
     `Project4`, the reader tag it was last written with. Every field of section
     10's shapes is read and written: a
     document's `visible`, `draft`, `versions` and `lastVersion`, a mark's
-    `source`, `reach`, `merged`, `merge`, `edged` and `asks`, a removed file's `lastVersion`, and the
-    project's `takenFrom`. The released build drops `merge`, `edged` and
-    `asks`; what they shape is in marks it reads (`tests/e2e/earlier-release.spec.ts`). A field it does not know is dropped; one it knows and
+    `source`, `reach`, `merged`, `plain`, `merge`, `edged`, `asks` and `removed`, a document's `oneValues`, a removed file's `lastVersion`, and the
+    project's `takenFrom`. The released build drops `merge`, `plain`, `edged`,
+    `asks`, `removed` and `oneValues`; what they shape is in marks it reads (`tests/e2e/earlier-release.spec.ts`). A field it does not know is dropped; one it knows and
     can't read makes the file `"damaged"`. It holds no review or download state,
     and a hidden value's list is `documents`, with no `from`.
   - `parseProject(text)`: format `redactorator-project`, versions 1 to 3, as

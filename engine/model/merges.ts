@@ -7,6 +7,7 @@ import { isPageIndex } from "./geometry";
 import { itemKey, markKey, markName, rowKey, type Mark, type MarkSource, type MergePart, type TextTarget } from "./marks";
 import type { MarkType } from "./markTypes";
 import { kept, keptSpan, type KeyPlaces } from "./match";
+import { withMarkedAgain } from "./removals";
 import { isPickedAt, nextPlaceId, reachesHere, reaching, withoutAsking, type Places, type RowReach } from "./places";
 import { textTarget, type Texts } from "./selection";
 
@@ -29,8 +30,22 @@ export interface Picked {
 /** How picked values are merged: with all the text between the first and the last, or only the values. */
 export type MergeHow = "between" | "values";
 
+/** What a merged row says made it: "one", a one value merge (`oneValues.ts`); "plain", where nothing stood between the values, so that both other ways gave the same. */
+export type MergeKind = MergeHow | "one" | "plain";
+
+/** Which merge made the row whose places are `marks`; undefined when none did. A one value merge is not said by its places. */
+export function mergeKindOf(marks: readonly Pick<Mark, "merge" | "merged" | "plain">[]): Exclude<MergeKind, "one"> | undefined {
+  if (marks.some(({ merge }) => merge !== undefined)) return "values";
+  const whole = marks.filter(({ merged }) => merged === true);
+  if (whole.length === 0) return undefined;
+  return whole.every(({ plain }) => plain === true) ? "plain" : "between";
+}
+
 /** What the picked places allow: nothing yet, `one` when they are all of one row; or the ways to merge them. */
 export type MergeWays = "few" | "one" | readonly [MergeHow, ...MergeHow[]];
+
+/** Whether nothing stands between the places that allow `ways`: with one way, the whole stretch, both would give the same. */
+export const isPlainMerge = (ways: MergeWays): boolean => typeof ways !== "string" && ways.length === 1 && ways[0] === "between";
 
 /** Picked places in the order they stand. */
 export const inOrder = <T extends Picked>(picked: readonly T[]): T[] =>
@@ -70,13 +85,15 @@ export interface MergedAs {
   readonly type: MarkType;
   readonly source: MarkSource | undefined;
   readonly reach: RowReach;
+  /** Nothing stands between the values merged. */
+  readonly plain?: true;
 }
 
 /** The mark of `list` that reads as `key` at a place, a sign at its end aside, if one does. */
 const holding = (list: readonly Mark[], key: string, { page, start, end }: FindingPlace): Mark | undefined =>
   list.find((mark) => markKey(mark) === key && mark.target.kind === "text" && mark.target.pieces.some((piece) => piece.page === page && ((piece.start <= start && end <= piece.end) || (start <= piece.start && piece.end <= end))));
 
-const wholeAt = (id: Mark["id"], target: TextTarget, { type, source, reach }: MergedAs): Mark => ({ id, type, linkId: "", isNew: false, target, merged: true, ...(source !== undefined && { source }), ...(reach === "here" && { reach }) });
+const wholeAt = (id: Mark["id"], target: TextTarget, { type, source, reach, plain }: MergedAs): Mark => ({ id, type, linkId: "", isNew: false, target, merged: true, ...(plain && { plain }), ...(source !== undefined && { source }), ...(reach === "here" && { reach }) });
 
 /**
  * `rows` with a merged mark at every place where the text `key` stands and no mark of it does, in the row `as` tells of; in
@@ -97,18 +114,22 @@ export function withWholes({ marks, visible }: Places, key: string, as: MergedAs
 
 /**
  * `rows` with a merged mark over `stretch`, and at every other place where its whole text stands (`withWholes`). A mark of
- * that text that stands already is as good, and in a row that reaches every place those left visible are hidden too. `asOf`: what the row of the whole text is like. Undefined when the stretch has no letters on `pages`.
+ * that text that stands already is as good, and in a row that reaches every place those left visible, or removed, are hidden too. `asOf`: what the row of the whole text is like. Undefined when the stretch has no letters on `pages`.
  */
-export function withStretch(rows: Places, stretch: FindingPlace, asOf: (key: string) => MergedAs, pages: Texts, others: KeyPlaces): { readonly rows: Places; readonly mark: Mark["id"] } | undefined {
+export function withStretch(before: Places, stretch: FindingPlace, asOf: (key: string) => MergedAs, pages: Texts, others: KeyPlaces): { readonly rows: Places; readonly mark: Mark["id"] } | undefined {
   const target = textTarget(pages, [stretch]);
   const key = typeof target === "string" ? undefined : markKey({ target });
   if (typeof target === "string" || key === undefined) return undefined;
   const as = asOf(key);
+  const rows = withMarkedAgain(before, new Set([key]), as.reach);
   const first = holding(rows.marks, key, stretch) ?? wholeAt(nextPlaceId(rows), target, as);
   const marks = rows.marks.includes(first) ? rows.marks : [...rows.marks, first];
   const isTaken = (mark: Mark) => markKey(mark) === key && (as.reach === "every" || (mark.target.kind === "text" && holding([first], key, mark.target.pieces[0]) !== undefined));
   const taken = rows.visible.filter((mark) => isTaken(mark) && holding([first], key, mark.target.kind === "text" ? mark.target.pieces[0] : stretch) === undefined).map(withoutAsking);
-  return { rows: withWholes({ marks: [...marks, ...taken], visible: rows.visible.filter((mark) => !isTaken(mark)) }, key, as, pages, others), mark: first.id };
+  const whole = withWholes({ marks: [...marks, ...taken], visible: rows.visible.filter((mark) => !isTaken(mark)) }, key, as, pages, others);
+  // Those that were removed had a type of their own.
+  const inRow = (list: readonly Mark[]) => list.map((mark) => (rowKey(mark) === key ? { ...reaching(mark, as.reach), type: as.type } : mark));
+  return { rows: { marks: inRow(whole.marks), visible: inRow(whole.visible) }, mark: first.id };
 }
 
 /** The merge of the row `mark` is in, a place where its whole text stands included. */
