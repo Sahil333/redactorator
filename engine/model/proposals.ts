@@ -5,9 +5,8 @@ import type { PageText, Reading } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import type { ImageAnchor } from "./images";
 import { kept } from "./match";
-import { byPlace, coveredBox, firstPage, markedText, markKey, type Mark, type MarkTarget } from "./marks";
+import { byPlace, coveredBox, firstPage, markedText, markKey, mergedKey, rowKey, type Mark, type MarkTarget } from "./marks";
 import type { MarkType } from "./markTypes";
-import { mergedKey } from "./merges";
 import { hiddenElsewhere, type DocumentId, type HiddenMerge, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { nextPlaceId, reachesHere, type Places } from "./places";
 import { imagePlaces, textTargetAt, type TextPlace } from "./spread";
@@ -117,7 +116,8 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
     const targets = places.map(({ target }) => target).toSorted((a, b) => byPlace({ target: a }, { target: b }));
     const here = marked.get(key);
     // A row that reaches only here completes nothing at approval, so its value must still be answered.
-    const hideOnly = here !== undefined && !reachesHere(document, key);
+    // An approval hides the other places only of a value with a row of its own (`spread.ts:approve`).
+    const hideOnly = document.marks.some((mark) => rowKey(mark) === key) && !reachesHere(document, key);
     proposals.push({ key, values: [{ key, text }], type, ...(image && { image }), places: targets, hideOnly, ...(here !== undefined && here !== type && { typeHere: here }) });
   }
   return askedOnce(project, document.id, proposals).toSorted(proposalOrder);

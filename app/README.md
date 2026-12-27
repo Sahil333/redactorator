@@ -502,7 +502,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
 - `useMerging`, `Merging` (useMerging.ts), `MergeCard` (MergeCard.tsx): the places picked to merge
   (docs/designs/phased-workbench.md, section 5), the app's own state and never the engine's. Cmd or Ctrl with a click or
   Enter, or "Merge with…", picks the first; from then on a plain click or Enter picks a value or takes it out, on the
-  page or in the list, and no cross or handle shows. The card stands by the value picked last, with a picture of each
+  page, that place alone, or in the list, every place of the row, and no cross or handle shows. The card stands at the foot of
+  the pages while one is picked, then by the value picked last, with a picture of each
   result, whose click merges; Escape, its cross and a change of the document in front cancel.
 - `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
   a drag renders one row's name and nothing else.

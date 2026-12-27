@@ -10,7 +10,7 @@ import { joined, phaseOf, type DocumentId } from "../../../model/project";
 import { isPageIndex } from "../../../model/geometry";
 import { pageChars } from "../../../model/edges";
 import { placesFinder } from "../../../model/match";
-import { mergedKey } from "../../../model/merges";
+import { mergedKey } from "../../../model/marks";
 import { searchChars, textsByPage } from "../../../model/pageText";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { resolvedAgainst } from "../../../model/settle";
@@ -499,7 +499,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     if (now === undefined || record === undefined || legacy.length === 0) return;
     const open = settledOn(now.parts, record, pages, { only: new Set(legacy) });
     if (open === undefined || open.settled.unreadable.length > 0) return;
-    const { marks, visible, merges, shown, rejected } = open.document;
+    const { marks, visible, shown, rejected } = open.document;
     const edits: Partial<Record<Stage, ReadonlyMap<string, FindingChange>>> = {};
     for (const stage of stages) {
       const review = reviews?.[stage];
@@ -508,7 +508,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       const plain = new Map([...review.changes].map(([key, { moves: _moves, joins: _joins, ...change }]) => [key, change]));
       edits[stage] = withRemoved(moved.map((key) => ({ row: key, values: [key], number: 0, isUndone: false })), { ...review, changes: plain });
     }
-    change({ type: "rowsShaped", document, rows: { marks, visible, merges, shown, rejected } });
+    change({ type: "rowsShaped", document, rows: { marks, visible, shown, rejected } });
     dispatch({ type: "reviewRestored", document, edits });
     resolveAndStore(document, stages);
   }

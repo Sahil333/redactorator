@@ -84,7 +84,7 @@ export async function clickPlace(page: Page, file: string, text: string, nth = 0
 
 export const mergeCard = (page: Page): Locator => page.getByRole("dialog", { name: "Merge", exact: true });
 /** A way to merge the card offers, by the words over its picture. */
-export const way = (page: Page, words: "With the text between" | "Only the values" | "Merge into one"): Locator => mergeCard(page).getByRole("button", { name: new RegExp(`^${words}: `) });
+export const way = (page: Page, words: "With the text between" | "Only the values" | "Merge into one" | "Every place of each"): Locator => mergeCard(page).getByRole("button", { name: new RegExp(`^${words}: `) });
 export const undoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Undo", exact: true });
 export const redoButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: "Redo", exact: true });
 

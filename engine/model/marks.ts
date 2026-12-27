@@ -61,6 +61,24 @@ export interface Mark {
   readonly edged?: Edged;
   /** On a place left visible by an untick that did not answer the gate: its value is still asked about here. */
   readonly asks?: true;
+  /** The row of several values this place is in, once merged as "only the values" (`merges.ts`). Other places of its value are where they were. */
+  readonly merge?: Merge;
+}
+
+/** One value of a merge: its key and text. */
+export interface MergePart {
+  readonly key: string;
+  readonly text: string;
+}
+
+/**
+ * Values merged as one (docs/designs/phased-workbench.md, section 5), as each place of theirs says: the values, two at
+ * least, in the order they were picked on the pages; and the type and reach the place had before, which Split gives back.
+ */
+export interface Merge {
+  readonly parts: readonly MergePart[];
+  readonly type: MarkType;
+  readonly reach?: "here";
 }
 
 /**
@@ -133,6 +151,15 @@ export const coveredBox = (marks: readonly Mark[], page: PageIndex, box: Box) =>
  * which hide and spread together; or one box on no image.
  */
 export const itemKey = (mark: Mark): string => markKey(mark) ?? `mark:${mark.id}`;
+
+/** One name for several values, which no text has: a key never starts with this sign. */
+const JOINT = "&";
+
+/** What names the row, and the stand-in, of the values `keys` merged into one; of one value, its own key. */
+export const mergedKey = (keys: readonly string[]): string => (keys.length === 1 ? (keys[0] ?? "") : keys.map((key) => `${JOINT}${key}`).join(""));
+
+/** What names the row a place is in: its value's, or the one of the values it is merged with. */
+export const rowKey = (mark: Mark): string => (mark.merge === undefined ? itemKey(mark) : mergedKey(mark.merge.parts.map(({ key }) => key)));
 
 export const markPages = (target: MarkTarget): readonly PageIndex[] =>
   target.kind === "box" ? [target.page] : target.pieces.map((piece) => piece.page);

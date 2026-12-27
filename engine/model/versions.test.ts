@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { isPageIndex, pointBox } from "./geometry";
 import type { PageText } from "./document";
 import type { Mark } from "./marks";
-import type { Rows } from "./merges";
 import { newDocumentId, phaseOf, withDraft, withoutDraft, type Project, type ProjectDocument, type Version } from "./project";
 import { changesSince, namesVersion, nextNumber, withVersion } from "./versions";
 
@@ -20,7 +19,6 @@ const documentOf = (marks: readonly Mark[], more: Partial<ProjectDocument> = {})
   pages: 1,
   marks,
   visible: [],
-  merges: [],
   shown: [],
   removedSeen: [],
   rejected: [],
@@ -38,10 +36,10 @@ describe("a document's phase and drafts", () => {
   });
 
   test("a first draft begins with nothing; one of a later version with what the last version holds; Discard goes back to it", () => {
-    expect(withDraft(documentOf([textMark(1, "Jane")])).draft).toEqual({ start: { marks: [], visible: [], shown: [], merges: [] }, runs: [] });
+    expect(withDraft(documentOf([textMark(1, "Jane")])).draft).toEqual({ start: { marks: [], visible: [], shown: [] }, runs: [] });
     const approved = documentOf([textMark(1, "Jane")], { shown: ["x"], versions: [version(1), version(2)] });
     const draft = withDraft(approved);
-    expect(draft.draft).toEqual({ from: 2, start: { marks: approved.marks, visible: [], shown: ["x"], merges: [] }, runs: [] });
+    expect(draft.draft).toEqual({ from: 2, start: { marks: approved.marks, visible: [], shown: ["x"] }, runs: [] });
     const edited = { ...draft, marks: [...draft.marks, boxMark(2)], shown: [] };
     expect(withoutDraft(edited)).toEqual(approved);
   });
@@ -63,7 +61,7 @@ describe("what an approval changes", () => {
     return { id, type: "person", linkId: "", isNew: false, target: { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [box], text: letters }] }, ...more };
   };
   const [jane, sam, alone] = [mark(1, 0, 8), mark(2, 13, 23), mark(4, 29, 33)];
-  const from = (marks: readonly Mark[], merges: Rows["merges"] = []) => ({ marks, merges });
+  const from = (marks: readonly Mark[]) => ({ marks });
   const since = (start: ReturnType<typeof from>, now: ReturnType<typeof from>) => changesSince(start, now, page1, false);
 
   test("counts a first version's rows, and later those with a letter newly hidden and those with one no longer hidden", () => {
@@ -77,10 +75,11 @@ describe("what an approval changes", () => {
   });
 
   test("a merge of values alone, or taking it apart, changes nothing; one with the text between hides that text", () => {
-    const merges = [{ parts: [{ key: "jane roe", text: "Jane Roe", type: "person" }, { key: "sam okafor", text: "Sam Okafor", type: "person" }] }];
-    expect(since(from([jane, sam]), from([jane, sam], merges))).toEqual({ first: false, hidden: 0, shown: 0 });
-    expect(since(from([jane, sam], merges), from([jane, sam]))).toEqual({ first: false, hidden: 0, shown: 0 });
-    expect(changesSince(from([]), from([jane, sam], merges), page1, true).hidden).toBe(1);
+    const parts = [{ key: "jane roe", text: "Jane Roe" }, { key: "sam okafor", text: "Sam Okafor" }];
+    const merged = [jane, sam].map((mark) => ({ ...mark, merge: { parts, type: "person" } }));
+    expect(since(from([jane, sam]), from(merged))).toEqual({ first: false, hidden: 0, shown: 0 });
+    expect(since(from(merged), from([jane, sam]))).toEqual({ first: false, hidden: 0, shown: 0 });
+    expect(changesSince(from([]), from(merged), page1, true).hidden).toBe(1);
     const stretch = mark(5, 0, 23, { merged: true });
     expect(since(from([jane, sam]), from([jane, sam, stretch]))).toEqual({ first: false, hidden: 1, shown: 0 });
     expect(changesSince(from([]), from([jane, { ...sam, type: "company" }, stretch]), page1, true).hidden).toBe(1);

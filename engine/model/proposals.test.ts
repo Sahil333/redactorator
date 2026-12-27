@@ -28,7 +28,7 @@ function textMark(id: number, text: PageText, start: number, end: number, type =
 }
 
 const documentOf = (id: DocumentId, marks: Mark[], shown: string[] = []): ProjectDocument => ({
-  id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, shown, removedSeen: [], rejected: [], visible: [], merges: [], versions: [],
+  id, file: `${id}.pdf`, sha256: "00", pages: 1, marks, shown, removedSeen: [], rejected: [], visible: [], versions: [],
 });
 
 const projectOf = (documents: ProjectDocument[], hidden: HiddenValue[]): Project => ({ id: "p", name: "Letters", created: "2026-12-25T00:00:00.000Z", archived: false, documents, hidden, merged: [] });
@@ -51,6 +51,11 @@ describe("proposalsOf", () => {
   test("proposes a value another document hides at each of its readable places here", () => {
     expect(proposed(documentOf(here, []))).toMatchObject([{ key: "dana", values: [{ key: "dana", text: "Dana" }], type: "person", hideOnly: false }]);
     expect(proposed(documentOf(here, []))[0]?.places).toHaveLength(3);
+  });
+
+  test("holds the approval for a value this document hides only where it is merged with others, whose places alone it hides", () => {
+    const merge = { parts: [{ key: "mr", text: "Mr" }, { key: "dana", text: "Dana" }], type: "person" };
+    expect(proposed(documentOf(here, [{ ...textMark(1, text, 0, 4), merge }]))).toMatchObject([{ hideOnly: false, places: [{}, {}] }]);
   });
 
   test("proposes nothing that this document alone hides, or that it keeps visible", () => {

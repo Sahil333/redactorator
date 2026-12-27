@@ -32,7 +32,7 @@ function textMark(id: number, type: string, text: PageText, start: number, end: 
 }
 
 const documentOf = (id: DocumentId, file: string, marks: Mark[]): ProjectDocument => ({
-  id, file, sha256: "00", pages: 1, marks, shown: [], removedSeen: [], rejected: [], visible: [], merges: [], versions: [],
+  id, file, sha256: "00", pages: 1, marks, shown: [], removedSeen: [], rejected: [], visible: [], versions: [],
 });
 
 const place = (document: DocumentId, key: string, page: PageIndex, start: number, end: number): TextPlace => ({ document, key, page, start, end });

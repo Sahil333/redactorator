@@ -6,7 +6,6 @@ import type { Appearance, PageModel, PageText, ReaderTag, RemovalKind } from "./
 import type { PageIndex } from "./geometry";
 import { coveredBox, type Mark } from "./marks";
 import { kept } from "./match";
-import type { Merge } from "./merges";
 import { hidingRows } from "./rows";
 import { everyDocument, type DocumentId, type Project, type ProjectDocument, type Run, type Version } from "./project";
 
@@ -24,7 +23,7 @@ export interface Changes {
   readonly shown: number;
 }
 
-type Lists = Pick<ProjectDocument, "marks" | "merges">;
+type Lists = Pick<ProjectDocument, "marks">;
 
 /**
  * How many rows of `rows` hide something that `other` leaves readable: a letter or digit under none of its marks, or a
@@ -39,7 +38,7 @@ function hiddenOnlyBy(rows: Lists, other: Lists, isLetter: (page: PageIndex, at:
       return false;
     });
   };
-  return [...hidingRows(rows).values()].filter((marks) => marks.some(isNew)).length;
+  return [...hidingRows(rows.marks).values()].filter((marks) => marks.some(isNew)).length;
 }
 
 /**
@@ -48,7 +47,7 @@ function hiddenOnlyBy(rows: Lists, other: Lists, isLetter: (page: PageIndex, at:
  * (docs/designs/phased-workbench.md, section 7). `texts`: the document's pages.
  */
 export function changesSince(start: Lists, now: Lists, texts: readonly PageText[], first: boolean): Changes {
-  if (first) return { first, hidden: hidingRows(now).size, shown: 0 };
+  if (first) return { first, hidden: hidingRows(now.marks).size, shown: 0 };
   const isLetter = (page: PageIndex, at: number) => kept(texts[page]?.chars[at]?.c ?? "");
   return { first, hidden: hiddenOnlyBy(now, start, isLetter), shown: hiddenOnlyBy(start, now, isLetter) };
 }
@@ -71,7 +70,6 @@ export interface VersionFacts {
   readonly marks: readonly Mark[];
   readonly visible: readonly Mark[];
   readonly shown: readonly string[];
-  readonly merges: readonly Merge[];
   readonly removed: readonly RemovalKind[];
   readonly warnings: CheckReport;
   /** This version's runs and every earlier version's. */

@@ -7,9 +7,8 @@ import type { PageText } from "./document";
 import { pageChars, type PageChars } from "./edges";
 import { everyPlace, moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex } from "./geometry";
-import { itemKey, markedAgain, markKey, type Mark, type MarkSource, type TextTarget } from "./marks";
+import { itemKey, markedAgain, markKey, rowKey, type Mark, type MarkSource, type TextTarget } from "./marks";
 import { placesFinder, type KeyPlaces } from "./match";
-import { rowKeyOf } from "./merges";
 import { searchChars, textsByPage } from "./pageText";
 import { holds, isOnePlace, joinUnticked, nextPlaceId, reachingEvery } from "./places";
 import { hiddenElsewhere, type Project, type ProjectDocument } from "./project";
@@ -26,7 +25,7 @@ export interface StageFindings {
 }
 
 /** Where findings settle: the page texts their hits were found in, the document's lists as they are, and the values that wait at its gate. */
-export interface SettleInput extends Pick<ProjectDocument, "marks" | "visible" | "merges" | "shown" | "rejected"> {
+export interface SettleInput extends Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected"> {
   readonly texts: readonly PageText[];
   /** The stages, the pattern stage's first. */
   readonly stages: readonly StageFindings[];
@@ -205,22 +204,21 @@ export function settle(input: SettleInput): Settled {
   const reaching = new Set([...every, ...[...ticked, ...shown].flatMap(({ key, finding }) => (finding.reach === "here" ? [] : (key ?? [])))]);
   const isHere = (key: string | undefined) => key !== undefined && !reaching.has(key);
 
-  // A row has one type, of merged values too: that of the places it has already.
-  const rowOf = (key: string) => rowKeyOf(input.merges, key);
-  const typeHere = new Map([...marks, ...visible].toSorted((a, b) => b.id - a.id).map((mark) => [rowOf(itemKey(mark)), mark.type]));
+  // A row has one type: that of the places it has already.
+  const typeHere = new Map([...marks, ...visible].toSorted((a, b) => b.id - a.id).map((mark) => [rowKey(mark), mark.type]));
 
   let id = nextPlaceId({ marks, visible });
   const [made, left] = [byValue(), byValue()];
   const [hiding, leaving] = [byValue(standing.marks), byValue(standing.visible)];
-  const markOf = ({ target, key, finding, source, merged }: Settling): Mark => ({ id: id++, type: (key === undefined ? undefined : typeHere.get(rowOf(key))) ?? finding.type, linkId: "", target, isNew: false, source, ...(isHere(key) && { reach: "here" as const }), ...(merged && { merged }) });
+  const markOf = ({ target, key, finding, source, merged }: Settling): Mark => ({ id: id++, type: (key === undefined ? undefined : typeHere.get(key)) ?? finding.type, linkId: "", target, isNew: false, source, ...(isHere(key) && { reach: "here" as const }), ...(merged && { merged }) });
   for (const each of hidden) if (!hiding.holds(each.target) && !made.holds(each.target)) made.add(markOf(each));
 
   // The values an approval hides at every place: those marked here before in a row that reaches every place, and those just made.
   const madeKeys = new Set(made.all.map(itemKey));
-  const spreading = new Set([...marks.map(itemKey).filter((key) => every.has(key)), ...[...madeKeys].filter((key) => !isHere(key))]);
+  const spreading = new Set([...marks.map(rowKey).filter((key) => every.has(key)), ...[...madeKeys].filter((key) => !isHere(key))]);
   const isWaiting = ({ key }: Settling) => key !== undefined && asked.has(key) && !spreading.has(key) && !madeKeys.has(key);
   // An untick doesn't widen a row that reaches only here.
-  const onlyHere = new Set([...marks, ...visible].map(itemKey).filter((key) => !every.has(key) && !spreading.has(key)));
+  const onlyHere = new Set([...marks, ...visible].map(rowKey).filter((key) => !every.has(key) && !spreading.has(key)));
   const leave = (each: Settling, isJoining = false, asks = false) => {
     // A hand mark of the value may hold the place as found, though not as its moved edges make it, or lack the sign at its end.
     const isHidden = hiding.has(each.target) || made.has(each.target);

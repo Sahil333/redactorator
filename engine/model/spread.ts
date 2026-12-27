@@ -8,9 +8,8 @@ import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
 import { rangeBoxes, rangeText } from "./pageText";
 import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
-import { coveredBox, itemKey, markedText, markKey, markName, type Mark, type MarkSource, type MarkTarget, type TextTarget } from "./marks";
+import { coveredBox, itemKey, markedText, markKey, markName, mergedKey, rowKey, type Mark, type MarkSource, type MarkTarget, type TextTarget } from "./marks";
 import { joinUnticked, nextPlaceId, reachesHere, type Places } from "./places";
-import { mergedKey, type Merge } from "./merges";
 import { everyDocument, joined, type DocumentId, type HiddenMerge, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { listedMarks } from "./rows";
 
@@ -145,15 +144,25 @@ function withPlaces(
 }
 
 /**
- * The project's merged values once document `id` is approved with `merges`, hiding `spreads`: it joins
- * each merge it hides a value of, in the type it marks it with, those approved last at the end, and leaves every other, by the
- * rules of the hidden values.
+ * The rows of merged values that hide one of `spreads` and have every place their values stand at in the document, each as
+ * another document is asked about it: once, for all. Of a value merged at some of its places alone, one says nothing
+ * of the others, and it is asked about by itself (docs/designs/phased-workbench.md, section 5).
  */
-function mergedAfter(merged: readonly HiddenMerge[], id: DocumentId, merges: readonly Merge[], spreads: ReadonlyMap<string, HiddenValue>): HiddenMerge[] {
-  const own = merges.flatMap(({ parts }): HiddenMerge[] => {
-    const type = parts.flatMap(({ key }) => spreads.get(key) ?? [])[0]?.type;
-    return type === undefined ? [] : [{ values: parts.map(({ key, text }) => ({ key, text })), type, hiddenBy: [id] }];
+function wholeMerges({ marks, visible }: Places, id: DocumentId, spreads: ReadonlyMap<string, HiddenValue>): HiddenMerge[] {
+  const all = [...marks, ...visible];
+  const rows = Map.groupBy(marks.filter(({ merge }) => merge !== undefined), rowKey);
+  return [...rows].flatMap(([row, [one]]): HiddenMerge[] => {
+    const parts = one?.merge?.parts ?? [];
+    const isWhole = !all.some((mark) => rowKey(mark) !== row && parts.some(({ key }) => key === itemKey(mark)));
+    return one !== undefined && isWhole && parts.some(({ key }) => spreads.has(key)) ? [{ values: parts, type: one.type, hiddenBy: [id] }] : [];
   });
+}
+
+/**
+ * The project's merged values once document `id` is approved with the merges `own`: it joins each of them, those
+ * approved last at the end, and leaves every other, by the rules of the hidden values.
+ */
+function mergedAfter(merged: readonly HiddenMerge[], id: DocumentId, own: readonly HiddenMerge[]): HiddenMerge[] {
   const nameOf = ({ values }: HiddenMerge) => mergedKey(values.map(({ key }) => key));
   const joining = new Set(own.map(nameOf));
   const others = merged.flatMap((merge): HiddenMerge[] => {
@@ -214,15 +223,18 @@ export function approve(
   if (found === undefined) return undefined;
   const reading = readings.get(id);
   const marks = anchored(found.marks, reading);
-  const spreads = ownValues({ id, marks: listedMarks({ marks, lost }).filter((mark) => !reachesHere({ marks, visible: found.visible }, itemKey(mark))) });
-  const places: Place[] = [...textPlaces.filter((place) => place.document === id), ...imagePlaces(spreads.values(), new Map(reading && [[id, reading]]))];
+  const reaching = listedMarks({ marks, lost }).filter((mark) => !reachesHere({ marks, visible: found.visible }, rowKey(mark)));
+  const spreads = ownValues({ id, marks: reaching });
+  // A merge has the places picked for it alone, so in the document only a value's own row goes on to its other places.
+  const here = ownValues({ id, marks: reaching.filter(({ merge }) => merge === undefined) });
+  const places: Place[] = [...textPlaces.filter((place) => place.document === id), ...imagePlaces(here.values(), new Map(reading && [[id, reading]]))];
   const unticked = joinUnticked({ marks, visible: found.visible }, lost);
-  const completed = withPlaces({ marks, visible: found.visible }, spreads, reading?.texts ?? [], places, unticked);
+  const completed = withPlaces({ marks, visible: found.visible }, here, reading?.texts ?? [], places, unticked);
   const spread = completed.marks.map((mark) => (mark.isNew ? { ...mark, isNew: false } : mark));
   const seen = new Set(found.removedSeen);
   const documents = everyDocument(project).map((each): ProjectDocument => (each.id === id ? { ...each, marks: spread, visible: completed.visible, removedSeen: removed } : each));
   return {
-    project: { ...project, hidden: hiddenAfter(project.hidden, id, spreads), merged: mergedAfter(project.merged, id, found.merges, spreads), documents },
+    project: { ...project, hidden: hiddenAfter(project.hidden, id, spreads), merged: mergedAfter(project.merged, id, wholeMerges(completed, id, spreads)), documents },
     hidden: spread.length - marks.length,
     removed: removed.filter((kind) => !seen.has(kind)),
   };
@@ -252,7 +264,7 @@ export interface SpreadHere {
  * none of them is among the places. The other documents get the values only when this one is approved.
  */
 export function spreadHere<T extends Places>(places: T, { document, made, reading, places: textPlaces, firstId }: SpreadHere): T | undefined {
-  const own = [...places.marks, ...places.visible].filter((mark) => made.includes(mark.target));
+  const own = [...places.marks, ...places.visible].filter((mark) => mark.merge === undefined && made.includes(mark.target));
   const sources = new Map(anchored(own, reading).map((mark) => [mark.id, mark]));
   const values = ownValues({ id: document, marks: [...sources.values()] });
   const found: Place[] = [...textPlaces, ...imagePlaces(values.values(), new Map([[document, reading]]))];

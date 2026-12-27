@@ -56,7 +56,7 @@ function markOf(texts: readonly PageText[], id: number, text: string, nth = 0, m
 const stage = (hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>> = {}): StageFindings => ({ stage: "model", hits, changes: new Map(Object.entries(changes)) });
 
 const settled = (texts: readonly PageText[], stages: readonly StageFindings[], more: Partial<SettleInput> = {}) =>
-  settle({ texts, stages, marks: [], visible: [], merges: [], shown: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
+  settle({ texts, stages, marks: [], visible: [], shown: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
 
 /** Each place as "page:start text". */
 const said = (marks: readonly Mark[]) => marks.map(({ target }) => (target.kind === "text" ? `${target.pieces[0].page}:${target.pieces[0].start} ${target.text}` : "box"));
@@ -66,7 +66,7 @@ const saidOf = (texts: readonly PageText[], text: string, ...nths: readonly numb
 /** What the text reads as once a document with `marks` and `visible` is approved: each hidden letter as "█". */
 function approvedText(texts: readonly PageText[], marks: readonly Mark[], visible: readonly Mark[], lost: ReadonlySet<number> = new Set()): string[] {
   const id = newDocumentId();
-  const document: ProjectDocument = { id, file: "a.pdf", sha256: "00", pages: texts.length, marks, visible, merges: [], shown: [], removedSeen: [], rejected: [], versions: [] };
+  const document: ProjectDocument = { id, file: "a.pdf", sha256: "00", pages: texts.length, marks, visible, shown: [], removedSeen: [], rejected: [], versions: [] };
   const project: Project = { id: "p", name: "Letters", created: "2026-12-26T00:00:00.000Z", archived: false, hidden: [], merged: [], documents: [document] };
   const keys = [...new Set(marks.map(itemKey))];
   const places = findAll(texts.map(searchChars), keys).map(({ key, page, start, end }) => ({ document: id, key: keys[key] ?? "", page: pageAt(page), start, end }));
@@ -163,18 +163,11 @@ describe("settle", () => {
     expect(settled(texts, stages, { only: new Set(["dana rao"]) }).visible.map(({ asks }) => asks)).toEqual([undefined, undefined]);
   });
 
-  test("a finding of a value merged with marks takes the type of their row, so both have one stand-in", () => {
-    const texts = [line("Shams met Hasan Rizvi.")];
-    const merges = [{ parts: [{ key: "shams", text: "Shams", type: "company" }, { key: "hasan rizvi", text: "Hasan Rizvi", type: "person" }] }];
-    const { marks } = settled(texts, [stage([hitOf(texts, "Hasan Rizvi")])], { marks: [markOf(texts, 1, "Shams", 0, { type: "company" })], merges });
-    expect(marks.map(({ type }) => type)).toEqual(["company"]);
-  });
-
   test("a merge of an earlier build is merged at every place of its text, with its parts under each, so it comes apart everywhere", () => {
     const texts = [line("Shams Hasan Rizvi signed."), line("Ask Shams Hasan Rizvi.")];
     const hits = [hitOf(texts, "Shams"), hitOf(texts, "Hasan Rizvi")];
     const { marks, visible } = settled(texts, [stage(hits, { "shams hasan rizvi": { joins: [["shams", "hasan rizvi"]], ticked: true } })]);
-    const apart = withSplit({ marks, visible, merges: [] }, "shams hasan rizvi");
+    const apart = withSplit({ marks, visible }, "shams hasan rizvi");
     expect(apart?.marks.map(itemKey).toSorted()).toEqual(["hasan rizvi", "hasan rizvi", "shams", "shams"]);
   });
 

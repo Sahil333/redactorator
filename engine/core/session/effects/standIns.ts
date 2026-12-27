@@ -7,7 +7,8 @@ import type { PageText } from "../../../model/document";
 import { isPageIndex, type PageIndex } from "../../../model/geometry";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
 import { give, link, split, type LinkRefusal, type StandInTable } from "../../../model/standIns";
-import { needsPageText, stretchValues, type MergedMarks, type StretchValue } from "../../../model/stretches";
+import type { Mark } from "../../../model/marks";
+import { needsPageText, stretchValues, type StretchValue } from "../../../model/stretches";
 import { standInsJson } from "../../formats/standIns";
 import { standInsFile } from "../../stored/standIns";
 import type { SessionChange } from "../changes";
@@ -38,12 +39,12 @@ export async function textsOf(source: Giving["source"], document: ProjectDocumen
  * in, or undefined when the document is not ready: its marks are not yet placed, preparing it
  * failed, or it has two marks that partly overlap and its stored page text cannot be read.
  */
-async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument, { marks, merges }: MergedMarks): Promise<readonly StretchValue[] | undefined> {
+async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument, marks: readonly Mark[]): Promise<readonly StretchValue[] | undefined> {
   const status = view.parts.documents.get(document.id);
   if (status === undefined || status.failed !== undefined) return undefined;
   const texts = needsPageText(marks) ? await textsOf(source, document) : { ok: true as const, value: new Map<PageIndex, PageText>() };
   if (!texts.ok) return undefined;
-  const values = stretchValues({ marks, merges }, texts.value);
+  const values = stretchValues(marks, texts.value);
   return typeof values === "string" ? undefined : values;
 }
 
@@ -55,7 +56,7 @@ async function valuesOf(view: SessionView, source: Giving["source"], document: P
  * table, if it gained one, is queued for saving; then every queued save must land, also when nothing
  * was added, since an earlier save may have failed. The table and its revision, or `save-failed`.
  */
-export async function giveStandIns(view: SessionView, giving: Giving, document: ProjectDocument, marks: MergedMarks): Promise<Result<{ readonly table: StandInTable; readonly revision: number }>> {
+export async function giveStandIns(view: SessionView, giving: Giving, document: ProjectDocument, marks: readonly Mark[]): Promise<Result<{ readonly table: StandInTable; readonly revision: number }>> {
   const found = new Map<DocumentId, readonly StretchValue[]>();
   const values = await valuesOf(view, giving.source, document, marks);
   if (values !== undefined) found.set(document.id, values);

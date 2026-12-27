@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 import type { RowPlaceRef, Session } from "../engine/api/facade";
 import type { Edge, Finding } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
-import { byPlace, firstPage, itemKey, markName, type Mark } from "../engine/model/marks";
+import { byPlace, firstPage, itemKey, rowKey, markName, type Mark, type Merge } from "../engine/model/marks";
 import type { MarkType } from "../engine/model/markTypes";
-import { mergeOfRow, namesText, rowKeyOf, valuesOfRow, type Merge, type MergeHow } from "../engine/model/merges";
+import { namesText, type MergeHow } from "../engine/model/merges";
 import { sectionOf, type RowReach, type RowSection } from "../engine/model/places";
 import { coveredPlaces } from "../engine/model/rows";
 import { stageSources } from "../engine/model/settle";
@@ -149,7 +149,7 @@ function rowOf({ key, marks, findings, merge, section, isNew }: RowParts, visibl
 }
 
 interface RowsInput {
-  readonly document: Pick<ProjectDocument, "draft" | "merges">;
+  readonly document: Pick<ProjectDocument, "draft">;
   /** The marks and places left visible that the list has, in the order they were made. */
   readonly places: readonly Mark[];
   readonly visible: ReadonlySet<Mark["id"]>;
@@ -175,17 +175,17 @@ function inOrder(rows: readonly PlacedRow[]): PlacedRow[] {
  * follow the document, by the first place Auto found or that was marked: so no tick, no approval
  * and no second run moves a row, and a page read later adds its rows after those of the pages before it.
  */
-function rowsOf({ document: { draft, merges }, places, visible, lost, review }: RowsInput): ValueRow[] {
+function rowsOf({ document: { draft }, places, visible, lost, review }: RowsInput): ValueRow[] {
   const began = draft?.from === undefined ? undefined : [...draft.start.marks, ...draft.start.visible];
   const before = began && { keys: new Set(began.map(itemKey)), ids: new Set(began.map(({ id }) => id)) };
-  const marksOf = Map.groupBy(places, (mark) => rowKeyOf(merges, itemKey(mark)));
-  const findingsOf = Map.groupBy(review?.findings ?? [], ({ key }) => rowKeyOf(merges, key));
+  const marksOf = Map.groupBy(places, rowKey);
+  const findingsOf = Map.groupBy(review?.findings ?? [], ({ key }) => key);
   const rows = [...new Set([...marksOf.keys(), ...findingsOf.keys()])].flatMap((key): PlacedRow[] => {
     const marks = marksOf.get(key) ?? [];
     // A stage that found a value another found leaves it to that one, so of two only the first has a row.
     const findings = [...new Map((findingsOf.get(key) ?? []).toReversed().map((finding) => [finding.key, finding])).values()].toReversed();
-    const merge = mergeOfRow(merges, key);
-    const [first = ""] = valuesOfRow(merges, key);
+    const merge = marks[0]?.merge;
+    const first = merge?.parts[0]?.key ?? key;
     const own = marks.find((mark) => itemKey(mark) === first) ?? marks[0];
     const section = own === undefined ? stageSources[review?.stageOf(findings[0]?.key ?? key) ?? "patterns"] : sectionOf(own.source);
     // A value whose edges the user moved, or that a merge made, was not found anew.
@@ -212,8 +212,6 @@ export interface Review {
   readonly rows: readonly ValueRow[];
   /** The marks and visible places that a longer value has, in no row now and not drawn. */
   readonly covered: ReadonlySet<Mark["id"]>;
-  /** The key of the row that has the finding `key`: its own, or of the values merged with it. */
-  readonly rowOf: (key: string) => string;
   /** The place of `row` selected, by its order among its places; undefined while none is. */
   readonly selectedIn: (row: ValueRow) => number | undefined;
   /** Selects the row, as a click on its name does. */
@@ -250,7 +248,7 @@ export type PlaceId = RowPlace["id"];
 
 /** What the pages show of the marks and do to them: which is highlighted, selected or picked, and the press of a place's cross, or its tick. */
 export type PageFocus = MarkFocus &
-  Pick<Review, "toggle" | "edges" | "moveEdges" | "focused" | "rowOf"> & {
+  Pick<Review, "toggle" | "edges" | "moveEdges" | "focused"> & {
     /** Whether hidden places are outlined, as in a document in review, and not filled, as in an approved one. */
     readonly outlined: boolean;
     readonly merging: Pick<Merging, "isOn" | "picked" | "toggleAt">;
@@ -307,7 +305,6 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
   return {
     rows,
     covered,
-    rowOf: (key) => rows.find(({ places }) => places.some(({ of }) => "found" in of && of.key === key))?.key ?? key,
     edges: selectedRow && {
       row: selectedRow,
       places: selectedRow.places.flatMap((place, at) => (place.pieces === undefined ? [] : [{ place, pieces: place.pieces, at, of: selectedRow.places.length, focus: focusOf(place) }])),

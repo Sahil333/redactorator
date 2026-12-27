@@ -1714,6 +1714,15 @@ def merge_letter() -> bytes:
     return pages_pdf(["".join(line(72, 700 - 30 * i, 12, text) for i, text in enumerate(MERGE_LETTER_LINES))])
 
 
+# merge-form.pdf: a table as a tax form has it, two people side by side, whose first names stand in
+# one row and last names in the row under it, so the page reads "Mira Tomas Okafor Okafor"; the
+# last name stands once more under the table (docs/designs/phased-workbench.md, section 5).
+def merge_form() -> bytes:
+    cells = [(72, 700, "Dependent 1"), (300, 700, "Dependent 2"), (72, 670, "Mira"), (300, 670, "Tomas"),
+             (72, 650, "Okafor"), (300, 650, "Okafor"), (72, 600, "Signed by Ms Okafor.")]
+    return pages_pdf(["".join(line(x, y, 12, text) for x, y, text in cells)])
+
+
 # age-lease.pdf and age-invoice.pdf: an age that also stands elsewhere as an ordinary number, for
 # hiding one place only (docs/designs/phased-workbench.md, slice 3, CUJ 2). "30" four times in the
 # lease, the first the tenant's age; "Whitlock" alone, and inside "Dana Whitlock"; the invoice
@@ -3469,7 +3478,7 @@ if __name__ == "__main__":
                         ("data-after-end-filters", data_after_end_filters), ("name-trees", name_trees),
                         ("grey-array-soft-mask", grey_array_soft_mask), ("wrong-type-value", wrong_type_value),
                         ("jpx-parameters", jpx_parameters), ("postscript-left", postscript_left),
-                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("merge-names", merge_names), ("merge-statement", merge_statement), ("merge-letter", merge_letter), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
+                        ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("merge-names", merge_names), ("merge-statement", merge_statement), ("merge-letter", merge_letter), ("merge-form", merge_form), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
                         *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:

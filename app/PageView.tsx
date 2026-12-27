@@ -295,7 +295,7 @@ function useTargets({ page, pageText, marks, focus, review: open, tool, text, on
   const { merging } = focus;
   // While values are picked to merge a click picks, so no cross shows.
   const moving = focus.moving || merging.isOn;
-  const review = open && { review: open, moving, picked: merging.picked, rowOf: focus.rowOf };
+  const review = open && { review: open, moving, picked: merging.picked };
   const { found, crosses: foundCrosses, point } = useFound(page, pageText, review);
   const pointed = useLinger(focus.highlighted);
   const crossed = marksOf(...[pointed, focus.selected].filter((id) => !moving || id !== focus.selected));

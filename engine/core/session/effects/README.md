@@ -365,7 +365,7 @@ records that the [slices](../slices/README.md) reduce.
     files of a `dropped` notice.
 - `rows.ts`
   - `rowsOf(host)`: builds `Session["review"]`: `setTicked`, `retype`, `setReach` and `remove` on whole rows,
-    the marks' half first, and `skip`. A merged row's command acts on every value of it.
+    the marks' half first, and `skip`. A merged row's command acts on its places alone, not on the other places of its values.
 - `shape.ts`
   - `shapeOf(host)`: the commands that shape rows, `setEdges`, `merge` and `split`, over `model/rowEdges.ts` and
     `model/merges.ts` (docs/designs/phased-workbench.md, section 5).

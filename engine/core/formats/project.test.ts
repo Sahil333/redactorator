@@ -46,7 +46,7 @@ describe("parseProject", () => {
     const project = taken(versionOne);
     expect(project.hidden).toEqual([]);
     expect(project.documents.map(({ draft, shown }) => ({ draft, shown }))).toEqual([
-      { draft: { start: { marks: [], visible: [], shown: [], merges: [] }, runs: [] }, shown: [] },
+      { draft: { start: { marks: [], visible: [], shown: [] }, runs: [] }, shown: [] },
       { draft: undefined, shown: [] },
     ]);
     expect(project.documents[0]?.marks[0]?.isNew).toBe(false);
@@ -141,7 +141,7 @@ describe("format 4", () => {
   const jane = { kind: "text", text: "Jane Roe", pieces: [{ page: firstPage, start: 0, end: 8, boxes: [box], text: "Jane Roe" }] } as const;
   const id = newDocumentId();
   const gone = newDocumentId();
-  const shamsHasan = { parts: [{ key: "shams", text: "Shams", type: "person" }, { key: "hasan rizvi", text: "Hasan Rizvi", type: "company", reach: "here" as const }] };
+  const shamsHasan = { parts: [{ key: "shams", text: "Shams" }, { key: "hasan rizvi", text: "Hasan Rizvi" }], type: "company", reach: "here" as const };
   // Every field of section 10's shapes filled, those later slices fill included.
   const full: Project = {
     id: "p1",
@@ -155,18 +155,17 @@ describe("format 4", () => {
         sha256: "00",
         pages: 2,
         marks: [
-          { id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "manual", reach: "here", merged: true },
+          { id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "manual", reach: "here", merged: true, merge: shamsHasan },
           { id: 2, type: "person", linkId: "a", isNew: true, target: { kind: "box", page: firstPage, box } },
         ],
         visible: [{ id: 3, type: "phone", linkId: "", isNew: false, target: jane, source: "pattern", asks: true, edged: { by: 1, role: "left", was: ["jane roe"], own: true } }],
-        merges: [shamsHasan],
         shown: ["jane roe"],
         removedSeen: ["metadata"],
         rejected: ["123"],
         format: "png",
         draft: {
           from: 2,
-          start: { marks: [{ id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "project" }], visible: [], shown: ["x"], merges: [shamsHasan] },
+          start: { marks: [{ id: 1, type: "person", linkId: "", isNew: false, target: jane, source: "project" }], visible: [], shown: ["x"] },
           runs: [{ stage: "model", ended: "stopped", notSearched: [firstPage] }],
           skipped: true,
         },
@@ -211,7 +210,7 @@ describe("format 4", () => {
       ['"asks":true', '"asks":false'],
       ['"role":"left"', '"role":"gone"'],
       ['"values":[{"key":"shams","text":"Shams"},', '"values":['],
-      ['"parts":[{"key":"shams","text":"Shams","type":"person"},', '"parts":['],
+      ['"parts":[{"key":"shams","text":"Shams"},', '"parts":['],
       ['"stage":"model"', '"stage":"ocr"'],
       ['"kind":"pseudonymised"', '"kind":"report"'],
       ['"lastVersion":3', '"lastVersion":0'],
@@ -335,7 +334,7 @@ describe("text pieces", () => {
     const read = parseProject(approved);
     if (typeof read === "string") throw new Error(read);
     expect(read.approved).toBe(true);
-    expect(read.project.documents[0]).toMatchObject({ draft: { start: { marks: [], visible: [], shown: [], merges: [] }, runs: [] }, versions: [] });
+    expect(read.project.documents[0]).toMatchObject({ draft: { start: { marks: [], visible: [], shown: [] }, runs: [] }, versions: [] });
     expect(read.project.documents[0]).not.toHaveProperty("download");
   });
 });

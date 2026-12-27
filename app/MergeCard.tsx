@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
-import { namesText, stretchText, type MergeHow } from "../engine/model/merges";
+import { isSideBySide, namesText, stretchText, type MergeHow } from "../engine/model/merges";
 import { plural } from "./marks";
 import { stretchIn, waysOf, type Merging, type PickedPlace } from "./useMerging";
 import type { ValueRow } from "./useReview";
@@ -17,6 +17,7 @@ const words = {
   between: "With the text between",
   values: "Only the values",
   only: "Merge into one",
+  each: "Every place of each",
 };
 
 // How much of the text around and between the values a picture shows.
@@ -89,7 +90,13 @@ interface MergeCardProps {
   readonly onCancelled: () => void;
 }
 
-/** Where the card stands in the window: under the value picked last, or over it, and always on the pages pane. */
+/** The room left free above a card at the foot of the pane, in which a value to pick next may stand. */
+const CLEAR = 80;
+
+/**
+ * Where the card stands in the window, always on the pages pane: while one value is picked at its foot, or its head,
+ * clear of the lines around it, where the next to pick often stands; then under the value picked last, or over it.
+ */
 function useCardPlace(last: string | undefined, picks: number) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ readonly left: number; readonly top: number } | undefined>(undefined);
@@ -99,6 +106,11 @@ function useCardPlace(last: string | undefined, picks: number) {
     if (pane === undefined) return;
     const by = last === undefined ? undefined : document.getElementById(last)?.getBoundingClientRect();
     const isSeen = by !== undefined && by.bottom > pane.top && by.top < pane.bottom;
+    if (picks < 2) {
+      const foot = pane.bottom - GAP - height;
+      setPlace({ left: pane.left + GAP, top: isSeen && by.bottom + CLEAR > foot ? pane.top + GAP : foot });
+      return;
+    }
     const left = Math.max(pane.left + GAP, Math.min(by?.left ?? pane.right, pane.right - GAP - WIDTH));
     const under = isSeen ? by.bottom + GAP : pane.top + GAP;
     const over = isSeen ? by.top - GAP - height : under;
@@ -129,7 +141,9 @@ export function MergeCard({ merging, texts, onNeedText, rows, onCancelled }: Mer
   const stretch = stretchIn(places, texts);
   const chars = stretch && texts.get(stretch.page)?.chars.map(({ c }) => c);
   const isOnly = typeof ways !== "string" && ways.length === 1;
-  const labelOf = (how: MergeHow) => (isOnly ? words.only : words[how]);
+  // With nothing between them, what is left to choose is how far the merge goes.
+  const isNext = stretch !== undefined && isSideBySide(places, stretch, chars);
+  const labelOf = (how: MergeHow) => (isOnly || (isNext && how === "between") ? words.only : isNext && places.every(({ isAll }) => isAll) ? words.each : words[how]);
   const [first] = places;
   const leave = () => {
     cancel();

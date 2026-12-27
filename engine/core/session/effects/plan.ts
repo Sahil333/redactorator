@@ -205,7 +205,6 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
       marks: at.planned.marks,
       visible: at.planned.visible,
       shown: at.planned.shown,
-      merges: at.planned.merges,
       removed: at.removed,
       warnings: written.warnings,
       runs: await runsOf(document, at.number),

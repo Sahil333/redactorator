@@ -1,64 +1,20 @@
 // Merging (docs/designs/phased-workbench.md, section 5): what the picked places allow, the two ways
 // to merge them, taking a merge apart, and what a merged value is called. Pure functions over a
 // document's places. With the text between, one mark stands over the stretch and wherever the same
-// text stands; only the values, an entry of `merges` makes several values one, and no place moves.
+// text stands; only the values, the places picked say they are one row (`Mark.merge`), and none moves.
 import type { FindingPlace } from "./findings";
-import { itemKey, markKey, type Mark, type MarkSource, type TextTarget } from "./marks";
-import { kept, keptSpan, type KeyPlaces } from "./match";
-import type { MarkType } from "./markTypes";
 import { isPageIndex } from "./geometry";
-import { nextPlaceId, reaching, type Places, type RowReach } from "./places";
+import { itemKey, markKey, markName, mergedKey, rowKey, type Mark, type MarkSource, type MergePart, type TextTarget } from "./marks";
+import type { MarkType } from "./markTypes";
+import { kept, keptSpan, type KeyPlaces } from "./match";
+import { nextPlaceId, reachesHere, reaching, type Places, type RowReach } from "./places";
 import { textTarget, type Texts } from "./selection";
-
-/** One value of a merge: its key and text, and the type and reach it had before, which Split gives back. */
-export interface MergePart {
-  readonly key: string;
-  readonly text: string;
-  readonly type: MarkType;
-  readonly reach?: "here";
-}
-
-/** Values merged as "only the values": two at least, in the order they were picked on the pages. */
-export interface Merge {
-  readonly parts: readonly MergePart[];
-}
-
-/** A document's places with what the user merged: what its list is made of. */
-export interface Rows extends Places {
-  readonly merges: readonly Merge[];
-}
-
-/** One name for several values, which no text has: a key never starts with this sign. */
-const JOINT = "&";
-
-/** What names the row, and the stand-in, of the values `keys` merged into one; of one value, its own key. */
-export const mergedKey = (keys: readonly string[]): string => (keys.length === 1 ? (keys[0] ?? "") : keys.map((key) => `${JOINT}${key}`).join(""));
 
 /** The text of a merged value: each value's, in order, a space between. */
 export const mergedText = (parts: readonly Pick<MergePart, "text">[]): string => parts.map(({ text }) => text).join(" ");
 
 /** Several values named in one line: "Shams, Leela and Hasan Rizvi". */
 export const namesText = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-
-/** The merge the value `key` is a part of, if one is. */
-export const mergeOf = (merges: readonly Merge[], key: string): Merge | undefined => merges.find(({ parts }) => parts.some((part) => part.key === key));
-
-const keysOf = ({ parts }: Merge): string[] => parts.map(({ key }) => key);
-
-/** What names the row a place of the value `key`, an item key, is in: the value's, or its merge's. */
-export function rowKeyOf(merges: readonly Merge[], key: string): string {
-  const merge = mergeOf(merges, key);
-  return merge === undefined ? key : mergedKey(keysOf(merge));
-}
-
-/** The merge that makes the row `row`, if one does. */
-export const mergeOfRow = (merges: readonly Merge[], row: string): Merge | undefined => merges.find((merge) => mergedKey(keysOf(merge)) === row);
-
-/** The item keys of the values in the row `row`: those of its merge, or its own. */
-export function valuesOfRow(merges: readonly Merge[], row: string): readonly string[] {
-  const merge = mergeOfRow(merges, row);
-  return merge === undefined ? [row] : keysOf(merge);
-}
 
 /** The text of a stretch of a page's characters, a line end or a run of spaces read as one space. */
 export const stretchText = (chars: readonly string[], start: number, end: number): string => chars.slice(start, end).join("").replace(/\s+/gu, " ");
@@ -74,6 +30,8 @@ export function keptText(text: string): string {
 export interface Picked {
   readonly row: string;
   readonly pieces: readonly [FindingPlace, ...FindingPlace[]];
+  /** Set when it stands for other places of its row too, which a merge of only the values takes. */
+  readonly hasMore?: boolean;
 }
 
 /** How picked values are merged: with all the text between the first and the last, or only the values. */
@@ -96,7 +54,7 @@ export function stretchOf(picked: readonly Picked[]): FindingPlace | undefined {
 
 /**
  * What `picked` allows. On one page with no letter or digit between them there is no choice: the
- * whole stretch is hidden. Over a page's end, or where one of them holds all the others, only the
+ * whole stretch is hidden, unless one of them stands for more places, which are then every value's. Over a page's end, or where one of them holds all the others, only the
  * values can be merged. `charsOf`: a page's characters; none is known while it is not read, and
  * then the choice stays open.
  */
@@ -104,10 +62,14 @@ export function mergeWays(picked: readonly Picked[], charsOf: (page: FindingPlac
   if (new Set(picked.map(({ row }) => row)).size < 2) return picked.length < 2 ? "few" : "one";
   const stretch = stretchOf(picked);
   if (stretch === undefined || picked.some(({ pieces: [piece] }) => piece.start === stretch.start && piece.end === stretch.end)) return ["values"];
+  return isSideBySide(picked, stretch, charsOf(stretch.page)) && !picked.some(({ hasMore }) => hasMore === true) ? ["between"] : ["between", "values"];
+}
+
+/** Whether no letter or digit stands between the picked places in `stretch`, which runs over them all; false while its page's characters are not known. */
+export function isSideBySide(picked: readonly Picked[], stretch: FindingPlace, chars: readonly string[] | undefined): boolean {
   const pieces = picked.flatMap((each) => each.pieces);
   const isBetween = (_: string, at: number) => !pieces.some(({ start, end }) => start <= stretch.start + at && stretch.start + at < end);
-  const between = charsOf(stretch.page)?.slice(stretch.start, stretch.end).filter(isBetween);
-  return between === undefined || between.some(kept) ? ["between", "values"] : ["between"];
+  return chars !== undefined && !chars.slice(stretch.start, stretch.end).filter(isBetween).some(kept);
 }
 
 /** What a row gives the places that join it; a merge with no row yet, what the first value picked gives its marks. */
@@ -126,7 +88,7 @@ const holding = (list: readonly Mark[], key: string, { page, start, end }: Findi
  * a row that reaches only here those are left visible. A mark of that text that stands already is as
  * good, and a place of it left visible is taken by the mark. `asOf`: what the row of the whole text is like. Undefined when the stretch has no letters on `pages`.
  */
-export function withStretch({ marks, visible, merges }: Rows, stretch: FindingPlace, asOf: (key: string) => MergedAs, pages: Texts, others: KeyPlaces): { readonly rows: Rows; readonly mark: Mark["id"] } | undefined {
+export function withStretch({ marks, visible }: Places, stretch: FindingPlace, asOf: (key: string) => MergedAs, pages: Texts, others: KeyPlaces): { readonly rows: Places; readonly mark: Mark["id"] } | undefined {
   const target = textTarget(pages, [stretch]);
   const key = typeof target === "string" ? undefined : markKey({ target });
   if (typeof target === "string" || key === undefined) return undefined;
@@ -144,52 +106,63 @@ export function withStretch({ marks, visible, merges }: Rows, stretch: FindingPl
   }
   // What was left visible is hidden now: where the mark stands, and in a row that reaches every place anywhere.
   const taken = (mark: Mark) => markKey(mark) === key && mark.target.kind === "text" && holding(reach === "every" ? hidden : [first], key, mark.target.pieces[0]) !== undefined;
-  return { rows: { marks: hidden, visible: [...visible.filter((mark) => !taken(mark)), ...more], merges }, mark: first.id };
+  return { rows: { marks: hidden, visible: [...visible.filter((mark) => !taken(mark)), ...more] }, mark: first.id };
 }
 
-/**
- * `rows` with the values `values`, in their order, as one row of `type`, reaching as `reach` says; a
- * value merged already brings the others of its merge. No place moves and no tick changes.
- */
-export function withValuesMerged({ marks, visible, merges }: Rows, values: readonly Pick<MergePart, "key" | "text">[], { type, reach }: Pick<MergedAs, "type" | "reach">): Rows {
-  const places = [...marks, ...visible];
-  const partOf = ({ key, text }: Pick<MergePart, "key" | "text">): MergePart => {
-    const own = places.filter((mark) => itemKey(mark) === key);
-    const isHere = own.length > 0 && own.every((mark) => mark.reach === "here");
-    return { key, text, type: own[0]?.type ?? type, ...(isHere && { reach: "here" as const }) };
-  };
-  const parts = new Map<string, MergePart>();
-  for (const value of values) for (const part of mergeOf(merges, value.key)?.parts ?? [partOf(value)]) if (!parts.has(part.key)) parts.set(part.key, part);
-  const joined = (list: readonly Mark[]) => list.map((mark) => (parts.has(itemKey(mark)) ? { ...reaching(mark, reach), type } : mark));
-  return { marks: joined(marks), visible: joined(visible), merges: [...merges.filter((merge) => !keysOf(merge).some((key) => parts.has(key))), { parts: [...parts.values()] }] };
-}
-
-/** `merges` without the values `keys`; a merge left with one value goes. */
-export const withoutValues = (merges: readonly Merge[], keys: ReadonlySet<string>): Merge[] =>
-  merges.flatMap((merge) => {
-    const parts = merge.parts.filter(({ key }) => !keys.has(key));
-    return parts.length === merge.parts.length ? [merge] : parts.length < 2 ? [] : [{ parts }];
+/** The values of the places `ids`, in that order, each named once: a place merged already brings the values of its row. */
+export function partsOf({ marks, visible }: Places, ids: readonly Mark["id"][]): MergePart[] {
+  const byId = new Map([...marks, ...visible].map((mark) => [mark.id, mark]));
+  const parts = ids.flatMap((id) => {
+    const mark = byId.get(id);
+    return mark === undefined ? [] : (mark.merge?.parts ?? [{ key: itemKey(mark), text: keptText(markName(mark)) }]);
   });
+  return parts.filter(({ key }, index) => parts.findIndex((part) => part.key === key) === index);
+}
 
 /**
- * `rows` with the row `row` taken apart: its values each a row again, of the type and reach they had;
+ * `rows` with the places `ids` as one row of the values `parts`, of `type`, reaching as `reach` says, or as
+ * the row those values have already is; a place merged already brings its whole row. No place moves, no tick
+ * changes, and the other places of the values stay in the rows they were in.
+ */
+export function withPlacesMerged({ marks, visible }: Places, ids: readonly Mark["id"][], parts: readonly MergePart[], as: Pick<MergedAs, "type" | "reach">): Places {
+  const all = [...marks, ...visible];
+  const picked = new Set(ids);
+  const row = mergedKey(parts.map(({ key }) => key));
+  const there = all.find((mark) => mark.merge !== undefined && rowKey(mark) === row);
+  const { type, reach } = there === undefined ? as : { type: there.type, reach: reachesHere({ marks, visible }, row) ? ("here" as const) : ("every" as const) };
+  const brought = new Set(all.flatMap((mark) => (mark.merge !== undefined && picked.has(mark.id) ? [rowKey(mark)] : [])));
+  const joined = (list: readonly Mark[]) =>
+    list.map((mark): Mark => {
+      if (!picked.has(mark.id) && !brought.has(rowKey(mark))) return mark;
+      const { edged: _edged, ...own } = mark;
+      const was = mark.merge ?? { type: mark.type, ...(mark.reach && { reach: mark.reach }) };
+      return { ...reaching(own, reach), type, merge: { ...was, parts } };
+    });
+  return { marks: joined(marks), visible: joined(visible) };
+}
+
+/** `mark` in its own value's row again: as that row is in `rows` if there is one, else as the first of its places taken out with it was before the merge. */
+export function apart(rows: Places, mark: Mark): Mark {
+  const all = [...rows.marks, ...rows.visible];
+  const { merge: _merge, ...alone } = mark;
+  const own = all.find((each) => rowKey(each) === itemKey(mark));
+  if (own !== undefined) return { ...reaching(alone, reachesHere(rows, itemKey(mark)) ? "here" : "every"), type: own.type };
+  const was = all.find((each) => rowKey(each) === rowKey(mark) && itemKey(each) === itemKey(mark))?.merge;
+  return was === undefined ? alone : { ...reaching(alone, was.reach ?? "every"), type: was.type };
+}
+
+/**
+ * `rows` with the row `row` taken apart: its places each in its value's row again;
  * or the marks a merge put over a stretch gone, which leaves the values under them. Undefined when no merge made it.
  */
-export function withSplit({ marks, visible, merges }: Rows, row: string): Rows | undefined {
-  const merge = mergeOfRow(merges, row);
-  if (merge !== undefined) {
-    const parts = new Map(merge.parts.map((part) => [part.key, part]));
-    const apart = (list: readonly Mark[]) =>
-      list.map((mark) => {
-        const part = parts.get(itemKey(mark));
-        return part === undefined ? mark : { ...reaching(mark, part.reach ?? "every"), type: part.type };
-      });
-    return { marks: apart(marks), visible: apart(visible), merges: merges.filter((each) => each !== merge) };
-  }
-  const isMerged = (mark: Mark) => mark.merged === true && itemKey(mark) === row;
+export function withSplit({ marks, visible }: Places, row: string): Places | undefined {
+  const isIn = (mark: Mark) => rowKey(mark) === row;
+  const split = (list: readonly Mark[]) => list.map((mark) => (isIn(mark) ? apart({ marks, visible }, mark) : mark));
+  if ([...marks, ...visible].some((mark) => isIn(mark) && mark.merge !== undefined)) return { marks: split(marks), visible: split(visible) };
+  const isMerged = (mark: Mark) => mark.merged === true && isIn(mark);
   const made = [...marks, ...visible].filter(isMerged).map(({ merged: _merged, ...mark }): Mark => mark);
   if (made.length === 0) return undefined;
   // Where the whole text is hidden as a value of its own too, the merge's places stay in its row, readable, or an approval would hide them again.
-  const isValue = marks.some((mark) => itemKey(mark) === row && !isMerged(mark));
-  return { marks: marks.filter((mark) => !isMerged(mark)), visible: [...visible.filter((mark) => !isMerged(mark)), ...(isValue ? made : [])], merges };
+  const isValue = marks.some((mark) => isIn(mark) && !isMerged(mark));
+  return { marks: marks.filter((mark) => !isMerged(mark)), visible: [...visible.filter((mark) => !isMerged(mark)), ...(isValue ? made : [])] };
 }

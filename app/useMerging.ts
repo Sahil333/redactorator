@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RowPlaceRef, Session } from "../engine/api/facade";
+import type { MergePick, Session } from "../engine/api/facade";
 import type { PageText } from "../engine/model/document";
 import type { FindingPlace } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
@@ -13,10 +13,14 @@ import { placeNamed, refOf, type PlaceId, type Review, type RowPlace, type Value
 // Picking values to merge (docs/designs/phased-workbench.md, section 5): the first by "Merge
 // with…" in its row's menu, or by a click with Cmd or Ctrl; the others by plain clicks.
 
-/** A place picked: its row, where it stands, and its text. */
+/** A place picked, alone or for its whole row: its row, where it stands, and its text. */
 export interface PickedPlace extends Picked {
   readonly id: PlaceId;
-  readonly ref: RowPlaceRef;
+  readonly ref: MergePick;
+  /** Every place it takes: itself, or those of its row. */
+  readonly takes: readonly PlaceId[];
+  /** Whether that is every place of its row. */
+  readonly isAll: boolean;
   readonly text: string;
   /** The DOM id of the place on its page, while that is drawn. */
   readonly drawnAs: string;
@@ -25,7 +29,7 @@ export interface PickedPlace extends Picked {
 export interface Merging {
   /** Whether a value is picked: a plain click then picks another, or takes one out. */
   readonly isOn: boolean;
-  /** The places picked, by their ids. */
+  /** The places the merge would take, by their ids. */
   readonly picked: ReadonlySet<PlaceId>;
   /** The places picked, in the order they stand. */
   readonly places: readonly PickedPlace[];
@@ -33,9 +37,9 @@ export interface Merging {
   readonly last: PlaceId | undefined;
   /** Whether a place of the row is picked. */
   readonly has: (row: ValueRow) => boolean;
-  /** Picks the row at the place gone to last in it, else its first, or takes it out. */
+  /** Picks every place of the row, which the one gone to last stands for in a stretch, else its first; or takes out what is picked of it. */
   readonly toggle: (row: ValueRow) => void;
-  /** Picks a place on its page, or takes it out. */
+  /** Picks a place on its page, that place alone, or its whole row where that is merged already; or takes it out. */
   readonly toggleAt: (place: PlaceId) => void;
   readonly cancel: () => void;
   readonly merge: (how: MergeHow) => void;
@@ -73,36 +77,47 @@ interface MergingOn {
   readonly refuse: (text: string) => void;
 }
 
+/** A pick as the user made it: a place, and whether it stands for its whole row. */
+interface Pick {
+  readonly id: PlaceId;
+  readonly isWhole: boolean;
+}
+
+const isMerged = ({ marks }: ValueRow): boolean => marks.some(({ merge }) => merge !== undefined);
+
 /** The values picked to merge in the open document. The picks are the app's own: the engine hears of the merge alone. */
 export function useMerging({ session, document, review, select, refuse }: MergingOn): Merging {
-  const [picks, setPicks] = useState<{ readonly document: DocumentId | undefined; readonly ids: readonly PlaceId[] }>({ document, ids: [] });
+  const [picks, setPicks] = useState<{ readonly document: DocumentId | undefined; readonly made: readonly Pick[] }>({ document, made: [] });
   const { said, say } = useSaid();
   // Picks belong to their document, and to the places it still has.
   const places = inOrder(
-    (picks.document === document ? picks.ids : []).flatMap((id): PickedPlace[] => {
+    (picks.document === document ? picks.made : []).flatMap(({ id, isWhole }): PickedPlace[] => {
       const named = placeNamed(review.rows, id);
       if (named?.place.pieces === undefined) return [];
       const { row, place } = named;
       const { of } = place;
-      return [{ id, row: row.key, pieces: named.place.pieces, ref: refOf(place), text: place.text ?? row.name, drawnAs: "mark" in of ? markElementId(of.mark.id) : findingPlaceId(of.key, of.found.number) }];
+      return [{ id, row: row.key, pieces: named.place.pieces, ref: { ...refOf(place), ...(isWhole && { isWhole }) }, takes: isWhole ? row.places.filter(isPickable).map((each) => each.id) : [id], isAll: isWhole || row.places.length === 1, hasMore: isWhole && row.places.length > 1, text: place.text ?? row.name, drawnAs: "mark" in of ? markElementId(of.mark.id) : findingPlaceId(of.key, of.found.number) }];
     }),
   );
-  const picked = new Set(places.map(({ id }) => id));
+  const picked = new Set(places.flatMap(({ takes }) => takes));
   const isOn = places.length > 0;
-  const cancel = () => setPicks({ document, ids: [] });
+  const cancel = () => setPicks({ document, made: [] });
+
+  /** Picks the place `id`, or its row, after those picked that `stays` keeps; or with no `pick` takes out the rest. */
+  function change(name: string, stays: (place: PickedPlace) => boolean, pick?: Pick) {
+    const kept = new Set(places.filter(stays).map(({ id }) => id));
+    const made = [...picks.made.filter(({ id }) => kept.has(id)), ...(pick === undefined ? [] : [pick])];
+    setPicks({ document, made });
+    select(undefined);
+    say(`${name} ${pick === undefined ? "taken out" : "picked"}, ${made.length} picked`);
+  }
 
   function toggleAt(id: PlaceId) {
     const named = placeNamed(review.rows, id);
     if (named === undefined) return;
-    if (!isPickable(named.place)) {
-      say(boxText);
-      return;
-    }
-    const isOut = picked.has(id);
-    const ids = isOut ? picks.ids.filter((each) => each !== id && picked.has(each)) : [...picks.ids.filter((each) => picked.has(each)), id];
-    setPicks({ document, ids });
-    select(undefined);
-    say(`${named.row.name} ${isOut ? "taken out" : "picked"}, ${ids.length} picked`);
+    if (!isPickable(named.place)) say(boxText);
+    else if (picked.has(id)) change(named.row.name, ({ takes }) => !takes.includes(id));
+    else change(named.row.name, () => true, { id, isWhole: isMerged(named.row) });
   }
 
   useWindowKeyDown((event) => {
@@ -113,14 +128,14 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
     isOn,
     picked,
     places,
-    last: picks.ids.findLast((id) => picked.has(id)),
+    last: picks.made.findLast(({ id }) => picked.has(id))?.id,
     has: ({ places: own }) => own.some(({ id }) => picked.has(id)),
     toggle(row) {
-      const own = row.places.find(({ id }) => picked.has(id));
       const gone = review.selectedIn(row);
-      const at = own ?? [...(gone === undefined ? [] : row.places.slice(gone, gone + 1)), ...row.places].find(isPickable);
-      if (at === undefined) say(boxText);
-      else toggleAt(at.id);
+      const at = [...(gone === undefined ? [] : row.places.slice(gone, gone + 1)), ...row.places].find(isPickable);
+      if (places.some((place) => place.row === row.key)) change(row.name, (place) => place.row !== row.key);
+      else if (at === undefined) say(boxText);
+      else change(row.name, () => true, { id: at.id, isWhole: true });
     },
     toggleAt,
     cancel,

@@ -10,7 +10,7 @@ import { parseAppearance, parseRemovalKind, parseWrittenStandIn } from "../../mo
 import type { VersionFacts, VersionRun } from "../../model/versions";
 import type { CheckReport } from "../../model/check";
 import type { WrittenStandIn } from "../../model/document";
-import { PROJECT_4_VERSION, parseDraftRun, parseMarks, parseMerges, parseStrings, versioned } from "./project";
+import { PROJECT_4_VERSION, parseDraftRun, parseMarks, parseStrings, versioned } from "./project";
 
 const VERSION_FORMAT = "redactorator-version";
 const PSEUDONYMISED_FORMAT = "redactorator-pseudonymised";
@@ -37,14 +37,13 @@ export function parseVersionFacts(text: string): VersionFacts | undefined {
   const marks = parseMarks(data.marks, PROJECT_4_VERSION);
   const visible = parseMarks(data.visible, PROJECT_4_VERSION);
   const shown = parseStrings(data.shown);
-  const merges = parseMerges(data.merges);
   const removed = parseAll(data.removed, parseRemovalKind);
   const warnings = parseCheckReport(data.warnings);
   const runs = parseAll(data.runs, parseVersionRun);
   const notRead = parseAll(data.notRead, (page) => (isPageIndex(page) ? page : undefined));
   if (!isOffset(number) || number === 0 || !isName(approved) || !isReaderTag(reader) || !isName(build)) return undefined;
-  return appearance && pages && marks && visible && shown && merges && removed && warnings && runs && notRead
-    ? { number, approved, reader, build, appearance, pages, marks, visible, shown, merges, removed, warnings, runs, notRead }
+  return appearance && pages && marks && visible && shown && removed && warnings && runs && notRead
+    ? { number, approved, reader, build, appearance, pages, marks, visible, shown, removed, warnings, runs, notRead }
     : undefined;
 }
 

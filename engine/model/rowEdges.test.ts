@@ -2,9 +2,10 @@ import { describe, expect, test } from "vitest";
 import type { PageChar, PageText } from "./document";
 import { pageChars } from "./edges";
 import { isPageIndex, pointBox, type PageIndex } from "./geometry";
-import { itemKey, type Mark } from "./marks";
+import { itemKey, rowKey, type Mark } from "./marks";
 import { placesFinder } from "./match";
-import { withSplit, withValuesMerged, type Rows } from "./merges";
+import { withPlacesMerged, withSplit, partsOf } from "./merges";
+import type { Places } from "./places";
 import { searchChars, textsByPage } from "./pageText";
 import { onItsOwn, withMovedEdges, type FoundRow } from "./rowEdges";
 import { coveredPlaces } from "./rows";
@@ -27,7 +28,7 @@ const line = (text: string): PageText => ({
 /** A document of one line a page, whose rows a test shapes. */
 class Shaped {
   readonly texts: readonly PageText[];
-  rows: Rows = { marks: [], visible: [], merges: [] };
+  rows: Places = { marks: [], visible: [] };
   constructor(
     readonly lines: readonly string[],
     private readonly found: ReadonlyMap<string, FoundRow> = new Map(),
@@ -66,11 +67,18 @@ class Shaped {
     return this.every().find(({ target }) => target.kind === "text" && at === `${target.pieces[0].page}:${target.pieces[0].start}`);
   }
 
+  /** Merges the places that start at `ats` as only the values. */
+  merge(...ats: readonly string[]): this {
+    const ids = ats.flatMap((at) => this.at(at)?.id ?? []);
+    this.rows = withPlacesMerged(this.rows, ids, partsOf(this.rows, ids), { type: "person", reach: "every" });
+    return this;
+  }
+
   /** Each row of the list as its text's key and its places, "+" one hidden and "-" one left visible. */
   said(): Record<string, string> {
     const covered = coveredPlaces(this.rows);
     const placed = [...this.rows.marks.map((mark) => ["+", mark] as const), ...this.rows.visible.map((mark) => ["-", mark] as const)].filter(([, { id }]) => !covered.has(id));
-    const rows = Map.groupBy(placed, ([, mark]) => itemKey(mark));
+    const rows = Map.groupBy(placed, ([, mark]) => rowKey(mark));
     const said = ([sign, { target }]: (typeof placed)[number]) => (target.kind === "text" ? `${sign}${target.pieces[0].page}:${target.pieces[0].start} ${target.text}` : "box");
     return Object.fromEntries([...rows].map(([key, places]) => [key, places.map(said).toSorted((a, b) => a.slice(1).localeCompare(b.slice(1), "en", { numeric: true })).join(", ")]));
   }
@@ -200,30 +208,47 @@ describe("no place is counted twice, and none is left readable by a move elsewhe
   });
 });
 
-describe("a merged value's edge", () => {
-  const merged = () => {
-    const rows = new Shaped(["Shams met Hasan Rizvi, Hasan Rizvi Esq."]).with("Shams", ["0:0"]).with("Hasan Rizvi", ["0:10", "0:23"]);
-    rows.rows = withValuesMerged(rows.rows, [{ key: "shams", text: "Shams" }, { key: "hasan rizvi", text: "Hasan Rizvi" }], { type: "person", reach: "every" });
-    return rows;
-  };
-  const keys = ({ rows }: Shaped) => rows.merges.map(({ parts }) => parts.map(({ key }) => key));
+describe("a merge of only the values", () => {
+  // As a tax form reads: the first names in one row of a table, the last names under them.
+  const form = () => new Shaped(["Ludmila Radu", "Volkov Volkov", "Volkov signed."]).with("Ludmila", ["0:0"]).with("Radu", ["0:8"]).with("Volkov", ["1:0", "1:7", "2:0"]);
 
-  test("moved everywhere, the new text takes the old one's place in the merge; moved at one place, both are in it", () => {
-    expect(keys(merged().move("0:10", "Hasan"))).toEqual([["shams", "hasan"]]);
-    expect(keys(merged().move("0:23", "Hasan Rizvi Esq"))).toEqual([["shams", "hasan rizvi esq", "hasan rizvi"]]);
+  test("takes the places picked alone, so one name is in the rows of two people, and its other places keep their own", () => {
+    expect(form().merge("0:0", "1:0").merge("0:8", "1:7").said()).toEqual({
+      "&ludmila&volkov": "+0:0 Ludmila, +1:0 Volkov",
+      "&radu&volkov": "+0:8 Radu, +1:7 Volkov",
+      volkov: "+2:0 Volkov",
+    });
   });
 
-  test("a merge left with one value goes", () => {
-    const rows = new Shaped(["Shams met Shams Rizvi"]).with("Shams", ["0:0"]).with("Shams Rizvi", ["0:10"]);
-    rows.rows = withValuesMerged(rows.rows, [{ key: "shams", text: "Shams" }, { key: "shams rizvi", text: "Shams Rizvi" }], { type: "person", reach: "every" });
-    expect(keys(rows.move("0:10", "Shams"))).toEqual([]);
+  test("a place merged already brings its whole row", () => {
+    expect(form().merge("0:0", "1:0").merge("0:8", "1:0").said()).toEqual({ "&radu&ludmila&volkov": "+0:0 Ludmila, +0:8 Radu, +1:0 Volkov", volkov: "+1:7 Volkov, +2:0 Volkov" });
   });
 
-  test("Split after it gives each value back what it had", () => {
-    const rows = merged().move("0:10", "Hasan");
-    expect(withSplit(rows.rows, "&shams&hasan")?.merges).toEqual([]);
+  test("Split puts each place back in its value's row, in that row's type", () => {
+    const rows = form().merge("0:0", "1:0");
+    rows.rows = withSplit(rows.rows, "&ludmila&volkov") ?? rows.rows;
+    expect(rows.said()).toEqual({ ludmila: "+0:0 Ludmila", radu: "+0:8 Radu", volkov: "+1:0 Volkov, +1:7 Volkov, +2:0 Volkov" });
+    expect(rows.rows.marks.every(({ merge }) => merge === undefined)).toBe(true);
   });
 
+  test("an edge moved in it moves the places of its row alone, and the row is named as they read now", () => {
+    expect(form().merge("0:0", "1:0").move("1:0", "Volk").said()).toEqual({
+      "&ludmila&volk": "+0:0 Ludmila, +1:0 Volk",
+      radu: "+0:8 Radu",
+      // Listed there, readable, so that an approval hides it no more.
+      volkov: "-1:0 Volkov, +1:7 Volkov, +2:0 Volkov",
+    });
+    const both = new Shaped(["Shams met Hasan Rizvi, Hasan Rizvi Esq."]).with("Shams", ["0:0"]).with("Hasan Rizvi", ["0:10", "0:23"]).merge("0:0", "0:10", "0:23");
+    expect(Object.keys(both.move("0:23", "Hasan Rizvi Esq").said())).toEqual(["&shams&hasan rizvi esq&hasan rizvi"]);
+  });
+
+  test("left with one value it is no merge any more", () => {
+    const rows = new Shaped(["Shams met Shams Rizvi"]).with("Shams", ["0:0"]).with("Shams Rizvi", ["0:10"]).merge("0:0", "0:10");
+    expect(rows.move("0:10", "Shams").said()).toEqual({ shams: "+0:0 Shams, +0:10 Shams" });
+  });
+});
+
+describe("Split of a stretch", () => {
   test("a merged stretch moved onto a value of its own is that value: Split has nothing to take apart", () => {
     const rows = new Shaped(["Asha met Bo Asha"]).with("Bo Asha", ["0:9"], { merged: true }).with("Asha", ["0:12"]).move("0:9", "Asha");
     expect([rows.said(), withSplit(rows.rows, "asha")]).toEqual([{ asha: "+0:12 Asha" }, undefined]);

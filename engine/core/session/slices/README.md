@@ -235,8 +235,8 @@ and the facade do that.
 - A change of a row with marks and findings makes a step in each history, of one number (`isHalf`). Where
   one of the two is gone, dropped as the oldest or ended with its document's marks, the other goes too, with every
   step reached only through it (`history.ts:withWholeSteps`).
-- `rowsShaped` sets the lists a moved edge, a merge or a Split gives: `marks`, `visible`, `merges`, `shown` and
-  `rejected`, whole. A document's merges are undone and redone with its marks.
+- `rowsShaped` sets the lists a moved edge, a merge or a Split gives: `marks`, `visible`, `shown` and
+  `rejected`, whole. What a place is merged with is on the mark, so it is undone and redone with it.
 - Undo and redo reach the wrapped slice only as a `restored` change, or in a
   review a `reviewRestored` one, which sets the changes of each stage still
   open (`history.ts:step`). Restoring keeps each mark's current `linkId`

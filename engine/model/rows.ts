@@ -3,9 +3,9 @@
 // merge made the longer one: it is not listed while that one is ticked, and a value with no listed
 // place is not counted, spread or proposed. One rule for marks and for what Auto found.
 import { everyPlace, type Finding, type FindingPlace } from "./findings";
-import { itemKey, type Mark } from "./marks";
+import { rowKey, type Mark } from "./marks";
 import type { MarkType } from "./markTypes";
-import { rowKeyOf, type Rows } from "./merges";
+import type { Places } from "./places";
 
 type Spans = readonly FindingPlace[];
 
@@ -67,7 +67,7 @@ function coverOf({ marks, lost, findings = [] }: Listing): (span: FindingPlace, 
 }
 
 /** The marks and visible places of `places` that are a longer one's, and so in no row now. */
-export function coveredPlaces(listing: Listing & Pick<Rows, "visible">): ReadonlySet<Mark["id"]> {
+export function coveredPlaces(listing: Listing & Pick<Places, "visible">): ReadonlySet<Mark["id"]> {
   const { marks, visible, lost } = listing;
   const isCovered = coverOf(listing);
   return new Set([...marks, ...visible].flatMap(({ id, type, target }) => (target.kind === "text" && lost?.has(id) !== true && target.pieces.every((piece) => isCovered(piece, type)) ? [id] : [])));
@@ -107,4 +107,4 @@ export function listedMarks(on: Omit<Listing, "findings">): readonly Mark[] {
 }
 
 /** The rows of the list that hide a place, each with its marks that are listed. */
-export const hidingRows = ({ marks, merges }: Pick<Rows, "marks" | "merges">): ReadonlyMap<string, readonly Mark[]> => Map.groupBy(listedMarks({ marks }), (mark) => rowKeyOf(merges, itemKey(mark)));
+export const hidingRows = (marks: readonly Mark[]): ReadonlyMap<string, readonly Mark[]> => Map.groupBy(listedMarks({ marks }), rowKey);

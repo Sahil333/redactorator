@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Session, TargetInput } from "../engine/api/facade";
 import type { DocumentHandle } from "../engine/api/state";
 import type { Edge } from "../engine/model/findings";
-import { itemKey, type Mark } from "../engine/model/marks";
+import { rowKey, type Mark } from "../engine/model/marks";
 import { builtInMarkTypes, customMarkType, type MarkType, type MarkTypeOption } from "../engine/model/markTypes";
 import { hiddenAt, reachesHere, type Places, type RowReach } from "../engine/model/places";
 import type { Pending } from "./marks";
@@ -37,7 +37,7 @@ function useStanding(session: Session, handle: DocumentHandle | undefined, pendi
   const hider = pending && hiddenAt(places.marks, pending.target);
   return {
     count: pending !== undefined && counted?.pending === pending ? counted.others + 1 : undefined,
-    isHidden: hider !== undefined && !reachesHere(places, itemKey(hider)),
+    isHidden: hider !== undefined && !reachesHere(places, rowKey(hider)),
   };
 }
 

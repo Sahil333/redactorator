@@ -3,7 +3,7 @@
 // A row reaches every place of its value, or only here: a place found later joins it ticked or
 // unticked by that, and only a row that reaches every place is hidden across the project. Pure
 // functions; no place is ever in both lists.
-import { coveredBox, itemKey, markedText, markKey, nextId, type Mark, type MarkSource, type MarkTarget } from "./marks";
+import { coveredBox, itemKey, markedText, markKey, nextId, rowKey, type Mark, type MarkSource, type MarkTarget } from "./marks";
 
 /** A document's hidden places and the places it left visible. */
 export interface Places {
@@ -18,16 +18,16 @@ export type RowReach = "every" | "here";
 export const nextPlaceId = ({ marks, visible }: Places): Mark["id"] => nextId([...marks, ...visible]);
 
 /**
- * Whether the row of `key`, an item key, reaches only here: every place of it says so. A row whose
+ * Whether the row `key` (`rowKey`) reaches only here: every place of it says so. A row whose
  * places differ, as when a settled finding joins a row that reached only here, reaches every place.
  */
 export function reachesHere({ marks, visible }: Places, key: string): boolean {
-  const row = [...marks, ...visible].filter((mark) => itemKey(mark) === key);
+  const row = [...marks, ...visible].filter((mark) => rowKey(mark) === key);
   return row.length > 0 && row.every((mark) => mark.reach === "here");
 }
 
 /** The item keys of the rows that reach every place: of each, some place does not say it reaches only here. */
-export const reachingEvery = ({ marks, visible }: Places): ReadonlySet<string> => new Set([...marks, ...visible].flatMap((mark) => (mark.reach === "here" ? [] : [itemKey(mark)])));
+export const reachingEvery = ({ marks, visible }: Places): ReadonlySet<string> => new Set([...marks, ...visible].flatMap((mark) => (mark.reach === "here" ? [] : [rowKey(mark)])));
 
 /**
  * The item keys of the values a place joins unticked when it turns up later, in a run or at an
@@ -37,14 +37,14 @@ export const reachingEvery = ({ marks, visible }: Places): ReadonlySet<string> =
  * which says so by `reach: "here"` on each (`settle.ts`). A row that reaches only here decides nothing.
  */
 export function joinUnticked({ marks, visible }: Places, lost: ReadonlySet<Mark["id"]>): ReadonlySet<string> {
-  const ticked = new Set(marks.map(itemKey));
+  const ticked = new Set(marks.map(rowKey));
   const every = reachingEvery({ marks, visible });
-  const isLeft = (place: Mark) => !ticked.has(itemKey(place)) || lost.has(place.id) || place.reach === "here";
-  return new Set(visible.filter((place) => every.has(itemKey(place)) && isLeft(place)).map(itemKey));
+  const isLeft = (place: Mark) => !ticked.has(rowKey(place)) || lost.has(place.id) || place.reach === "here";
+  return new Set(visible.filter((place) => every.has(rowKey(place)) && isLeft(place)).map(rowKey));
 }
 
-/** Whether `key`, an item key, has a row: a place hidden or left visible. */
-export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => itemKey(mark) === key);
+/** Whether there is a row `key` (`rowKey`): a place hidden or left visible. */
+export const listed = ({ marks, visible }: Places, key: string): boolean => [...marks, ...visible].some((mark) => rowKey(mark) === key);
 
 /** The sections of the list, in its order: what was marked by hand, what the pattern stage found, and what the model found. */
 export const rowSections = ["manual", "pattern", "model"] as const;
@@ -58,7 +58,7 @@ export const sectionOf = (source: MarkSource | undefined): RowSection => (source
  * keeps its section of the list whatever joins it later. Undefined with no such row, or none recorded.
  */
 export const rowSource = ({ marks, visible }: Places, key: string): MarkSource | undefined =>
-  [...marks, ...visible].filter((mark) => itemKey(mark) === key).toSorted((a, b) => a.id - b.id)[0]?.source;
+  [...marks, ...visible].filter((mark) => rowKey(mark) === key).toSorted((a, b) => a.id - b.id)[0]?.source;
 
 /** `mark` reaching only here, or every place. */
 export function reaching(mark: Mark, reach: RowReach): Mark {
@@ -108,31 +108,44 @@ export function withHidden({ marks, visible }: Places, ids: readonly Mark["id"][
  */
 export function withReach<T extends Places>(rows: T, key: string, reach: RowReach): T | undefined {
   const { marks, visible } = rows;
-  const isOne = (mark: Mark) => itemKey(mark) === key;
+  const isOne = (mark: Mark) => rowKey(mark) === key;
   if (!listed({ marks, visible }, key)) return undefined;
   const reached = (list: readonly Mark[]) => list.map((mark) => (isOne(mark) ? reaching(mark, reach) : mark));
   if (reach === "here") return { ...rows, marks: reached(marks), visible: reached(visible) };
   return { ...rows, marks: [...reached(marks), ...visible.filter(isOne).map((mark) => withoutAsking(reaching(mark, "every")))], visible: visible.filter((mark) => !isOne(mark)) };
 }
 
+/** Every place of the value `key`, an item key, ticked, those merged with others too, and its own row reaching every place. */
+export function withValueTicked<T extends Places>(rows: T, key: string): T {
+  const isLeft = (mark: Mark) => itemKey(mark) === key;
+  const ticked = { ...rows, marks: [...rows.marks, ...rows.visible.filter(isLeft).map(withoutAsking)], visible: rows.visible.filter((mark) => !isLeft(mark)) };
+  return withReach(ticked, key, "every") ?? ticked;
+}
+
 /**
  * New marks by hand. By a type's name (`every`), rules 1 and 3: every place of their values is
  * ticked and the rows reach every place; a place of theirs that a new mark holds goes, as the mark takes
- * its stand. By "Only here", rule 4: each ticks its one place and unticks nothing, and reaches only
+ * its stand, in the merge it was in. By "Only here", rule 4: each ticks its one place and unticks nothing, and reaches only
  * here unless its value is listed reaching every place, which stays so. The other places of a value
  * not listed before join as its spread finds them.
  */
 export function withMarked<T extends Places>(places: T, made: readonly Mark[], reach: RowReach): T {
   const keys = new Set(made.map(itemKey));
-  const takenOver = (mark: Mark) => keys.has(itemKey(mark)) && made.some((each) => holds([each], mark.target) || (each.target.kind === "text" && itemKey(each) === itemKey(mark) && holds([mark], each.target)));
+  const takes = (each: Mark, mark: Mark) => holds([each], mark.target) || (each.target.kind === "text" && itemKey(each) === itemKey(mark) && holds([mark], each.target));
+  const takenOver = (mark: Mark) => keys.has(itemKey(mark)) && made.some((each) => takes(each, mark));
+  const merged = [...places.marks, ...places.visible].filter((mark) => mark.merge !== undefined && takenOver(mark));
+  const own = made.map((each): Mark => {
+    const merge = merged.find((mark) => takes(each, mark))?.merge;
+    return merge === undefined ? each : { ...each, merge };
+  });
   const before = { ...places, marks: places.marks.filter((mark) => !takenOver(mark)), visible: places.visible.filter((mark) => !takenOver(mark)) };
   if (reach === "every") {
     let every: T = before;
-    for (const key of keys) every = withReach(every, key, "every") ?? every;
-    return { ...every, marks: [...every.marks, ...made] };
+    for (const key of keys) every = withValueTicked(every, key);
+    return { ...every, marks: [...every.marks, ...own] };
   }
-  const here = (mark: Mark) => !listed(places, itemKey(mark)) || reachesHere(places, itemKey(mark));
-  return { ...before, marks: [...before.marks, ...made.map((mark) => reaching(mark, here(mark) ? "here" : "every"))] };
+  const here = (mark: Mark) => !listed(places, rowKey(mark)) || reachesHere(places, rowKey(mark));
+  return { ...before, marks: [...before.marks, ...own.map((mark) => reaching(mark, here(mark) ? "here" : "every"))] };
 }
 
 /**

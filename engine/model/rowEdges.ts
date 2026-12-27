@@ -5,11 +5,11 @@
 import { edgePage, endReading, startReading, trimmedRange, type EdgePage, type PageChars } from "./edges";
 import { overlaps, type Edge, type FindingPlace, type TickedPlace } from "./findings";
 import { isPageIndex } from "./geometry";
-import { itemKey, markKey, type Edged, type Mark, type MarkSource, type TextTarget } from "./marks";
+import { itemKey, markKey, rowKey, type Edged, type Mark, type MarkSource, type MergePart, type TextTarget } from "./marks";
 import { cutAt, cutOf, keptSpan, plainKey, type KeyPlaces } from "./match";
 import type { MarkType } from "./markTypes";
-import { keptText, type Merge, type MergedAs, type MergePart, type Rows } from "./merges";
-import { isOnePlace, nextPlaceId, reachesHere, reaching, rowSource, sectionOf, type RowReach } from "./places";
+import { apart, keptText, type MergedAs } from "./merges";
+import { isOnePlace, nextPlaceId, reachesHere, reaching, rowSource, sectionOf, type Places, type RowReach } from "./places";
 import { selectedTarget, textTarget, type Texts } from "./selection";
 
 type TextMark = Mark & { readonly target: TextTarget };
@@ -137,24 +137,42 @@ function fringeOf({ chars }: EdgesOn, { pieces }: TextTarget, edge: Edge): strin
 }
 
 /** The row the text `key` has already, marked or found; undefined where it has none. */
-export const rowJoined = (rows: Rows, key: string, found: EdgesOn["found"]): MergedAs | undefined => rowOf(rows, key, () => false, found);
+export const rowJoined = (rows: Places, key: string, found: EdgesOn["found"]): MergedAs | undefined => rowOf(rows, key, () => false, found);
 
 /** The row a new text joins: what it gives the places, or nothing where the text has no row yet. */
-function rowOf({ marks, visible }: Rows, key: string, isMoving: (mark: Mark) => boolean, found: EdgesOn["found"]): MergedAs | undefined {
+function rowOf({ marks, visible }: Places, key: string, isMoving: (mark: Mark) => boolean, found: EdgesOn["found"]): MergedAs | undefined {
   const there = { marks: marks.filter((mark) => !isMoving(mark)), visible: visible.filter((mark) => !isMoving(mark)) };
-  const [one] = [...there.marks, ...there.visible].filter((mark) => itemKey(mark) === key);
+  const [one] = [...there.marks, ...there.visible].filter((mark) => rowKey(mark) === key);
   if (one === undefined) return found.get(key);
   return { source: rowSource(there, key), type: one.type, reach: reachesHere(there, key) ? "here" : "every" };
 }
 
-/** `merges` once places of the value `from` read as `to`: the new text in its place, or before it while some still read as it. A new text that has a row of its own leaves the merge. */
-function mergesMoved(merges: readonly Merge[], from: string, to: Pick<MergePart, "key" | "text">, { remains, isRow }: { readonly remains: boolean; readonly isRow: boolean }): Merge[] {
-  return merges.flatMap((merge) => {
-    if (!merge.parts.some(({ key }) => key === from)) return [merge];
-    const isIn = isRow || merge.parts.some(({ key }) => key === to.key);
-    const parts = merge.parts.flatMap((part) => (part.key === from ? [...(isIn ? [] : [{ ...part, ...to }]), ...(remains ? [part] : [])] : [part]));
-    return parts.length < 2 ? [] : [{ parts }];
-  });
+/** The merged row a place is in; undefined for one in its value's own row. */
+const mergedRowOf = (mark: Mark): string | undefined => (mark.merge === undefined ? undefined : rowKey(mark));
+
+/**
+ * `lists` with the values of the merged row `row` named as they read once places of the value `from` read as `to`: the new text in its
+ * place, or before it while some still read as it. A row left with one value is no merge any more.
+ */
+function renamed(lists: Lists, row: string, from: string, to: MergePart): Lists {
+  const own = [...lists.marks, ...lists.visible].filter((each) => mergedRowOf(each) === row);
+  const remains = own.some((each) => itemKey(each) === from);
+  const before = own[0]?.merge?.parts ?? [];
+  const isIn = before.some(({ key }) => key === to.key);
+  const parts = before.flatMap((part) => (part.key === from ? [...(isIn ? [] : [to]), ...(remains ? [part] : [])] : [part]));
+  const named = (list: readonly Mark[]) =>
+    list.map((mark): Mark => {
+      const { merge } = mark;
+      if (merge === undefined || mergedRowOf(mark) !== row) return mark;
+      return parts.length < 2 ? apart(lists, mark) : { ...mark, merge: { ...merge, parts } };
+    });
+  return { marks: named(lists.marks), visible: named(lists.visible) };
+}
+
+/** A document's places as a move is making them. */
+interface Lists {
+  marks: Mark[];
+  visible: Mark[];
 }
 
 /** A move of one edge of the place `mark`, worked out as far as where each place that moves with it comes to stand. */
@@ -174,7 +192,7 @@ interface Move {
 const isKinOf = ({ edged }: Mark, by: Mark["id"]): boolean => edged !== undefined && edged.by === by && edged.role !== "moved" && edged.own !== true;
 
 /** The move that puts `edge` of the place `id` at `at`; undefined when it can't be there. */
-function moveOf(rows: Rows, id: Mark["id"], edge: Edge, at: number, on: EdgesOn): Move | undefined {
+function moveOf(rows: Places, id: Mark["id"], edge: Edge, at: number, on: EdgesOn): Move | undefined {
   const every = [...rows.marks, ...rows.visible];
   const mark = every.find((each) => each.id === id);
   if (!isText(mark) || on.lost.has(id)) return undefined;
@@ -184,7 +202,7 @@ function moveOf(rows: Rows, id: Mark["id"], edge: Edge, at: number, on: EdgesOn)
   const was = itemKey(mark);
   const by = mark.edged?.role === "moved" ? mark.edged.by : mark.id;
   const moving: Followed = { edge, key, fringe: fringeOf(on, target, edge), isCut: isCutAt(on, target.pieces, edge) };
-  const mates = every.filter(isText).filter((each) => each !== mark && !on.lost.has(each.id) && (itemKey(each) === was || isKinOf(each, by)));
+  const mates = every.filter(isText).filter((each) => each !== mark && !on.lost.has(each.id) && mergedRowOf(each) === mergedRowOf(mark) && (itemKey(each) === was || isKinOf(each, by)));
   const followed = mates.flatMap((mate): [Mark["id"], TextTarget][] => {
     const to = followedTarget(on, mate, moving);
     return to === undefined ? [] : [[mate.id, to]];
@@ -204,7 +222,7 @@ interface Stands {
 }
 
 /** The moved place takes its stand, hidden if either was, and one that follows gives way to what stands. */
-function standsOf(rows: Rows, { mark, key, mates, targets }: Move, found: FoundRow | undefined): Stands {
+function standsOf(rows: Places, { mark, key, mates, targets }: Move, found: FoundRow | undefined): Stands {
   const left = new Set(rows.visible.map(({ id }) => id));
   const merged = new Set([...rows.marks, ...rows.visible].filter((each) => each.merged).map(({ id }) => id));
   const isFound = ({ pieces }: TextTarget, isTicked: boolean) => found?.places.some(({ span, ticked }) => ticked === isTicked && pieces.some((piece) => overlaps(piece, span))) === true;
@@ -254,7 +272,7 @@ function movedAs({ source: _source, ...mark }: Mark, target: TextTarget, { sourc
 }
 
 /** What a move brought in goes again once the row reads as it did before. */
-function withoutJoined(lists: Pick<Rows, "marks" | "visible">, { key, by, mates }: Move, targets: Stands["targets"]): { marks: Mark[]; visible: Mark[] } {
+function withoutJoined(lists: Places, { key, by, mates }: Move, targets: Stands["targets"]): Lists {
   const isBack = (each: Mark) => isKinOf(each, by) && each.edged?.role === "joined" && each.edged.was.includes(key) && !targets.has(each.id);
   const reads = new Set([...lists.marks, ...lists.visible].filter((each) => mates.has(each.id) && !isBack(each)).map(itemKey));
   const stays = (each: Mark) => !isBack(each) || reads.has(itemKey(each));
@@ -268,38 +286,53 @@ function placesElse(on: EdgesOn, key: string, there: readonly Mark[], like: Omit
 }
 
 /** The places a new text has besides those that moved, which join its row as the moved one is there. */
-function joinedPlaces(on: EdgesOn, lists: Pick<Rows, "marks" | "visible">, { mark, was, key, by }: Move, next: number): Mark[] {
+function joinedPlaces(on: EdgesOn, lists: Places, { mark, was, key, by }: Move, next: number): Mark[] {
   const now = [...lists.marks, ...lists.visible].filter((each) => itemKey(each) === key);
   const { id: _id, target: _target, ...like } = now.find(({ id }) => id === mark.id) ?? mark;
   return placesElse(on, key, now, { ...like, linkId: "", edged: { by, role: "joined", was: historyOf(mark, was) } }, next);
 }
 
 /**
- * The places of the texts `keys` that no row lists once some of theirs moved on: those inside what
- * moved, left visible, and so readable once that is unticked.
+ * The places of the texts `keys` that no row lists though each has a row, left visible in it, or an approval would hide them.
+ * `by`: the place whose move left them behind.
  */
-function leftBehind(on: EdgesOn, lists: Pick<Rows, "marks" | "visible">, keys: ReadonlySet<string>, by: Mark["id"], next: number): Mark[] {
+function unlisted(on: EdgesOn, lists: Places, keys: ReadonlySet<string>, next: number, by?: Mark["id"]): Mark[] {
   const made: Mark[] = [];
   for (const key of keys) {
     const own = [...lists.marks, ...lists.visible].filter((each) => itemKey(each) === key);
-    const [one] = own;
+    // Only a value's own row goes on to its other places, so without one nothing hides them again.
+    const one = own.find(({ merge }) => merge === undefined);
     if (one === undefined) continue;
-    const { id: _id, target: _target, merged: _merged, asks: _asks, ...like } = one;
-    made.push(...placesElse(on, key, own, { ...like, linkId: "", isNew: false, edged: { by, role: "left", was: [] } }, next + made.length));
+    const { id: _id, target: _target, merged: _merged, asks: _asks, edged: _edged, ...like } = one;
+    made.push(...placesElse(on, key, own, { ...like, linkId: "", isNew: false, ...(by !== undefined && { edged: { by, role: "left" as const, was: [] } }) }, next + made.length));
   }
   return made;
 }
 
+/** `rows` with every place of the texts `keys` in the rows they have now, those no row had left visible: a place taken out of a merge is in a row that goes on to all of them. */
+export function withRowsWhole(rows: Places, keys: ReadonlySet<string>, on: EdgesOn): Places {
+  return { marks: rows.marks, visible: [...rows.visible, ...unlisted(on, rows, keys, nextPlaceId(rows))] };
+}
+
+/** The row that the new text of a move joins, if it has one, and what the places that move are like in the row they are in then. */
+function joinedBy(rows: Places, { mark, key, mates }: Move, found: EdgesOn["found"]): { readonly joining: MergedAs | undefined; readonly as: MergedAs } {
+  const own: MergedAs = { type: mark.type, source: mark.source, reach: reachesHere(rows, rowKey(mark)) ? "here" : "every" };
+  // A place merged with others stays with them, whatever row its new text has.
+  if (mark.merge !== undefined) return { joining: undefined, as: own };
+  const joining = rowOf(rows, key, (each) => mates.has(each.id), found);
+  // Else the places that read so again have their row's type and reach, and the others follow the moved one's.
+  return { joining, as: joining ?? rowOf(rows, key, (each) => each.id === mark.id, new Map()) ?? own };
+}
+
 /** `rows` with `edge` of the place `id` at `at`; undefined when it can't be moved there. */
-function withMovedEdge(rows: Rows, id: Mark["id"], edge: Edge, at: number, on: EdgesOn): Rows | undefined {
+function withMovedEdge(rows: Places, id: Mark["id"], edge: Edge, at: number, on: EdgesOn): Places | undefined {
   const move = moveOf(rows, id, edge, at, on);
   if (move === undefined) return undefined;
   const { mark, was, key, mates } = move;
   if (key === was) return withSameText(rows, move);
 
-  const joining = rowOf(rows, key, (each) => mates.has(each.id), on.found);
-  // Else the places that read so again have their row's type and reach, and the others follow the moved one's.
-  const as: MergedAs = joining ?? rowOf(rows, key, (each) => each.id === id, new Map()) ?? { type: mark.type, source: mark.source, reach: reachesHere(rows, was) ? "here" : "every" };
+  const row = mergedRowOf(mark);
+  const { joining, as } = joinedBy(rows, move, on.found);
   const stands = standsOf(rows, move, on.found.get(key));
   const wasLeft = rows.visible.some((each) => each.id === id);
   let [marks, visible] = [movedList(rows.marks, move, stands, as), movedList(rows.visible, move, stands, as)];
@@ -307,26 +340,26 @@ function withMovedEdge(rows: Rows, id: Mark["id"], edge: Edge, at: number, on: E
   ({ marks, visible } = withoutJoined({ marks, visible }, move, stands.targets));
 
   const next = () => nextPlaceId({ marks: [...rows.marks, ...marks], visible: [...rows.visible, ...visible] });
-  if (joining === undefined) (as.reach === "every" && !wasLeft ? marks : visible).push(...joinedPlaces(on, { marks, visible }, move, next()));
+  if (joining === undefined && row === undefined) (as.reach === "every" && !wasLeft ? marks : visible).push(...joinedPlaces(on, { marks, visible }, move, next()));
   const texts = new Set([...rows.marks, ...rows.visible].filter((each) => mates.has(each.id)).map(itemKey));
   texts.delete(key);
-  visible.push(...leftBehind(on, { marks, visible }, texts, move.by, next()));
-  const remains = [...marks, ...visible].some((each) => itemKey(each) === was);
-  const text = stands.targets.get(id)?.text ?? "";
-  return { marks, visible, merges: mergesMoved(rows.merges, was, { key, text: keptText(text) }, { remains, isRow: joining !== undefined }) };
+  visible.push(...unlisted(on, { marks, visible }, texts, next(), move.by));
+  if (row === undefined) return { marks, visible };
+  const named = renamed({ marks, visible }, row, was, { key, text: keptText(stands.targets.get(id)?.text ?? "") });
+  return named.marks.concat(named.visible).some((each) => each.id === id && each.merge === undefined) ? withRowsWhole(named, new Set([key]), on) : named;
 }
 
 /** `rows` after a move over signs that no text keeps: its row's places alone move, and stay one row. */
-function withSameText(rows: Rows, { was, targets }: Move): Rows {
+function withSameText(rows: Places, { was, targets }: Move): Places {
   const moved = (list: readonly Mark[]) => list.map((each) => ({ ...each, target: (itemKey(each) === was ? targets.get(each.id) : undefined) ?? each.target }));
-  return { marks: moved(rows.marks), visible: moved(rows.visible), merges: rows.merges };
+  return { marks: moved(rows.marks), visible: moved(rows.visible) };
 }
 
 /**
  * `rows` with the edges of the place `id`, hidden or left visible, at `start` on its first page and
  * `end` on its last. Undefined for a box, a lost place, and a range that changes or leaves nothing.
  */
-export function withMovedEdges(rows: Rows, id: Mark["id"], start: number, end: number, on: EdgesOn): Rows | undefined {
+export function withMovedEdges(rows: Places, id: Mark["id"], start: number, end: number, on: EdgesOn): Places | undefined {
   const mark = [...rows.marks, ...rows.visible].find((each) => each.id === id);
   if (!isText(mark)) return undefined;
   const { pieces } = mark.target;
@@ -336,11 +369,11 @@ export function withMovedEdges(rows: Rows, id: Mark["id"], start: number, end: n
 }
 
 /** `rows` with the places `isOne` tells of following no more moves: their row was ticked, typed or spread since. */
-export function onItsOwn<T extends Pick<Rows, "marks" | "visible">>(rows: T, isOne: (mark: Mark) => boolean): T {
+export function onItsOwn<T extends Places>(rows: T, isOne: (mark: Mark) => boolean): T {
   const own = (list: readonly Mark[]) => list.map((mark) => (mark.edged !== undefined && mark.edged.own !== true && isOne(mark) ? { ...mark, edged: { ...mark.edged, own: true as const } } : mark));
   return { ...rows, marks: own(rows.marks), visible: own(rows.visible) };
 }
 
 /** The place of `rows` that stands where `place` does, reading as `key`: the one a found place became. Another that only runs into it, as in "and and and", is not. */
-export const placeAt = ({ marks, visible }: Pick<Rows, "marks" | "visible">, key: string, place: FindingPlace): Mark | undefined =>
+export const placeAt = ({ marks, visible }: Places, key: string, place: FindingPlace): Mark | undefined =>
   [...marks, ...visible].find((mark) => mark.target.kind === "text" && itemKey(mark) === key && mark.target.pieces.some((piece) => piece.page === place.page && ((piece.start <= place.start && place.end <= piece.end) || (place.start <= piece.start && piece.end <= place.end))));

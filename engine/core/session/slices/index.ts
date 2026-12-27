@@ -1,6 +1,6 @@
 import type { EditStep, ProposalStep, ReviewStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
-import { byPlace, itemKey, type Mark } from "../../../model/marks";
+import { byPlace, rowKey, type Mark } from "../../../model/marks";
 import { namesText } from "../../../model/merges";
 import { everyDocument, phaseOf, type DocumentId, type Project } from "../../../model/project";
 import { spreadHere } from "../../../model/spread";
@@ -70,14 +70,14 @@ type MarkStep = EditStep | ProposalStep;
 const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(project).find((each) => each.id === id);
 
 /** What a step on `mark`'s value says of it: the value, unless it is a box, and the mark. */
-const named = (mark: Mark): Pick<EditStep, "kind" | "text" | "key" | "mark"> => ({ kind: "edit", mark: mark.id, ...(mark.target.kind === "text" && { text: mark.target.text, key: itemKey(mark) }) });
+const named = (mark: Mark): Pick<EditStep, "kind" | "text" | "key" | "mark"> => ({ kind: "edit", mark: mark.id, ...(mark.target.kind === "text" && { text: mark.target.text, key: rowKey(mark) }) });
 
 /** The first place, in page order, hidden or left visible, of the item in `document` that `isOne` tells one of. */
 function firstOf(part: MarksPart, document: DocumentId, isOne: (mark: Mark) => boolean): Mark | undefined {
   const found = documentIn(part, document);
   const places = [...(found?.marks ?? []), ...(found?.visible ?? [])];
   const one = places.find(isOne);
-  return one && places.filter((mark) => itemKey(mark) === itemKey(one)).toSorted(byPlace)[0];
+  return one && places.filter((mark) => rowKey(mark) === rowKey(one)).toSorted(byPlace)[0];
 }
 
 type MarkEdit = Extract<SessionChange, { readonly type: "markAdded" | "markRemoved" | "markRetyped" | "placesHidden" | "reachSet" }>;
@@ -100,12 +100,12 @@ function editStep(change: MarkEdit, before: MarksPart): EditStep | undefined {
     case "placesHidden":
       return tickStep(change, before);
     case "reachSet": {
-      const first = firstOf(before, change.document, (mark) => change.keys.includes(itemKey(mark)));
+      const first = firstOf(before, change.document, (mark) => rowKey(mark) === change.row);
       return first && { ...named(first), change: "reach", reach: change.reach };
     }
     case "markRemoved":
     case "markRetyped": {
-      const first = firstOf(before, change.document, (mark) => change.keys.includes(itemKey(mark)));
+      const first = firstOf(before, change.document, (mark) => rowKey(mark) === change.row);
       return first && { ...named(first), change: change.type === "markRemoved" ? "removed" : "type" };
     }
   }
@@ -124,7 +124,7 @@ function answerStep(change: Extract<SessionChange, { readonly type: "proposalsAn
 }
 
 /**
- * How a document's marks keep their undo and redo: a step keeps its `marks`, `visible`, `shown` and `merges`. A label
+ * How a document's marks keep their undo and redo: a step keeps its `marks`, `visible` and `shown`. A label
  * change is not undone. An approval can't be undone, so it ends the document's history, and so do
  * findings that settle as a new run starts: an older step would bring back marks without the settled
  * ones. Placing a document's marks again, or removing it, ends its history too: snapshots from
@@ -155,7 +155,7 @@ const marksKeeping: Keeping<MarksPart, Edits, MarkStep> = {
   },
   snapshot(part, id) {
     const document = documentIn(part, id);
-    return { marks: document?.marks ?? [], visible: document?.visible ?? [], shown: document?.shown ?? [], merges: document?.merges ?? [] };
+    return { marks: document?.marks ?? [], visible: document?.visible ?? [], shown: document?.shown ?? [] };
   },
   restored: (document, edits) => ({ type: "restored", document, ...edits }),
   // A new mark's other places are found after it lands: they belong to its step, whatever was done since.

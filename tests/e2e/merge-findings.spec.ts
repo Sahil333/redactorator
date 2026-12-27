@@ -19,13 +19,57 @@ import {
 const names = fixturePath("fixtures/merge-names.pdf");
 const [shams, hasan, priya] = ["Shams", "Hasan Rizvi", "Priya Natarajan"] as const;
 
-/** Merges "Shams" and "Hasan Rizvi" where they stand apart, in point 1 of the statement. */
-async function mergeApart(page: Page, how: "With the text between" | "Only the values"): Promise<void> {
-  await clickPlace(page, statement, shams, 1, true);
-  await clickPlace(page, statement, hasan, 1);
-  await way(page, how).click();
+/** Merges every place of "Shams" with every place of "Hasan Rizvi": their rows, picked in the list. */
+async function mergeWhole(page: Page): Promise<void> {
+  await mergeWith(page, rowOf(page, shams));
+  await linkOf(page, hasan).click();
+  await way(page, "Every place of each").click();
   await expect(mergeCard(page)).toHaveCount(0);
 }
+
+test("one last name, two people: in a table each first name merges with the last name under it, and each person has a stand-in of their own", async ({ page }) => {
+  const form = fixturePath("fixtures/merge-form.pdf");
+  await runOn(page, [form], { 0: [person("Mira"), person("Tomas"), person("Okafor")] });
+  await expect(rowOf(page, "Okafor")).toContainText("3 places");
+  await clickPlace(page, form, "Mira", 0, true);
+  await clickPlace(page, form, "Okafor", 0);
+  // Only what was clicked is picked, not the name's other places.
+  await expect(page.locator("#page-1 [data-picked]")).toHaveCount(2);
+  await way(page, "Only the values").click();
+  await expect(rowOf(page, "Mira", "Okafor")).toContainText("2 places");
+  await expect(rowOf(page, "Okafor")).toContainText("2 places");
+
+  await clickPlace(page, form, "Tomas", 0, true);
+  await clickPlace(page, form, "Okafor", 1);
+  await way(page, "Only the values").click();
+  await expect(rowOf(page, "Tomas", "Okafor")).toContainText("2 places");
+  await expect(rowOf(page, "Mira", "Okafor")).toContainText("2 places");
+  await expect(rowOf(page, "Okafor")).toContainText("1 place");
+
+  // Unticked, one person is readable and the other stays hidden; Undo hides them again.
+  await rowOf(page, "Tomas", "Okafor").getByRole("checkbox").first().uncheck();
+  await lostOnly(form, await approveAndDownload(page), [...regions(form, "Mira"), ...regions(form, "Okafor", 0, 2)]);
+  await newVersion(page);
+  await rowOf(page, "Tomas", "Okafor").getByRole("checkbox").first().check();
+  await saved(page);
+  await page.reload();
+  await expect(rowOf(page, "Tomas", "Okafor")).toContainText("2 places");
+  await setMode(page, "Pseudonymise");
+  const output = await approveAndDownload(page);
+  // A stand-in is wider than the name: the table leaves it room, and the last line none.
+  const standInAt = (text: string, nth: number, standIn: string) => {
+    const [place] = wordPlaces(form, text).slice(nth);
+    const [x0, y0, x1, y1] = place?.box ?? [0, 0, 1, 1];
+    return { check: "stand-in" as const, region: regionOf([x0, y0, nth < 2 ? x1 + 50 : x1, y1], 1), standIn };
+  };
+  await judge(form, output, [
+    { check: "absent", values: ["Mira", "Tomas", "Okafor"] },
+    standInAt("Mira", 0, "PERSON_1"), standInAt("Tomas", 0, "PERSON_2"), standInAt("Okafor", 0, "PERSON_1"), standInAt("Okafor", 1, "PERSON_2"), standInAt("Okafor", 2, "PERSON_3"),
+    { check: "metadata" },
+  ]);
+  await openStandIns(page);
+  expect((await standInRows(page)).map((row) => row.slice(0, 2))).toEqual([["PERSON_1", "Mira Okafor"], ["PERSON_2", "Tomas Okafor"], ["PERSON_3", "Okafor"]]);
+});
 
 test("two parts side by side: the card says what to do, shows the one result, and merges them wherever they stand so", async ({ page }) => {
   await runOn(page, [statement], statementHits);
@@ -92,7 +136,7 @@ test("only the values: one row with each value under the other, every place of b
   await runOn(page, [statement], statementHits);
   await approve(page, /9 values hidden/);
   await newVersion(page);
-  await mergeApart(page, "Only the values");
+  await mergeWhole(page);
   await expect(rowOf(page, shams, hasan)).toContainText("7 places");
   await expect(linkOf(page, shams, hasan).locator("span")).toHaveText([shams, hasan]);
   await expect(rowOf(page, shams, hasan)).toContainText("Merged");
@@ -208,7 +252,7 @@ test("by the keyboard alone: from the menu, plain Enter picks, Tab reaches the c
 
 test("a merge holds through a reload, a later run, Discard draft and an update of the app, and Split works after each", async ({ page }) => {
   await runOn(page, [statement], statementHits);
-  await mergeApart(page, "Only the values");
+  await mergeWhole(page);
   const merged = rowOf(page, shams, hasan);
   await expect(merged).toContainText("7 places");
   await saved(page);
@@ -264,7 +308,7 @@ test("another document is asked about a merged value once: Hide makes the row th
   await review(page, "merge-letter.pdf");
   await show(page, "merge-statement.pdf");
   await runAuto(page);
-  await mergeApart(page, "Only the values");
+  await mergeWhole(page);
   await approve(page, asks());
   await expect(inExplorer(page, "merge-letter.pdf")).toContainText("2 to check");
   await show(page, "merge-letter.pdf");
@@ -286,7 +330,7 @@ test("another document is asked about a merged value once: Hide makes the row th
   await lostOnly(letter, await approveAndDownload(page), [...regions(letter, shams), ...regions(letter, hasan)]);
 });
 
-test("a value found and ticked there joins the row Hide makes: a click on its place finds the row, and both are written with one stand-in", async ({ page }) => {
+test("a value found and ticked there joins the row Hide makes: a click on its place selects the row, and both are written with one stand-in", async ({ page }) => {
   await openWithModel(page, { hits: statementHits });
   await openPdf(page, statement, letter);
   await chooseProfile(page, []);
@@ -295,7 +339,7 @@ test("a value found and ticked there joins the row Hide makes: a click on its pl
   await rowOf(page, hasan).getByRole("checkbox").first().uncheck();
   await show(page, "merge-statement.pdf");
   await runAuto(page);
-  await mergeApart(page, "Only the values");
+  await mergeWhole(page);
   await approve(page, asks());
   await show(page, "merge-letter.pdf");
   // Keep visible is an answer about "Hasan Rizvi", the one readable here: "Shams" stays hidden.
@@ -307,9 +351,6 @@ test("a value found and ticked there joins the row Hide makes: a click on its pl
   await expect(merged).toContainText("3 places");
   await clickPlace(page, letter, shams, 1);
   await expect(linkOf(page, shams, hasan)).toHaveAttribute("aria-current", "true");
-  await page.getByRole("button", { name: "Untick Shams", exact: true }).first().press("Enter");
-  await expect(merged.getByRole("checkbox").first()).toBeFocused();
-  await undoButton(page).click();
   await setMode(page, "Pseudonymise");
   await approveAndDownload(page);
   await openStandIns(page);
@@ -354,7 +395,7 @@ test("pseudonymised, each value of a merge has one stand-in, one for two side by
   await downloadIn(page, "Pseudonymise");
   await showOriginal(page);
   await newVersion(page);
-  await mergeApart(page, "Only the values");
+  await mergeWhole(page);
   const output = await approveAndDownload(page);
   const third = "PERSON_3";
   expect(placesOf(output, third)).toHaveLength(3);
@@ -387,7 +428,7 @@ test("a merge is one document's: Shams keeps its own stand-in in another, and Li
   await downloadIn(page, "Pseudonymise");
   await show(page, "merge-statement.pdf");
   await runAuto(page);
-  await mergeApart(page, "Only the values");
+  await mergeWhole(page);
   await approveAndDownload(page);
   await openStandIns(page);
   const table = async () => (await standInRows(page)).map((cells) => cells.slice(0, 2));

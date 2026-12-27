@@ -494,7 +494,7 @@ two lists; `RowReach` is `"every"` or `"here"`.
 ### Rows, moved edges and merges (`rows.ts`, `rowEdges.ts`, `edges.ts`, `merges.ts`)
 
 What the rows of the list are, and what shapes them (docs/designs/phased-workbench.md, section 5). Pure, over a
-document's lists (`Rows`: `marks`, `visible`, `merges`) and its page texts.
+document's lists (`Places`: `marks` and `visible`) and its page texts.
 
 - `rows.ts`: `coveredPlaces`, the marks and visible places a longer ticked place covers: one of the same type, or a
   merged one whatever the type. A covered place is in no row, count, spread or proposal. `listedMarks` and
@@ -504,8 +504,11 @@ document's lists (`Rows`: `marks`, `visible`, `merges`) and its page texts.
   `onItsOwn` ends the bond between rows that were one, and `rowJoined` says what a text's row gives a place that joins.
 - `edges.ts`: a page's characters as the edges read them (`edgePage`, `pageChars`): `endReading` and `startReading`,
   how far a text reaches from a still edge, and `trimmedRange`. `spanOf` applies the moves an earlier build stored.
-- `merges.ts`: `Merge` (values merged as "only the values"), `mergeWays(picked)`, what the picked places allow,
-  `withStretch`, `withValuesMerged` and `withSplit`. A merged row's key is `mergedKey`, which no text has.
+- `merges.ts`: `mergeWays(picked)`, what the picked places allow, `withStretch` (with the text between),
+  `partsOf` and `withPlacesMerged` (only the values: the places picked, each of which then has a `merge`), and `withSplit`.
+- `marks.ts:rowKey` names the row a place is in: its value's `itemKey`, or for a merged place `mergedKey` of its values,
+  which no text has. Use `rowKey` for what a row does and `itemKey` or `markKey` for the text: one value can be in several rows.
+  Only a value's own row spreads to its other places at an approval (`spread.ts:approve`).
 
 ### Spreading hidden values (`spread.ts`)
 

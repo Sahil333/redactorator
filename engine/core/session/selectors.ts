@@ -125,7 +125,7 @@ const markedByDocument = new WeakMap<ProjectDocument, (StretchValue | undefined)
 function valuesOfMarks(document: ProjectDocument): (StretchValue | undefined)[] {
   const known = markedByDocument.get(document);
   if (known !== undefined) return known;
-  const values = markedValues(document);
+  const values = markedValues(document.marks);
   markedByDocument.set(document, values);
   return values;
 }
@@ -141,7 +141,7 @@ function documentValues({ parts }: SessionView, recorded: ProjectDocument): Stre
   if (parts.detection.get(recorded.id)?.run.state === "running" && found !== undefined) return [...found];
   const document = settledDocument(parts, recorded);
   const lost = new Set(parts.documents.get(document.id)?.lost);
-  const values = lost.size === 0 ? valuesOfMarks(document) : markedValues({ marks: document.marks.filter((mark) => !lost.has(mark.id)), merges: document.merges });
+  const values = lost.size === 0 ? valuesOfMarks(document) : markedValues(document.marks.filter((mark) => !lost.has(mark.id)));
   const last = found?.length === values.length ? found : [];
   return values.flatMap((value, index) => value ?? last[index] ?? []);
 }
@@ -240,7 +240,7 @@ const valuesByDocument = new WeakMap<ProjectDocument, number>();
 
 /** How many rows of `document` hide a place. */
 function valuesIn(document: ProjectDocument): number {
-  const values = valuesByDocument.get(document) ?? hidingRows(document).size;
+  const values = valuesByDocument.get(document) ?? hidingRows(document.marks).size;
   valuesByDocument.set(document, values);
   return values;
 }

@@ -248,8 +248,7 @@ reads it today needs to change to stay safe. What the user leaves readable is a 
 |---|---|
 | `marks` | As today, the hidden places. A mark may also hold `source`: `pattern`, `model`, `manual`, or `project` for one made by an answer at the gate; absent means it was not recorded. `reach: "here"` when its row reaches only here; on a visible place of a row that reaches every place, that its "more places" were unticked at Accept, so a place that joins later joins unticked. `merged: true` for a merge (section 5). `edged` and `asks`, from slice 7 (section 5). `isNew` keeps today's meaning, brought by an approval in an older build. Which rows are new in a version is worked out from `draft.start` and not stored |
 | `visible` | New. The visible places, each kept as a mark is, with the same fields. They are never written |
-| `merges` | From slice 7. The values merged as "only the values", each with its parts in order: a part's key, its text, and the type and reach it had before, which Split gives back (section 5) |
-| `draft` | New. Present while the document is in Review: the number of the version it began from, if any; `start`, the `marks`, `visible`, `shown` and `merges` it began with; `runs`, what Auto did in it, for the report; and `skipped`, from slice 6, once Skip or a first mark by hand took a first draft past its Auto phase |
+| `draft` | New. Present while the document is in Review: the number of the version it began from, if any; `start`, the `marks`, `visible` and `shown` it began with; `runs`, what Auto did in it, for the report; and `skipped`, from slice 6, once Skip or a first mark by hand took a first draft past its Auto phase |
 | `versions` | New. For each: its number, its folder, the time of approval, and each file's kind, name, size and SHA-256 |
 | `shown`, `rejected` | Today's lists of value keys. `shown` holds the values answered Keep visible at the gate with no row here; from slice 3 to 5 nothing was added to it. A key in `rejected` starts unticked in a run; from slice 4 only an unticked value that waits at the gate is added to it (section 6) |
 | `review` | Removed in slice 2, when the phase is worked out (section 2) |
@@ -553,15 +552,27 @@ where the whole text has a row already, it joins that one.
 *   **Split** removes the merged marks. Only the text between becomes readable. Where the whole text is a value of
     its own too, hidden elsewhere, its row stays, with the merge's places in it left visible.
 
-**Only the values** adds an entry to `merges`: the values' keys, in page order of the places picked. It moves no
-place and changes no tick, so nothing it does hides or shows a letter. A row holds every place of every value in
-its entry, whichever were picked; a place that joins one of them later is in the row by itself.
+**Only the values** makes the places picked one row, and says so on each of them (`Mark.merge`): the values, in page
+order of the places picked, and the type and reach the place had before. It moves no place and changes no tick, so
+nothing it does hides or shows a letter.
 
+*   **Only the places picked** (owner, 27 December 2026, after trying it on a tax form). A click on the page picks
+    that place alone, and the value's other places stay in the row they were in, so one last name can be in the rows
+    of two people: "Ludmila / Volkov" and "Radu / Volkov". Before, a merged row took every place of each value, and the
+    second merge joined all three names. A row picked in the list, or by "Merge with…", stands for every place of it. A
+    place in a merged row brings that whole row.
+*   Where nothing stands between the picked places and one stands for its whole row, the card offers "Merge into one"
+    and "Every place of each".
 *   Its values stand one under the other. Its places take the first value's type; the row stands in its section;
-    it reaches only here if any of its values did.
-*   A value merged into two entries makes them one. A moved edge replaces the value in its entry, or adds to it where
-    places split. An entry left with one value goes.
-*   **Split** takes the entry away and gives each value back its type and reach.
+    it reaches only here if any of its values did. The same values merged again elsewhere join the row.
+*   Only a value's own row goes on to its other places at an approval; a merged one has the places picked. A merged row
+    removed while its value has such a row leaves its place there, left visible, or the approval would hide it again.
+*   An edge moved in it moves the places of that row alone, and the row is named as they read then. Left with one value
+    it is no merge any more.
+*   **Split** puts each place back in its value's row, or gives it back its type and reach where there is none.
+
+While one value is picked the card stands at the foot of the pages, clear of the lines around it, where the next
+value to pick often is; then by the value picked last.
 
 Merging, Split, a row split and a join are each one step of undo. A merge holds through a second run, an approval,
 New version, Discard draft, a reload and an update: all of it is in the record, and in `draft.start` and
@@ -569,9 +580,9 @@ New version, Discard draft, a reload and an update: all of it is in the record, 
 
 #### The stand-in
 
-A value of an entry is written with the stand-in of the merged value: one identity for the table, the type with the
+A place of a merge is written with the stand-in of the merged value: one identity for the table, the type with the
 key `&shams&hasan rizvi`, which no text has, and the text "Shams Hasan Rizvi", its values in order with a space
-between. Where two different values of one entry stand side by side, with no letter or digit between, one stand-in is
+between. Where two different values of one merge stand side by side, with no letter or digit between, one stand-in is
 written for both. Restore puts the whole name at each. With the text between, the stretch is one text and has a
 stand-in as any other.
 
@@ -591,11 +602,12 @@ this document. The table never learns of a merge but as one more value.
 were merged where they are hidden, with the documents whose latest approval did so, by the rules of
 `project.hidden` (section 1). A document asked about a value of such a list is asked **once**, about all: the
 question names every value, and counts the places readable there. It is asked also where only one of them
-stands.
+stands. That holds for a merge that has every place of its values in its document; of one that has some of them,
+each value is asked about by itself, since a last name elsewhere need not be the same person's.
 
-*   **Hide** hides those places and makes the same entry in that document's `merges`. Values with rows there
-    already join the row with their ticks as they are.
-*   **Keep visible** answers for each value. **Undo** asks again.
+*   **Hide** hides those places and makes them one row there too. What Auto found of the values settles first, and
+    joins the row with its ticks as they are.
+*   **Keep visible** answers for each value that is not hidden there already. **Undo** asks again.
 *   A document that hides the values already, each in its row, is not asked, and keeps its rows.
 *   Of two merges that share a value, the one approved last asks about it; the other asks about what is left.
 
@@ -898,12 +910,12 @@ project-4.json     today's fields, version 4, and
                    merged?: { values: { key, text }[];  type;  documents: DocumentId[] }[]     (slice 7)
   document         today's, without review and download, and
                    visible: Mark[];  versions: Version[];  lastVersion?: number
-                   merges?: Merge[]                         (slice 7)
-                   draft?: { from?: number;  start: { marks, visible, shown, merges? };  runs: Run[];  skipped?: true }
-  Merge            { parts: { key;  text;  type;  reach?: "here" }[] }
+                   draft?: { from?: number;  start: { marks, visible, shown };  runs: Run[];  skipped?: true }
+  Merge            { parts: { key;  text }[];  type;  reach?: "here" }
   Mark             today's, and source?: "pattern" | "model" | "manual" | "project"
                    reach?: "here";  merged?: true
                    edged?: { by: number;  role: "moved" | "left" | "joined";  was: string[];  own?: true }     (slice 7)
+                   merge?: Merge                            (slice 7)
                    asks?: true                              (slice 7)
   Run              { stage: "patterns" | "model";  ended;  notSearched: PageIndex[] }
   Version          { number;  folder;  approved: ISO time;  files: VersionFile[] }
@@ -917,7 +929,7 @@ a finding's change today's, and unticked?: FindingPlace[]    places found, and m
                    moves?, joins?                            read, and settled as the review opens (slice 7)
 settings.json      today's, and profile?                     the user's patterns for all projects (slice 6)
 version.json       number;  approved;  reader;  build;  appearance;  pages: { width, height }[]
-                   marks;  visible;  shown;  merges?;  removed: RemovalKind[];  warnings: CheckReport
+                   marks;  visible;  shown;  removed: RemovalKind[];  warnings: CheckReport
                    runs: (Run and version: number)[];  notRead: PageIndex[]
 pseudonymised.json name;  size;  sha256;  build;  warnings: CheckReport;  standIns
 ```
@@ -942,7 +954,7 @@ releases do not know and drop, and `merged: true` is one they read. That release
     reads, keeps and restores by;
 *   reads a value unticked while it waited at the gate, then merged or moved, as answered there.
 
-Once it saves, `merges` and `project.merged` are gone for the newer release too: the rows are apart, and nothing
+Once it saves, each mark's `merge` and `project.merged` are gone for the newer release too: the rows are apart, and nothing
 hidden is shown. Open findings are as that release writes them, but for `moves` and `joins`, which are gone.
 
 **Two rules for originals,** in slice 1, so that every release that can be gone back to has them. A new
@@ -1383,7 +1395,7 @@ either panel, a tab, or a patterns popover.
 | `engine/model/merges.ts` | What picked places allow, the two merges, Split, and what a merged value is called |
 | `engine/model/settle.ts`, `resolver.ts`, `findings.ts` | One row settled alone; `moves` and `joins` read only to be settled; a place inside a longer one is `rows.ts`'s to leave out |
 | `engine/model/spread.ts`, `proposals.ts`, `versions.ts`, `stretches.ts` | What an approval completes, proposes and counts; the one question; the stand-in. The part of `spread.ts` that followed a moved mark goes |
-| `engine/model/project.ts`, `marks.ts`, `engine/core/formats/project.ts`, `versions.ts` | `merges`, `merged`, `edged`, `asks` |
+| `engine/model/project.ts`, `marks.ts`, `engine/core/formats/project.ts`, `versions.ts` | `merge`, `merged`, `edged`, `asks` |
 | `engine/core/session/effects/shape.ts` | New, in place of `markEdges.ts`: the three commands |
 | `engine/core/session/effects/findings.ts`, `rows.ts`, `spreadHere.ts`, `slices/*.ts`, `changes.ts`, `selectors.ts`, `facade.ts`, `engine/api/*.ts` | A row named by all its values; the findings' half of a step; `findings.setEdges` and `merge` go |
 | `app/MergeCard.tsx`, `app/useMerging.ts`, `app/liveEdge.ts` | New. The card, the picks, and a row's text while an edge moves |
@@ -1456,6 +1468,8 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After the prototype of slice 7 (27 December 2026) | Any values merge, of any section, by hand or found. "Merge with…" in a row's menu, or Cmd-click, picks the first, and plain clicks the others; no button on the page. A card shows a picture of each result, and a click on one merges: with the text between, or only the values, with no choice where there is nothing between. The text between is hidden wherever the same whole text stands; values elsewhere keep their rows. Only the values: one row over every place of each, its names one under the other. The merged row takes the first value's type and section, and Split is in its menu. One stand-in at each value of a merge, one for two side by side; Restore puts the whole there. Another document is asked once about all the values. "Edges moved in 1 of 3 places" goes: a row splits, or joins, so that each says what it hides, on letting go, or half a second after the last arrow press |
 | Settled with slice 7, by its planning session, for the owner to object to | Punctuation at a value's ends splits no row. An edge dragged too far and corrected takes along the places split off on the way, until their row is ticked or retyped. Ticks go with their places. The approval dialog counts text newly hidden or no longer hidden, not rows. The card's picture shows the exact stretch; a value picked in the list stands for the place last gone to in its row, else its first. A merged value gets a stand-in of its own, its parts' never change, and it restores to its values in page order with a space between. A merge, a Split and a row split are each one step of undo. A drawn box can't be merged. Not built: stand-ins with letters (PERSON_1A), and taking one place out of a merge |
 | Settled while slice 7 was built, for the owner to object to | An unticked place of the selected row has edge handles too. A found row whose edge moved or that was merged as only the values loses its reason and its line "9 not found by Auto". A row left behind lists the places inside the longer text once that is unticked. A value marked by hand again in another type changes the type of its row. Arrow keys stop at a full stop, and pass spaces and dashes. Split of a merge of merges gives every value back. The card can cover lines under the value picked last |
+
+| After the owner tried slice 7 (27 December 2026) | Only the values takes the places picked, not every place of each value, so that one last name can be in two people's rows, as a tax form needs. A row picked in the list stands for every place of it. Queueing Auto runs on several documents is work of its own |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
 once Accept is gone, a user must be able to untick what an approval would add.

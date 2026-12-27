@@ -4,7 +4,6 @@ import type { PageIndex } from "./geometry";
 import type { Appearance, ImageFormat, Mode, RemovalKind } from "./document";
 import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
-import type { Merge } from "./merges";
 import type { MarkType } from "./markTypes";
 import type { KindId } from "./modelSpec";
 
@@ -43,7 +42,7 @@ export function shownPhaseOf(document: Pick<ProjectDocument, "draft" | "versions
 }
 
 /** What a first draft begins with: nothing, since no version came before it. */
-export const emptyStart: DraftStart = { marks: [], visible: [], shown: [], merges: [] };
+export const emptyStart: DraftStart = { marks: [], visible: [], shown: [] };
 
 /**
  * `document` with a draft: a first draft, with an empty start, when it has no version; otherwise a
@@ -52,7 +51,7 @@ export const emptyStart: DraftStart = { marks: [], visible: [], shown: [], merge
 export function withDraft(document: ProjectDocument): ProjectDocument {
   if (document.draft !== undefined) return document;
   const last = document.versions.at(-1);
-  const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown, merges: document.merges }, runs: [] };
+  const draft: Draft = last === undefined ? { start: emptyStart, runs: [] } : { from: last.number, start: { marks: document.marks, visible: document.visible, shown: document.shown }, runs: [] };
   return { ...document, draft };
 }
 
@@ -76,8 +75,8 @@ export interface Run {
   readonly notSearched: readonly PageIndex[];
 }
 
-/** What a draft began with: the marks, visible places, kept-visible keys and merges Discard goes back to. */
-export type DraftStart = Pick<ProjectDocument, "marks" | "visible" | "shown" | "merges">;
+/** What a draft began with: the marks, visible places and kept-visible keys Discard goes back to. */
+export type DraftStart = Pick<ProjectDocument, "marks" | "visible" | "shown">;
 
 /**
  * What is being reviewed and not yet approved (docs/designs/phased-workbench.md, section 1): the
@@ -130,8 +129,6 @@ export interface ProjectDocument {
   readonly marks: readonly Mark[];
   /** The places the user left readable, each kept as a mark is. They are never written. */
   readonly visible: readonly Mark[];
-  /** The values merged as "only the values", each a row of several (docs/designs/phased-workbench.md, section 5). */
-  readonly merges: readonly Merge[];
   /** Present while the document is in review. */
   readonly draft?: Draft;
   /** Its approvals, oldest first. */

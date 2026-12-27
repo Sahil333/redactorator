@@ -12,7 +12,7 @@ import { hiddenTextKeys, type TextPlace } from "../../../model/spread";
 import type { PdfClient } from "../../pdf-client/client";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
-import { settledDocument } from "../settled";
+import { settledDocument, settledRows } from "../settled";
 import { proposalsIn } from "../slices/proposals";
 import { documentReadings, findPlaces, type ReadingSource } from "./readings";
 
@@ -25,7 +25,7 @@ interface ProposalsHost {
   /** Dispatches a change to the project record, which saves it. */
   change(change: SessionChange): void;
   /** The values `keys` were kept visible in the document, by the answer that just changed it, and got no row. */
-  onKept(document: DocumentId, keys: readonly string[]): void;
+  onListed(document: DocumentId, keys: readonly string[]): void;
 }
 
 const unknownProposal: Result<never> = { ok: false, error: { code: "unknown-proposal" } };
@@ -39,7 +39,7 @@ const valuesOf = (...projects: readonly Project[]): HiddenValue[] => [...new Map
  * The search and the answers. Each document's search is numbered: one that lands after a later
  * search of the same document started is dropped, so the latest always wins.
  */
-export function searcherOf({ source, view, allowed, dispatch, change, onKept }: ProposalsHost) {
+export function searcherOf({ source, view, allowed, dispatch, change, onListed }: ProposalsHost) {
   const latest = new Map<DocumentId, number>();
   let searches = 0;
 
@@ -144,10 +144,14 @@ export function searcherOf({ source, view, allowed, dispatch, change, onKept }: 
         // Kept visible, only a value with a row here, or with a ticked finding, gets places: any other gets no row.
         const rows = new Set([...settled.marks, ...found.visible].map(markKey));
         const listed = answered.map((proposal) => ({ ...proposal, places: proposal.places.filter((target) => rows.has(markKey({ target }))) }));
+        // A merge is of marks, so what the reviews have of values that become one row settles first.
+        const joining = new Set(answer === "hide" ? answered.flatMap(({ values: merged }) => (merged.length > 1 ? merged.map(({ key }) => key) : [])) : []);
+        const base = settledRows(at.value.parts, found, joining);
         // Both answers' places come from the gate (docs/designs/phased-workbench.md, section 1).
-        const made = answer === "hide" ? hideMarks(found, standing, answered) : keepPlaces(found, listed);
-        change({ type: "proposalsAnswered", document, answered, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })) });
-        if (answer === "keep") onKept(document, answered.flatMap(({ values: kept }) => kept.flatMap(({ key }) => (rows.has(key) ? [] : [key]))));
+        const made = answer === "hide" ? hideMarks(base ?? found, standing, answered) : keepPlaces(found, listed);
+        change({ type: "proposalsAnswered", document, answered, answer, marks: made.map((mark) => ({ ...mark, source: "project" as const })), ...(base && { settled: { marks: base.marks, visible: base.visible } }) });
+        const kept = answer === "keep" ? answered.flatMap(({ values: asked }) => asked.flatMap(({ key }) => (rows.has(key) ? [] : [key]))) : [...joining];
+        onListed(document, kept);
         return { ok: true, value: undefined };
       },
       async search(document) {

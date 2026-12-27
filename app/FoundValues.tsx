@@ -16,7 +16,6 @@ export interface ReviewOnPage {
   readonly moving: boolean;
   /** The places picked to merge. */
   readonly picked: PageFocus["merging"]["picked"];
-  readonly rowOf: Review["rowOf"];
 }
 
 // A found value is outlined red in dashes, or blue while picked to merge; a place of it left
@@ -59,7 +58,7 @@ export function pressFound(shown: ReviewOnPage, value: FoundPlace, cross: boolea
     return;
   }
   selectDrawn(shown, value);
-  showRowAtTop(rowId(shown.rowOf(value.finding.key)));
+  showRowAtTop(rowId(value.finding.key));
 }
 
 interface FoundValueProps {
@@ -115,7 +114,7 @@ function FoundValue({ page, value, shown, crossed, onToggle }: FoundValueProps) 
         onPress={(byKeyboard) => {
           if (byKeyboard) {
             selectDrawn(shown, value);
-            document.getElementById(rowTickId(shown.rowOf(finding.key)))?.focus();
+            document.getElementById(rowTickId(finding.key))?.focus();
           }
           toggle(shown, value, onToggle);
         }}

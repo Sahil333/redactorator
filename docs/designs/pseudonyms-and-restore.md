@@ -14,7 +14,7 @@
 > stand-ins to the values of its own document only, not to every document's. A version's
 > pseudonymised file is made the first time it is shown or downloaded, from the version's marks, and kept.
 > **And slice 7 (section 5 there).** A value merged with others as "only the values" is written with the merged
-> value's own stand-in at each of its places, one for two side by side, and restores to all of them.
+> value's own stand-in at each place merged, one for two side by side, and restores to all of them.
 
 > **The check warns, and never refuses** (owner, 16 December 2026;
 > [warn-never-refuse.md](warn-never-refuse.md)). Every rule of the check below

@@ -31,9 +31,9 @@ write project folders.
     (docs/designs/phased-workbench.md, section 10): `{ project, reader }`,
     `Project4`, the reader tag it was last written with. Every field of section
     10's shapes is read and written: a
-    document's `visible`, `merges`, `draft`, `versions` and `lastVersion`, a mark's
-    `source`, `reach`, `merged`, `edged` and `asks`, a removed file's `lastVersion`, and the
-    project's `merged` and `takenFrom`. The released build drops `merges`, `merged` of the project, `edged` and
+    document's `visible`, `draft`, `versions` and `lastVersion`, a mark's
+    `source`, `reach`, `merged`, `merge`, `edged` and `asks`, a removed file's `lastVersion`, and the
+    project's `merged` and `takenFrom`. The released build drops `merge`, `merged` of the project, `edged` and
     `asks`; what they shape is in marks it reads (`tests/e2e/earlier-release.spec.ts`). A field it does not know is dropped; one it knows and
     can't read makes the file `"damaged"`. It holds no review or download state,
     and a hidden value's list is `documents`, with no `from`.

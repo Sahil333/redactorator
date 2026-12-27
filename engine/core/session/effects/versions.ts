@@ -80,10 +80,9 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     if (facts === undefined) return changed;
     const marks = await placedOn(source, record, facts.marks);
     if (!marks.ok) return marks;
-    const marked = { marks: marks.value, merges: facts.merges };
-    const given = await giveStandIns(view, { ...host.giving, source, dispatch }, record, marked);
+    const given = await giveStandIns(view, { ...host.giving, source, dispatch }, record, marks.value);
     if (!given.ok) return given;
-    const edits = await pseudonymised({ source }, record, marked, given.value.table);
+    const edits = await pseudonymised({ source }, record, marks.value, given.value.table);
     if (!edits.ok) return edits;
     const written = await writeFile({ source, client: source.client, codec: host.codec }, record, edits.value, facts.appearance);
     if (!written.ok) return written;

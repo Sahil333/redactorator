@@ -117,8 +117,8 @@ function toolOn({ output, canMark, tool }: Pick<WorkspaceProps, "output" | "canM
 /** How the pages show the marks and what they do to them: outlined, with handles on the edges of the one selected, but on an approved document or the cleaned pages. */
 function focusOn({ output, phase, values: { marking, review, merging } }: Pick<WorkspaceProps, "output" | "phase" | "values">): PageFocus {
   const outlined = phase !== "approved";
-  const { toggle, edges, moveEdges, focused, rowOf } = review;
-  return { ...marking, outlined, merging, toggle, edges: outlined && output === undefined && !merging.isOn ? edges : undefined, moveEdges, focused, rowOf };
+  const { toggle, edges, moveEdges, focused } = review;
+  return { ...marking, outlined, merging, toggle, edges: outlined && output === undefined && !merging.isOn ? edges : undefined, moveEdges, focused };
 }
 
 /** The marks the cleaned pages show: none. */

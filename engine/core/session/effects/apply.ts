@@ -8,7 +8,7 @@ import { rangeText } from "../../../model/pageText";
 import type { Stage } from "../../../model/detection";
 import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
 import { writtenWith, type StandInTable } from "../../../model/standIns";
-import { stretchesOf, type MergedMarks } from "../../../model/stretches";
+import { stretchesOf } from "../../../model/stretches";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ImageCodec } from "../../ports";
 import type { OutputTag, SessionChange } from "../changes";
@@ -31,7 +31,7 @@ const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } 
  * a `standIn` edit with one part for each page it covers, written with the stand-in `table` gives
  * its value. Its exact ranges are read on its stored page text.
  */
-export async function pseudonymised(host: Pick<ApplyHost, "source">, document: ProjectDocument, marks: MergedMarks, table: StandInTable): Promise<Result<Edit[]>> {
+export async function pseudonymised(host: Pick<ApplyHost, "source">, document: ProjectDocument, marks: readonly Mark[], table: StandInTable): Promise<Result<Edit[]>> {
   const texts = await textsOf(host.source, document);
   if (!texts.ok) return texts;
   const found = stretchesOf(marks, texts.value);
@@ -135,9 +135,9 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
     if (mode === "redact") return { ok: true, value: { tag: tagOf(0), marks, written: marks.flatMap(toEdits) } };
     // The open document's marks must have been placed, so that its values were given stand-ins.
     if (view.parts.documents.get(document.id) === undefined) return { ok: false, error: { code: "busy-updating" } };
-    const given = await giveStandIns(view, { ...host, dispatch }, document, { marks: marks.filter((mark) => !lost.includes(mark.id)), merges: document.merges });
+    const given = await giveStandIns(view, { ...host, dispatch }, document, marks.filter((mark) => !lost.includes(mark.id)));
     if (!given.ok) return given;
-    const written = await pseudonymised(host, document, document, given.value.table);
+    const written = await pseudonymised(host, document, marks, given.value.table);
     return written.ok ? { ok: true, value: { tag: tagOf(given.value.revision), marks, written: written.value } } : written;
   }
 
