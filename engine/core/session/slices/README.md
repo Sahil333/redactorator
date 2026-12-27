@@ -18,7 +18,7 @@ and the facade do that.
     `warnings: WarningsPart`,
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
     `detection: DetectionPart`, `findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>`,
-    `undoOrder: UndoOrderPart`, `standIns: StandInsPart`, `ocr: OcrPart`,
+    `autoQueue: AutoQueuePart`, `undoOrder: UndoOrderPart`, `standIns: StandInsPart`, `ocr: OcrPart`,
     `proposals: ProposalsPart`.
   - `firstParts(project, table)`: the parts of a freshly opened Session, with
     the project's table of stand-ins as read, or `"unreadable"`.
@@ -148,6 +148,13 @@ and the facade do that.
     that stage's `noticeDismissed` clears. `findingsSettled`, `approved` and
     `findingsClosed` clear every notice of the document that says only that a
     stage read every page and found nothing: the run found something.
+- `autoQueue.ts` (docs/designs/auto-queue.md)
+  - `AutoQueuePart`: `waiting`, the runs that wait (`QueuedRun`: a document and what its run looks for, as chosen
+    at the press), in the order asked for, and `notRun`, the documents whose turn came and whose run could not
+    start, with the code.
+  - `firstAutoQueue`, `autoQueue(part, change)`: `runQueued` adds one at the end; `runUnqueued`, `runStarted`,
+    `runNotStarted`, `draftDiscarded` and `documentRemoved` take the document out. `runNotStarted` lists it in
+    `notRun`, until `runQueued`, `runStarted`, `approved` or `documentRemoved` of that document.
 - `findings.ts`
   - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold

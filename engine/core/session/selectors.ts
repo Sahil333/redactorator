@@ -199,9 +199,11 @@ function documentDetection(view: SessionView, record: ProjectDocument): Document
   const nextUndo = nextStep(view, document, "undo")?.tag;
   const nextRedo = nextStep(view, document, "redo")?.tag;
   const limit = limitOn(view, document);
+  const waiting = view.parts.autoQueue.waiting.findIndex((queued) => queued.document === document) + 1;
   const allows = (command: Parameters<typeof gate>[1], stage?: Stage) => gate(view, command, document, stage) === undefined;
   return {
     run,
+    ...(waiting > 0 && { waiting }),
     reviews: reviewsOf(view, record),
     notices,
     ...(nextUndo === undefined ? {} : { nextUndo }),
@@ -209,7 +211,7 @@ function documentDetection(view: SessionView, record: ProjectDocument): Document
     earlierSteps: stepsOf(view.parts.record, document).past.some(({ number }) => number <= limit),
     can: {
       run: gate(view, "run", document) ?? true,
-      stop: run.state === "running" && allows("stop"),
+      stop: (run.state === "running" || waiting > 0) && allows("stop"),
       dismiss: byStage((stage) => allows("dismissNotice", stage)),
     },
   };
@@ -279,6 +281,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     ...(approveRefused === undefined ? {} : { approveRefused }),
     documentStatus: documentStatus(view),
     detection: new Map(joined(project).map((each) => [each.id, documentDetection(view, each)])),
+    notRun: view.parts.autoQueue.notRun,
     ocr: ocrState(view.parts),
     unread: [...view.parts.ocr.unread.values()],
   };

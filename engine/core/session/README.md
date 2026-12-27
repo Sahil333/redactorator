@@ -140,8 +140,9 @@ parts into the published `SessionState`.
   and `project.rename` are refused while an apply runs or documents are added
   (`gate.ts:oneOperation`, `busy`); `documents.add` has its own codes
   (`gate.ts:addRefused`).
-- One run at a time in a project: a second run is refused with
-  `busy-detecting`, and so is approving a document a run is going on
+- One run at a time in a project; one asked for meanwhile waits in the Auto queue
+  (docs/designs/auto-queue.md). A second run on a document a run is going on is refused with
+  `busy-detecting`, and so is approving it; on one that waits, both are refused with `waiting-for-auto`
   (`gate.ts:detecting`). Its marks are changed at any time,
   and a changed mark resolves the review's rows again (below); undo and redo
   stop at the start of the run while it goes (`selectors.ts:nextStep`).
@@ -295,7 +296,7 @@ parts into the published `SessionState`.
   (`selectors.ts:nextStep`, `isBoth`). A hand mark of a value Auto found takes the finding's `source`, and one of a value listed
   already its row's, so a row keeps its section (`facade.ts:addMarks`, `model/places.ts:rowSource`).
 - `review.skip`, and a first mark by hand, start a first draft with `skipped`, which stays once that mark is undone
-  (`model/project.ts:withSkipped`). Skip is refused with `has-draft` past Auto and `busy-detecting` during a run.
+  (`model/project.ts:withSkipped`). Skip is refused with `has-draft` past Auto `busy-detecting` during a run and `waiting-for-auto` while one waits.
 - `review.remove` takes a row away, every place of it, hidden or left visible, and what the open
   reviews have of its value, until the next run, also what the run going finds of it later (`effects/findings.ts:removed`); from slice 3 it adds no
   key to `shown`, so a value hidden in another document is proposed again. A key in `shown`, of

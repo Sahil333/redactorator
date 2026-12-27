@@ -80,7 +80,7 @@ export interface Findings {
   readonly stages: readonly StageStatus[];
   /** The open document's findings review; undefined while none is open. */
   readonly review: OpenReview | undefined;
-  /** What holds Auto mode's lock over the open document; undefined while nothing does. */
+  /** What stands between the open document and a run of Auto; undefined while nothing does. */
   readonly lock: Lock | undefined;
   /** The open document's notices of dropped findings reviews. */
   readonly dropped: readonly DroppedNotice[];
@@ -88,12 +88,13 @@ export interface Findings {
   readonly lines: readonly RunLine[];
   /** The open document's last run ended with nothing new to list; a new object for each. */
   readonly nothingNew: object | undefined;
-  /** What a screen reader was last told of the project's run: that it started, or that it ended. */
+  /** What a screen reader was last told of the project's runs. */
   readonly announcement: string;
   /** Why the open document's last Run, or merge, was refused; a new object for each refusal. */
   readonly refusal: { readonly text: string } | undefined;
-  /** Runs Auto mode on the open document; `once` replaces what it looks for in this run only. Gives why it was refused, when it was. */
+  /** Runs Auto mode on the open document, or queues it while another run goes; `once` replaces what it looks for in this run only. Gives why it was refused, when it was. */
   readonly run: (once?: AutoChoices) => Promise<ErrorCode | undefined>;
+  /** Ends the open document's run, or takes it out of the queue. */
   readonly stop: () => void;
   /** Tells the user why a command on the open document was refused. */
   readonly refuse: (text: string) => void;
@@ -104,10 +105,11 @@ function runningIn(detection: SessionState["detection"]): Running | undefined {
   return undefined;
 }
 
-/** What holds the lock over the open document: its run, a run on another of `documents`, or the model being looked for. */
-function lockOf(here: DocumentDetection | undefined, running: Running | undefined, active: DocumentId | undefined, documents: readonly ProjectDocument[]): Lock | undefined {
+/** What stands between the open document and a run: its own, going or waiting, a run on another document, or the model being looked for. */
+function lockOf(here: DocumentDetection | undefined, running: Running | undefined, active: DocumentId | undefined, fileOf: (id: DocumentId) => string): Lock | undefined {
   if (running !== undefined && running.document === active) return { kind: "running" };
-  if (running !== undefined) return { kind: "elsewhere", name: documents.find(({ id }) => id === running.document)?.file ?? "" };
+  if (here?.waiting !== undefined) return { kind: "waiting" };
+  if (running !== undefined) return { kind: "elsewhere", name: fileOf(running.document) };
   return here?.can.run === "model-checking" ? { kind: "checking" } : undefined;
 }
 
@@ -183,25 +185,64 @@ function finishedText(detection: SessionState["detection"], document: DocumentId
   return document === active && (messageLines(ended).length > 0 || foundNothingNew(ended)) ? "" : runAnnouncements.finished(0);
 }
 
+/** Where the project's runs are, as the announcements follow them: the document one goes on, the first in the queue, and whether the open document waits. */
+interface RunsAt {
+  readonly running: DocumentId | undefined;
+  readonly next: DocumentId | undefined;
+  readonly active: DocumentId | undefined;
+  readonly isWaiting: boolean;
+}
+
+/** What a screen reader was last told of the runs, and the document named in it as the queue's next. */
+interface Told {
+  readonly said: string;
+  readonly next: DocumentId | undefined;
+  readonly nothingNew: { readonly document: DocumentId } | undefined;
+}
+
+const firstTold: Told = { said: "", next: undefined, nothingNew: undefined };
+
+/** What is told as the run on `ended` ends: how it went, and which waiting document is next. */
+function toldEnd(ended: DocumentId, now: RunsAt, detection: SessionState["detection"], fileOf: (id: DocumentId) => string): Told {
+  const going = now.running ?? now.next;
+  const parts = [finishedText(detection, ended, now.active), going === undefined ? "" : runAnnouncements.next(fileOf(going))];
+  return {
+    said: parts.filter((part) => part !== "").join(" "),
+    next: now.running === undefined ? now.next : undefined,
+    nothingNew: foundNothingNew(detection.get(ended)) ? { document: ended } : undefined,
+  };
+}
+
+/** What is told once the runs went from `was` to `now`; `told` itself when nothing new is. */
+function toldNext(told: Told, was: RunsAt, now: RunsAt, detection: SessionState["detection"], fileOf: (id: DocumentId) => string): Told {
+  if (was.running === now.running) {
+    const joined = now.isWaiting && !was.isWaiting && was.active === now.active;
+    return joined && now.active !== undefined ? { ...told, said: runAnnouncements.waiting(fileOf(now.active)) } : told;
+  }
+  if (was.running !== undefined) return toldEnd(was.running, now, detection, fileOf);
+  // The queue's next was named as the last run ended: saying it again as it starts would cut that short.
+  if (now.running === undefined || now.running === told.next) return { ...told, next: undefined };
+  return { said: runAnnouncements.started(now.running === now.active ? undefined : fileOf(now.running)), next: undefined, nothingNew: undefined };
+}
+
 /**
- * What a screen reader is told of the project's run, by a visually hidden live region, each once:
- * that it started, and that it ended, as `finishedText` words it, unless the end left a line in
- * the message area, which is read out (appendix C, C5). The message area shows neither. The region
- * stays put as documents are opened, so nothing is said again. `nothingNew`: the document whose run
- * last ended with nothing new to show (`foundNothingNew`), a new object for each.
+ * What a screen reader is told of the project's runs, by a visually hidden live region, each once:
+ * that the open document waits for one, that one started, and that it ended, as `finishedText` words
+ * it, unless the end left a line in the message area, which is read out (appendix C, C5), and which
+ * waiting document is next. The message area shows none of them. The region stays put as documents are
+ * opened, so nothing is said again. `nothingNew`: the document whose run last ended with nothing new
+ * to show (`foundNothingNew`), a new object for each; the queue's next run leaves it.
  */
-function useAnnouncement(detection: SessionState["detection"], active: DocumentId | undefined): { readonly said: string; readonly nothingNew: { readonly document: DocumentId } | undefined } {
-  const now = runningIn(detection)?.document;
+function useAnnouncement(detection: SessionState["detection"], active: DocumentId | undefined, fileOf: (id: DocumentId) => string): Told {
+  const next = [...detection].find(([, { waiting }]) => waiting === 1)?.[0];
+  const now: RunsAt = { running: runningIn(detection)?.document, next, active, isWaiting: active !== undefined && detection.get(active)?.waiting !== undefined };
   const [was, setWas] = useState(now);
-  const [told, setTold] = useState<ReturnType<typeof useAnnouncement>>({ said: "", nothingNew: undefined });
-  if (was === now) return told;
+  const [told, setTold] = useState(firstTold);
+  if (was.running === now.running && was.next === now.next && was.active === now.active && was.isWaiting === now.isWaiting) return told;
   setWas(now);
-  const next =
-    was === undefined
-      ? { said: runAnnouncements.started, nothingNew: undefined }
-      : { said: finishedText(detection, was, active), nothingNew: foundNothingNew(detection.get(was)) ? { document: was } : undefined };
-  setTold(next);
-  return next;
+  const latest = toldNext(told, was, now, detection, fileOf);
+  setTold(latest);
+  return latest;
 }
 
 /** The number `found` has now among `finding`'s places; -1 when it is not known or is gone. */
@@ -226,7 +267,8 @@ export function useFindings(session: Session, detection: SessionState["detection
   const selection = chosen?.kind === "finding" ? chosen : undefined;
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
-  const { said: announcement, nothingNew } = useAnnouncement(detection, active);
+  const fileOf = (id: DocumentId) => documents.find((document) => document.id === id)?.file ?? "";
+  const { said: announcement, nothingNew } = useAnnouncement(detection, active, fileOf);
 
   /** Tells the user why a command on `document` was refused, when the app has a sentence for it. */
   function refusedOn(document: DocumentId, error: EngineError) {
@@ -311,7 +353,7 @@ export function useFindings(session: Session, detection: SessionState["detection
     running,
     stages: here === undefined ? [] : stagesRun(here).map((stage) => ({ stage, going: goingText(stage, here), notice: noticeOf(stage, here) })),
     review,
-    lock: lockOf(here, running, active, documents),
+    lock: lockOf(here, running, active, fileOf),
     dropped,
     lines: messageLines(here),
     nothingNew: nothingNew?.document === active ? nothingNew : undefined,
@@ -322,7 +364,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       if (active !== undefined) setRefused({ document: active, text });
     },
     stop: () => {
-      if (running !== undefined) session.detection.stop(running.document);
+      if (active !== undefined) session.detection.stop(active);
     },
   };
 }

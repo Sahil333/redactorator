@@ -114,6 +114,8 @@ export type ErrorCode =
   | "empty-name"
   // Auto mode's.
   | "busy-detecting"
+  // The document waits in the Auto queue.
+  | "waiting-for-auto"
   | "no-findings"
   | "unknown-finding"
   | "findings-dropped"

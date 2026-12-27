@@ -142,9 +142,9 @@ export function openSession(
     return code === undefined ? { ok: true, value: now } : { ok: false, error: { code } };
   }
   // A record that changes a document's marks resolves its open findings review again; the reading
-  // queue, the spreads waiting to land, and an update waiting for an approval's hold to end, hear of every record.
+  // queue, the spreads waiting to land, an update waiting for an approval's hold to end, and the Auto queue hear of every record.
   const dispatch = (change: SessionChange, ...effects: (() => void)[]) =>
-    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed(), () => proposals.landed(change), () => afterHold(change));
+    host.dispatch(session, change, ...effects, () => findings.landed(change), () => queue.landed(change), () => spreader.landed(), () => proposals.landed(change), () => afterHold(change), () => detection.landed());
   const saving = saver({ store, folder, latest: () => view()?.parts.record.present.project, dispatch });
   /** Dispatches a change to the project record, which saves it. */
   const change = (record: SessionChange) => dispatch(record, saving.changed);

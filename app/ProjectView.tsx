@@ -249,7 +249,7 @@ function useValues(
 }
 
 /** Why Approve is off, in the few words its button gives (docs/designs/phased-workbench.md, section 2). */
-const approveReasons: Partial<Record<string, string>> = { "mark-lost": "A place no longer matches the page." };
+const approveReasons: Partial<Record<string, string>> = { "mark-lost": "A place no longer matches the page.", "waiting-for-auto": errorText({ code: "waiting-for-auto" }) };
 
 /**
  * The open document's proposals at its downloads and Approve: the line before an approved file's
@@ -332,7 +332,7 @@ function useEditing(
   const { downloading } = proposing;
   const isRunning = findings.lock?.kind === "running";
   const editing = editingOf(activeDocument, { tool, onTool: setTool, away, busy, isRunning, onExportLabels: labels.open }, { shown: cleaned.shown, making: cleaned.making, onToggle: cleaned.toggle, saving: downloading.saving });
-  const band = activeDocument && bandOf(session, activeDocument, { isRunning, proposing, making: cleaned.making, off: busy || away || !can.approve });
+  const band = activeDocument && bandOf(session, activeDocument, { isRunning, isWaiting: findings.lock?.kind === "waiting", proposing, making: cleaned.making, off: busy || away || !can.approve });
   // The top bar shows the document's controls once its pages show.
   return {
     values,
@@ -372,12 +372,13 @@ function editingOf(
 function bandOf(
   session: Session,
   document: ProjectDocument,
-  { isRunning, proposing, making, off }: { readonly isRunning: boolean; readonly proposing: ReturnType<typeof useProposals>; readonly making: boolean; readonly off: boolean },
+  { isRunning, isWaiting, proposing, making, off }: { readonly isRunning: boolean; readonly isWaiting: boolean; readonly proposing: ReturnType<typeof useProposals>; readonly making: boolean; readonly off: boolean },
 ): Band {
   const { approveWhy: why, downloading } = proposing;
   return {
     phase: shownPhaseOf(document),
     isRunning,
+    isWaiting,
     onSkip: () => void session.review.skip(document.id),
     last: document.versions.at(-1)?.number,
     laterDraft: document.draft?.from !== undefined,
@@ -410,7 +411,7 @@ function useAuto(
   const choices = {
     saved,
     // A run the model alone holds back can start with choices that leave it out, and else asks about it.
-    canRun: !off && (run === true || run?.startsWith("model-") === true),
+    canRun: !off && findings.lock?.kind !== "waiting" && (run === true || run?.startsWith("model-") === true),
     onRunOnce: (once: typeof saved) => void starting.runOnce(once),
     onSave(chosen: typeof saved) {
       const kept = session.choices.save(chosen);
@@ -583,6 +584,7 @@ function useProjectMessages(
     approved,
     restore,
     modelReady,
+    notRun: opened.notRun,
     reading: {
       unread: opened.unread,
       ocr: opened.ocr,
@@ -788,6 +790,7 @@ function DocumentsPane({ session, opened, width, onWidth, ...explorer }: Documen
         documents={everyDocument(opened.project)}
         ocr={opened.ocr}
         onReadNext={(id) => void session.documents.readNext(id)}
+        onTakeOut={(id) => session.detection.stop(id)}
         detection={opened.detection}
         proposals={opened.proposals}
         onCheckAgain={(id) => void session.proposals.search(id)}

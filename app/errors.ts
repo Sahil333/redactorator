@@ -86,6 +86,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "busy-updating": () => "Documents are being updated for this version of LocalGuard AI. Try again once they are updated.",
   "still-reading": () => "This document is still being read.",
   "busy-joining": () => "A document is being added to the project's work. Try again in a moment.",
+  "waiting-for-auto": () => "Waiting for Auto",
   "remove-while-busy": () => "This document cannot be removed while work is running on it.",
   "detector-not-started": () => "Auto mode could not start. Try again.",
   "recognizer-failed": () => "Auto mode could not load its rules. Try again.",
@@ -172,17 +173,34 @@ export function errorText(error: EngineError | undefined): string | undefined {
 }
 
 /**
- * What holds Auto mode's lock over the open document (docs/designs/model-stage.md, Technical Plan,
- * section 8): a run going on it, or on another document, by its file's name. Or, with none of those, what disables Auto alone: the model being looked for
- * (section 13).
+ * What stands between the open document and a run of Auto: one going on it already; its own waiting in
+ * the Auto queue; one going on another document, by its file's name, after which a run asked for now
+ * has its turn (docs/designs/auto-queue.md); or, with none of those, the model being looked for, which
+ * disables Auto (docs/designs/model-stage.md, Technical Plan, section 13).
  */
-export type Lock = { readonly kind: "running" } | { readonly kind: "elsewhere"; readonly name: string } | { readonly kind: "checking" };
+export type Lock = { readonly kind: "running" } | { readonly kind: "waiting" } | { readonly kind: "elsewhere"; readonly name: string } | { readonly kind: "checking" };
 
-/** Why the lock disables Run Auto, said as its description and its hover text; during a run on this document it is Stop. */
+/** What the lock means for a press of Run Auto, said as its description and its hover text; during a run on this document it is Stop. */
 export function autoLockText(lock: Lock | undefined): string | undefined {
-  if (lock?.kind === "elsewhere") return `Auto is running on ${lock.name}. Wait for it to finish, or stop it there.`;
+  if (lock?.kind === "elsewhere") return `Auto is running on ${lock.name}, so this document will wait its turn.`;
   return lock?.kind === "checking" ? "Checking for the model." : undefined;
 }
+
+const ordinals = new Intl.PluralRules("en", { type: "ordinal" });
+const endings: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
+
+/** A place in the Auto queue, counted from 1: "next", "2nd", "3rd". */
+export const queuePlace = (place: number): string => (place === 1 ? "next" : `${place}${endings[ordinals.select(place)] ?? "th"}`);
+
+/** Why a waiting document's run could not start, and what to do, for `code`. */
+function notRunReason(code: ErrorCode): string {
+  if (code.startsWith("model-")) return "Run Auto there to get the model again.";
+  if (code === "original-missing") return "The file is gone from the project's folder. Add it again with Add documents.";
+  return errorText({ code }) ?? "Run Auto there again.";
+}
+
+/** What the notification area says of documents whose turn in the Auto queue came and whose run could not start for `code`. */
+export const notRunText = (files: readonly string[], code: ErrorCode): string => `Auto did not run on ${listed(files)}. ${notRunReason(code)}`;
 
 /** Why values can't be changed while the cleaned pages show. */
 export const valuesOnOriginal = "Values can be changed on the original pages.";
@@ -194,12 +212,15 @@ export const earlierStepsText = "Earlier steps can be undone once Auto has finis
 export const nothingNewText = "Auto found nothing new.";
 
 /**
- * What the visually hidden live region tells a screen reader of a run, each once: that it started,
- * and that it ended, with how many values it found
- * (docs/designs/model-stage.md, appendix C, C5).
+ * What the visually hidden live region tells a screen reader of the runs, each once: that the open
+ * document waits for one; that one started, on the open document or on `file`; and that it ended, with
+ * how many values it found, and which waiting document is next
+ * (docs/designs/model-stage.md, appendix C, C5; docs/designs/auto-queue.md).
  */
 export const runAnnouncements = {
-  started: "Auto is running on this document.",
+  waiting: (file: string) => `${file} waits for Auto.`,
+  started: (file?: string) => `Auto is running on ${file ?? "this document"}.`,
+  next: (file: string) => `Auto goes on with ${file}.`,
   finished: (values: number) => (values === 0 ? "Auto has finished." : `Auto has finished, ${plural(values, "value")} found.`),
 };
 

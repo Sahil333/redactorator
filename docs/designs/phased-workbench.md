@@ -11,6 +11,9 @@
     dropped for now.
 *   **Date:** 2026-12-25
 
+> **Changed by [auto-queue.md](./auto-queue.md), 27 December 2026 (section 2).** Run Auto on a document while
+> another run goes puts it in a queue. While it waits, the band says so, and Approve and Skip wait too.
+
 --------------------------------------------------------------------------------
 
 ## Overview

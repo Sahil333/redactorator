@@ -277,7 +277,10 @@ records that the [slices](../slices/README.md) reduce.
     written, and `landed` runs at once, before any later write.
 - `detect.ts`
   - `detectionOf(host)`: builds `Session["detection"]` (`run`, `stop`) plus
-    `end()`. `run` reads what to look for once, from the call or `choicesOf`, then the document's stored page texts: missing
+    `landed()` and `end()`. While a run goes, starts or waits, `run` puts the document in the Auto queue
+    (`runQueued`; docs/designs/auto-queue.md). As a run ends, and at every change (`landed`), the first waiting
+    one starts, unless an approval's hold or an update holds it back; one refused for another reason leaves the
+    queue (`runNotStarted`), and the next has its turn. `run` reads what to look for once, from the call or `choicesOf`, then the document's stored page texts: missing
     or damaged ones start the update and refuse with `busy-updating`, and with
     the original gone too it refuses with `original-missing`. It asks the gate
     again (`modelKinds`: with
@@ -306,7 +309,7 @@ records that the [slices](../slices/README.md) reduce.
     alone touches neither. `run` also reads the document's pages not read from its stored
     words, and the run's last `runEnded` carries them as `unread`, so they are
     named again with Auto's result (docs/designs/ocr-and-images.md, section
-    16). `stop` stops the stage running on that document: the detection worker in
+    16). `stop` takes a waiting document out of the queue, or stops the stage running on that document: the detection worker in
     the pattern stage, which ends the run, or the model worker; a Stop before
     the model worker starts keeps it from starting. `end()` stops both and
     resolves once a run in progress has ended, for `close`.

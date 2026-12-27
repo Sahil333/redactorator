@@ -4,6 +4,7 @@ import { restoreIcon } from "./RestoreTab";
 import type { Tab } from "./useTabs";
 import { shownPhaseOf, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
+import { queuePlace } from "./errors";
 import { plural } from "./marks";
 
 /** How a step stands: done, the current one, not reached yet, or skipped. */
@@ -32,6 +33,7 @@ const findingsOf = (detection: DocumentDetection | undefined) => Object.values(d
 function reviewDetail(document: ProjectDocument, { detection, proposals, toApprove: { values, lost } }: BandFacts): string {
   const run = detection?.run;
   if (run?.state === "running") return `Auto: page ${run.page} of ${run.pages}`;
+  if (detection?.waiting !== undefined) return `Waiting for Auto, ${queuePlace(detection.waiting)}`;
   if (proposals?.search === "searching") return "Checking";
   if (proposals?.search === "failed") return "Couldn't check";
   const asking = proposals?.values.filter(({ hideOnly }) => !hideOnly).length ?? 0;
@@ -78,7 +80,8 @@ const hasHandMark = ({ marks, visible }: ProjectDocument) => [...marks, ...visib
 function autoStep(document: ProjectDocument, facts: BandFacts, firstRun: boolean): Step {
   const run = facts.detection?.run;
   if (firstRun && run?.state === "running") return { label: "Auto", state: "current", detail: `Page ${run.page} of ${run.pages}` };
-  if (shownPhaseOf(document) === "auto") return { label: "Auto", state: "current", detail: "Not run yet" };
+  const waiting = facts.detection?.waiting;
+  if (shownPhaseOf(document) === "auto") return { label: "Auto", state: "current", detail: waiting === undefined ? "Not run yet" : `Waiting, ${queuePlace(waiting)}` };
   return !neverApproved(document) || autoRan(document, facts.detection) ? { label: "Auto", state: "done" } : { label: hasHandMark(document) ? "Marked by hand" : "Auto skipped", state: "skipped" };
 }
 

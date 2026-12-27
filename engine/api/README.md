@@ -64,7 +64,7 @@ limit this folder to importing [engine/model](../model/README.md) and
     documents are asked about its values as proposals. `plan` holds the
     project, searches every document again, and is refused with
     `proposals-open` while the document has a proposal it must answer, with
-    `approved`, `mark-lost`, `stale-handle`, `busy-detecting` and
+    `approved`, `mark-lost`, `stale-handle`, `busy-detecting`, `waiting-for-auto` and
     `findings-dropped`; the document's open findings settle in it; it gives the
     plan's id, and the plan, in the state, opens the dialog while the file is
     written. `confirm` gives the version's number, refused with
@@ -77,7 +77,8 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `detection`: `run` (with optional choices for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
     started, or with its refusal, after the document's stored page texts are
-    read
+    read; or at once, with the document in the queue, while another run goes
+    (docs/designs/auto-queue.md). `stop` ends the run, or takes the document out of the queue
   - `findings`: `setPlaces` (some of its places, or its more places) and
     `dismissNotice`, per document, stage (`"patterns"` or `"model"`) and
     finding key: that stage's findings review, each change one undo step of
@@ -145,7 +146,8 @@ limit this folder to importing [engine/model](../model/README.md) and
   how many values approving it would hide, its ticked findings' among them, and
   how many lost places it has left; `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,
-  and `detection`: per joined document, its `DocumentDetection`. The operation
+  `detection`: per joined document, its `DocumentDetection`, with its place in the Auto queue as `waiting`,
+  and `notRun`: the documents whose turn there came and whose run could not start. The operation
   `"joining"` runs while
   a document whose reading ended joins. The project's own choices, `profile` and `model`, are part of
   `project`. `ocr` (`OcrState`) is the reading queue: each document still being
@@ -259,7 +261,7 @@ These are contracts stated in the type docs. The implementation in
   sentence that the PDF worker composed, unchanged (`errors.ts:EngineError`).
 - Adding, approving, applying, marking confirmed findings, updating documents
   and joining a document run one at a time (`state.ts:SessionState.operation`). A run of
-  Auto mode is not an operation: one runs at a time in a project.
+  Auto mode is not an operation: one runs at a time in a project, and the others wait.
 - Viewer results (pixels, page text, images) never enter the state
   (`facade.ts:Session.viewer`).
 - The cleaned output's bytes stay inside the engine. `output.bytes()` releases

@@ -92,9 +92,11 @@ Approve, or Download. The top bar has the rest (`TopBar.tsx:shownIn`). At Auto,
 and during a first run, there is no gate, and the document list does not say "to check"
 (`PhaseBand.tsx:isAtAuto`).
 
-During a run on another document Run Auto is off, with the reason
+During a run on another document Run Auto says which one
 (`errors.ts:autoLockText`) as its description for a screen reader and its hover
-text (`title`); the message area says nothing of it (owner, 11 December 2026).
+text (`title`); the message area says nothing of it (owner, 11 December 2026). A press then puts the
+document in the Auto queue (docs/designs/auto-queue.md): the button reads "Take out of queue", and
+Skip goes and Approve is off until the run is over.
 
 Proposals (docs/designs/phased-workbench.md, section 9): approving a document
 marks nothing in the project's other documents. A value it hides that another
@@ -379,7 +381,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   once for each file made; a kept file shown again brings no new one
   (decision 61). It is not said of a file the check found anything in.
 - `RunButton`, `useAutoStarting`, `Auto`, `ModelControls` (AutoControls.tsx): Run Auto, which
-  during a run is Stop, with a line along its bottom edge that grows
+  during a run is Stop, and "Take out of queue" while the document waits for one, with a line along its bottom edge that grows
   with the pages searched. It stands in the band at Auto and while a run goes, and in the top bar
   in review, as "Run Auto again" once Auto has run on the document. `useAutoStarting`
   starts a run from it or from the card, and holds the question about the model's download.
@@ -453,7 +455,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   not read. Draw boxes on them by hand.", or "scan.pdf could not be read. Draw
   boxes by hand, or remove it and add it again."), and why the queue stopped,
   with "Try again" (`errors.ts:unreadText`, `errors.ts:stoppedText`; section
-  16). A new occurrence comes with a new id.
+  16), and the waiting documents whose run could not start (`errors.ts:notRunText`). A new occurrence comes with a new id.
 - `useFindings`, `Findings`, `OpenReview`, `StageStatus` (useFindings.ts): reads `detection` from
   the state for the open document and the project's run in progress, and wraps `detection.run` and `detection.stop`.
   It gives where each stage is and its notice, for the list's sections; the open review's findings, with
@@ -553,7 +555,7 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   `TabLine`: the band's line, at its height, while the Stand-ins tab or a
   restored reply's is in front: the tab's name and what it holds.
 - `BandActions`, `Band`, `DownloadChoices` (BandActions.tsx): the band's buttons: at Auto, Run Auto and Skip; while a
-  run goes, Stop; in review, Approve, off with its reason while values wait,
+  run goes, Stop; while a document at Auto waits for its run, "Take out of queue"; in review, Approve, off with its reason while values wait,
   a check runs or a place is lost, and in a later draft
   "Discard draft" beside it, which asks first; and in Approved,
   Download, always on, a menu of the last version's files, Redacted,
@@ -620,7 +622,8 @@ start (`App.tsx:useTour`). The step in view is the player's own state.
   OCR worker ended (T17), or "Not read yet" while the queue is stopped; the words are
   part of its name. Tabs open joined documents only, and an add opens none of
   those still to be read (T4). The list marks a document with a run
-  going, "Auto is running" with a spinner; the words are in the document's
+  going, "Auto is running" with a spinner, and one that waits for its run, "Waiting for Auto, next" or
+  "2nd", with a cross that takes it out of the queue; the words are in the document's
   button, so they are part of its name. Beside a document's state a label
   says how it stands against the values hidden in the other documents: "3 to
   check", or "Couldn't check" with a Try again button

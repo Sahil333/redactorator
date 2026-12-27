@@ -148,6 +148,8 @@ export interface SessionState {
   readonly documentStatus: ReadonlyMap<DocumentId, DocumentStatus>;
   /** Auto mode, per joined document of the project. */
   readonly detection: ReadonlyMap<DocumentId, DocumentDetection>;
+  /** The documents whose turn in the Auto queue came and whose run could not start, and why, until Auto is asked for on them again (docs/designs/auto-queue.md). */
+  readonly notRun: readonly { readonly document: DocumentId; readonly code: ErrorCode }[];
   /** The documents still being read, in the order they are read, and why the queue stopped, while it is stopped (docs/designs/ocr-and-images.md, T12). */
   readonly ocr: OcrState;
   /** Joined documents with pages OCR gave no words, as each joined: the pages, and whether that is every page with pictures. */
@@ -278,6 +280,8 @@ export interface DocumentDetection {
   readonly run:
     | { readonly state: "idle" }
     | { readonly state: "running"; readonly stage: Stage; readonly page: number; readonly pages: number; readonly stages: readonly Stage[] };
+  /** While it waits in the Auto queue: its place there, counted from 1. */
+  readonly waiting?: number;
   /** Each stage's open findings review. */
   readonly reviews: Readonly<Partial<Record<Stage, StageReview>>>;
   /** Each stage's notice about its last run. */
@@ -295,6 +299,7 @@ export interface DocumentDetection {
   readonly can: {
     /** True, or why a run is refused. */
     readonly run: true | ErrorCode;
+    /** Whether `detection.stop` has a run to end, or a waiting one to take out of the queue. */
     readonly stop: boolean;
     readonly dismiss: Readonly<Record<Stage, boolean>>;
   };

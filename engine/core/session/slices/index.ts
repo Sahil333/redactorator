@@ -6,6 +6,7 @@ import { spreadHere } from "../../../model/spread";
 import type { StandInTable } from "../../../model/standIns";
 import type { Edits, ReviewEdits, SessionChange } from "../changes";
 import { approval, type ApprovalPart } from "./approval";
+import { autoQueue, firstAutoQueue, type AutoQueuePart } from "./autoQueue";
 import { detection, firstDetection, type DetectionPart } from "./detection";
 import { documents, firstDocuments, type DocumentsPart } from "./documents";
 import { findings, firstFindings, reviewKeeping, type FindingsPart } from "./findings";
@@ -34,6 +35,7 @@ export interface SessionParts {
   readonly approval: ApprovalPart | undefined;
   readonly documents: DocumentsPart;
   readonly detection: DetectionPart;
+  readonly autoQueue: AutoQueuePart;
   /** Each document's open findings reviews, with the undo and redo of each document's reviews. */
   readonly findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>;
   /** The order of the steps in `record` and `findings`. */
@@ -56,6 +58,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   approval: undefined,
   documents: firstDocuments,
   detection: firstDetection,
+  autoQueue: firstAutoQueue,
   findings: withNoHistory(firstFindings),
   undoOrder: firstUndoOrder,
   standIns: firstStandIns(table),
@@ -194,6 +197,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     approval: approval(parts.approval, change),
     documents: documents(parts.documents, change),
     detection: detection(parts.detection, change),
+    autoQueue: autoQueue(parts.autoQueue, change),
     standIns: standIns(parts.standIns, change),
     ocr: ocr(parts.ocr, change),
     proposals: proposals(parts.proposals, change),
@@ -211,6 +215,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.approval === parts.approval &&
     next.documents === parts.documents &&
     next.detection === parts.detection &&
+    next.autoQueue === parts.autoQueue &&
     next.findings === parts.findings &&
     next.undoOrder === parts.undoOrder &&
     next.standIns === parts.standIns &&

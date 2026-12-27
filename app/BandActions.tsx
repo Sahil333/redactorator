@@ -9,6 +9,8 @@ export interface Band {
   readonly phase: Phase;
   /** Auto runs on it. */
   readonly isRunning: boolean;
+  /** It waits in the Auto queue. */
+  readonly isWaiting: boolean;
   readonly onSkip: () => void;
   /** The number of its last version, if it has one. */
   readonly last: number | undefined;
@@ -74,12 +76,12 @@ const quiet = `${button} border-rule enabled:hover:bg-paper-sunk`;
 /**
  * The buttons beside the band's steps (docs/designs/phased-workbench.md, section 2), of which one
  * is the phase's main button: in Auto, `runAuto` with Skip; while a run goes, `runAuto` alone, which
- * is Stop; in review Approve, off with its reason while values wait or a check runs, with Discard
+ * is Stop, and so while a document at Auto waits for one, when it takes it out of the queue; in review Approve, off with its reason while values wait or a check runs, with Discard
  * draft in a later draft; and in Approved, Download, always on.
  */
 export function BandActions({ band, runAuto, onDiscard }: { readonly band: Band; readonly runAuto: ReactNode; readonly onDiscard: () => void }) {
   const { phase, last, download, approve } = band;
-  if (band.isRunning) return runAuto;
+  if (band.isRunning || (band.isWaiting && phase === "auto")) return runAuto;
   if (phase === "approved") return <ApprovedDownload download={download} />;
   if (phase === "auto") {
     return (
