@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { DocumentDetection, DocumentProposals, OcrState, SessionState } from "../engine/api/state";
 import { shownPhaseOf, type DocumentId, type Phase, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
+import { queuePlace } from "./errors";
 import { isAtAuto } from "./PhaseBand";
 import { Spinner } from "./Spinner";
 import type { PanelWidth } from "./Splitter";
@@ -21,8 +22,9 @@ const phaseChip: Record<Phase, string> = {
 /** The chip's words: the phase, and for a draft of a later version which one. */
 const chipText = (document: ProjectDocument) => `${phaseLabel[shownPhaseOf(document)]}${document.draft?.from === undefined ? "" : `, draft of version ${nextNumber(document)}`}`;
 
-/** Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run going on it. */
+/** Auto mode's mark on a document (docs/designs/model-stage.md, Technical Plan, section 13): a run going on it, or its place in the queue. */
 function AutoMark({ detection }: { readonly detection: DocumentDetection | undefined }) {
+  if (detection?.waiting !== undefined) return <span className="text-xs text-ink-muted">Waiting for Auto, {queuePlace(detection.waiting)}</span>;
   if (detection?.run.state !== "running") return null;
   return (
     <span className="flex items-center gap-1 text-xs text-accent">
@@ -69,6 +71,23 @@ const FileName = ({ file }: { readonly file: string }) => (
 function readingText(document: ProjectDocument, entry: OcrState["documents"][number] | undefined): string {
   if (entry?.state !== "reading") return stateText[entry?.state ?? "waiting"];
   return document.format === undefined ? `Reading page ${entry.page} of ${entry.of}` : "Reading the image";
+}
+
+/** Takes a waiting document out of the Auto queue: a cross at the end of the line that says it waits. */
+function TakeOutButton({ file, onTakeOut }: { readonly file: string; readonly onTakeOut: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Take ${file} out of the queue`}
+      title="Take out of queue"
+      onClick={onTakeOut}
+      className="absolute right-1.5 bottom-1 grid size-6 place-items-center rounded text-ink-muted hover:bg-paper-sunk hover:text-ink"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round]">
+        <path d="M5 5l10 10M15 5 5 15" />
+      </svg>
+    </button>
+  );
 }
 
 /** "Remove" on a document's row, which asks first (docs/designs/ocr-and-images.md, T40). */
@@ -138,6 +157,8 @@ export interface ExplorerProps {
   /** Each document's proposals, for its label, and what checks one again after its check failed. */
   readonly proposals: SessionState["proposals"];
   readonly onCheckAgain: (id: DocumentId) => void;
+  /** Takes a waiting document out of the Auto queue. */
+  readonly onTakeOut: (id: DocumentId) => void;
   /** The PDFs being added, by name, each shown until it joins the project or is refused. */
   readonly adding: readonly string[];
   readonly active: DocumentId | undefined;
@@ -151,7 +172,7 @@ export interface ExplorerProps {
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab; each can be removed. */
-export function Explorer({ id, width, documents, ocr, onReadNext, detection, proposals, onCheckAgain, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
+export function Explorer({ id, width, documents, ocr, onReadNext, detection, proposals, onCheckAgain, onTakeOut, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
   const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
     <nav id={id} aria-label="Documents" className="flex shrink-0 flex-col overflow-y-auto bg-paper" style={{ width }}>
@@ -164,25 +185,28 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, pro
             <ReadingRow key={document.id} document={document} entry={queued.get(document.id)} onReadNext={onReadNext} onRemove={() => onRemove(document)} />
           ) : (
           <li key={document.id} className="group relative border-t border-rule">
-            <button
-              type="button"
-              aria-current={document.id === active ? "true" : undefined}
-              disabled={!canOpen}
-              onClick={() => onOpen(document.id)}
-              className="flex w-full flex-col items-start gap-0.5 py-2 pr-8 pl-3 text-left hover:bg-paper-raised aria-[current=true]:bg-paper-raised aria-[current=true]:shadow-[inset_3px_0_0_var(--color-ink)] disabled:cursor-not-allowed"
-            >
-              <FileName file={document.file} />
-              <span className="text-xs text-ink-muted">
-                {document.pages === 1 ? "1 page" : `${document.pages} pages`}
-                {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
-                {document.versions.length > 0 && ` · version ${document.versions.at(-1)?.number}`}
-              </span>
-              <span className="flex flex-wrap items-center gap-1">
-                <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[shownPhaseOf(document)]}`}>{chipText(document)}</span>
-                {!isAtAuto(document, detection.get(document.id)) && <ProposalsLabel proposals={proposals.get(document.id)} />}
-              </span>
-              <AutoMark detection={detection.get(document.id)} />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                aria-current={document.id === active ? "true" : undefined}
+                disabled={!canOpen}
+                onClick={() => onOpen(document.id)}
+                className="flex w-full flex-col items-start gap-0.5 py-2 pr-8 pl-3 text-left hover:bg-paper-raised aria-[current=true]:bg-paper-raised aria-[current=true]:shadow-[inset_3px_0_0_var(--color-ink)] disabled:cursor-not-allowed"
+              >
+                <FileName file={document.file} />
+                <span className="text-xs text-ink-muted">
+                  {document.pages === 1 ? "1 page" : `${document.pages} pages`}
+                  {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
+                  {document.versions.length > 0 && ` · version ${document.versions.at(-1)?.number}`}
+                </span>
+                <span className="flex flex-wrap items-center gap-1">
+                  <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[shownPhaseOf(document)]}`}>{chipText(document)}</span>
+                  {!isAtAuto(document, detection.get(document.id)) && <ProposalsLabel proposals={proposals.get(document.id)} />}
+                </span>
+                <AutoMark detection={detection.get(document.id)} />
+              </button>
+              {detection.get(document.id)?.waiting !== undefined && <TakeOutButton file={document.file} onTakeOut={() => onTakeOut(document.id)} />}
+            </div>
             {proposals.get(document.id)?.search === "failed" && <TryAgain file={document.file} onRetry={() => onCheckAgain(document.id)} />}
             <RemoveButton file={document.file} onRemove={() => onRemove(document)} />
           </li>

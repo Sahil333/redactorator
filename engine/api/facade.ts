@@ -148,7 +148,7 @@ export interface Session {
      * the state, while the file is written behind it. The document's findings settle in the plan
      * alone: its commit lands them, and `cancel` leaves them as they were. Refused with `approved`
      * when the document has a version and no draft, `mark-lost`, `stale-handle` when it is not the
-     * open document, `busy-detecting` while Auto runs on it, `proposals-open` while it has a proposal
+     * open document, `busy-detecting` while Auto runs on it, `waiting-for-auto` while it waits for a run, `proposals-open` while it has a proposal
      * to answer, and `findings-dropped` once findings that no longer read in its text are dropped
      * with a notice: asked again, it goes on without them. Gives the plan's id.
      */
@@ -227,17 +227,20 @@ export interface Session {
     /** The valid output's bytes, for Download. */
     bytes(): Result<Uint8Array<ArrayBuffer>>;
   };
-  /** Auto mode's run on one document; one run at a time in a project. */
+  /** Auto mode's runs, each on one document: one goes at a time in a project, and the others wait in the order asked for (docs/designs/auto-queue.md). */
   readonly detection: {
     /**
-     * Starts a run, once the document's stored page texts are read and what an earlier run found has
+     * Starts a run, or, while another one goes or waits, puts the document at the end of the queue.
+     * What it looks for is read at the press. A run starts once the document's stored page texts are read and what an earlier run found has
      * settled and is saved: its ticked places are marks from then on, its unticked ones visible
      * places. Refused with `save-failed` when that can't be saved, and with `findings-dropped` as
      * `approval.plan` is. `once` replaces what Auto looks for in the project (`choicesOf`) for this run only. With `patternsOnly` the run has the pattern stage alone, whatever the
      * choices say, and is not refused for the model's state (docs/designs/walkthrough.md, section 8).
+     * Refused with `busy-detecting` while Auto runs on the document, and `waiting-for-auto` while it
+     * waits. A waiting run that can't start when its turn comes is told in `SessionState.notRun`.
      */
     run(document: DocumentId, once?: AutoChoices, options?: { readonly patternsOnly?: boolean }): Promise<Result<void>>;
-    /** Ends the run; the pages already searched keep their hits. */
+    /** Ends the run on the document, whose pages already searched keep their hits, or takes it out of the queue. The queue goes on. */
     stop(document: DocumentId): Result<void>;
   };
   /**
@@ -292,7 +295,7 @@ export interface Session {
      * the next run; a value hidden in another document is then proposed here again.
      */
     remove(document: DocumentId, row: string): Result<void>;
-    /** Takes the document past its Auto phase with no run: its first draft starts. Refused with `has-draft`, and with `busy-detecting` while Auto runs on it. */
+    /** Takes the document past its Auto phase with no run: its first draft starts. Refused with `has-draft`, with `busy-detecting` while Auto runs on it, and with `waiting-for-auto` while it waits for a run. */
     skip(document: DocumentId): Result<void>;
   };
   /**

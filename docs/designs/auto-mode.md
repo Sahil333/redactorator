@@ -30,6 +30,9 @@
     built differently is listed under "Changes made while building".
 *   **Date:** 2026-11-28; brought in line with the code 2026-11-29
 
+> **Changed by [auto-queue.md](./auto-queue.md), 27 December 2026.** Runs still go one at a time in a project, and
+> those asked for meanwhile wait in a queue.
+
 This document can be read without any other. It came from a brainstorm, whose
 brief is the author's working file and is not part of the repository. "Brief
 S24" or "brief A8" in brackets points to that brief's decision register, to

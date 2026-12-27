@@ -1,7 +1,7 @@
 import type { EngineError } from "../engine/api/errors";
 import type { DocumentHandle, SessionState } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { downloadProgress, errorText, nothingNewText, stoppedText, unreadText } from "./errors";
+import { downloadProgress, errorText, nothingNewText, notRunText, stoppedText, unreadText } from "./errors";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { droppedSentences } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
@@ -59,6 +59,8 @@ interface Sources {
   readonly restore: { readonly notice: RestoredNotice | undefined; readonly problem: SaveProblem | undefined };
   /** A new object each time the model's download ends with the model stored. */
   readonly modelReady: object | undefined;
+  /** The documents whose turn in the Auto queue came and whose run could not start. */
+  readonly notRun: { readonly runs: SessionState["notRun"]; readonly files: ReadonlyMap<DocumentId, string> };
   /** Documents with pages not read, and the reading queue, with each document's file and the queue's "Try again". */
   readonly reading: {
     readonly unread: SessionState["unread"];
@@ -127,6 +129,14 @@ function droppedMessages({ dropped, here }: Findings): Message[] {
   });
 }
 
+/** The waiting runs that could not start, one message for each reason; a new one as another document joins it (docs/designs/auto-queue.md). */
+function notRunMessages({ runs, files }: Sources["notRun"]): Message[] {
+  return [...Map.groupBy(runs, ({ code }) => code)].flatMap(([code, group]) => {
+    const last = group.at(-1);
+    return last === undefined ? [] : [{ id: occurrenceOf(last), tone: "failure", text: notRunText(group.map(({ document }) => files.get(document) ?? ""), code), staysOnOpening: true }];
+  });
+}
+
 function errorMessage(error: Sources["error"]): Message | undefined {
   const text = errorText(error?.error);
   return error && text !== undefined ? { id: occurrenceOf(error.error), tone: "failure", text, staysOnOpening: false, onDismiss: error.onDismiss } : undefined;
@@ -159,7 +169,7 @@ function reviewMessages(newMarks: Sources["newMarks"], openings: number, approve
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, approved, restore, modelReady, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, approved, restore, modelReady, notRun, reading }: Sources): Message[] {
   const stops = useOccurrence(reading.ocr.stopped);
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
@@ -185,6 +195,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     ...reviewMessages(newMarks, openings, approved),
     ...restoreMessages(restore),
     modelReady && { id: occurrenceOf(modelReady), tone: "success", text: downloadProgress.ready, staysOnOpening: false },
+    ...notRunMessages(notRun),
     ...readingMessages(reading, stops),
   ];
   return messages.filter((message) => message !== undefined);

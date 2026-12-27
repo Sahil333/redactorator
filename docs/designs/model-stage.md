@@ -10,6 +10,9 @@
     are on by default too (T30)
 *   **Date:** 2026-12-08
 
+> **Changed by [auto-queue.md](./auto-queue.md), 27 December 2026 (G14, D50).** Still one run at a time in a
+> project, but Auto is not off on the other documents: a press there puts the document in a queue.
+
 > **Changed by [phased-workbench.md](./phased-workbench.md), slice 5 (sections 6 and 7).** Appendix C's one Accept
 > and one Close are gone (C2, C3, C5): an approval, or the next run, settles both stages' findings together. Only a
 > run going holds back an approval or another run. The panel goes once the run has ended and it has no row and

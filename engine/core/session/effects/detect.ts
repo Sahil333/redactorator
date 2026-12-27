@@ -1,4 +1,4 @@
-import type { Result } from "../../../api/errors";
+import type { ErrorCode, Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { profilePacks, stages, type ModelRunRecord, type Profile, type RunRecord, type Stage } from "../../../model/detection";
 import { searchedPages } from "../../../model/edges";
@@ -16,6 +16,7 @@ import { modelRunOf, type EndedModel, type ModelHits } from "../../formats/model
 import { pagesWithPictures, readOcrPages, unreadOf, type PagesNotRead } from "../../stored/ocr";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
+import type { QueuedRun } from "../slices/autoQueue";
 import type { FindingsReview } from "./findings";
 import { storedReading, type ReadingSource } from "./readings";
 
@@ -56,6 +57,9 @@ const modelNotStarted: ModelEnded = { ended: "stopped" };
 
 /** The model stage's codes that may mean a stored piece is missing or wrong, so the pieces are checked (docs/designs/model-stage.md, CUJ 15). */
 const checkedAfter = new Set<DetectionErrorCode>(["model-missing", "model-damaged", "self-test-failed"]);
+
+/** The refusals of a waiting run that pass by themselves: an approval's hold, and documents being prepared again. */
+const passing = new Set<ErrorCode>(["busy-approving", "busy-updating"]);
 
 /**
  * `document`'s page texts as this build stored them, each page as the characters the client
@@ -115,15 +119,19 @@ function stopRun(run: Going): void {
 }
 
 /**
- * Runs of Auto mode, behind the gate: one at a time in a project, each searching one document's
+ * Runs of Auto mode, behind the gate: one at a time in a project, those asked for meanwhile waiting
+ * in the Auto queue (docs/designs/auto-queue.md), each searching one document's
  * stored page texts page by page, first in the detection worker and then, when the choices in
  * force ask for the model, in a model worker of its own (docs/designs/model-stage.md, Technical Plan,
  * section 2). The pages that answered keep their hits however a stage ends. `end` stops a run and
- * ends its worker, as the Session closes, and resolves once that run has ended.
+ * ends its worker, as the Session closes, and resolves once that run has ended. `landed` hears of
+ * every change, and starts a waiting run that can start since.
  */
-export function detectionOf({ source, allowed, dispatch, change, client, model, findings, checkModel, heavy }: DetectionHost): Session["detection"] & { end(): Promise<void> } {
+export function detectionOf({ source, allowed, dispatch, change, client, model, findings, checkModel, heavy }: DetectionHost): Session["detection"] & { landed(): void; end(): Promise<void> } {
   let underWay: Promise<void> = Promise.resolve();
   let going: Going | undefined;
+  /** The document whose run is starting: its texts are read, and what an earlier run found is saved. */
+  let starting: DocumentId | undefined;
 
   /** The pattern stage: its hits, and its record once it has ended. */
   async function patterns(document: DocumentId, run: string, profile: Profile, pages: Pages): Promise<{ readonly record: RunRecord; readonly hits: readonly Hit[] }> {
@@ -229,36 +237,97 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
     }
   }
 
+  /**
+   * Starts the run `asked` for. Gives why it was refused, once the gate, asked again after each
+   * wait, says so. One no longer wanted by then, as `isWanted` says, starts nothing.
+   */
+  async function start(asked: QueuedRun, isWanted: () => boolean): Promise<Result<void>> {
+    const { document, choices } = asked;
+    const kinds = modelKinds(modelSpec, choices);
+    const now = allowed("query", document);
+    if (!now.ok) return now;
+    const record = joined(now.value.parts.record.present.project).find(({ id }) => id === document);
+    if (record === undefined) return { ok: false, error: { code: "unknown-document" } };
+    const stored = await storedPages(source, record);
+    if (!stored.ok) return stored;
+    const unread = await unreadIn(source, document, stored.value.pictures);
+    // An approval or an update may have begun while the texts were read.
+    const again = refusalOf(asked);
+    if (again !== undefined) return { ok: false, error: { code: again } };
+    if (!isWanted()) return done;
+    const settled = await findings.settleBefore(document, stored.value.texts);
+    if (!settled.ok) return settled;
+    // And while what the earlier run found was saved.
+    const still = refusalOf(asked);
+    if (still !== undefined) return { ok: false, error: { code: still } };
+    if (isWanted()) underWay = search(document, choices.profile, stored.value, kinds, unread).finally(next);
+    return done;
+  }
+
+  /** The Session as it is now, if Auto may be asked for as `asked` says. */
+  const allowedRun = ({ document, choices }: QueuedRun) => allowed("run", document, modelKinds(modelSpec, choices) === undefined ? "patterns" : "model");
+
+  /** Why the run `asked` for can't start now; that it waits in the queue is no reason. */
+  function refusalOf(asked: QueuedRun): ErrorCode | undefined {
+    const at = allowedRun(asked);
+    return at.ok || at.error.code === "waiting-for-auto" ? undefined : at.error.code;
+  }
+
+  /**
+   * Starts the first waiting run once nothing runs or starts. One the gate holds back for an
+   * approval or an update stays first, and is asked about again at the next change; one it refuses
+   * for another reason leaves the queue, and the next has its turn.
+   */
+  function next(): void {
+    if (going !== undefined || starting !== undefined) return;
+    const now = allowed("query");
+    const asked = now.ok ? now.value.parts.autoQueue.waiting[0] : undefined;
+    if (asked === undefined) return;
+    const { document } = asked;
+    const refused = refusalOf(asked);
+    if (refused !== undefined) {
+      if (!passing.has(refused)) dispatch({ type: "runNotStarted", document, code: refused });
+      return;
+    }
+    starting = document;
+    const isQueued = () => {
+      const latest = allowed("query");
+      return latest.ok && latest.value.parts.autoQueue.waiting.includes(asked);
+    };
+    void start(asked, isQueued).then((started) => {
+      starting = undefined;
+      if (!started.ok && isQueued() && !passing.has(started.error.code)) dispatch({ type: "runNotStarted", document, code: started.error.code });
+      else next();
+    });
+  }
+
   return {
     async run(document, once, options) {
       const now = allowed("query", document);
       if (!now.ok) return now;
-      const { project } = now.value.parts.record.present;
-      // Read once, at the press: a change during the run does not affect it.
-      const choices = once ?? choicesOf(project, now.value.settings);
-      const kinds = options?.patternsOnly === true ? undefined : modelKinds(modelSpec, choices);
-      const last = kinds === undefined ? "patterns" : "model";
-      const at = allowed("run", document, last);
+      const { parts, settings } = now.value;
+      // Read once, at the press: a change while it waits or runs does not affect it.
+      const choices = once ?? choicesOf(parts.record.present.project, settings);
+      const asked: QueuedRun = { document, choices: options?.patternsOnly === true ? { ...choices, auto: "patterns" } : choices };
+      const at = allowedRun(asked);
       if (!at.ok) return at;
-      const record = joined(project).find(({ id }) => id === document);
-      if (record === undefined) return { ok: false, error: { code: "unknown-document" } };
-      const stored = await storedPages(source, record);
-      if (!stored.ok) return stored;
-      const unread = await unreadIn(source, document, stored.value.pictures);
-      // Another run, an approval or an update may have begun while the texts were read.
-      const again = allowed("run", document, last);
-      if (!again.ok) return again;
-      const settled = await findings.settleBefore(document, stored.value.texts);
-      if (!settled.ok) return settled;
-      // And while what the earlier run found was saved.
-      const still = allowed("run", document, last);
-      if (!still.ok) return still;
-      underWay = search(document, choices.profile, stored.value, kinds, unread);
-      return done;
+      if (starting === document) return { ok: false, error: { code: "busy-detecting" } };
+      if (going !== undefined || starting !== undefined || parts.autoQueue.waiting.length > 0) {
+        dispatch({ type: "runQueued", queued: asked });
+        return done;
+      }
+      starting = document;
+      try {
+        return await start(asked, () => true);
+      } finally {
+        starting = undefined;
+        next();
+      }
     },
     stop(document) {
       const at = allowed("stop", document);
       if (!at.ok) return at;
+      if (at.value.parts.autoQueue.waiting.some((queued) => queued.document === document)) dispatch({ type: "runUnqueued", document });
       const run = going;
       if (at.value.parts.detection.get(document)?.run.state !== "running" || run?.document !== document) return done;
       // Stop stops the stage that is running; the detection worker is kept between runs.
@@ -267,6 +336,7 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
       else model.stop();
       return done;
     },
+    landed: next,
     end() {
       if (going !== undefined) stopRun(going);
       client.stop();

@@ -104,7 +104,7 @@ test("with findings open, the marking tools, Auto and Approve can all be used an
   await noLockLine(page);
 });
 
-test("during a run on another document, Auto is disabled here and names that document as its description and hover text, not in the message area, and this document can still be marked and approved", async ({ page }) => {
+test("during a run on another document, Auto can be asked for here and names that document as its description and hover text, not in the message area, and this document can still be marked and approved", async ({ page }) => {
   await fakeDetection(page, neverAnswers);
   await openApp(page);
   await openPdf(page, cardPdf, oneWordPdf);
@@ -115,9 +115,9 @@ test("during a run on another document, Auto is disabled here and names that doc
 
   await show(page, "one-word.pdf");
 
-  const why = "Auto is running on auto-card.pdf. Wait for it to finish, or stop it there.";
+  const why = "Auto is running on auto-card.pdf, so this document waits its turn.";
   await expect(stopButton(page)).toHaveCount(0);
-  await expect(runButton(page)).toBeDisabled();
+  await expect(runButton(page)).toBeEnabled();
   await saysWhy(runButton(page), why);
   await noLockLine(page);
   await markText(page, 1, janeRoe, "Person");

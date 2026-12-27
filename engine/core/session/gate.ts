@@ -153,11 +153,16 @@ function approvedAlready({ record }: SessionView["parts"], command: SessionComma
   return found !== undefined && phaseOf(found) === "approved" ? "approved" : undefined;
 }
 
-/** Why Skip is refused: the document is past its Auto phase, or in it with a run going, which has started its draft. */
-function skipping({ record, detection }: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+/** Whether the document waits in the Auto queue. */
+const isWaiting = ({ autoQueue }: SessionView["parts"], document: DocumentId) => autoQueue.waiting.some((queued) => queued.document === document);
+
+/** Why Skip is refused: the document is past its Auto phase, or in it with a run going, which has started its draft, or waiting. */
+function skipping(parts: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+  const { record, detection } = parts;
   const found = command === "skip" ? everyDocument(record.present.project).find(({ id }) => id === document) : undefined;
   if (found === undefined) return undefined;
   if (detection.get(found.id)?.run.state === "running") return "busy-detecting";
+  if (isWaiting(parts, found.id)) return "waiting-for-auto";
   return shownPhaseOf(found) === "auto" ? undefined : "has-draft";
 }
 
@@ -175,21 +180,23 @@ function versioning(parts: SessionView["parts"], command: SessionCommand, docume
 
 /**
  * Why `command` on `document` is refused by a run of Auto mode, or for want of a findings review:
- * one run goes in a project at a time, and approving a document waits for the end of its own;
+ * a run on a document waits for the end of the one going on it, and so does approving it, which
+ * waits too while a run is queued on it (docs/designs/auto-queue.md);
  * `findings` needs the review of `stage`, and `reviewHistory` any stage's. Undo and redo stop at the
  * start of the run instead (`selectors.ts:nextStep`).
  */
 function detecting(
-  { detection, findings }: SessionView["parts"],
+  parts: SessionView["parts"],
   command: SessionCommand,
   document: DocumentId | undefined,
   stage: Stage | undefined,
 ): ErrorCode | undefined {
-  const isRunning = (id: DocumentId) => detection.get(id)?.run.state === "running";
-  if (command === "run" && [...detection.keys()].some(isRunning)) return "busy-detecting";
   if (document === undefined) return undefined;
-  const reviews = findings.present.get(document);
-  if (command === "approve" && isRunning(document)) return "busy-detecting";
+  const reviews = parts.findings.present.get(document);
+  if (command === "run" || command === "approve") {
+    if (parts.detection.get(document)?.run.state === "running") return "busy-detecting";
+    return command === "approve" && isWaiting(parts, document) ? "waiting-for-auto" : undefined;
+  }
   if (command === "findings") return stage !== undefined && reviews?.[stage] !== undefined ? undefined : "no-findings";
   return command === "reviewHistory" && reviews === undefined ? "no-findings" : undefined;
 }
@@ -299,6 +306,8 @@ export function gate(view: SessionView, command: SessionCommand, document?: Docu
     needsModel(view, command, stage) ??
     skipping(parts, command, document) ??
     (waitsForWorker(worker, command) ? "worker-not-ready" : undefined) ??
-    (command === "apply" && parts.viewer.handle === undefined ? "stale-handle" : undefined)
+    (command === "apply" && parts.viewer.handle === undefined ? "stale-handle" : undefined) ??
+    // Last, so that a waiting run whose turn comes, which asks again, hears every other reason first.
+    (command === "run" && document !== undefined && isWaiting(parts, document) ? "waiting-for-auto" : undefined)
   );
 }

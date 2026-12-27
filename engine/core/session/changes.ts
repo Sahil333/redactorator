@@ -1,3 +1,4 @@
+import type { ErrorCode } from "../../api/errors";
 import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice } from "../../api/state";
 import type { CheckReport } from "../../model/check";
 import type { ModelRunRecord, RunRecord, Stage } from "../../model/detection";
@@ -16,6 +17,7 @@ import type { SpreadHere } from "../../model/spread";
 import type { StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 import type { PagesNotRead } from "../stored/ocr";
+import type { QueuedRun } from "./slices/autoQueue";
 import type { SearchedText } from "./slices/findings";
 
 /** What the user changes in a document, and undo and redo take back: its marks, its visible places and its kept-visible keys. */
@@ -209,6 +211,12 @@ export type SessionChange =
       readonly start?: DraftStart;
       readonly workingChanged: boolean;
     }
+  /** Auto was asked for on a document while another run goes: it waits for its turn (docs/designs/auto-queue.md). */
+  | { readonly type: "runQueued"; readonly queued: QueuedRun }
+  /** The user took a waiting document out of the Auto queue. */
+  | { readonly type: "runUnqueued"; readonly document: DocumentId }
+  /** A waiting document's turn came, and its run could not start: it leaves the queue. */
+  | { readonly type: "runNotStarted"; readonly document: DocumentId; readonly code: ErrorCode }
   /** A run of Auto mode began on `document` with `stage`: `run`, its id; `pages`, how many it searches; `stages`, the stages it has. */
   | { readonly type: "runStarted"; readonly document: DocumentId; readonly stage: Stage; readonly run: string; readonly pages: number; readonly stages: readonly Stage[] }
   /** The model stage's worker loaded the model: it reads the first page now. */

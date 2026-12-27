@@ -151,7 +151,7 @@ test("Stop during the pattern stage ends the run: no model stage starts", async 
   expect(workers.filter((url) => url.includes("modelWorker"))).toEqual([]);
 });
 
-test("the run goes on while another document is open: there Auto is dimmed and names the document, marking by hand works, the documents list marks the run while it goes, and a screen reader is told each step once", async ({ page }) => {
+test("the run goes on while another document is open: there Auto names the document, marking by hand works, the documents list marks the run while it goes, and a screen reader is told each step once", async ({ page }) => {
   const model = await openWithModel(page, { pages: { 4: "hold" }, hits: { 0: [statement] } });
   await openPdf(page, pagesPdf, oneWordPdf);
   await chooseProfile(page, []);
@@ -162,8 +162,7 @@ test("the run goes on while another document is open: there Auto is dimmed and n
 
   await show(page, "one-word.pdf");
 
-  const why = "Auto is running on auto-pages.pdf. Wait for it to finish, or stop it there.";
-  await expect(runButton(page)).toBeDisabled();
+  const why = "Auto is running on auto-pages.pdf, so this document waits its turn.";
   await expect(runButton(page)).toHaveAccessibleDescription(why);
   await expect(runButton(page)).toHaveAttribute("title", why);
   await expect(notifications(page)).not.toContainText(why);
