@@ -162,7 +162,7 @@ test("the run goes on while another document is open: there Auto names the docum
 
   await show(page, "one-word.pdf");
 
-  const why = "Auto is running on auto-pages.pdf, so this document waits its turn.";
+  const why = "Auto is running on auto-pages.pdf, so this document will wait its turn.";
   await expect(runButton(page)).toHaveAccessibleDescription(why);
   await expect(runButton(page)).toHaveAttribute("title", why);
   await expect(notifications(page)).not.toContainText(why);

@@ -233,7 +233,6 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
         run.stage = "model";
         await readModel(run, kinds, pages, ownedBy(hits));
       }
-      if (going === run) going = undefined;
     }
   }
 
@@ -260,7 +259,7 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
     // And while what the earlier run found was saved.
     const still = refusalOf(asked);
     if (still !== undefined) return { ok: false, error: { code: still } };
-    if (isWanted()) underWay = search(document, choices.profile, stored.value, kinds, unread).finally(next);
+    if (isWanted()) underWay = search(document, choices.profile, stored.value, kinds, unread).finally(ended);
     return done;
   }
 
@@ -271,6 +270,12 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
   function refusalOf(asked: QueuedRun): ErrorCode | undefined {
     const at = allowedRun(asked);
     return at.ok || at.error.code === "waiting-for-auto" ? undefined : at.error.code;
+  }
+
+  /** The run is over, also by a fault in it, which must not hold up the queue. */
+  function ended(): void {
+    going = undefined;
+    next();
   }
 
   /**
@@ -294,7 +299,9 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
       const latest = allowed("query");
       return latest.ok && latest.value.parts.autoQueue.waiting.includes(asked);
     };
-    void start(asked, isQueued).then((started) => {
+    // A fault is no reason to hold up the queue either: the run leaves it, and the user is told.
+    const failedToStart: Result<void> = { ok: false, error: { code: "detector-failed" } };
+    void start(asked, isQueued).catch(() => failedToStart).then((started) => {
       starting = undefined;
       if (!started.ok && isQueued() && !passing.has(started.error.code)) dispatch({ type: "runNotStarted", document, code: started.error.code });
       else next();

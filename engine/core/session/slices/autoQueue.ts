@@ -1,4 +1,4 @@
-import type { ErrorCode } from "../../../api/errors";
+import type { SessionState } from "../../../api/state";
 import type { AutoChoices, DocumentId } from "../../../model/project";
 import type { SessionChange } from "../changes";
 
@@ -8,18 +8,11 @@ export interface QueuedRun {
   readonly choices: AutoChoices;
 }
 
-/** A waiting run whose turn came and could not start, and why. */
-export interface NotRun {
-  readonly document: DocumentId;
-  readonly code: ErrorCode;
-}
-
 /** The Auto queue (docs/designs/auto-queue.md): kept in the Session only, so none is left after a reload. */
 export interface AutoQueuePart {
   /** The runs that wait, in the order they were asked for; one leaves as its run starts. */
   readonly waiting: readonly QueuedRun[];
-  /** The runs that could not start, until Auto is asked for on their document again. */
-  readonly notRun: readonly NotRun[];
+  readonly notRun: SessionState["notRun"];
 }
 
 export const firstAutoQueue: AutoQueuePart = { waiting: [], notRun: [] };
@@ -41,6 +34,7 @@ export function autoQueue(part: AutoQueuePart, change: SessionChange): AutoQueue
     case "runNotStarted":
       return { waiting: without(part.waiting, change.document), notRun: [...without(part.notRun, change.document), { document: change.document, code: change.code }] };
     case "runStarted":
+    case "approved":
     case "documentRemoved": {
       const waiting = without(part.waiting, change.document);
       const notRun = without(part.notRun, change.document);

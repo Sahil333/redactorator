@@ -69,7 +69,7 @@ test("Run Auto on other documents while one runs queues them, and they run one a
 
   // Not the list's order, but the order of the presses.
   await show(page, "two-pages.pdf");
-  const why = "Auto is running on auto-card.pdf, so this document waits its turn.";
+  const why = "Auto is running on auto-card.pdf, so this document will wait its turn.";
   await expect(runButton(page)).toHaveAccessibleDescription(why);
   await expect(runButton(page)).toHaveAttribute("title", why);
   await runButton(page).click();
@@ -109,6 +109,7 @@ test("a waiting document is taken out from its row or from its band, and does no
   await waits(page, "letter-a.pdf", "3rd");
 
   await takeOutOf(page, "one-word.pdf").click();
+  await expect(inExplorer(page, "one-word.pdf")).toBeFocused();
   await isAt(page, "one-word.pdf", "Not started");
   await waits(page, "two-pages.pdf", "next");
   await waits(page, "letter-a.pdf", "2nd");
@@ -166,7 +167,7 @@ test("a waiting document that can't be read when its turn comes is named in the 
   await model.release();
   await isRunning(page, "two-pages.pdf");
   await isAt(page, "one-word.pdf", "Not started");
-  await expect(notifications(page)).toContainText("Auto did not run on one-word.pdf. The file is gone from the project's folder.");
+  await expect(notifications(page)).toContainText("Auto did not run on one-word.pdf. The file is gone from the project's folder. Add it again with Add documents.");
 });
 
 test("another document is marked and approved while the queue works; the next run waits for the approval under way", async ({ page }) => {
@@ -231,6 +232,28 @@ test("a waiting run looks for what was chosen when it was asked for", async ({ p
   await isAt(page, "two-pages.pdf", "In review");
   expect(model.started()).toBe(2);
   await expect(section(page, "Model")).toHaveCount(0);
+});
+
+test("a run asked for with Run once with these keeps those choices while it waits, and a double-click queues the document", async ({ page }) => {
+  const model = await threeDocuments(page);
+  await runOn(page, "auto-card.pdf");
+  await isRunning(page, "auto-card.pdf");
+  await show(page, "one-word.pdf");
+  const chooser = await openProfileChooser(page);
+  await chooser.getByRole("switch", { name: "Model" }).uncheck();
+  await chooser.getByRole("button", { name: "Run once with these" }).click();
+  await waits(page, "one-word.pdf", "next");
+  await show(page, "two-pages.pdf");
+  await runButton(page).dblclick();
+  await waits(page, "two-pages.pdf", "2nd");
+
+  await model.release();
+  // The patterns alone hold nothing, so its run ends at once.
+  await isRunning(page, "two-pages.pdf");
+  await isAt(page, "one-word.pdf", "In review");
+  await model.release();
+  await isAt(page, "two-pages.pdf", "In review");
+  expect(model.started()).toBe(2);
 });
 
 test("a waiting document that is removed, or whose draft is discarded, leaves the queue; a reload empties it and starts nothing", async ({ page }) => {

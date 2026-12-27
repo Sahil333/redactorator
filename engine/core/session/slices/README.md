@@ -151,10 +151,10 @@ and the facade do that.
 - `autoQueue.ts` (docs/designs/auto-queue.md)
   - `AutoQueuePart`: `waiting`, the runs that wait (`QueuedRun`: a document and what its run looks for, as chosen
     at the press), in the order asked for, and `notRun`, the documents whose turn came and whose run could not
-    start, with the code (`NotRun`).
+    start, with the code.
   - `firstAutoQueue`, `autoQueue(part, change)`: `runQueued` adds one at the end; `runUnqueued`, `runStarted`,
     `runNotStarted`, `draftDiscarded` and `documentRemoved` take the document out. `runNotStarted` lists it in
-    `notRun`, until `runQueued`, `runStarted` or `documentRemoved` of that document.
+    `notRun`, until `runQueued`, `runStarted`, `approved` or `documentRemoved` of that document.
 - `findings.ts`
   - `FindingsPart`: per document with an open findings review, each stage's
     `OpenFindings`: the run's id, hits, the characters of the pages that hold

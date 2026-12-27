@@ -80,7 +80,11 @@ function TakeOutButton({ file, onTakeOut }: { readonly file: string; readonly on
       type="button"
       aria-label={`Take ${file} out of the queue`}
       title="Take out of queue"
-      onClick={onTakeOut}
+      onClick={(event) => {
+        // The cross goes with the press: its document's button, beside it, takes the focus.
+        event.currentTarget.parentElement?.querySelector("button")?.focus();
+        onTakeOut();
+      }}
       className="absolute right-1.5 bottom-1 grid size-6 place-items-center rounded text-ink-muted hover:bg-paper-sunk hover:text-ink"
     >
       <svg aria-hidden="true" viewBox="0 0 20 20" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round]">

@@ -556,7 +556,6 @@ function useProjectMessages(
   const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { paymentMessages } = useSignedIn();
   const { output } = opened;
-  const files = new Map(everyDocument(opened.project).map(({ id, file }) => [id, file]));
   const warnings = useWarnings(opened.warnings, activeDocument?.id);
   const versionWarnings = useFileWarnings(cleaned.versionWarnings);
   const modelReady = useModelReady(model.state);
@@ -580,11 +579,11 @@ function useProjectMessages(
     approved,
     restore,
     modelReady,
-    notRun: { runs: opened.notRun, files },
+    notRun: opened.notRun,
     reading: {
       unread: opened.unread,
       ocr: opened.ocr,
-      files,
+      files: new Map(everyDocument(opened.project).map(({ id, file }) => [id, file])),
       onRetry: () => void session.documents.retryReading(),
     },
   });

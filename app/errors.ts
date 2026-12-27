@@ -182,7 +182,7 @@ export type Lock = { readonly kind: "running" } | { readonly kind: "waiting" } |
 
 /** What the lock means for a press of Run Auto, said as its description and its hover text; during a run on this document it is Stop. */
 export function autoLockText(lock: Lock | undefined): string | undefined {
-  if (lock?.kind === "elsewhere") return `Auto is running on ${lock.name}, so this document waits its turn.`;
+  if (lock?.kind === "elsewhere") return `Auto is running on ${lock.name}, so this document will wait its turn.`;
   return lock?.kind === "checking" ? "Checking for the model." : undefined;
 }
 
@@ -192,11 +192,15 @@ const endings: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: 
 /** A place in the Auto queue, counted from 1: "next", "2nd", "3rd". */
 export const queuePlace = (place: number): string => (place === 1 ? "next" : `${place}${endings[ordinals.select(place)] ?? "th"}`);
 
-/** What the notification area says of documents whose turn in the Auto queue came and whose run could not start for `code`. */
-export function notRunText(files: readonly string[], code: ErrorCode): string {
-  const why = code.startsWith("model-") ? "The model is not in this browser." : code === "original-missing" ? "The file is gone from the project's folder." : errorText({ code });
-  return `Auto did not run on ${listed(files)}.${why === undefined ? "" : ` ${why}`}`;
+/** Why a waiting document's run could not start, and what to do, for `code`. */
+function notRunReason(code: ErrorCode): string {
+  if (code.startsWith("model-")) return "Run Auto there to get the model again.";
+  if (code === "original-missing") return "The file is gone from the project's folder. Add it again with Add documents.";
+  return errorText({ code }) ?? "Run Auto there again.";
 }
+
+/** What the notification area says of documents whose turn in the Auto queue came and whose run could not start for `code`. */
+export const notRunText = (files: readonly string[], code: ErrorCode): string => `Auto did not run on ${listed(files)}. ${notRunReason(code)}`;
 
 /** Why values can't be changed while the cleaned pages show. */
 export const valuesOnOriginal = "Values can be changed on the original pages.";

@@ -60,7 +60,7 @@ interface Sources {
   /** A new object each time the model's download ends with the model stored. */
   readonly modelReady: object | undefined;
   /** The documents whose turn in the Auto queue came and whose run could not start. */
-  readonly notRun: { readonly runs: SessionState["notRun"]; readonly files: ReadonlyMap<DocumentId, string> };
+  readonly notRun: SessionState["notRun"];
   /** Documents with pages not read, and the reading queue, with each document's file and the queue's "Try again". */
   readonly reading: {
     readonly unread: SessionState["unread"];
@@ -130,8 +130,8 @@ function droppedMessages({ dropped, here }: Findings): Message[] {
 }
 
 /** The waiting runs that could not start, one message for each reason; a new one as another document joins it (docs/designs/auto-queue.md). */
-function notRunMessages({ runs, files }: Sources["notRun"]): Message[] {
-  return [...Map.groupBy(runs, ({ code }) => code)].flatMap(([code, group]) => {
+function notRunMessages(notRun: Sources["notRun"], files: Sources["reading"]["files"]): Message[] {
+  return [...Map.groupBy(notRun, ({ code }) => code)].flatMap(([code, group]) => {
     const last = group.at(-1);
     return last === undefined ? [] : [{ id: occurrenceOf(last), tone: "failure", text: notRunText(group.map(({ document }) => files.get(document) ?? ""), code), staysOnOpening: true }];
   });
@@ -195,7 +195,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     ...reviewMessages(newMarks, openings, approved),
     ...restoreMessages(restore),
     modelReady && { id: occurrenceOf(modelReady), tone: "success", text: downloadProgress.ready, staysOnOpening: false },
-    ...notRunMessages(notRun),
+    ...notRunMessages(notRun, reading.files),
     ...readingMessages(reading, stops),
   ];
   return messages.filter((message) => message !== undefined);

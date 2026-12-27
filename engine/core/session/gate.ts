@@ -283,6 +283,16 @@ function documentRefusal(parts: SessionView["parts"], command: SessionCommand, d
 }
 
 /**
+ * Why `command` is refused when nothing else refuses it: no document is open to write, or the
+ * document's run waits in the queue already. A waiting run whose turn comes asks again, and so
+ * hears every other reason first.
+ */
+function lastly(parts: SessionView["parts"], command: SessionCommand, document: DocumentId | undefined): ErrorCode | undefined {
+  if (command === "apply" && parts.viewer.handle === undefined) return "stale-handle";
+  return command === "run" && document !== undefined && isWaiting(parts, document) ? "waiting-for-auto" : undefined;
+}
+
+/**
  * Why `command` is refused now, or undefined when it may run. `document`: the document it acts on;
  * `stage`: the findings review a `findings` command acts on, or for `run` its last stage, "patterns"
  * for one that does not use the model; without it, the one the choices in force ask for.
@@ -306,8 +316,6 @@ export function gate(view: SessionView, command: SessionCommand, document?: Docu
     needsModel(view, command, stage) ??
     skipping(parts, command, document) ??
     (waitsForWorker(worker, command) ? "worker-not-ready" : undefined) ??
-    (command === "apply" && parts.viewer.handle === undefined ? "stale-handle" : undefined) ??
-    // Last, so that a waiting run whose turn comes, which asks again, hears every other reason first.
-    (command === "run" && document !== undefined && isWaiting(parts, document) ? "waiting-for-auto" : undefined)
+    lastly(parts, command, document)
   );
 }

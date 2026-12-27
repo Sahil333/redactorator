@@ -214,22 +214,24 @@ interface Told {
 
 const firstTold: Told = { said: "", next: undefined, nothingNew: undefined };
 
+/** What is told as the run on `ended` ends: how it went, and which waiting document is next. */
+function toldEnd(ended: DocumentId, now: RunsAt, detection: SessionState["detection"], fileOf: (id: DocumentId) => string): Told {
+  const going = now.running ?? now.next;
+  const parts = [finishedText(detection, ended, now.active), going === undefined ? "" : runAnnouncements.next(fileOf(going))];
+  return {
+    said: parts.filter((part) => part !== "").join(" "),
+    next: now.running === undefined ? now.next : undefined,
+    nothingNew: foundNothingNew(detection.get(ended)) ? { document: ended } : undefined,
+  };
+}
+
 /** What is told once the runs went from `was` to `now`; `told` itself when nothing new is. */
 function toldNext(told: Told, was: RunsAt, now: RunsAt, detection: SessionState["detection"], fileOf: (id: DocumentId) => string): Told {
   if (was.running === now.running) {
     const joined = now.isWaiting && !was.isWaiting && was.active === now.active;
     return joined && now.active !== undefined ? { ...told, said: runAnnouncements.waiting(fileOf(now.active)) } : told;
   }
-  const { running: ended } = was;
-  if (ended !== undefined) {
-    const going = now.running ?? now.next;
-    const parts = [finishedText(detection, ended, now.active), going === undefined ? "" : runAnnouncements.next(fileOf(going))];
-    return {
-      said: parts.filter((part) => part !== "").join(" "),
-      next: now.running === undefined ? now.next : undefined,
-      nothingNew: foundNothingNew(detection.get(ended)) ? { document: ended } : undefined,
-    };
-  }
+  if (was.running !== undefined) return toldEnd(was.running, now, detection, fileOf);
   // The queue's next was named as the last run ended: saying it again as it starts would cut that short.
   if (now.running === undefined || now.running === told.next) return { ...told, next: undefined };
   return { said: runAnnouncements.started(now.running === now.active ? undefined : fileOf(now.running)), next: undefined, nothingNew: undefined };
@@ -251,7 +253,7 @@ function useAnnouncement(detection: SessionState["detection"], active: DocumentI
   if (was.running === now.running && was.next === now.next && was.active === now.active && was.isWaiting === now.isWaiting) return told;
   setWas(now);
   const latest = toldNext(told, was, now, detection, fileOf);
-  if (latest !== told) setTold(latest);
+  setTold(latest);
   return latest;
 }
 

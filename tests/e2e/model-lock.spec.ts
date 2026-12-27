@@ -115,7 +115,7 @@ test("during a run on another document, Auto can be asked for here and names tha
 
   await show(page, "one-word.pdf");
 
-  const why = "Auto is running on auto-card.pdf, so this document waits its turn.";
+  const why = "Auto is running on auto-card.pdf, so this document will wait its turn.";
   await expect(stopButton(page)).toHaveCount(0);
   await expect(runButton(page)).toBeEnabled();
   await saysWhy(runButton(page), why);

@@ -149,6 +149,13 @@ const looks = {
   bar: "border-rule enabled:hover:bg-paper-sunk",
 } as const;
 
+/** What the Auto button says and draws: Stop, "Take out of queue", or Run Auto, by what `lock` says of the document. */
+function faceOf(lock: Findings["lock"], download: ReturnType<typeof downloadOf>, isAgain: boolean): { readonly label: string; readonly icon: keyof typeof icons } {
+  if (lock?.kind === "running") return { label: "Stop", icon: "stop" };
+  if (lock?.kind === "waiting") return { label: "Take out of queue", icon: "takeOut" };
+  return { label: download === "failed" ? "Download failed" : isAgain ? "Run Auto again" : "Run Auto", icon: "auto" };
+}
+
 /**
  * Run Auto, or during a run on the document Stop: in the band, the phase's main button; in the top
  * bar, "Run Auto again" once Auto has run. A line along its bottom edge grows with the pages the
@@ -169,7 +176,7 @@ export function RunButton({ place, auto }: { readonly place: keyof typeof looks;
   const popoverId = useId();
   const download = isWaiting ? undefined : downloadOf(here?.can.run, model, auto.asksForModel);
   const press = pressOf(findings.lock, off, here?.can.run, download);
-  const label = isWaiting ? "Take out of queue" : download === "failed" ? "Download failed" : place === "bar" && auto.hasRun ? "Run Auto again" : "Run Auto";
+  const { label, icon } = faceOf(findings.lock, download, place === "bar" && auto.hasRun);
   // What the lock means for Auto: its description and its hover text, not a line in the message area (owner, 11 December 2026).
   const why = idle ? (autoLockText(findings.lock) ?? (download === "downloading" ? downloadProgress.downloading : undefined)) : undefined;
   const actions = { stop: findings.stop, progress: undefined, run: () => void findings.run(), ask: starting.ask, none: undefined };
@@ -187,6 +194,8 @@ export function RunButton({ place, auto }: { readonly place: keyof typeof looks;
         popoverTarget={press === "progress" ? popoverId : undefined}
         onPointerDown={card.onRunPressed}
         onClick={(event) => {
+          // The second click of a double-click on Run Auto, which queued the document at the first.
+          if (isWaiting && event.detail > 1) return;
           // A click from the keyboard counts no presses.
           const once = card.takeOnce(event.detail > 0);
           card.close();
@@ -199,12 +208,12 @@ export function RunButton({ place, auto }: { readonly place: keyof typeof looks;
           void starting.runOnce(once);
         }}
         data-tour="auto"
-        className={`auto-anchor relative flex h-8 items-center gap-1.5 overflow-hidden rounded-md border px-3 font-semibold whitespace-nowrap disabled:opacity-40 ${looks[place]}`}
+        className={`auto-anchor relative flex h-8 items-center gap-1.5 overflow-hidden rounded-md border px-3 font-semibold whitespace-nowrap disabled:opacity-40 ${looks[isWaiting ? "bar" : place]}`}
       >
         <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-current">
-          <path d={icons[!idle ? "stop" : isWaiting ? "takeOut" : "auto"]} />
+          <path d={icons[icon]} />
         </svg>
-        {idle ? label : "Stop"}
+        {label}
         <Line findings={findings} idle={idle} model={model} download={download} />
       </button>
       <DownloadPopover
