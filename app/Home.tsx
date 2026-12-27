@@ -144,7 +144,7 @@ const steps: readonly { readonly title: string; readonly text: string; readonly 
   { title: "Approve and download", text: "Approve, then download the cleaned file.", picture: "approve" },
 ];
 
-/** One strip from start to end: each step's picture and words, with an arrow between them.*/
+/** One strip from start to end: each step's picture and words, with an arrow between them. */
 function Steps() {
   return (
     <ol className="flex flex-col gap-4 rounded-xl border border-rule bg-paper-raised p-5 sm:flex-row sm:items-center">

@@ -49,7 +49,7 @@ export interface Hands {
 }
 
 /** Where a step's text sits beside what it lights: `belowStart` and `leftTop` line it up with the start and the top of that. */
-export type Side = "below" | "belowStart" | "above" | "left" | "leftTop" | "right";
+type Side = "below" | "belowStart" | "above" | "left" | "leftTop" | "right";
 
 export interface TourStep {
   readonly text: string;
@@ -185,12 +185,18 @@ function press(on: HTMLElement) {
   on.click();
 }
 
-/** Clicks what `find` gives, once it is there, after the pointer has gone to it. */
+/** What `find` gives, once it takes a press: a control is off for a moment while the app works, and a press on it is lost. */
+const taking = (find: () => HTMLElement | undefined) => () => {
+  const found = find();
+  return found?.matches(':disabled, [aria-disabled="true"]') ? undefined : found;
+};
+
+/** Clicks what `find` gives, once it takes a press, after the pointer has gone to it. */
 async function clickOn(hands: Hands, find: () => HTMLElement | undefined) {
   await hands.until(find);
   await hands.pointTo(() => middleOf(rectOf(find())));
   // Looked up again: what was there may have been drawn anew meanwhile.
-  press(await hands.until(find));
+  press(await hands.until(taking(find)));
 }
 
 /** Sends `type` of a mouse's primary button at `at` to `on`. */
@@ -292,7 +298,8 @@ function cardZone(): Rect | undefined {
 /** Undoes the last `steps` of the document. */
 const undo = (of: "letter" | "invoice", steps: number) => async (hands: Hands) => {
   const demo = await hands.until(hands.demo);
-  for (let step = 0; step < steps; step++) if (!demo.session.history.undo(demo[of]).ok) throw new TourStopped();
+  // Refused for a moment while the app works.
+  for (let step = 0; step < steps; step++) await hands.until(() => (demo.session.history.undo(demo[of]).ok ? true : undefined));
 };
 
 // The merge the tour makes, by the words of the pill's button and of the way it chooses. Slice 8 of
@@ -332,10 +339,7 @@ async function originalPages(hands: Hands) {
 }
 
 /** The approval dialog's Approve, once the file is made and checked. */
-const readyApprove = () => {
-  const agree = inDialog("Approve");
-  return agree?.getAttribute("aria-disabled") === "true" ? undefined : agree;
-};
+const readyApprove = taking(() => inDialog("Approve"));
 
 /** Opens the approval's dialog and goes to its Approve, once that can be pressed. */
 async function openApproval(hands: Hands) {
@@ -487,7 +491,7 @@ export const tourSteps: readonly TourStep[] = [
     side: "below",
     prepare: async (hands) => {
       const [letter] = demoFiles;
-      press(await hands.until(() => documentButton(letter.name)));
+      press(await hands.until(taking(() => documentButton(letter.name))));
     },
   },
 ];

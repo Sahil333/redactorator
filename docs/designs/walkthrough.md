@@ -231,10 +231,12 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
 *   **The card of step 2** opens on a repeat where it first opened: its button
     moves once the document is in review, and the card would cover the text.
 *   **Presses the tour makes** (`app/useTextSelection.ts`,
-    `app/usePointerMarking.ts`, `app/EdgeHandles.tsx`): the page and the edge
-    handles capture the pointer only for a press from a real pointer
-    (`event.isTrusted`). One the tour sends has no pointer the browser knows,
-    and capturing it would fail; nothing a person does by hand changes.
+    `app/usePointerMarking.ts`): the page captures the pointer only for a
+    press from a real pointer (`event.isTrusted`). One the tour sends has no
+    pointer the browser knows, and capturing it would fail; nothing a person
+    does by hand changes.
+*   **A control that is off for a moment,** as Approve is while a file is
+    made, is waited for before the tour presses it.
 *   **The allowance** (`app/account/allowance.ts`) grants without a claim
     while the tour adds its letter.
 *   **The server** (`server/`): the table, the check-in's field, the new route

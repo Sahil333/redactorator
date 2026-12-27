@@ -62,7 +62,7 @@ function handsOf(given: { readonly current: Given }, control: Control, aim: (to:
   const wait = async (ms: number) => {
     let left = ms;
     while (!control.ended && !control.skipping && (control.paused || left > 0)) {
-      await tick(Math.min(left, 50));
+      await tick(control.paused ? 50 : Math.min(left, 50));
       if (!control.paused) left -= 50;
     }
     if (control.ended) throw new TourEnded();

@@ -181,9 +181,9 @@ dimmed, and shows its text still in a callout beside it, with Pause, Leave
 and Next; it acts through the app's own controls, with clicks and real drags
 of the mouse, a drawn pointer showing while it does, rests, is put back and
 shows again until Next, which always leaves it finished. The callout's modal
-dialog takes every press, so none reaches the app under it. The page and the
-edge handles capture the pointer only for a press from a real one, since the
-tour's have none. The demo's addresses are found by a model of its own, given
+dialog takes every press, so none reaches the app under it. The page
+captures the pointer only for a press from a real one, since the tour's have
+none. The demo's addresses are found by a model of its own, given
 with its files (`tourSteps.ts:demoValues`). The demo is added with no claim on
 the allowance (`account/allowance.ts:granting`) and deleted when the tour
 ends; one a closed tab left is deleted at the next start (`App.tsx:useTour`).

@@ -2,7 +2,7 @@ import { choiceOf, openProfileChooser, profileChooser, profileEntry, runButton }
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { accountButton, countedFor, newIdentity, signedOut, signInAs, signOut } from "./account";
-import { approvalDialog, currentStep, documentButtons, downloadButton, eyeButton, fixturePath, inExplorer, modeButton, notifications, openPdf, oneWordPdf, proposalGate, valuesPanel } from "./app";
+import { approvalDialog, currentStep, documentButtons, downloadButton, eyeButton, fixturePath, inExplorer, modeButton, notifications, openPdf, openSettings, oneWordPdf, proposalGate, valuesPanel } from "./app";
 
 // The tour of the workbench (docs/designs/walkthrough.md). Every test signs in an account of its
 // own, as a person who has not answered the tour's offer, so none sees another's answer.
@@ -346,6 +346,26 @@ test("Leave, and Escape, at any moment end the tour, delete the demo with no not
   await page.getByRole("button", { name: "Unnamed (1)", exact: true }).click();
   await runButton(page).click();
   await expect(page.getByRole("dialog", { name: "Download the model?" })).toBeVisible();
+});
+
+test("the demo starts no download of the model for a user who agreed to it once and has it switched off", async ({ page, context }) => {
+  await newAccount(page);
+  await offer(page).getByRole("button", { name: "No thanks" }).click();
+  await openPdf(page, oneWordPdf);
+  await (await openSettings(page, "Auto")).getByRole("switch", { name: "Model" }).click();
+  // The agreement of an earlier download, whose pieces are gone.
+  await page.evaluate(async () => {
+    const models = await (await navigator.storage.getDirectory()).getDirectoryHandle("models", { create: true });
+    await models.getFileHandle("agreed", { create: true });
+  });
+  await page.goto("/");
+  await expect(projectsHeading(page)).toBeVisible();
+  const asked: string[] = [];
+  context.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  await takeTour(page);
+  await rushTo(page, 3);
+  await done[3]?.(page);
+  expect(asked.filter((path) => path.startsWith("/models/"))).toEqual([]);
 });
 
 test("a demo file that can't be read stops the tour with a notice, and leaves no demo", async ({ page }) => {
