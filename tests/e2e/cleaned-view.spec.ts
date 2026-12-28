@@ -342,6 +342,20 @@ const twoJaneRoe: PointBox = [133.4, 79.1, 184.7, 95.6];
 const twoPhone: PointBox = [188.1, 79.1, 268.1, 95.6];
 const underline = (page: Page, standIn: string) => page.locator("#page-1").getByRole("button", { name: standIn, exact: true });
 
+test("a value that ends a line inside a clipping path is shown as its whole stand-in, underlined up to the clip's edge, with no warning", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, fixturePath("fixtures/pseudonym-clip-line-end.pdf"));
+  await markText(page, 1, [230.1, 79.1, 274.7, 95.6], "Person");
+  await setMode(page, "Pseudonymise");
+  await showCleaned(page);
+  await expect(notifications(page)).toContainText("Checked: 1 value is replaced by a stand-in, and the file's metadata is gone.");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const [line, sheet] = [await underline(page, "PERSON_1").boundingBox(), await page.locator("#page-1").boundingBox()];
+  if (line === null || sheet === null) throw new Error("Nothing is shown");
+  // The clip ends 6 points after the value, at 280.75 of the page's 612 points.
+  expect(((line.x + line.width - sheet.x) / sheet.width) * 612).toBeCloseTo(280.75, 0);
+});
+
 test("CUJ 2: in Pseudonymise the eye shows the pseudonymised pages, each stand-in underlined with its spellings, type and places on hover and focus; Redact then shows the redacted pages", async ({ page }) => {
   await openApp(page);
   await openPdf(page, twoValues);

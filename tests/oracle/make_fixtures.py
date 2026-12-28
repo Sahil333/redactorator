@@ -1925,6 +1925,18 @@ def reading_page() -> bytes:
     return pages_pdf([f"{text}0.5 w {cells}S\n"])
 
 
+def clip_line_ends() -> bytes:
+    """Values at the end of a line inside a clipping path, each with less room to the clip's edge than its
+    stand-in's width: the text area a browser prints a page in, a cell inside it, and a line down the page."""
+    def clip(x: float, y: float, w: float, h: float) -> str:
+        return f"q {x} {y:.2f} {w:.2f} {h:.2f} re W n "
+
+    area, cell, turned = "The returns were filed late by Suvarna", "Deposit paid in full by Devika", "Checked by Imelda"
+    return one_page(f"{clip(72, 400, width(area, 12) + 6, 320)}{line(72, 700, 12, area)}"
+                    f"{clip(72, 650, width(cell, 12) + 5, 26)}{line(72, 660, 12, cell)}Q Q\n"
+                    f"{clip(540, 300 - width(turned, 12) - 6, 30, width(turned, 12) + 6)}BT /F1 12 Tf 0 -1 1 0 552 300 Tm ({turned}) Tj ET Q\n")
+
+
 def many_gradients() -> bytes:
     """A line with a name, over 160 bands each painted with a gradient of its own: enough that a gradient
     MuPDF freed too early is in memory used again by the time the page is drawn once more."""
@@ -1949,6 +1961,7 @@ PSEUDONYM = {
         "Letter of engagement", "Priya Raman-Ellis confirms that this firm will act for Theodore Blackwood",
         "in the sale of 4 Juniper Close, Hove, which completes in June.", "Questions go to t.blackwood@example.net or 01632 960 118.",
         "Theodore Blackwood signs below to agree."])),
+    "clip-line-end": clip_line_ends,
     # Twelve phone numbers, one a line, so that a project gives PHONE_1 to PHONE_12.
     "twelve-phones": lambda: one_page(text_lines([f"01632 960 {number}" for number in range(101, 113)])),
     "two-values": lambda: one_page(text_lines(["Please call Jane Roe 0161 496 0123 before noon today."])),

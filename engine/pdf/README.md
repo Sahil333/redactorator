@@ -103,6 +103,8 @@ is asked `restore`, `restorePage` and `restoreClose`.
 - `glyphs.ts`: `PageGlyph` (with `origin`, where its baseline starts),
   `glyphsOf(page, options)`, `centre`, `inside`, `overlap`, `missingGlyphs`
   and `movedGlyphs`.
+- `clips.ts`: `clipRooms(page, places)`, how far along its line a text written
+  at each place can be seen before a clipping path cuts it.
 - `paths.ts`: `drawnParts(page, use, { clips })`, the parts of every path a
   page draws, one from each move step, with their steps and points in page
   space, how far a stroke reaches past its points, and `reach`, the bounds
