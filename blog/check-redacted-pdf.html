@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Is your PDF really redacted? Two quick tests | LocalGuard AI</title>
+  <meta name="description" content="A black box can hide text from your eyes and leave it in the file. How to test a redacted PDF before you send it to anyone, or give it to an AI tool." />
+  <link rel="canonical" href="https://localguardai.com/blog/check-redacted-pdf" />
+  <meta name="theme-color" content="#050507" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LocalGuard AI" />
+  <meta property="og:url" content="https://localguardai.com/blog/check-redacted-pdf" />
+  <meta property="og:title" content="Is your PDF really redacted? Two quick tests" />
+  <meta property="og:description" content="A black box can hide text from your eyes and leave it in the file. How to test a redacted PDF before you send it to anyone, or give it to an AI tool." />
+  <meta property="og:image" content="https://localguardai.com/blog/images/og-check-redacted-pdf.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/blog/blog.css" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Is your PDF really redacted? Two quick tests", "description": "A black box can hide text from your eyes and leave it in the file. How to test a redacted PDF before you send it to anyone, or give it to an AI tool.", "datePublished": "2026-12-29", "author": {"@type": "Person", "name": "Sahil Chaddha"}, "publisher": {"@type": "Organization", "name": "LocalGuard AI", "url": "https://localguardai.com"}, "image": "https://localguardai.com/blog/images/og-check-redacted-pdf.jpg", "mainEntityOfPage": "https://localguardai.com/blog/check-redacted-pdf"}</script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/"><svg viewBox="0 0 40 46" fill="none" aria-hidden="true"><path d="M4 4H27L36 13V27C36 34 29 39 20 43C11 39 4 34 4 27Z" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M27 4V13H36" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M11 11H19V36C14 33 11 30 11 26Z" fill="#10B981"/></svg>LocalGuard AI</a>
+    <nav aria-label="Primary">
+      <a href="/blog/">Blog</a>
+      <a class="button" href="https://app.localguardai.com/">Open the app</a>
+    </nav>
+  </header>
+
+  <main>
+    <p class="back"><a href="/blog/">All articles</a></p>
+    <h1>Is your PDF really redacted? Two quick tests</h1>
+    <p class="dated">Sahil Chaddha · <time datetime="2026-12-29">29 December 2026</time> · 3 min read</p>
+
+    <p class="lead"><strong>Short answer:</strong> run two tests. Copy the blacked-out area and paste it into Notepad, to see whether the text was really removed. Then search the file for the client's name, to see whether you missed any.</p>
+    <p>Here's a short GST notice I made up. The client's name, GSTIN and PAN are covered with black boxes, and it looks ready to send.</p>
+    <figure><a href="images/1-black-boxes.webp"><img src="images/1-black-boxes.webp" alt="A made-up GST notice with black boxes over the client&#x27;s name, GSTIN and PAN" width="1200" height="644" loading="lazy"></a></figure>
+    <p>It fails both tests.</p>
+    <h2 id="why-this-happens">Why this happens</h2>
+    <p>A PDF looks like a photo of a page, but it's closer to a set of instructions: put this text here, draw this shape there. A black box is one more instruction, drawn on top. The text underneath is still in the file.</p>
+    <p>The same applies to black highlighting, and to white text on a white background.</p>
+    <h2 id="two-tests-two-different-questions">Two tests, two different questions</h2>
+    <p>Run both on the copy you plan to send. A file can pass one and fail the other.</p>
+    <h3 id="test-1-was-the-hidden-text-really-removed">Test 1: Was the hidden text really removed?</h3>
+    <p>Drag across the blacked-out area, copy it, and paste it into Notepad or TextEdit.</p>
+    <figure><a href="images/1-test-copy-paste.webp"><img src="images/1-test-copy-paste.webp" alt="Copying the black box over the PAN and pasting it shows the PAN, AAACZ0000Z" width="1200" height="572" loading="lazy"></a></figure>
+    <p>In my sample, the PAN came straight out. The box was only a cover.</p>
+    <p>If nothing appears, that's the result you want. Repeat it for each blacked-out area, because one good redaction doesn't mean they're all good.</p>
+    <h3 id="test-2-did-you-miss-any">Test 2: Did you miss any?</h3>
+    <p>Press Ctrl+F, or Cmd+F on a Mac, and search for the client's name. Then try part of the name, the PAN and the phone number.</p>
+    <figure><a href="images/1-test-search.webp"><img src="images/1-test-search.webp" alt="Searching for Meridian Loom finds two matches, one under a black box and one left visible in paragraph 3" width="1200" height="681" loading="lazy"></a></figure>
+    <p>This search found two matches. One is under the black box, which confirms the text is still there. The other is in paragraph 3, where the short form of the name was never covered.</p>
+    <h2 id="what-these-tests-can-t-tell-you">What these tests can't tell you</h2>
+    <p>Passing both is a good sign, not a guarantee. PDFs can hold text in places you can't see on the page, such as comments, attachments, form fields and tags made for screen readers.</p>
+    <p>Scanned pages are different again. A scan is an image, so copying may give you nothing even when the name is easy to read. Some scanners add an invisible text layer as well. Zoom in and read the page yourself.</p>
+    <h2 id="how-to-redact-properly">How to redact properly</h2>
+    <p>Use a tool that deletes the text instead of covering it.</p>
+    <ul><li><strong>LocalGuard AI</strong> is the tool we make. It finds names, PAN, GSTIN and other details for you, deletes the ones you approve, and removes the file's metadata. It runs in your browser, so the file isn't uploaded.</li><li><strong>Adobe Acrobat Pro</strong> has a Redact tool, and a separate Sanitize option for hidden data. Use both.</li><li><strong>Preview on a Mac</strong> has a built-in Redact tool.</li></ul>
+    <p>Whichever you use, run both tests on the finished file. You can't take a PDF back once it's been sent.</p>
+    <p><strong>Before you send it:</strong> check the file name and the document title too. "Meridian_Loom_GST_redacted.pdf" gives the client away before anyone opens it.</p>
+    <p class="note"><em>The client, GSTIN and PAN in this article are made up.</em></p>
+
+    <aside class="try">
+      <p><strong>They trusted you with their data. Use AI without breaking that trust.</strong></p>
+      <p>LocalGuard AI replaces client details with placeholders, in your browser. Free during the beta.</p>
+      <a class="button" href="https://app.localguardai.com/">Try LocalGuard AI</a>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <a href="/">Home</a>
+    <a href="/blog/">Blog</a>
+    <a href="https://www.linkedin.com/company/localguardai">LinkedIn</a>
+    <a href="https://www.youtube.com/@localguardai">YouTube</a>
+    <a href="/privacy.html">Privacy Policy</a>
+    <a href="/terms.html">Terms</a>
+    <a href="mailto:hello@localguardai.com">Contact</a>
+  </footer>
+</body>
+</html>

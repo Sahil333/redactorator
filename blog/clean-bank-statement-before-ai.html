@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to clean a bank statement before giving it to AI | LocalGuard AI</title>
+  <meta name="description" content="The names in a bank statement are mostly in the narration column. What to remove before using ChatGPT or another AI tool, and what to keep." />
+  <link rel="canonical" href="https://localguardai.com/blog/clean-bank-statement-before-ai" />
+  <meta name="theme-color" content="#050507" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LocalGuard AI" />
+  <meta property="og:url" content="https://localguardai.com/blog/clean-bank-statement-before-ai" />
+  <meta property="og:title" content="How to clean a bank statement before giving it to AI" />
+  <meta property="og:description" content="The names in a bank statement are mostly in the narration column. What to remove before using ChatGPT or another AI tool, and what to keep." />
+  <meta property="og:image" content="https://localguardai.com/blog/images/og-clean-bank-statement-before-ai.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/blog/blog.css" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "How to clean a bank statement before giving it to AI", "description": "The names in a bank statement are mostly in the narration column. What to remove before using ChatGPT or another AI tool, and what to keep.", "datePublished": "2026-12-29", "author": {"@type": "Person", "name": "Sahil Chaddha"}, "publisher": {"@type": "Organization", "name": "LocalGuard AI", "url": "https://localguardai.com"}, "image": "https://localguardai.com/blog/images/og-clean-bank-statement-before-ai.jpg", "mainEntityOfPage": "https://localguardai.com/blog/clean-bank-statement-before-ai"}</script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/"><svg viewBox="0 0 40 46" fill="none" aria-hidden="true"><path d="M4 4H27L36 13V27C36 34 29 39 20 43C11 39 4 34 4 27Z" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M27 4V13H36" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M11 11H19V36C14 33 11 30 11 26Z" fill="#10B981"/></svg>LocalGuard AI</a>
+    <nav aria-label="Primary">
+      <a href="/blog/">Blog</a>
+      <a class="button" href="https://app.localguardai.com/">Open the app</a>
+    </nav>
+  </header>
+
+  <main>
+    <p class="back"><a href="/blog/">All articles</a></p>
+    <h1>How to clean a bank statement before giving it to AI</h1>
+    <p class="dated">Sahil Chaddha · <time datetime="2026-12-29">29 December 2026</time> · 3 min read</p>
+
+    <p class="lead"><strong>Short answer:</strong> replace the account holder's details at the top, then go through the narration column line by line, because that's where most of the names are. Keep the dates, amounts and payment types.</p>
+    <p>AI tools are useful with bank statements. They can sort transactions, spot recurring payments and draft questions for the client. But a statement is also a list of everyone your client deals with.</p>
+    <h2 id="the-top-of-the-statement">The top of the statement</h2>
+    <p>This is the easy part. Remove the account holder's name, address, account number, customer ID, IFSC, phone number and email.</p>
+    <p>Check every page, because many banks repeat these details.</p>
+    <h2 id="the-narration-column">The narration column</h2>
+    <p>This is the part people miss. Every line can name someone:</p>
+    <div class="table-wrap"><table><thead><tr><th scope="col">Narration</th><th scope="col">What it gives away</th></tr></thead><tbody><tr><td>NEFT SUVARNA DYE WORKS INV 1182</td><td>A supplier</td></tr><tr><td>UPI/ROHAN DESHPANDE/reimbursement</td><td>A director</td></tr><tr><td>RTGS FROM HALCYON HOME STORES LLP</td><td>A customer</td></tr><tr><td>SALARY SEPT - FARIDA SHEIKH</td><td>An employee, with their pay beside it</td></tr><tr><td>GST PMT 27AAACZ0000Z1ZU</td><td>The client's GSTIN, with the PAN inside it</td></tr></tbody></table></div>
+    <p>The client's own name isn't in any of these lines. If you only search for that, you'll miss all five.</p>
+    <p>Look closely at UPI lines. The ID can be someone's phone number.</p>
+    <h2 id="replace-names-don-t-delete-them">Replace names, don't delete them</h2>
+    <p>If you delete every name, five payments to one supplier look like five strangers. Give each party a placeholder and use it every time.</p>
+    <p>"NEFT COMPANY_3 INV 1182" tells the AI that a supplier was paid. If COMPANY_3 appears again next month, the AI can see it's the same one.</p>
+    <h2 id="what-to-keep">What to keep</h2>
+    <p>Keep the date, debit, credit, balance and payment type. Words such as "salary", "GST" and "reimbursement" do most of the work when AI sorts transactions.</p>
+    <h2 id="how-to-do-it-with-localguard-ai">How to do it with LocalGuard AI</h2>
+    <p><a href="/">LocalGuard AI</a> runs in your browser, so the statement isn't uploaded.</p>
+    <ol><li><strong>Add the statement and run Auto.</strong> It marks names, account numbers, IFSC codes and GSTINs, including the ones inside narrations.</li><li><strong>Check each page and fix what's wrong.</strong></li><li><strong>Approve and download</strong> the cleaned copy.</li></ol>
+    <figure><a href="images/3-statement-side-by-side.webp"><img src="images/3-statement-side-by-side.webp" alt="A made-up bank statement in LocalGuard AI. On the left, the details Auto marked. On the right, the reviewed version with placeholders" width="1600" height="544" loading="lazy"></a></figure>
+    <p>In this test, Auto found the name in every narration. It made one mistake: it took "NEFT" as part of the supplier's name. One drag fixed it.</p>
+    <figure><a href="images/3-fix-one-drag.webp"><img src="images/3-fix-one-drag.webp" alt="Fixing a mark. Before, it covers NEFT and the supplier&#x27;s name. After one drag, it covers only the supplier&#x27;s name" width="1600" height="200" loading="lazy"></a></figure>
+    <p>The app then matched it with the same supplier elsewhere in the file, so both got the same placeholder.</p>
+    <h2 id="before-you-upload">Before you upload</h2>
+    <p>Look at the amounts. A very large or unusual payment can identify a client even without a name. If that's the case, leave the line out or don't use AI for this statement.</p>
+    <p class="note"><em>All names and numbers in this article are made up.</em></p>
+
+    <aside class="try">
+      <p><strong>They trusted you with their data. Use AI without breaking that trust.</strong></p>
+      <p>LocalGuard AI replaces client details with placeholders, in your browser. Free during the beta.</p>
+      <a class="button" href="https://app.localguardai.com/">Try LocalGuard AI</a>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <a href="/">Home</a>
+    <a href="/blog/">Blog</a>
+    <a href="https://www.linkedin.com/company/localguardai">LinkedIn</a>
+    <a href="https://www.youtube.com/@localguardai">YouTube</a>
+    <a href="/privacy.html">Privacy Policy</a>
+    <a href="/terms.html">Terms</a>
+    <a href="mailto:hello@localguardai.com">Contact</a>
+  </footer>
+</body>
+</html>

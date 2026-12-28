@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Every AI misses names. We built our redaction tool around that. | LocalGuard AI</title>
+  <meta name="description" content="How two backend engineers built a PDF redaction tool, and why they made fixing the AI&#x27;s mistakes easy before adding any AI." />
+  <link rel="canonical" href="https://localguardai.com/blog/building-a-pdf-redaction-tool" />
+  <meta name="theme-color" content="#050507" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LocalGuard AI" />
+  <meta property="og:url" content="https://localguardai.com/blog/building-a-pdf-redaction-tool" />
+  <meta property="og:title" content="Every AI misses names. We built our redaction tool around that." />
+  <meta property="og:description" content="How two backend engineers built a PDF redaction tool, and why they made fixing the AI&#x27;s mistakes easy before adding any AI." />
+  <meta property="og:image" content="https://localguardai.com/blog/images/og-building-a-pdf-redaction-tool.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/blog/blog.css" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Every AI misses names. We built our redaction tool around that.", "description": "How two backend engineers built a PDF redaction tool, and why they made fixing the AI's mistakes easy before adding any AI.", "datePublished": "2026-12-29", "author": {"@type": "Person", "name": "Sahil Chaddha"}, "publisher": {"@type": "Organization", "name": "LocalGuard AI", "url": "https://localguardai.com"}, "image": "https://localguardai.com/blog/images/og-building-a-pdf-redaction-tool.jpg", "mainEntityOfPage": "https://localguardai.com/blog/building-a-pdf-redaction-tool"}</script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/"><svg viewBox="0 0 40 46" fill="none" aria-hidden="true"><path d="M4 4H27L36 13V27C36 34 29 39 20 43C11 39 4 34 4 27Z" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M27 4V13H36" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M11 11H19V36C14 33 11 30 11 26Z" fill="#10B981"/></svg>LocalGuard AI</a>
+    <nav aria-label="Primary">
+      <a href="/blog/">Blog</a>
+      <a class="button" href="https://app.localguardai.com/">Open the app</a>
+    </nav>
+  </header>
+
+  <main>
+    <p class="back"><a href="/blog/">All articles</a></p>
+    <h1>Every AI misses names. We built our redaction tool around that.</h1>
+    <p class="dated">Sahil Chaddha · <time datetime="2026-12-29">29 December 2026</time> · 3 min read</p>
+
+    <p>Samujjal and I are backend engineers, with more than eight years of experience each. We worked at the same data security company, and we'd just given up on an idea for a large data security product.</p>
+    <p>We shifted our focus to something niche: a micro-SaaS.</p>
+    <h2 id="the-problem-we-kept-seeing">The problem we kept seeing</h2>
+    <p>Samujjal was reading Reddit posts from people who wanted to use AI on their documents, but couldn't upload them as they were. They had to remove things first.</p>
+    <p>We looked further. People needed the same thing for compliance, and there were plenty of tools for it.</p>
+    <p>We didn't like any of them. The good ones were expensive, and mostly ran in the cloud. The ones that ran on your own computer were hard to use.</p>
+    <p>So we decided to build one that runs on your computer and is easy to use. We were building with AI, so we gave ourselves a week.</p>
+    <h2 id="making-mistakes-easy-to-fix">Making mistakes easy to fix</h2>
+    <p>No AI model is perfect. It will miss some names, and mark things it shouldn't.</p>
+    <p>That's where the local tools we tried let us down. They found most of the details, but fixing the rest by hand was painful.</p>
+    <p>So we didn't start with the AI. We started with the fixing: select some text, and hide it. We wanted that to be so easy that people wouldn't mind correcting what the AI got wrong.</p>
+    <p>Only then did we add Auto, which finds the details for you. We'll keep improving its models, and replace them when better ones come along. You'll still have the last word on every page.</p>
+    <figure><a href="images/4-mark-by-hand.webp"><img src="images/4-mark-by-hand.webp" alt="Selecting missed text in LocalGuard AI. A menu asks whether to hide it in all places or only this one" width="1200" height="847" loading="lazy"></a></figure>
+    <h2 id="then-we-met-the-pdf">Then we met the PDF</h2>
+    <p>We expected finding names to be the hard part. It was the PDF itself.</p>
+    <p>A PDF isn't a picture of a page. The name you see can also sit in places you don't see, such as the file's metadata or the tags that screen readers use. Working out where a leak could happen was the hardest thing we did.</p>
+    <p>Then the page has to look right afterwards. Take a name out of a line, and everything around it should stay where it was.</p>
+    <figure><a href="images/4-what-was-removed.webp"><img src="images/4-what-was-removed.webp" alt="The approval screen, listing the metadata, accessibility tags and private application data removed from the file" width="1200" height="653" loading="lazy"></a></figure>
+    <h2 id="three-clear-steps">Three clear steps</h2>
+    <p>We gave an early version to a few people. Marking text was easy, they told us. But once they'd opened a document, they weren't sure what to do next.</p>
+    <p>So we put three steps at the top of the screen:</p>
+    <ol><li><strong>Auto</strong> finds the details.</li><li><strong>In review</strong> is where you check and fix them.</li><li><strong>Approved</strong> means the file is ready to download.</li></ol>
+    <figure><a href="images/4-three-steps.webp"><img src="images/4-three-steps.webp" alt="The three steps at the top of the app: Auto, In review and Approved" width="1200" height="155" loading="lazy"></a></figure>
+    <h2 id="a-week-became-a-month">A week became a month</h2>
+    <p>We had something working quickly. Making it something you could use on a real file, from start to finish, took the rest of the month.</p>
+    <p>It's the same lesson we learned from the tools we didn't like. The last 20% is the product.</p>
+    <h2 id="what-isn-t-solved-yet">What isn't solved yet</h2>
+    <p>We don't have a model that understands page layout or reading order. Complex tables and multi-column pages need a closer look from you.</p>
+    <p>Getting information out of PDFs and scans is still hard, and we expect to be working on it for a long time.</p>
+    <h2 id="try-to-break-it">Try to break it</h2>
+    <p><a href="/">LocalGuard AI</a> is free during the beta. Use a made-up document, find something it gets wrong, and tell me about it at hello@localguardai.com.</p>
+    <p>And if you've worked with PDFs, what surprised you most?</p>
+
+    <aside class="try">
+      <p><strong>They trusted you with their data. Use AI without breaking that trust.</strong></p>
+      <p>LocalGuard AI replaces client details with placeholders, in your browser. Free during the beta.</p>
+      <a class="button" href="https://app.localguardai.com/">Try LocalGuard AI</a>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <a href="/">Home</a>
+    <a href="/blog/">Blog</a>
+    <a href="https://www.linkedin.com/company/localguardai">LinkedIn</a>
+    <a href="https://www.youtube.com/@localguardai">YouTube</a>
+    <a href="/privacy.html">Privacy Policy</a>
+    <a href="/terms.html">Terms</a>
+    <a href="mailto:hello@localguardai.com">Contact</a>
+  </footer>
+</body>
+</html>

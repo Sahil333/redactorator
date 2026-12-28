@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to hide sensitive details in a PDF before using ChatGPT | LocalGuard AI</title>
+  <meta name="description" content="Which details to remove from a client PDF before using ChatGPT, where names, PAN and Aadhaar hide, and how to keep the document useful for AI." />
+  <link rel="canonical" href="https://localguardai.com/blog/hide-sensitive-details-pdf-chatgpt" />
+  <meta name="theme-color" content="#050507" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LocalGuard AI" />
+  <meta property="og:url" content="https://localguardai.com/blog/hide-sensitive-details-pdf-chatgpt" />
+  <meta property="og:title" content="How to hide sensitive details in a PDF before using ChatGPT" />
+  <meta property="og:description" content="Which details to remove from a client PDF before using ChatGPT, where names, PAN and Aadhaar hide, and how to keep the document useful for AI." />
+  <meta property="og:image" content="https://localguardai.com/blog/images/og-hide-sensitive-details-pdf-chatgpt.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="/blog/blog.css" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "How to hide sensitive details in a PDF before using ChatGPT", "description": "Which details to remove from a client PDF before using ChatGPT, where names, PAN and Aadhaar hide, and how to keep the document useful for AI.", "datePublished": "2026-12-29", "author": {"@type": "Person", "name": "Sahil Chaddha"}, "publisher": {"@type": "Organization", "name": "LocalGuard AI", "url": "https://localguardai.com"}, "image": "https://localguardai.com/blog/images/og-hide-sensitive-details-pdf-chatgpt.jpg", "mainEntityOfPage": "https://localguardai.com/blog/hide-sensitive-details-pdf-chatgpt"}</script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/"><svg viewBox="0 0 40 46" fill="none" aria-hidden="true"><path d="M4 4H27L36 13V27C36 34 29 39 20 43C11 39 4 34 4 27Z" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M27 4V13H36" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M11 11H19V36C14 33 11 30 11 26Z" fill="#10B981"/></svg>LocalGuard AI</a>
+    <nav aria-label="Primary">
+      <a href="/blog/">Blog</a>
+      <a class="button" href="https://app.localguardai.com/">Open the app</a>
+    </nav>
+  </header>
+
+  <main>
+    <p class="back"><a href="/blog/">All articles</a></p>
+    <h1>How to hide sensitive details in a PDF before using ChatGPT</h1>
+    <p class="dated">Sahil Chaddha · <time datetime="2026-12-29">29 December 2026</time> · 4 min read</p>
+
+    <p class="lead"><strong>Short answer:</strong> replace names, ID numbers, contact details and bank details with placeholders such as COMPANY_1 and PAN_1, then upload the cleaned copy. Keep the amounts, dates and section numbers, because the AI needs those.</p>
+    <p>If you reply to notices or prepare returns, you have PDFs an AI tool could help with. Nearly every one has a client's name and numbers on it. The AI doesn't need them.</p>
+    <figure><a href="images/2-before-after.webp"><img src="images/2-before-after.webp" alt="The same notice before and after. Names, GSTIN and PAN are replaced with COMPANY_1, GSTIN_1 and PAN_1" width="1200" height="520" loading="lazy"></a></figure>
+    <h2 id="names">Names</h2>
+    <p>Look for the legal name, the trade name and directors' names. A notice with no ID numbers still identifies the client if the name is there.</p>
+    <p>Watch for short forms. A letter may say "Meridian Loom Textiles Private Limited" once and "Meridian Loom" after that.</p>
+    <h2 id="pan-and-gstin">PAN and GSTIN</h2>
+    <p><strong>PAN on its own</strong> is easy to spot, usually near the top of the page.</p>
+    <p><strong>PAN inside a GSTIN</strong> is easy to miss. Characters 3 to 12 of a GSTIN are the PAN. If you remove the PAN and leave the GSTIN, you've removed nothing.</p>
+    <figure><a href="images/2-pan-inside-gstin.webp"><img src="images/2-pan-inside-gstin.webp" alt="A GSTIN with the ten characters of the PAN highlighted" width="1200" height="312" loading="lazy"></a></figure>
+    <h2 id="aadhaar">Aadhaar</h2>
+    <p><strong>The 12-digit number</strong>, often written in groups of four.</p>
+    <p><strong>The QR code.</strong> The code printed on an Aadhaar letter or card holds the person's details too. Cover the number, leave the code, and anyone can scan it.</p>
+    <p>If you only need a copy of someone's Aadhaar for your records, ask for a masked Aadhaar, which UIDAI lets people download. It hides the first eight digits.</p>
+    <h2 id="contact-and-bank-details">Contact and bank details</h2>
+    <p>Email addresses often contain a person's or company's name. A UPI ID can be someone's phone number. Remove account numbers, IFSC codes, phone numbers and addresses too.</p>
+    <h2 id="use-placeholders-not-black-boxes">Use placeholders, not black boxes</h2>
+    <p>If every name becomes a black box, the AI can't tell your client from the supplier. Placeholders keep the meaning: "COMPANY_1 bought from COMPANY_2" still makes sense.</p>
+    <p>Use the same placeholder each time the same party appears.</p>
+    <p>Leave the section numbers, tax period, form names, amounts and due dates. That's what the AI needs to draft a useful reply.</p>
+    <h2 id="how-to-do-it-with-localguard-ai">How to do it with LocalGuard AI</h2>
+    <p>We built <a href="/">LocalGuard AI</a> for this. It runs in your browser, so the PDF isn't uploaded.</p>
+    <ol><li><strong>Add the PDF and run Auto.</strong> It looks for PAN, GSTIN, Aadhaar, names, addresses, phone numbers and bank details.</li><li><strong>Check each page.</strong> It will miss some. Select the missed text once, and it can be hidden everywhere it appears.</li><li><strong>Merge names that belong together</strong>, so the full name and the short form get the same placeholder.</li><li><strong>Approve and download</strong> the cleaned copy, then give that to the AI.</li><li><strong>Paste the AI's draft back.</strong> The real names return on your computer.</li></ol>
+    <figure><a href="images/2-localguard-side-by-side.webp"><img src="images/2-localguard-side-by-side.webp" alt="The same made-up GST notice in LocalGuard AI. On the left, the details Auto marked. On the right, the reviewed version with placeholders" width="1600" height="768" loading="lazy"></a></figure>
+    <p>On the left is what Auto found by itself. It missed the first half of the address, and the word "Suvarna" in paragraph 2. That's why step 2 is there.</p>
+    <p>On the right is the same page after review. Both misses are fixed, and the client is COMPANY_1 everywhere, whether the notice used the full name or the short one.</p>
+    <h2 id="how-to-do-it-by-hand">How to do it by hand</h2>
+    <p>Open the document in Word if you have the original. Use Find and Replace to swap each name and number for a placeholder, then save a new PDF. For a QR code, delete the image.</p>
+    <p>This works well for a page or two. It gets slow with a 40-page statement.</p>
+    <h2 id="before-you-upload">Before you upload</h2>
+    <p>Read the cleaned copy once and ask: could someone in this industry still guess who this is? An unusual transaction or an exact amount can be enough. If so, change that detail, or don't use AI for this one.</p>
+    <p>If you used black boxes anywhere, <a href="/blog/check-redacted-pdf">check that they worked</a>.</p>
+    <h2 id="does-this-make-it-compliant">Does this make it compliant?</h2>
+    <p>No tool can promise that. Removing details lowers what you share, but your duty of confidentiality stays with you. Follow your firm's policy and your professional body's guidance, and get the client's consent where it's needed.</p>
+    <p class="note"><em>All client details in this article are made up.</em></p>
+
+    <aside class="try">
+      <p><strong>They trusted you with their data. Use AI without breaking that trust.</strong></p>
+      <p>LocalGuard AI replaces client details with placeholders, in your browser. Free during the beta.</p>
+      <a class="button" href="https://app.localguardai.com/">Try LocalGuard AI</a>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <a href="/">Home</a>
+    <a href="/blog/">Blog</a>
+    <a href="https://www.linkedin.com/company/localguardai">LinkedIn</a>
+    <a href="https://www.youtube.com/@localguardai">YouTube</a>
+    <a href="/privacy.html">Privacy Policy</a>
+    <a href="/terms.html">Terms</a>
+    <a href="mailto:hello@localguardai.com">Contact</a>
+  </footer>
+</body>
+</html>
