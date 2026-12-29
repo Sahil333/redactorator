@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LocalGuard AI — Local Redaction &amp; Bring Your Own AI</title>
-  <meta name="description" content="LocalGuard AI removes client names, tax IDs and account numbers from documents inside your browser, so you can use Claude, ChatGPT or Copilot on client files. Nothing is uploaded." />
+  <title>PDF Redaction Tool That Runs in Your Browser | LocalGuard AI</title>
+  <meta name="description" content="Redact PDFs, scans and images in your browser. Find and remove names, PAN, GSTIN, SSNs and bank details before using ChatGPT or Claude. Files are not uploaded." />
   <link rel="canonical" href="https://localguardai.com/" />
   <meta name="theme-color" content="#050507" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -14,34 +14,24 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="LocalGuard AI" />
   <meta property="og:url" content="https://localguardai.com/" />
-  <meta property="og:title" content="LocalGuard AI — Local Redaction &amp; Bring Your Own AI" />
-  <meta property="og:description" content="Use Claude, ChatGPT or Copilot on client files, with names, tax IDs and account numbers stripped inside your browser. Nothing is uploaded." />
+  <meta property="og:title" content="PDF Redaction Tool That Runs in Your Browser | LocalGuard AI" />
+  <meta property="og:description" content="Redact PDFs, scans and images in your browser. Find and remove names, PAN, GSTIN, SSNs and bank details before using ChatGPT or Claude. Files are not uploaded." />
   <meta property="og:image" content="https://localguardai.com/og-image.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="LocalGuard AI: use AI on client files, with identifiers stripped locally." />
   <meta name="twitter:card" content="summary_large_image" />
 
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://localguardai.com/#org", "name": "LocalGuard AI", "url": "https://localguardai.com/", "logo": "https://localguardai.com/apple-touch-icon.png", "email": "hello@localguardai.com", "sameAs": ["https://www.linkedin.com/company/localguardai", "https://www.youtube.com/@localguardai"]}, {"@type": "WebSite", "name": "LocalGuard AI", "url": "https://localguardai.com/", "publisher": {"@id": "https://localguardai.com/#org"}}, {"@type": "WebApplication", "name": "LocalGuard AI", "url": "https://app.localguardai.com/", "description": "Redact PDFs, scans and images in your browser. Find and remove names, PAN, GSTIN, SSNs and bank details before using ChatGPT or Claude. Files are not uploaded.", "applicationCategory": "BusinessApplication", "operatingSystem": "Any, in a web browser", "featureList": ["Redact PDFs, scanned pages and images", "Replace names with placeholders and restore them later", "Find PAN, GSTIN, Aadhaar, SSN, EIN, UTR, IBAN and bank details", "Files are processed in the browser and are not uploaded"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR", "description": "Free during the beta"}, "publisher": {"@id": "https://localguardai.com/#org"}}]}</script>
+
+  <!-- The Tailwind classes this page uses, built from it by tools/landing-css.sh -->
+  <link rel="stylesheet" href="home.css" />
 
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
-          }
-        }
-      }
-    };
-  </script>
 
   <!-- Swiss Vault — Monitor-Safe Three-Tier Neutral Carbon Design System -->
   <style>
@@ -185,18 +175,23 @@
       <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1C1C22] border border-[#3F3F4A] mb-7 shadow-sm">
         <span class="w-1.5 h-1.5 rounded-full bg-[#10B981] dot-pulse shrink-0"></span>
         <span class="font-mono text-xs font-semibold tracking-wider text-[#34D399] uppercase">
-          FREE BETA • BRING YOUR OWN AI
+          FREE BETA • NO UPLOADS
         </span>
       </div>
 
       <!-- H1 Headline -->
       <h1 class="text-4xl sm:text-5xl lg:text-[52px] font-semibold tracking-tight text-[#FAFAFA] leading-[1.08] max-w-3xl mx-auto mb-6">
-        Use Claude, ChatGPT, or Copilot on client files—with identifiers stripped locally.
+        Document redaction that runs in your browser.
       </h1>
+
+      <!-- Tagline -->
+      <p class="text-lg sm:text-xl font-medium text-[#34D399] leading-snug max-w-2xl mx-auto mb-5">
+        They trusted you with their data. Use AI without breaking that trust.
+      </p>
 
       <!-- Subheadline -->
       <p class="text-base sm:text-lg text-[#D4D4D8] leading-relaxed max-w-2xl mx-auto mb-10">
-        LocalGuard AI removes client names, tax IDs, and account numbers inside your browser before you prompt external AI—then restores the real names once you have your draft.
+        Remove names, tax IDs and account numbers from PDFs and scans without uploading them. Give the cleaned copy to ChatGPT, Claude or Copilot, then put the real names back.
       </p>
 
       <!-- Primary CTA + Secondary 60s Demo Button -->
@@ -211,7 +206,7 @@
             <circle cx="12" cy="12" r="9.5" fill="#050507" fill-opacity="0.1"/>
             <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="#050507" stroke="none"/>
           </svg>
-          <span>Watch 60s Demo</span>
+          <span>Watch the demo</span>
         </button>
       </div>
 
@@ -228,10 +223,10 @@
         <!-- Centered Section Header -->
         <div class="text-center max-w-2xl mx-auto mb-12">
           <div class="font-mono text-xs sm:text-[13px] font-semibold tracking-wider text-[#34D399] uppercase mb-3">
-            CORE PRINCIPLES
+            WHY LOCALGUARD AI
           </div>
           <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA]">
-            Built on three core principles.
+            Redact documents without uploading them.
           </h2>
         </div>
 
@@ -281,7 +276,7 @@
 
               <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Structure &amp; Fidelity</h3>
               <p class="text-sm text-[#D4D4D8] leading-relaxed">
-                Strips sensitive identifiers while preserving dollar/rupee/pound amounts, dates, form codes, and financial context so AI reasoning stays accurate.
+                Removes sensitive details from PDFs and scans, and keeps the amounts, dates and form codes, so an AI can still do useful work.
               </p>
             </div>
 
@@ -289,8 +284,8 @@
             <div class="w-full border-t border-[#32323C] pt-4 mt-6 md:min-h-[104px] flex flex-col justify-center gap-2.5">
               <div class="font-mono text-xs font-semibold flex items-center gap-1.5 flex-wrap select-none">
                 <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">Digital PDF</span>
-                <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">Scanned OCR</span>
-                <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">Pasted Text</span>
+                <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">Scanned PDF</span>
+                <span class="px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C] text-[#D4D4D8]">PNG, JPG, WebP</span>
               </div>
               <p class="font-mono text-xs font-medium text-[#A1A1AA]">
                 Native XLSX &amp; DOCX on roadmap.
@@ -312,9 +307,9 @@
                 </svg>
               </div>
 
-              <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Readable, Reversible Tokens</h3>
+              <h3 class="text-lg font-semibold text-[#FAFAFA] tracking-tight">Reversible Placeholders</h3>
               <p class="text-sm text-[#D4D4D8] leading-relaxed">
-                Replaces identifiers with clean, consistent tokens that you can restore back to real client names once your AI draft is ready.
+                Redact with black boxes, or swap each name for a placeholder. The document still makes sense to an AI, and you can put the real names back in its draft.
               </p>
             </div>
 
@@ -322,15 +317,15 @@
             <div class="w-full border-t border-[#32323C] pt-4 mt-6 md:min-h-[104px] flex flex-col justify-center gap-1.5 font-mono text-xs font-medium">
               <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C]">
                 <span class="text-[#D4D4D8] truncate">Client / Entity Name</span>
-                <span class="text-[#34D399] font-semibold shrink-0">[CLIENT_1]</span>
+                <span class="text-[#34D399] font-semibold shrink-0">COMPANY_1</span>
               </div>
               <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C]">
-                <span class="text-[#D4D4D8] truncate">Tax ID (SSN / PAN / UTR)</span>
-                <span class="text-[#34D399] font-semibold shrink-0">[TAX_ID_1]</span>
+                <span class="text-[#D4D4D8] truncate">PAN</span>
+                <span class="text-[#34D399] font-semibold shrink-0">PAN_1</span>
               </div>
               <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-[#0F0F13] border border-[#32323C]">
-                <span class="text-[#D4D4D8] truncate">Bank Account / IBAN</span>
-                <span class="text-[#34D399] font-semibold shrink-0">[ACCT_1]</span>
+                <span class="text-[#D4D4D8] truncate">IBAN</span>
+                <span class="text-[#34D399] font-semibold shrink-0">IBAN_1</span>
               </div>
             </div>
           </div>
@@ -349,7 +344,7 @@
             HOW IT WORKS
           </div>
           <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA]">
-            Human-in-the-loop before anything crosses the boundary.
+            How to redact a PDF before using AI.
           </h2>
         </div>
 
@@ -388,11 +383,11 @@
                     Auto-Detect Locally
                   </h3>
                   <p class="text-sm text-[#D4D4D8] leading-relaxed">
-                    Scans PDFs, scans, or pasted text in-browser and flags identifiers while keeping figures and dates intact.
+                    Reads PDFs, scans and images in your browser, and marks names, ID numbers and account details. Figures and dates stay.
                   </p>
                 </div>
                 <div class="font-mono text-xs font-medium text-[#A1A1AA] pt-3 border-t border-[#32323C]">
-                  PDF • Scanned OCR • Email / Text
+                  PDF • Scans • Images
                 </div>
               </div>
 
@@ -418,7 +413,7 @@
                     Review &amp; Approve Highlights
                   </h3>
                   <p class="text-sm text-[#D4D4D8] leading-relaxed">
-                    Inspect every flag side-by-side before anything leaves. Catch OCR edge cases or adjust terms in one click.
+                    Check every page. Fix what it missed, and unmark what it shouldn't have hidden.
                   </p>
                 </div>
 
@@ -432,7 +427,7 @@
                       + Add term
                     </span>
                     <span class="px-2.5 py-1 rounded-md bg-[#10B981]/20 border border-[#10B981]/50 font-mono text-xs font-semibold text-[#6EE7B7]">
-                      Approve &amp; Copy
+                      Approve &amp; Download
                     </span>
                   </div>
                   <p class="font-mono text-xs font-medium text-[#34D399]">
@@ -462,11 +457,11 @@
                   </span>
                 </div>
                 <p class="text-sm text-[#D4D4D8] leading-relaxed">
-                  Paste the AI draft back in; your local session map swaps tokens (<span class="font-mono text-xs font-semibold text-[#6EE7B7]">[CLIENT_1]</span>, <span class="font-mono text-xs font-semibold text-[#6EE7B7]">[TAX_ID_1]</span>) back to original client details.
+                  Paste the AI draft back in, and the placeholders (<span class="font-mono text-xs font-semibold text-[#6EE7B7]">COMPANY_1</span>, <span class="font-mono text-xs font-semibold text-[#6EE7B7]">PAN_1</span>) turn back into the real names.
                 </p>
               </div>
               <div class="shrink-0 rounded-lg bg-[#0F0F13] border border-[#32323C] px-3 py-2 font-mono text-xs font-medium text-[#D4D4D8] flex items-center gap-2 self-start sm:self-center">
-                <span class="text-[#6EE7B7] font-semibold">[CLIENT_1]</span>
+                <span class="text-[#6EE7B7] font-semibold">COMPANY_1</span>
                 <span class="text-[#A1A1AA]">→</span>
                 <span class="text-[#FAFAFA] font-semibold">Client Name</span>
               </div>
@@ -532,7 +527,7 @@
                   Prompt Any AI
                 </h3>
                 <p class="text-sm text-[#D4D4D8] leading-relaxed">
-                  Paste tokenized text into Claude, ChatGPT, or Copilot.
+                  Upload the cleaned file to Claude, ChatGPT, or Copilot.
                 </p>
 
                 <!-- Recessed AI Model Pills -->
@@ -564,10 +559,10 @@
             EXAMPLE SCENARIOS
           </div>
           <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA] mb-3">
-            See what gets stripped—and what stays intact.
+            See what gets redacted, and what stays.
           </h2>
           <p class="text-sm sm:text-base text-[#D4D4D8] leading-relaxed">
-            Synthetic illustrations across US, India, and UK/EU formats showing how identifiers are tokenized while financial context stays readable.
+            Made-up examples from the US, India and the UK. Names and ID numbers become placeholders, and the amounts stay readable.
           </p>
         </div>
 
@@ -712,11 +707,11 @@
               <ul class="mt-6 space-y-3 text-sm text-[#D4D4D8]">
                 <li class="flex items-start gap-2.5">
                   <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
-                  <span>Digital PDF, scanned PDF &amp; pasted text</span>
+                  <span>PDFs, scanned PDFs &amp; images</span>
                 </li>
                 <li class="flex items-start gap-2.5">
                   <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
-                  <span>Unlimited local redaction &amp; token restore</span>
+                  <span>Unlimited local redaction &amp; restore</span>
                 </li>
                 <li class="flex items-start gap-2.5">
                   <svg class="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><polyline points="20 6 9 17 4 12"/></svg>
@@ -783,6 +778,40 @@
       </div>
     </section>
 
+    <!-- ==================== GUIDES (#guides) ==================== -->
+    <section id="guides" class="border-t border-[#272730] scroll-mt-16">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <div class="font-mono text-xs sm:text-[13px] font-semibold tracking-wider text-[#34D399] uppercase mb-3">
+            GUIDES
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAFAFA]">
+            Learn to redact documents properly.
+          </h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+          <a href="/blog/redact-client-file-start-to-finish" class="vault-card vault-card-interactive rounded-xl p-6 flex flex-col gap-3 h-full">
+            <h3 class="text-base font-semibold text-[#FAFAFA] tracking-tight">How to use LocalGuard AI: one GST notice, start to finish</h3>
+            <p class="text-sm text-[#D4D4D8] leading-relaxed flex-1">Follow a notice, a bank statement and a scanned invoice from raw files to an AI draft with the real names back in.</p>
+            <span class="text-sm font-semibold text-[#34D399]">Read the guide</span>
+          </a>
+          <a href="/blog/hide-sensitive-details-pdf-chatgpt" class="vault-card vault-card-interactive rounded-xl p-6 flex flex-col gap-3 h-full">
+            <h3 class="text-base font-semibold text-[#FAFAFA] tracking-tight">How to hide sensitive details in a PDF before using ChatGPT</h3>
+            <p class="text-sm text-[#D4D4D8] leading-relaxed flex-1">Which details to remove, where they hide, and what to keep so the AI can still help.</p>
+            <span class="text-sm font-semibold text-[#34D399]">Read the guide</span>
+          </a>
+          <a href="/blog/check-redacted-pdf" class="vault-card vault-card-interactive rounded-xl p-6 flex flex-col gap-3 h-full">
+            <h3 class="text-base font-semibold text-[#FAFAFA] tracking-tight">Is your PDF really redacted? Two quick tests</h3>
+            <p class="text-sm text-[#D4D4D8] leading-relaxed flex-1">A black box can hide text from your eyes and leave it in the file. Check yours before you send it.</p>
+            <span class="text-sm font-semibold text-[#34D399]">Read the guide</span>
+          </a>
+        </div>
+        <p class="text-center mt-8">
+          <a href="/blog/" class="text-sm font-semibold text-[#34D399] hover:text-[#FAFAFA] transition-colors">See all articles</a>
+        </p>
+      </div>
+    </section>
+
     <!-- ==================== 7. QUESTIONS & VERIFICATION FAQ (#faq) ==================== -->
     <section id="faq" class="border-t border-[#272730] bg-[#0C0C10] scroll-mt-16">
       <div class="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
@@ -797,11 +826,71 @@
           </h2>
         </div>
 
-        <!-- 5 Accessible Collapsible Accordion Items -->
+        <!-- Accessible Collapsible Accordion Items -->
         <div class="space-y-3">
 
-          <!-- FAQ 1 -->
+          <!-- Search question -->
           <details class="group vault-card rounded-xl overflow-hidden" open>
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                How do I redact a PDF for free?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              Add your PDF to LocalGuard AI and run Auto. It marks names, ID numbers and account details. Check each page, approve it, and download the redacted copy. It is free during the beta. <a href="/blog/redact-client-file-start-to-finish" class="text-[#34D399] underline underline-offset-2 hover:text-[#FAFAFA]">See it done, start to finish</a>.
+            </div>
+          </details>
+
+          <!-- Search question -->
+          <details class="group vault-card rounded-xl overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                Can I redact a PDF without uploading it?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              Yes. LocalGuard AI opens and redacts the file in your browser, so it stays on your computer. That includes scanned PDFs and PNG, JPG and WebP images.
+            </div>
+          </details>
+
+          <!-- Search question -->
+          <details class="group vault-card rounded-xl overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                What is the difference between redaction and pseudonymisation?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              Redaction deletes a detail and leaves a black box. Pseudonymisation swaps it for a placeholder such as COMPANY_1, so the document still makes sense to an AI and the real names can be put back later. LocalGuard AI does both.
+            </div>
+          </details>
+
+          <!-- Search question -->
+          <details class="group vault-card rounded-xl overflow-hidden">
+            <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
+              <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
+                How do I know a PDF is really redacted?
+              </span>
+              <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </summary>
+            <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
+              Copy the blacked-out area and paste it into a text file. If the hidden text appears, it was only covered. <a href="/blog/check-redacted-pdf" class="text-[#34D399] underline underline-offset-2 hover:text-[#FAFAFA]">Here are two quick tests</a>.
+            </div>
+          </details>
+
+          <!-- FAQ 1 -->
+          <details class="group vault-card rounded-xl overflow-hidden">
             <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
               <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
                 How can I verify that no client files are uploaded?
@@ -849,14 +938,14 @@
           <details class="group vault-card rounded-xl overflow-hidden">
             <summary class="flex items-center justify-between gap-4 px-5 py-4 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]">
               <span class="text-sm sm:text-[15px] font-semibold text-[#FAFAFA] leading-snug">
-                Where is the token-to-name mapping stored?
+                Where are the real names kept?
               </span>
               <svg class="w-5 h-5 text-[#A1A1AA] group-hover:text-[#FAFAFA] transition-transform duration-200 group-open:rotate-180 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true">
                 <polyline points="6 9 12 15 18 9"/>
               </svg>
             </summary>
             <div class="px-5 pb-5 pt-1 text-sm text-[#D4D4D8] leading-relaxed border-t border-[#32323C]/70">
-              The token-to-name map lives strictly in your local browser session memory so you can restore real names during your workflow without any cloud storage or server-side logging.
+              It is saved with your project on your own device, in your browser or in a folder you choose, so you can restore real names later. It is never sent to us.
             </div>
           </details>
 
@@ -1068,7 +1157,7 @@
             V0.1 WALKTHROUGH
           </div>
           <h3 id="demo-modal-title" class="text-lg font-semibold text-[#FAFAFA] tracking-tight">
-            60-Second Product Demo
+            Product demo
           </h3>
         </div>
         <button type="button" data-close-modal="demo-modal" aria-label="Close demo modal" class="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#0F0F13] transition-colors cursor-pointer">
@@ -1083,16 +1172,16 @@
           <span class="font-mono text-xs font-medium text-[#A1A1AA]">~60 sec</span>
         </div>
         <p class="text-sm text-[#D4D4D8] leading-relaxed">
-          See how LocalGuard AI v0.1 sanitizes a PDF or pasted client text locally using deterministic pattern matching, copies clean tokens into Claude or ChatGPT, and restores the real client names in one click—with zero server uploads.
+          See how LocalGuard AI finds personal data in a PDF, lets you check it, and removes it in your browser, with no uploads.
         </p>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono text-xs">
           <div class="rounded-lg bg-[#1C1C22] border border-[#32323C] p-2.5 text-[#E4E4E7]">
             <span class="text-[#34D399] font-semibold block mb-0.5">1. Sanitize</span>
-            Local PDF/Text regex redaction
+            Find and remove details locally
           </div>
           <div class="rounded-lg bg-[#1C1C22] border border-[#32323C] p-2.5 text-[#E4E4E7]">
             <span class="text-[#34D399] font-semibold block mb-0.5">2. Prompt AI</span>
-            Paste clean tokens only
+            Share only the cleaned file
           </div>
           <div class="rounded-lg bg-[#1C1C22] border border-[#32323C] p-2.5 text-[#E4E4E7]">
             <span class="text-[#34D399] font-semibold block mb-0.5">3. Restore</span>
@@ -1131,21 +1220,21 @@
           tabId: 'tab-tax',
           modeTag: 'Digital PDF • US',
           originalHtml: `IRS Notice ${keepVal('CP2000')} — Taxpayer: ${rawBadge('Marcus Vance')} (SSN: ${rawBadge('412-88-9041')}) | Tax Year: ${keepVal('2025')} | Proposed Balance Due: ${keepVal('$14,820.00')} | Unreported ${keepVal('1099-NEC')} from ${rawBadge('Northstar Logistics LLC')} (EIN: ${rawBadge('84-2910443')}).`,
-          sanitizedHtml: `IRS Notice ${keepVal('CP2000')} — Taxpayer: ${tokBadge('[CLIENT_1]')} (SSN: ${tokBadge('[TAX_ID_1]')}) | Tax Year: ${keepVal('2025')} | Proposed Balance Due: ${keepVal('$14,820.00')} | Unreported ${keepVal('1099-NEC')} from ${tokBadge('[ORG_1]')} (EIN: ${tokBadge('[TAX_ID_2]')}).`,
+          sanitizedHtml: `IRS Notice ${keepVal('CP2000')} — Taxpayer: ${tokBadge('PERSON_1')} (SSN: ${tokBadge('SSN_1')}) | Tax Year: ${keepVal('2025')} | Proposed Balance Due: ${keepVal('$14,820.00')} | Unreported ${keepVal('1099-NEC')} from ${tokBadge('COMPANY_1')} (EIN: ${tokBadge('EIN_1')}).`,
           intact: ['CP2000', '1099-NEC', '$14,820.00', '2025']
         },
         bank: {
           tabId: 'tab-bank',
           modeTag: 'Scanned PDF • India',
           originalHtml: `HDFC Bank Statement (Scanned PDF) — Account Holder: ${rawBadge('Aarav Mehta')} | A/C No: ${rawBadge('50100482910432')} | IFSC: ${rawBadge('HDFC0001204')} | ${keepVal('14-Oct-2026')} | ${keepVal('NEFT CR')} — ${rawBadge('Kaveri Precision Parts Pvt Ltd')} (GSTIN: ${rawBadge('29AAACK4821M1Z5')}) | ${keepVal('₹8,45,000.00')}`,
-          sanitizedHtml: `HDFC Bank Statement (Scanned PDF) — Account Holder: ${tokBadge('[CLIENT_1]')} | A/C No: ${tokBadge('[ACCT_1]')} | IFSC: ${tokBadge('[BANK_CODE_1]')} | ${keepVal('14-Oct-2026')} | ${keepVal('NEFT CR')} — ${tokBadge('[ORG_1]')} (GSTIN: ${tokBadge('[TAX_ID_1]')}) | ${keepVal('₹8,45,000.00')}`,
+          sanitizedHtml: `HDFC Bank Statement (Scanned PDF) — Account Holder: ${tokBadge('PERSON_1')} | A/C No: ${tokBadge('INACCOUNT_1')} | IFSC: ${tokBadge('IFSC_1')} | ${keepVal('14-Oct-2026')} | ${keepVal('NEFT CR')} — ${tokBadge('COMPANY_1')} (GSTIN: ${tokBadge('GSTIN_1')}) | ${keepVal('₹8,45,000.00')}`,
           intact: ['14-Oct-2026', 'NEFT CR', '₹8,45,000.00']
         },
         email: {
           tabId: 'tab-email',
-          modeTag: 'Pasted Email • UK / EU',
+          modeTag: 'Email as PDF • UK / EU',
           originalHtml: `From: ${rawBadge('claire.bennett@aldergate-capital.co.uk')} — Before tomorrow's call, can you review the ${keepVal('Q3 debt covenant')} for ${rawBadge('Aldergate Holdings Ltd')} (UTR: ${rawBadge('84920 11834')})? Director ${rawBadge('David Patel')} guaranteed the ${keepVal('£1.2M')} facility at ${keepVal('6.4% APR')}.`,
-          sanitizedHtml: `From: ${tokBadge('[EMAIL_1]')} — Before tomorrow's call, can you review the ${keepVal('Q3 debt covenant')} for ${tokBadge('[ORG_1]')} (UTR: ${tokBadge('[TAX_ID_1]')})? Director ${tokBadge('[PERSON_1]')} guaranteed the ${keepVal('£1.2M')} facility at ${keepVal('6.4% APR')}.`,
+          sanitizedHtml: `From: ${tokBadge('EMAIL_1')} — Before tomorrow's call, can you review the ${keepVal('Q3 debt covenant')} for ${tokBadge('COMPANY_1')} (UTR: ${tokBadge('UTR_1')})? Director ${tokBadge('PERSON_1')} guaranteed the ${keepVal('£1.2M')} facility at ${keepVal('6.4% APR')}.`,
           intact: ['Q3 debt covenant', '£1.2M', '6.4% APR']
         }
       };
@@ -1447,7 +1536,7 @@
         accessSuccess.classList.remove('hidden');
       });
 
-      // 60-Second Product Demo Modal or Direct Video URL
+      // Product demo Modal or Direct Video URL
       const heroDemoBtn = document.getElementById('hero-demo-btn');
 
       if (heroDemoBtn) {
