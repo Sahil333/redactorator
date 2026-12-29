@@ -11,6 +11,7 @@ import { isStandIn } from "../../model/standIns";
 import { glyphsOf, overlap } from "../glyphs";
 import { READING_OPTIONS } from "../readingOptions";
 import { readText, withPage, withPdfPage } from "../text";
+import { ownLinesShow } from "../visible";
 import { checkCodes, checkRules } from "../../model/check";
 import { writeAndCheck, WriteRefused } from "./index";
 
@@ -60,15 +61,15 @@ function build(content: string): Uint8Array {
   return document.saveToBuffer("").asUint8Array().slice();
 }
 
-/** Writes `content` with "Benedict Ashcombe" marked as one stretch whose stand-in is PERSON_1, and checks it. */
-function pseudonymise(content: string) {
+/** Writes `content` with `value` marked as one stretch whose stand-in is PERSON_1, and checks it. */
+function pseudonymise(content: string, value = "Benedict Ashcombe") {
   const bytes = build(content);
   const original = mupdf.Document.openDocument(bytes.slice(), "application/pdf").asPDF();
   const [page, standIn] = [0, "PERSON_1"];
   if (original === null || !isPageIndex(page) || !isStandIn(standIn)) throw new Error("Not a PDF");
   const { text } = withPage(original, page, readText);
-  const start = text.chars.map(({ c }) => c).join("").indexOf("Benedict Ashcombe");
-  const end = start + "Benedict Ashcombe".length;
+  const start = text.chars.map(({ c }) => c).join("").indexOf(value);
+  const end = start + value.length;
   const edit: Edit = { kind: "standIn", standIn, parts: [{ page, start, end, text: rangeText(text, start, end) }] };
   return (rules: Rules) => writeAndCheck(original, bytes, [edit], { colour: "#000000", label: true }, new Map(), false, rules);
 }
@@ -627,6 +628,40 @@ describe("rule 4 without other ink", () => {
     const box = written[0]?.box;
     expect(box !== undefined && kept.some(({ body }) => overlap(box, body))).toBe(true);
     output.destroy();
+  });
+});
+
+// A stand-in wider than its value, at the end of a line inside a clipping path: whatever the clip's
+// shape, all of it is written where the clip shows it.
+describe("a stand-in's room inside a clipping path", () => {
+  const ADA = "BT /F1 12 Tf 72 700 Td (Paid to Ada) Tj ET";
+  const start = 72 + widthOf("Paid to ");
+  const rectangle = (x0: number, x1: number, y = 690) => `${x0} ${y} ${x1 - x0} 24 re`;
+  test.each([
+    ["a rectangle", `q ${rectangle(60, start + 40)} W n ${ADA} Q`, 40],
+    ["a rectangle inside a wider one", `q ${rectangle(60, 400)} W n q ${rectangle(60, start + 40)} W n ${ADA} Q Q`, 40],
+    ["a rectangle that ends inside the value's last letter", `q ${rectangle(60, start + widthOf("Ada") - 2)} W n ${ADA} Q`, widthOf("Ada") - 2],
+    ["two rectangles that touch, seen as one", `q ${rectangle(60, start + 10)} ${rectangle(start + 10, start + 50)} W n ${ADA} Q`, 50],
+    ["two rectangles a hairline apart, seen as one", `q ${rectangle(60, start + 10)} ${rectangle(start + 10.2, start + 50)} W n ${ADA} Q`, 50],
+    // A slant of a quarter puts the capitals' tops, three quarters of 12 points up, 2.25 points further along.
+    ["a rectangle, on a line slanted as a made-up italic", `q ${rectangle(60, start + 40)} W n BT /F1 12 Tf 1 0 .25 1 72 700 Tm (Paid to Ada) Tj ET Q`, 37.75],
+    ["a rectangle a line, another line's reaching further", `q ${rectangle(60, start + 40)} ${rectangle(60, 400, 660)} W n ${ADA} Q`, 40],
+    ["a rectangle with a hole past the value", `q ${rectangle(60, 400)} ${rectangle(start + 45, start + 80)} W* n ${ADA} Q`, 45],
+    // The edge crosses the line at the height of the stand-in's capitals, 9 points up, before it crosses the baseline.
+    ["an edge that slants back over the line", `q 60 690 m ${start + 59} 690 l ${start + 35} 714 l 60 714 l h W n ${ADA} Q`, 40],
+    ["a curve", `q 60 700 m 60 760 ${start + 40} 760 ${start + 40} 700 c ${start + 40} 640 60 640 60 700 c h W n ${ADA} Q`, undefined],
+    ["a clip that hides a first copy of the line, then one that shows the second", `q 0 0 50 50 re W n ${ADA} Q q ${rectangle(60, start + 40)} W n ${ADA} Q`, 40],
+    ["a clip that has ended before the line", `q ${rectangle(60, start + 40)} W n Q ${ADA}`, widthOf("PERSON_1")],
+  ])("ends at %s", (_, content, room) => {
+    const { written, output } = pseudonymise(content, "Ada")(checkRules);
+    const letters = withPage(output, 0, (page) => glyphsOf(page, READING_OPTIONS)).filter(({ box }) => box.x0 > start - 1);
+    const shown = withPage(output, 0, (page) => ownLinesShow(page, letters, letters));
+    output.destroy();
+    expect(letters.map(({ c }) => c).join("")).toBe("PERSON_1");
+    expect(shown).toEqual(letters.map(() => true));
+    const width = (written[0]?.box.x1 ?? 0) - start;
+    if (room === undefined) expect(width).toBeLessThan(40);
+    else expect(width).toBeCloseTo(room, 1);
   });
 });
 

@@ -176,7 +176,12 @@ Used inside the folder:
     (0.278 × the font size) before the first thing ahead on its line: a kept
     letter whose ink band is level with the run's, a removal's box, or the next
     stand-in's run; with none, to one font size before the page's edge. It is
-    never narrower than the run. The size is the font size along the line without
+    never narrower than the run, but where the clipping paths in force at the run's first
+    letter would cut the stand-in, it ends there (`../clips.ts:clipRooms`): MuPDF reads no
+    letter wholly outside a clip, so a stand-in cut by one would not read back, and the
+    check would take the letters left of it for others. A clip is judged by its own shape,
+    at heights from under the underscore to over the capitals; one that is not a filled
+    path (a stroke, text, an image mask or a soft mask) sets no limit. The size is the font size along the line without
     horizontal scaling (`../text.ts:CharPlace.size`), as the patch writes the
     stand-in unscaled unless it squeezes it. On our OCR layer that is the word box's
     height, at which the layer step writes each word (T36). A stretch with no run gets
@@ -406,6 +411,8 @@ Used inside the folder:
   (`tests/e2e/leak-suite.spec.ts`), `tests/e2e/pseudonymise.spec.ts` and
   `tests/e2e/overlap-stand-ins.spec.ts`, each file judged by the outside checker
   with `order`; on scans and turned typed lines, `tests/e2e/scan-pseudonymise.spec.ts`;
+  a value at a line's end inside a clipping path by the `pseudonym-clip-line-end` leak
+  entries, `tests/e2e/cleaned-view.spec.ts` and, for clips of other shapes, `check.test.ts`;
   rule 4 by `check.test.ts`, which also shows that a letter of the value left inside a
   stand-in's box, past its end, at the value's end or on the value's second line
   refuses the file, on a typed page and on a scan, and that stand-ins which reach

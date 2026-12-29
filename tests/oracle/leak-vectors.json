@@ -2817,6 +2817,63 @@
     ] }
   },
   {
+    "id": "pseudonym-clip-line-end-suvarna",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A value at the end of a line in the text area a browser prints a page in: its stand-in, wider than the room to the clip's edge, must be written inside the clip, where it all shows",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-clip-line-end.pdf",
+    "value": "Suvarna",
+    "mark": { "page": 1, "select": [230.1, 79.1, 274.7, 95.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Suvarna"] }, { "check": "positions", "words": ["Suvarna"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Suvarna"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "filed late by ", "after": "\nDeposit paid" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [230.0, 696.4, 280.8, 713.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Suvarna"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-clip-line-end-devika",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A value at the end of a line in a cell inside another clipping path: its stand-in, wider than the room to the clip's edge, must be written inside the clip, where it all shows",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-clip-line-end.pdf",
+    "value": "Devika",
+    "mark": { "page": 1, "select": [189.4, 119.1, 226, 135.6] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Devika"] }, { "check": "positions", "words": ["Devika"] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Devika"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "in full by ", "after": "\nChecked by" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [189.3, 656.4, 231.1, 673.0] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": ["Devika"] }
+    ] }
+  },
+  {
+    "id": "pseudonym-clip-line-end-imelda",
+    "spec": "8.5.4 Clipping path operators",
+    "howItLeaks": "A value at the end of a line down the page: its stand-in, wider than the room to the clip's edge, must be written inside the clip, where it all shows",
+    "rule": "keep-redact",
+    "kind": null,
+    "fixture": "fixtures/pseudonym-clip-line-end.pdf",
+    "value": "Imelda",
+    "mark": { "page": 1, "select": [548.4, 558.7, 564.9, 594.7] },
+    "markType": "Person",
+    "expect": "clean",
+    "checks": [{ "check": "structure" }, { "check": "absent", "values": ["Imelda"] }, { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [548.4, 191.3, 565.0, 233.4] }] }],
+    "pseudonymise": { "expect": "clean", "checks": [
+      { "check": "absent", "values": ["Imelda"] },
+      { "check": "order", "page": 1, "standIn": "PERSON_1", "places": [{ "before": "Checked by ", "after": "" }] },
+      { "check": "stand-in", "region": { "page": 1, "box": [548.4, 191.3, 565.0, 233.4] }, "standIn": "PERSON_1" },
+      { "check": "positions", "words": [], "exceptions": [{ "page": 1, "box": [548.4, 191.3, 565.0, 233.4] }] }
+    ] }
+  },
+  {
     "id": "pseudonym-tinted-band-odette",
     "spec": "8.5.3 Path-painting operators",
     "howItLeaks": "A value on a tinted band with an underline: the band and line stay, and the value must still be gone",

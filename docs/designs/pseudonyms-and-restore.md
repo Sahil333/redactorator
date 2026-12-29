@@ -981,6 +981,10 @@ step 5, are new.
         into the run, it is dropped.
     *   With nothing after it, it ends one font size before the page's
         edge.
+    *   It never runs past a clipping path in force where the run's first
+        character is drawn, even where that makes it narrower than the
+        run (29 December 2026). A browser prints a page inside such a
+        path, and a stand-in at the end of a line was cut at its edge.
 5.  **Deleting text and writing the stand-ins.** One pass, with MuPDF's
     redaction applied to text only. A redaction mark is placed over every
     removal's area and over every ink band of every stretch. For each
@@ -2421,7 +2425,9 @@ now.
     unit's space. It ends 0.278 of the font size before that point, the
     width of a space in Helvetica, but is never narrower than its run.
     With none of these, it ends one font size before the edge that
-    `page.getBounds()` gives. Its width is handed to the patch as
+    `page.getBounds()` gives. Where a filled clipping path in force at the
+    run's first character would cut the line sooner, it ends there
+    (`engine/pdf/clips.ts`, 29 December 2026). Its width is handed to the patch as
     `/ReplaceWidth`. The box a stand-in is drawn in, for rule 4 and for
     the reply, starts where the run starts, is as wide as the stand-in is
     written (its natural width, or the space if it was squeezed), and has

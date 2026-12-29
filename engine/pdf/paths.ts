@@ -19,7 +19,7 @@ interface DrawnPart {
 }
 
 /** Each part of `path` drawn through `ctm`, a curve's control points among its points, with its steps to replay. */
-function pathParts(path: mupdf.Path, ctm: mupdf.Matrix): DrawnPart[] {
+export function pathParts(path: mupdf.Path, ctm: mupdf.Matrix): DrawnPart[] {
   const parts: { part: { steps: string; points: Point[] }; replay: Replay[] }[] = [];
   const step = (kind: string, replay: Replay, ...points: Point[]) => {
     const last = parts.at(-1);

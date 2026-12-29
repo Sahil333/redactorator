@@ -3,6 +3,7 @@ import type { Appearance, Edit, OcrRange, PageText, StretchPart, WrittenStandIn 
 import type { Box, PageIndex, Quad } from "../../model/geometry";
 import { rangeBoxes, rangeText } from "../../model/pageText";
 import type { StandIn } from "../../model/standIns";
+import { clipRooms } from "../clips";
 import { along, around, corners, dot, level, transform, type Point } from "../geometry";
 import { centre, glyphsOf, inside, overlap, type PageGlyph } from "../glyphs";
 import { drawnParts } from "../paths";
@@ -347,8 +348,9 @@ function nextAhead(run: Run, reading: PageReading, { redactions, parts }: PageLi
 /**
  * Where each stretch's stand-in is written (steps 3 and 4): once, at the start of its widest run of
  * all its parts that can take one, with the room up to the first thing ahead of it on its line, or to
- * the page's edge. A stretch with no such run writes none. On our OCR layer, also the box that leans
- * with the line, in which the check reads the stand-in (T36).
+ * the page's edge, and never past where a clipping path would cut it. A stretch with no such run
+ * writes none. On our OCR layer, also the box that leans with the line, in which the check reads the
+ * stand-in (T36).
  */
 function placesOf(original: mupdf.Document, readings: ReadonlyMap<PageIndex, PageReading>, byPage: ReadonlyMap<PageIndex, PageLines>, units: readonly StandIn[], ocr: ReadonlyMap<PageIndex, readonly OcrRange[]>) {
   const runs = [...byPage].flatMap(([page, { redactions, parts }]) => {
@@ -356,6 +358,12 @@ function placesOf(original: mupdf.Document, readings: ReadonlyMap<PageIndex, Pag
     return reading === undefined ? [] : parts.flatMap((part) => runsOf(reading, part, redactions.map(({ box }) => box), ocr.get(page) ?? []));
   });
   const widest = widestRuns(runs.filter(writable));
+  const clipped = new Map(
+    [...Map.groupBy(widest.values(), ({ page }) => page)].flatMap(([page, onPage]) => {
+      const rooms = withPage(original, page, (each) => clipRooms(each, onPage.map(({ place }) => place)));
+      return onPage.map((run, index) => [run, rooms[index]] as const);
+    }),
+  );
   const places = new Map<number, StandInPlace>();
   for (const [unit, run] of widest) {
     const lines = byPage.get(run.page);
@@ -367,7 +375,7 @@ function placesOf(original: mupdf.Document, readings: ReadonlyMap<PageIndex, Pag
     const { origin, direction, size } = run.place;
     const [x0, y0, x1, y1] = withPage(original, run.page, (page) => page.getBounds());
     const [, edge] = along(around([[x0, y0], [x1, y1]]), origin, direction);
-    const width = room(run.width, nextAhead(run, reading, lines, widest), edge, size);
+    const width = Math.min(room(run.width, nextAhead(run, reading, lines, widest), edge, size), clipped.get(run) ?? Infinity);
     const written = Math.min(width, naturalWidth(standInAdvance, standIn, size));
     if (!run.ocr) {
       places.set(unit, { at: origin, line: run.line, room: width, box: drawnBox(run, written, lineBox) });
