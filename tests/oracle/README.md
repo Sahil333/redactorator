@@ -464,6 +464,7 @@ order: `PERSON_1` (Priya Raman-Ellis), `PERSON_2` (Theodore Blackwood), `ADDRESS
 | `ai-line-end-digit.pdf` | "For questions, write to EMAIL_1 or call PHONE_1" / "2 copies of the deed are enclosed." | Both: `PHONE_1` at a line end before a digit too (decision 58) | — |
 | `ai-line-end-twelve.pdf` | For `pseudonym-twelve-phones.pdf`'s project: "For the deed, call PHONE_1" / "2 copies are enclosed." | `PHONE_1`, as PHONE_1's value with the "2" after it, though the project gave PHONE_12 too: the cost of decision 58 | — |
 | `ai-invented.pdf` | "PERSON_1 met PERSON_9 at the office." | `PERSON_1` | `PERSON_9`, invented |
+| `ai-word-start.pdf` | "We thank PERSON_1ji for the deed, and PERSON_10ji for the keys." | `PERSON_1`, with "ji" after its value | `PERSON_10`, not given |
 | `ai-form-link.pdf` | "Write to EMAIL_1 about the sale." with a link over `EMAIL_1` to `mailto:EMAIL_1`, and a filled text field `buyer` whose value and appearance are `PERSON_1` | `EMAIL_1` in the page's text, the link's address and the field (decision 57) | — |
 | `ai-field-unknown.pdf` | Text fields `witness` = `PERSON_9` and `agent` = `PERSON_10 for PERSON_1` | `PERSON_1` in `agent` | `PERSON_9`, invented, and `PERSON_10` |
 | `ai-field-narrow.pdf` | "Signed by PERSON_1 today." and a text field `seller` = `PERSON_2`, 60 pt wide | `PERSON_1` | `PERSON_2`: its value would be clipped, so it fails restore's check |

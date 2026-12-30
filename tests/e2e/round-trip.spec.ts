@@ -39,7 +39,7 @@ import {
 } from "./app";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
-import { pageText, placesOf } from "./places";
+import { pageText, placesOf, wordPlaces } from "./places";
 
 const lineEndStandIns = lineEndValues.map(({ standIn }) => standIn);
 // The stand-ins its pseudonymised file reads, in page order: the mark of "Theodore Blackwood" also
@@ -112,6 +112,29 @@ test("round trip 1: a reply built from the pseudonymised file's stand-ins, with 
       "Not from this project: PERSON_10, PERSON_9 and MY_PERSON_1.",
     ].join("\n"),
   );
+});
+
+test("a value marked in part of a word comes back in its word, from the app's own pseudonymised PDF and from a pasted reply", async ({ page }) => {
+  const file = fixturePath("fixtures/pseudonym-line-end.pdf");
+  const [part] = wordPlaces(file, "Priy", true);
+  if (part === undefined) throw new Error("pseudonym-line-end.pdf has changed");
+  await openApp(page);
+  await openPdf(page, file);
+  await markText(page, part.page, part.box, "Person");
+  const pseudonymised = await downloadIn(page, "Pseudonymise");
+  // The stand-in is squeezed into the place of four letters, so the word's others touch it.
+  expect(pageText(pseudonymised)).toContain("PERSON_1a Raman-Ellis");
+
+  const restored = await restorePdf(page, pseudonymised);
+  const region = placeOf(pseudonymised, "PERSON_1");
+  await judge(pseudonymised, restored, [
+    { check: "reads-as", region, text: "Priy" },
+    { check: "absent", values: ["PERSON_1"] },
+    { check: "positions", words: [], exceptions: [region] },
+  ]);
+
+  await restorePasted(page, "Dear PERSON_1a, PERSON_10a and PERSON_1 agree.");
+  await expect(restoreResult(page)).toHaveText("Dear Priya, PERSON_10a and Priy agree.");
 });
 
 test("round trip 2: the app's own pseudonymised PDF given to Restore reads as each original value where its stand-in was", async ({ page }) => {

@@ -27,11 +27,12 @@ export function placesOf(input: string, standIn: string): Region[] {
   text.walk({ onChar: (c, _origin, _font, _size, quad) => chars.push({ c, quad }) });
   text.destroy();
   const all = chars.map(({ c }) => c).join("");
-  // A letter, digit or underscore that touches the place on its line makes it part of a longer word.
+  // A digit or underscore that touches the place on its line, or a letter before it, makes it part of
+  // something longer; a letter after it is the rest of a word whose start was marked.
   const touches = (index: number, from: number, side: "before" | "after") => {
     const char = chars[index];
     const place = chars[from];
-    if (char === undefined || place === undefined || !/[\p{L}\p{N}_]/u.test(char.c)) return false;
+    if (char === undefined || place === undefined || !(side === "before" ? /[\p{L}\p{N}_]/u : /[\p{N}_]/u).test(char.c)) return false;
     // A quad's left edge is at its index 0 and its right edge at 2.
     return Math.abs(side === "before" ? char.quad[2] - place.quad[0] : char.quad[0] - place.quad[2]) < 1;
   };

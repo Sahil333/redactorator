@@ -76,6 +76,14 @@ const restores: readonly (readonly [string, string])[] = [
   // Next to text that is not a letter, a digit or an underscore, in any script.
   ["Ж PERSON_1 Ж", "Ж Jane Roe Ж"],
   ["日PERSON_1", "日PERSON_1"],
+  // A letter or an accent right after the number, in any script: the stand-in is the start of a
+  // word, as when the user hides "Jane Roe" in "Jane Roeji".
+  ["PERSON_1ji, namaste", "Jane Roeji, namaste"],
+  ["person_1x", "Jane Roex"],
+  ["PERSON_10ji and PERSON_1ji", "Sam Okaforji and Jane Roeji"],
+  ["PERSON_1Ж", "Jane RoeЖ"],
+  ["PERSON_1जी", "Jane Roeजी"],
+  ["PERSON_1\u0301", "Jane Roe\u0301"],
 ];
 
 /** Replies shaped like stand-ins, or holding one, that restore nothing. */
@@ -87,13 +95,16 @@ const leftAlone: readonly string[] = [
   "x__PERSON_1",
   "PERSON_1_2",
   "PERSON_1__x",
-  "PERSON_1x",
+  "PERSON_1_x",
   "xPERSON_1",
+  "xPERSON_1ji",
   "1PERSON_1",
-  "PERSON_1Ж",
+  // A digit of another script goes on the number.
+  "PERSON_1२",
   "éPERSON_1",
   "éPERSON_1",
   "PERSON_150",
+  "PERSON_150x",
   "PERSON_100",
   // A code that ends another code, when only the shorter one was given.
   "USPERSON_1",

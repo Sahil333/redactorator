@@ -1187,8 +1187,10 @@ values is not reused: it drops spaces between digits, which would read
     is not a letter, a digit or an underscore. There is one exception, for
     markdown emphasis: one or two underscores may come just before it, if
     the character before them is not a letter or a digit. The same rule
-    holds after the stand-in. So `PERSON_1` is not found inside
-    `PERSON_10` or `MY_PERSON_1`.
+    holds after the stand-in, but there a letter may come too: a value
+    marked in part of a word, as "Sharma" in "Sharmaji", is written
+    `PERSON_1ji` (decision 64). So `PERSON_1` is found in `PERSON_1ji`,
+    but not in `PERSON_10` or `MY_PERSON_1`.
 *   Anything else around it is allowed: brackets, quotes, asterisks, a
     possessive.
 *   A space or a hyphen instead of the underscore does not match.
@@ -1673,6 +1675,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 61 | **Restore's icon is redrawn, and the "Checked: …" notice shows once for each file made** (section 8). The icon's head was turned to follow the arc, so both its strokes were slanted; it is now one upright stroke and one level stroke, from the planning session's own numbers. The notice no longer shows again when a kept file is shown again; a file made again still brings one. The author: "I merged both PRs and checked. The restore icons arrow is still weird, why yours looks good and on app looks crooked." And: "When switching the tabs with eye open in one tab. That tab gets "Checked: 1 value is replaced by a stand-in, and the file's metadata is gone. This document isn't approved yet, so this is a preview." notification again and again on switching". Shown both fixes, the author said: "Yes, fix both" | 3 December |
 | 62 | **The app session's two own decisions of pull request 110 are accepted:** a "Checked: …" notice still showing when its tab is left is put away if another document is opened, and stays until it would go by itself if the Stand-ins tab or a restore tab is opened, and either way nothing new shows on coming back; and pressing the eye on a document whose kept file is shown again, such as after its tab was closed and opened again, brings no notice, as no file was made. Asked about the two as one question, the author said: "Accept both" | 3 December |
 | 63 | **A restored text can be copied to the clipboard** (section 8). The owner, after testing the app: "In the restored text tab, give a copy button of the restored text/md file. Downloading as a file is fine but copy button is an easy direct way to do this as well." Shown three places for it, the owner chose the restore tab's own line, "but icon only, no labelled text"; a tick with the word "Copied" for two seconds as the confirmation; and "Markdown also gets copy button and pdf does not". Copying a pseudonymised file's text stays a non-goal | 19 December |
+| 64 | **A stand-in is restored with a letter right after its number** (section 7), in a text and in a PDF, so that a value marked in part of a word comes back. The cost: `PERSON_1x` that an AI made up is restored too, with the "x" kept. A letter before the stand-in, as in `ShriPERSON_1`, still stops it. The owner, on the proposal: "This is fine. Lets work on fixing restore for this case" | 30 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**
 

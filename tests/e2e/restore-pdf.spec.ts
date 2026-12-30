@@ -93,6 +93,8 @@ const FIXTURES: readonly {
   { name: "line-end-twelve", project: TWELVE_PHONES, restored: ["PHONE_1"], left: ["2 copies are enclosed."] },
   { name: "invented", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_9"] },
   { name: "neighbours", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_10", "MY_PERSON_1"] },
+  // A stand-in for the start of a word: the word's other letters stay after its value.
+  { name: "word-start", project: LINE_END, restored: ["PERSON_1"], left: ["ji for the deed, and PERSON_10ji"] },
   // A stand-in the patch does not write into fails the check, is left, and the rest is restored.
   { name: "unwritable", project: LINE_END, restored: ["PERSON_1"], left: ["PERSON_2"] },
   { name: "form-link", project: LINE_END, restored: ["EMAIL_1"], left: [], fields: [["buyer", "Priya Raman-Ellis"]], links: ["mailto:t.blackwood@example.net"], count: 3 },
