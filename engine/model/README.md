@@ -354,10 +354,11 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
   carriage return with a line feed) between two of its characters but not
   between two digits. Before and after it come the text's edge or a character
   that is not a letter, a digit or an underscore, but for one or two
-  underscores of markdown emphasis with no letter or digit beyond them. A space
+  underscores of markdown emphasis with no letter or digit beyond them; after it
+  a letter may come too, the rest of a word whose start was marked. A space
   or a hyphen for the underscore is no match, nor is text shaped like a
   stand-in that no record has. A shape is read whole, so the longer stand-in
-  wins: `PERSON_1` is never found in `PERSON_10` or `MY_PERSON_1`.
+  wins: `PERSON_1` is found in `PERSON_1ji`, never in `PERSON_10` or `MY_PERSON_1`.
 - The table of cases is `restore.test.ts`.
 
 ### Value matching (`match.ts`)

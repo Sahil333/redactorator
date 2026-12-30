@@ -2203,6 +2203,8 @@ AI = {
     "no-font": lambda: one_page(text_lines(["Signed by PERSON_1 and PERSON_4 today."])),
     # Text shaped like stand-ins beside a stand-in of the project: only PERSON_1 is one.
     "neighbours": lambda: one_page(text_lines(["PERSON_10 met PERSON_1 and MY_PERSON_1 today."])),
+    # A stand-in for the start of a word, as when only part of the word is marked: it is restored with the word's other letters after it.
+    "word-start": lambda: one_page(text_lines(["We thank PERSON_1ji for the deed, and PERSON_10ji for the keys."])),
     # A stand-in drawn mirrored, which patch 0006 does not write into: it fails the check and stays.
     "unwritable": lambda: one_page(line(72, 700, 12, "Signed by PERSON_1 today.") + "BT /F1 12 Tf -100 Tz 300 660 Td (Copy: PERSON_2) Tj ET\n"),
     "form-link": form_and_link,

@@ -24,6 +24,7 @@ export interface Restored {
 }
 
 const isWordChar = (char: string | undefined) => char !== undefined && /[\p{L}\p{M}\p{N}_]/u.test(char);
+const isLetter = (char: string | undefined) => char !== undefined && /[\p{L}\p{M}]/u.test(char);
 const isLetterOrDigit = (char: string | undefined) => char !== undefined && /[\p{L}\p{M}\p{N}]/u.test(char);
 const isCodeLetter = (char: string | undefined) => char !== undefined && /[A-Za-z]/.test(char);
 const isDigit = (char: string | undefined) => char !== undefined && /[0-9]/.test(char);
@@ -32,9 +33,9 @@ const isDigit = (char: string | undefined) => char !== undefined && /[0-9]/.test
 const lineBreakAt = (text: string, at: number) => (text[at] === "\n" ? 1 : text[at] === "\r" && text[at + 1] === "\n" ? 2 : 0);
 
 /**
- * Whether a stand-in may begin at `at`, and, read backwards, end at `at`: the edge of the text, a
- * character that is not a letter, a digit or an underscore, or one or two underscores of markdown
- * emphasis with no letter or digit beyond them.
+ * Whether no word goes on past `at`, read forwards with `step` 1 and backwards with -1: what comes
+ * next is the edge of the text, a character that is not a letter, a digit or an underscore, or one
+ * or two underscores of markdown emphasis with no letter or digit beyond them.
  */
 function bounded(text: string, at: number, step: 1 | -1): boolean {
   const next = (offset: number) => text[step === 1 ? at + offset : at - 1 - offset];
@@ -42,6 +43,12 @@ function bounded(text: string, at: number, step: 1 | -1): boolean {
   if (next(0) !== "_") return false;
   return next(1) === "_" ? !isLetterOrDigit(next(2)) : !isLetterOrDigit(next(1));
 }
+
+/**
+ * Whether a stand-in may end at `at`: where it is bounded, or right before a letter, as when the user
+ * hides only the start of a word: "Sharma" hidden in "Sharmaji" is written "PERSON_1ji".
+ */
+const mayEnd = (text: string, at: number) => isLetter(text[at]) || bounded(text, at, 1);
 
 /**
  * Reads a stand-in's shape from `start`: letters A to Z in either case, an underscore that may have
@@ -80,10 +87,10 @@ function shapeAt(text: string, start: number): { readonly standIn: string; reado
  * Every stand-in of `records` in `text`, in order. A stand-in matches with capitals or small
  * letters, with a backslash before its underscore, and with one line break inside it that is not
  * between two digits. Before and after it come the text's edge or a character that is not a letter,
- * a digit or an underscore, but for one or two underscores of emphasis; so `PERSON_1` is not found
- * in `PERSON_10` or `MY_PERSON_1`, nor across a line break before a digit as `PERSON_15`. Text shaped
- * like a stand-in that no record has is no match. A shape is read whole, so the longer stand-in
- * wins.
+ * a digit or an underscore, but for one or two underscores of emphasis; after it a letter may come
+ * too (`mayEnd`). So `PERSON_1` is found in `PERSON_1ji`, but not in `PERSON_10` or `MY_PERSON_1`,
+ * nor across a line break before a digit as `PERSON_15`. Text shaped like a stand-in that no record
+ * has is no match. A shape is read whole, so the longer stand-in wins.
  */
 export function findStandIns(text: string, records: readonly RestoreRecord[]): Found[] {
   const byStandIn = new Map<string, Found["record"]>(records.map((record) => [record.standIn, record]));
@@ -92,7 +99,7 @@ export function findStandIns(text: string, records: readonly RestoreRecord[]): F
     if (!isCodeLetter(text[start]) || !bounded(text, start, -1)) continue;
     const shape = shapeAt(text, start);
     const record = shape && byStandIn.get(shape.standIn);
-    if (shape === undefined || record === undefined || !bounded(text, shape.end, 1)) continue;
+    if (shape === undefined || record === undefined || !mayEnd(text, shape.end)) continue;
     found.push({ start, end: shape.end, record });
     start = shape.end - 1;
   }
