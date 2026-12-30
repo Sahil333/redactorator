@@ -219,14 +219,14 @@ export interface Session {
   /** The project's files that are not documents (docs/designs/password-protected-pdfs.md). */
   readonly waiting: {
     /**
-     * Tries `password` on every file that needs one, and adds those it opens as `documents.add` adds
-     * files, in the order they are listed, with the same refusals and one claim. In `refused`, each
-     * file has its id: one not added goes on waiting, but one that can't be cleaned or whose stored
+     * Tries `password` on the file `only`, or with none given on every file that needs one, and adds those it opens as `documents.add` adds
+     * files, in the order they are listed, with the same refusals and one claim. A
+     * file in `refused` goes on waiting, but one that can't be cleaned or whose stored
      * copy is damaged is listed as that. Nothing added and nothing refused means that the password
      * opened no file. A PDF worker that stops while the password is tried is an error, and every file
      * waits. The password is never in the state, in an answer or in anything stored.
      */
-    unlock(password: string): Promise<Result<Added>>;
+    unlock(password: string, only?: DocumentId): Promise<Result<Added>>;
     /**
      * Deletes the project's copy of a waiting file; it cannot be undone. Refused with
      * `remove-while-busy` while an operation runs, `newer-release` while a newer release keeps a

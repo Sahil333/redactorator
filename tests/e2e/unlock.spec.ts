@@ -15,7 +15,6 @@ import {
   documentId,
   encryptedPassword,
   encryptedPdf,
-  expectNotAdded,
   explorer,
   eyeButton,
   firstProject,
@@ -26,6 +25,7 @@ import {
   lockedLetterPdf,
   lockedPassword,
   lockedRows,
+  lockedSection,
   markText,
   messageWith,
   notifications,
@@ -59,6 +59,10 @@ const xfaReason = "This PDF is an XFA form, which can't be cleaned here. Save it
 const damaged = "The project's copy of this file is damaged or missing. Remove it here, then add the file again.";
 const saveFailed = "This file could not be saved in the project. Check that the disk has space, then type its password again.";
 const openedNone = "That password opened no files.";
+const wrongHere = "Wrong password for this file.";
+
+/** The row of a locked file. */
+const rowOf = (page: Page, file: string) => lockedSection(page).getByRole("listitem").filter({ hasText: file });
 
 /** Copies of files on disk under the names given, in a new folder. */
 async function copies(files: Readonly<Record<string, string>>): Promise<string[]> {
@@ -90,17 +94,18 @@ test("CUJ 2: a batch with two passwords: each opens its files at once, a wrong o
   await openApp(page);
   await openPdf(page, oneWordPdf, ...(await copies({ "a.pdf": lockedLetterPdf, "b.pdf": encryptedPdf, "c.pdf": fixturePath("fixtures/locked-letter-2.pdf"), "d.pdf": encryptedPdf, "e.pdf": lockedLetterPdf })));
   await expect(explorer(page).getByRole("heading", { name: "Need a password (5)" })).toBeVisible();
-  await expect(explorer(page)).toContainText("Each password is tried on every file here. This project keeps a copy that opens without a password.");
+  await expect(lockedSection(page)).toContainText("This project keeps a non-encrypted copy of the original files.");
 
   await typePassword(page, "not the password");
   await expect(passwordResult(page)).toHaveText(openedNone);
+  await expect(rowOf(page, "a.pdf")).toContainText(openedNone);
   await expect(passwordField(page)).toHaveValue("not the password");
   await expect(passwordField(page)).toBeFocused();
   await expect(passwordField(page)).toBeEditable();
   await expect(lockedRows(page)).toHaveCount(5);
 
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText("3 files added. 2 files still need a password.");
+  await expect(passwordResult(page)).toHaveText("3 files added.");
   await expect(passwordField(page)).toHaveValue("");
   await expect(passwordField(page)).toBeFocused();
   await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^a\.pdf/, /^c\.pdf/, /^e\.pdf/]);
@@ -122,6 +127,42 @@ test("CUJ 2: a batch with two passwords: each opens its files at once, a wrong o
   await review(page, "a.pdf");
   await markText(page, 1, janeRoe, "Person");
   await judge(oneWordPdf, await approveAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, { check: "metadata" }, { check: "positions", words: ["Jane Roe"] }]);
+});
+
+test("a password is typed for one file in its row, and opens that file alone; the next file's field then opens with the focus", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf, ...(await letters("a.pdf", "b.pdf", "c.pdf")));
+  // The first file's field is open, and takes no focus by itself.
+  await expect(passwordField(page)).toHaveAccessibleName("Password for a.pdf");
+  await expect(passwordField(page)).not.toBeFocused();
+  await expect(lockedSection(page).getByRole("checkbox", { name: "Use for all 3 files" })).not.toBeChecked();
+
+  await rowOf(page, "b.pdf").getByRole("button", { name: "Enter password for b.pdf" }).click();
+  await expect(passwordField(page)).toHaveAccessibleName("Password for b.pdf");
+  await expect(passwordField(page)).toBeFocused();
+  await page.keyboard.type("wrong");
+  await page.keyboard.press("Enter");
+  await expect(rowOf(page, "b.pdf")).toContainText(wrongHere);
+  await expect(passwordResult(page)).toHaveText(wrongHere);
+  await expect(passwordField(page)).toHaveValue("wrong");
+
+  await passwordField(page).fill(lockedPassword);
+  await page.keyboard.press("Enter");
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^b\.pdf/]);
+  await expect(lockedRows(page)).toHaveText(["a.pdf", "c.pdf"]);
+  await expect(lockedSection(page)).toContainText("1 file added.");
+  await expect(lockedSection(page)).not.toContainText(wrongHere);
+  await expect(passwordField(page)).toHaveAccessibleName("Password for a.pdf");
+  await expect(passwordField(page)).toBeFocused();
+  await expect(passwordField(page)).toHaveValue("");
+
+  // The next thing the user does takes the message away.
+  await documentButtons(page).first().click();
+  await expect(passwordResult(page)).toHaveText("");
+  await expect(lockedSection(page)).not.toContainText("1 file added.");
+  await typePassword(page, lockedPassword);
+  await expect(explorer(page)).toContainText("2 files added.");
+  await expect(lockedSection(page)).toHaveCount(0);
 });
 
 test("CUJ 3: a file that waited over a reload opens, and files join in the order they are listed, not by name", async ({ page }) => {
@@ -154,14 +195,13 @@ test("CUJ 6: a file that opens but can't be cleaned moves to a group of its own 
 
   await typePassword(page, lockedPassword);
 
-  await expect(passwordResult(page)).toHaveText("1 file added. 1 file still needs a password.");
+  await expect(passwordResult(page)).toHaveText("1 file added. form.pdf can't be used.");
   await expect(unusableRows(page)).toHaveText([`form.pdf${xfaReason}`]);
-  await expectNotAdded(page, xfaReason, ["form.pdf"]);
   await page.reload();
   await expect(explorer(page).getByRole("heading", { name: "Can't be used (1)" })).toBeVisible();
   await expect(unusableRows(page)).toHaveText([`form.pdf${xfaReason}`]);
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText(openedNone);
+  await expect(passwordResult(page)).toHaveText(wrongHere);
 
   await explorer(page).getByRole("button", { name: "Remove form.pdf" }).click();
   await page.getByRole("dialog", { name: "Remove form.pdf from this project?" }).getByRole("button", { name: "Remove" }).click();
@@ -175,7 +215,8 @@ test("a file whose unlocked copy fails its check can't be cleaned, and the reaso
   await typePassword(page, lockedPassword);
   const reason = "The password was right, but this PDF can't be opened here. Save a copy without its password in another app, then add that copy.";
   await expect(unusableRows(page)).toHaveText([`locked-letter.pdf${reason}`]);
-  await expectNotAdded(page, reason, ["locked-letter.pdf"]);
+  await expect(passwordResult(page)).toHaveText("locked-letter.pdf can't be used.");
+  await expect(notifications(page)).not.toContainText("not added");
   await expect(documentButtons(page)).toHaveCount(0);
 });
 
@@ -263,11 +304,11 @@ test("a file whose add could not be recorded is one document, which the same pas
   await saved(page);
   await failWritesTo(page, new RegExp(`^${RECORD}$`));
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText("1 file added. 1 file still needs a password.");
+  await expect(passwordResult(page)).toHaveText("1 file added.");
   await expect(notifications(page)).toContainText("Your latest changes could not be saved.");
 
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText(openedNone);
+  await expect(passwordResult(page)).toHaveText(wrongHere);
   await expect(documentButtons(page)).toHaveText([/^a\.pdf/]);
 
   await restoreWrites(page);
@@ -287,14 +328,15 @@ test("files that can't be saved all go on waiting, with what to do, and the same
   await saved(page);
   await failWrites(page, 6);
   await typePassword(page, lockedPassword);
-  await expectNotAdded(page, saveFailed, ["a.pdf", "b.pdf"]);
+  await expect(passwordResult(page)).toHaveText(saveFailed);
+  await expect(rowOf(page, "a.pdf")).toContainText(saveFailed);
   await expect(lockedRows(page)).toHaveText(["a.pdf", "b.pdf"]);
   await expect(documentButtons(page)).toHaveCount(0);
   expect((await hiddenFiles(page)).filter((path) => path.startsWith("unlocked/"))).toEqual([]);
 
   await typePassword(page, lockedPassword);
   await expect(passwordResult(page)).toHaveText("2 files added.");
-  await expect(notifications(page)).not.toContainText("not added");
+  await expect(lockedSection(page)).toHaveCount(0);
 });
 
 test("an engine that stops as the password is tried leaves every file waiting, and never says that the password opened none", async ({ page }) => {
@@ -321,8 +363,8 @@ test("an engine that stops half way: the files prepared are added, the rest wait
   await stopWorkerOnPassword(page, "unlock", 1);
   await page.reload();
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText("1 file added. 2 files still need a password.");
-  await expectNotAdded(page, stopped, ["b.pdf", "c.pdf"]);
+  await expect(passwordResult(page)).toHaveText(`1 file added. ${stopped}`);
+  await expect(lockedSection(page)).toContainText(stopped);
   await expect(documentButtons(page)).toHaveText([/^a\.pdf/]);
   await expect(lockedRows(page)).toHaveText(["b.pdf", "c.pdf"]);
   await expect(unusableRows(page)).toHaveCount(0);
@@ -361,8 +403,7 @@ test("a waiting file whose copy was changed on disk is listed as unusable, and t
   await typePassword(page, "wrong");
   await expect(unusableRows(page)).toHaveCount(1);
   await expect(unusableRows(page)).toContainText(damaged);
-  await expect(notifications(page)).toContainText(damaged);
-  await expect(passwordResult(page)).toHaveText("");
+  await expect(passwordResult(page)).toHaveText(/^[ab]\.pdf can't be used\.$/);
   await typePassword(page, lockedPassword);
   await expect(passwordResult(page)).toHaveText("1 file added.");
 });
@@ -417,7 +458,7 @@ test("while a newer release keeps a record of the project, nothing of the waitin
 
   await page.reload();
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText("1 file added.");
+  await expect(passwordResult(page)).toHaveText("1 file added. form.pdf can't be used.");
   await expect(unusableRows(page)).toHaveText([`form.pdf${xfaReason}`]);
   await saved(page);
   await page.reload();

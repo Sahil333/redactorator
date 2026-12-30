@@ -45,9 +45,9 @@ test("the field is masked text outside any form, with nothing for Chrome to save
   expect(await field.evaluate((element) => element.closest("form"))).toBeNull();
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
 
-  await explorer(page).getByRole("button", { name: "Show", exact: true }).click();
+  await explorer(page).getByRole("button", { name: "Show password" }).click();
   expect(await masking()).toBe("none");
-  await explorer(page).getByRole("button", { name: "Hide", exact: true }).click();
+  await explorer(page).getByRole("button", { name: "Hide password" }).click();
   expect(await masking()).toBe("disc");
 });
 
@@ -66,7 +66,7 @@ test("a password is in no stored file, request, console line, address or attribu
   expect(await textsInState(page, "locked-letter.pdf")).toBeGreaterThan(0);
   expect(await textsInState(page, wrong)).toBe(0);
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText("1 file added. 1 file still needs a password.");
+  await expect(passwordResult(page)).toHaveText("1 file added.");
   await expect(lockedRows(page)).toHaveText(["encrypted.pdf"]);
   await saved(page);
   await page.waitForLoadState("networkidle");

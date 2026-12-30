@@ -1,91 +1,87 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react";
-import type { SessionState } from "../engine/api/state";
-import { useSignedIn } from "./account/AccountGate";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { Notice } from "./SectionNotice";
 
-/** What the group of files that need a password shows for opening them. */
-export interface PasswordPlace {
-  /** The password field: some file that needs a password can be added. */
-  readonly field: boolean;
-  /** The notice that the free documents are used up. */
-  readonly limit: boolean;
-}
-
-/**
- * The field while the account may add documents, and the limit notice once it may not; both when one
- * of the files was removed from the project before, since that one is counted already
- * (docs/designs/password-protected-pdfs.md, section 9).
- */
-export function usePasswordPlace({ project, waiting }: Pick<SessionState, "project" | "waiting">): PasswordPlace {
-  const { account } = useSignedIn();
-  const locked = waiting.filter(({ state }) => state === "needs-password");
-  const limit = locked.length > 0 && account.state === "free" && account.remaining === 0;
-  const removed = new Set(project.held?.map(({ id }) => id));
-  return { limit, field: locked.length > 0 && (!limit || locked.some(({ id }) => removed.has(id))) };
-}
-
-export interface PasswordFieldProps {
-  /** Why no password can be tried now, unless it is one being tried. */
+interface PasswordFieldProps {
+  readonly file: string;
+  /** Why no password can be tried now. */
   readonly waits: string | undefined;
-  /** Tries the password; whether it opened a file, once its add has ended. */
+  readonly trying: boolean;
+  /** What the last password typed here came to, when it did not open the file. */
+  readonly warnings: readonly string[];
+  /** Takes the focus as it shows, unless the user has moved it elsewhere. */
+  readonly takesFocus: boolean;
+  /** Tries the password; whether it opened a file. */
   readonly onPassword: (password: string) => Promise<boolean>;
 }
 
+const eye = "M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z";
+
 /**
- * The password of the files that need one, tried with Enter. It is a text field whose characters
+ * A locked file's password, tried with Enter. It is a text field whose characters
  * CSS hides, outside any form, since Chrome offers to save what is typed in a real password field.
  * What is typed stays in the field itself: it is in no state and no attribute. While a password
  * can't be tried the field is read-only and not disabled, so it keeps the focus.
  */
-export function PasswordField({ waits, onPassword }: PasswordFieldProps) {
+export function PasswordField({ file, waits, trying, warnings, takesFocus, onPassword }: PasswordFieldProps) {
   const field = useRef<HTMLInputElement>(null);
-  const [trying, setTrying] = useState(false);
   const [shown, setShown] = useState(false);
-  const fieldId = useId();
-  const noteId = useId();
-  const waitsId = useId();
-  const reason = trying ? undefined : waits;
+  const messagesId = useId();
+  const messages = !trying && waits !== undefined ? [waits] : warnings;
+  const toggle = shown ? "Hide password" : "Show password";
+
+  useEffect(() => {
+    // The control that had the focus went as this field came, so the page has it now.
+    if (takesFocus && document.activeElement === document.body) field.current?.focus();
+  }, []);
 
   async function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     const { value, readOnly } = event.currentTarget;
     if (event.key !== "Enter" || event.nativeEvent.isComposing || readOnly || value === "") return;
-    setTrying(true);
     const opened = await onPassword(value);
-    setTrying(false);
     if (opened && field.current !== null) field.current.value = "";
   }
 
   return (
-    <div className="flex flex-col gap-1 px-3 pb-2">
-      <label htmlFor={fieldId} className="text-xs font-semibold">
-        Password
-      </label>
-      <div className="flex gap-1">
+    <>
+      <div className="relative mt-1">
         <input
           ref={field}
-          id={fieldId}
           type="text"
+          aria-label={`Password for ${file}`}
+          placeholder="Password"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
           enterKeyHint="go"
           readOnly={trying || waits !== undefined}
-          aria-describedby={reason === undefined ? noteId : `${noteId} ${waitsId}`}
+          aria-invalid={warnings.length > 0}
+          aria-describedby={messagesId}
           onKeyDown={(event) => void onKeyDown(event)}
-          className={`min-w-0 flex-1 rounded border border-field bg-field-fill px-2 py-1 read-only:bg-paper-sunk ${shown ? "" : "[-webkit-text-security:disc]"}`}
+          className={`w-full rounded border border-field bg-field-fill py-1 pr-8 pl-2 read-only:bg-paper-sunk ${shown ? "" : "[-webkit-text-security:disc]"}`}
         />
-        <button type="button" onClick={() => setShown(!shown)} className="rounded border border-rule px-2 text-xs hover:bg-paper-sunk">
-          {shown ? "Hide" : "Show"}
+        <button
+          type="button"
+          aria-label={toggle}
+          title={toggle}
+          onClick={() => {
+            setShown(!shown);
+            field.current?.focus();
+          }}
+          className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded text-ink-muted hover:text-ink"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round]">
+            <path d={shown ? `${eye} M4 16 16 4` : eye} />
+          </svg>
         </button>
       </div>
-      <p id={noteId} className="text-xs text-ink-muted">
-        Each password is tried on every file here. This project keeps a copy that opens without a password.
-      </p>
-      {reason !== undefined && (
-        <p id={waitsId} className="text-xs">
-          {reason}
-        </p>
-      )}
-    </div>
+      <div id={messagesId}>
+        {messages.map((message) => (
+          <Notice key={message} tone="warning">
+            {message}
+          </Notice>
+        ))}
+      </div>
+    </>
   );
 }

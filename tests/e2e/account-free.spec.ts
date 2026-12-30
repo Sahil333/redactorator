@@ -19,6 +19,7 @@ import {
   lockedLetterPdf,
   lockedPassword,
   lockedRows,
+  lockedSection,
   markText,
   notAdded,
   notifications,
@@ -161,13 +162,13 @@ test("with 2 free documents left, a password that opens five files adds and coun
 
   await typePassword(page, lockedPassword);
 
-  await expect(passwordResult(page)).toHaveText("2 files added. 3 files still need a password.");
+  await expect(passwordResult(page)).toHaveText("2 files added.");
   await expect(documentButtons(page)).toHaveText([/^a\.pdf/, /^b\.pdf/]);
   await expect(lockedRows(page)).toHaveText(["c.pdf", "d.pdf", "e.pdf"]);
-  const message = await expectNotAdded(page, limitReason, ["c.pdf", "d.pdf", "e.pdf"]);
-  await expect(message.getByRole("link", { name: "Upgrade" })).toBeVisible();
   await expect(passwordField(page)).toHaveCount(0);
-  await expect(explorer(page).getByRole("region", { name: "Need a password (3)" })).toContainText(usedUp);
+  await expect(lockedSection(page).getByRole("button", { name: /^Enter password/ })).toHaveCount(0);
+  await expect(lockedSection(page)).toContainText(usedUp);
+  await expect(lockedSection(page).getByRole("link", { name: "Upgrade" })).toBeVisible();
   expect(countedFor(person.email)).toBe(10);
 });
 
@@ -175,11 +176,11 @@ test("a file that opens but can't be cleaned uses no free document", async ({ pa
   const person = await signedIn(page, 8);
   await openPdf(page, fixturePath("fixtures/locked-xfa.pdf"), lockedLetterPdf);
   await typePassword(page, lockedPassword);
-  await expect(passwordResult(page)).toHaveText("1 file added.");
+  await expect(passwordResult(page)).toHaveText("1 file added. locked-xfa.pdf can't be used.");
   expect(countedFor(person.email)).toBe(9);
 });
 
-test("with none left, a removed protected file added again shows the field beside the limit notice, and only it is added, under its old id and not counted", async ({ page }) => {
+test("with none left, a removed protected file added again shows the field beside the limit notice, and only its field shows, and it is added under its old id and not counted", async ({ page }) => {
   const person = await signedIn(page, 9);
   await openPdf(page, lockedLetterPdf);
   await typePassword(page, lockedPassword);
@@ -195,13 +196,17 @@ test("with none left, a removed protected file added again shows the field besid
   await expect(lockedRows(page)).toHaveText(["a.pdf", "b.pdf"]);
   await expect(passwordField(page)).toBeVisible();
   await expect(page.getByText(typeInList)).toBeVisible();
-  await expect(explorer(page).getByRole("region", { name: "Need a password (2)" })).toContainText(usedUp);
+  await expect(lockedSection(page)).toContainText(usedUp);
+  // The copy is a new file, and there is none left for it.
+  await expect(passwordField(page)).toHaveAccessibleName("Password for a.pdf");
+  await expect(lockedSection(page).getByRole("button", { name: /^Enter password/ })).toHaveCount(0);
+  await expect(lockedSection(page).getByRole("checkbox")).toHaveCount(0);
 
   await typePassword(page, lockedPassword);
 
-  await expect(passwordResult(page)).toHaveText("1 file added. 1 file still needs a password.");
+  await expect(passwordResult(page)).toHaveText("1 file added.");
   await expect(documentButtons(page)).toHaveText([/^a\.pdf/]);
-  await expectNotAdded(page, limitReason, ["b.pdf"]);
+  await expect(lockedRows(page)).toHaveText(["b.pdf"]);
   await expect(passwordField(page)).toHaveCount(0);
   await saved(page);
   expect(await documentId(page, firstProject, "a.pdf", inAccount("", person.id))).toBe(id);
@@ -216,7 +221,8 @@ test("with no answer from the server, every file a password opened goes on waiti
 
   await typePassword(page, lockedPassword);
 
-  await expectNotAdded(page, noAnswerReason, ["a.pdf", "b.pdf"]);
+  await expect(passwordResult(page)).toHaveText(noAnswerReason);
+  await expect(lockedSection(page)).toContainText(noAnswerReason);
   await expect(lockedRows(page)).toHaveText(["a.pdf", "b.pdf"]);
   await expect(documentButtons(page)).toHaveCount(0);
   const folder = inAccount(await projectFolder(page, firstProject, inAccount("", person.id)), person.id);

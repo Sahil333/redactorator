@@ -132,7 +132,7 @@ export function adderOf({ store, folder, allowance, newer, client, intake, intak
   /** The project's copy of a waiting file can't be used: it is listed as that, and refused. */
   function unusable({ id, file }: Pick<WaitingFile, "id" | "file">): Refusal {
     dispatch({ type: "waitingChanged", id, to: { state: "unusable" } });
-    return { file, id, error: { code: "unreadable-file" } };
+    return { file, error: { code: "unreadable-file" } };
   }
 
   /** Tries `password` on each of `files`, in order: those it opens, and those whose copy can't be used; or the code of a worker that stopped. */
@@ -175,13 +175,14 @@ export function adderOf({ store, folder, allowance, newer, client, intake, intak
     await Promise.allSettled(joined.map((id) => removeWaiting(store, folder, id)));
   }
 
-  /** One password, in the steps of docs/designs/password-protected-pdfs.md, section 4. */
-  async function runUnlock(password: string): Promise<Result<Added>> {
+  /** One password, tried on `only` or on every file that needs one, in the steps of docs/designs/password-protected-pdfs.md, section 4. */
+  async function runUnlock(password: string, only: DocumentId | undefined): Promise<Result<Added>> {
     await deletesDone();
     // Asked for now, as a removal that was under way may have taken a file off the list.
     const parts = view()?.parts;
     if (parts === undefined) return { ok: false, error: { code: "session-closed" } };
-    const tried = await tryEach(parts.waiting.filter(({ state }) => state === "needs-password"), password);
+    const files = parts.waiting.filter(({ id, state }) => state === "needs-password" && (only === undefined || id === only));
+    const tried: Awaited<ReturnType<typeof tryEach>> = files.length === 0 ? { ok: false, error: { code: "unknown-waiting-file" } } : await tryEach(files, password);
     if (!tried.ok) {
       dispatch({ type: "addFailed" });
       return tried;
@@ -194,7 +195,7 @@ export function adderOf({ store, folder, allowance, newer, client, intake, intak
     await markRefused(taken.refused);
     const { added, reading, left, why } = await join(project, taken.added);
     clearing = clearJoined(added);
-    return { ok: true, value: { added, reading, refused: [...refused, ...taken.refused, ...left.map(({ id, file }): Refusal => ({ file, id, error: { code: why } }))] } };
+    return { ok: true, value: { added, reading, refused: [...refused, ...taken.refused, ...refusals(left.map(({ file }) => file), why)] } };
   }
 
   /** Starts an add, when one may start: `names` are listed as being prepared while `work` goes on. */
@@ -212,9 +213,9 @@ export function adderOf({ store, folder, allowance, newer, client, intake, intak
         chosenDocuments(files, allowance.budget()),
         (parts) => run(files, parts).catch(() => failed(refusals(files.map(({ name }) => name), "add-save-failed"))),
       ),
-    unlock: (password) =>
+    unlock: (password, only) =>
       start([], () =>
-        runUnlock(password).catch(() => {
+        runUnlock(password, only).catch(() => {
           dispatch({ type: "addFailed" });
           return { ok: false, error: { code: "change-failed" } };
         }),

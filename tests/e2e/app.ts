@@ -98,19 +98,24 @@ export const firstProject = unnamed(1);
 
 export const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 
-/** The documents list's rows, each a button named by its file, leaving out each row's Remove and the password field's button. */
-export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove |Show$|Hide$)/ });
+/** The documents list's rows, each a button named by its file, leaving out each row's Remove and the locked files' controls. */
+export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove |(Show|Hide|Enter) password)/ });
 
 /** The documents list's rows of files that need a password, and of files that can't be used; neither are documents. */
-export const lockedRows = (page: Page) => explorer(page).getByRole("region", { name: /^Needs? a password \(\d+\)$/ }).getByRole("listitem");
+export const lockedSection = (page: Page) => explorer(page).getByRole("region", { name: /^Needs? a password \(\d+\)$/ });
+/** Each such file's name and folder, without the rest of its row. */
+export const lockedRows = (page: Page) => lockedSection(page).getByRole("listitem").locator("> div:first-child");
 export const unusableRows = (page: Page) => explorer(page).getByRole("region", { name: /^Can't be used \(\d+\)$/ }).getByRole("listitem");
 
-/** The field for the password of the files that need one, and the line above it that says what the last one came to. */
-export const passwordField = (page: Page) => explorer(page).getByRole("textbox", { name: "Password" });
+/** The password field of the locked file whose row is open, and what a screen reader is told that the last password came to. */
+export const passwordField = (page: Page) => explorer(page).getByRole("textbox", { name: /^Password for / });
 export const passwordResult = (page: Page) => explorer(page).locator('p[aria-live="polite"]');
 
-/** Types a password over what the field holds and tries it. */
+/** Types a password over what the open field holds and tries it, on every locked file when there are more than one. */
 export async function typePassword(page: Page, password: string): Promise<void> {
+  await expect(passwordField(page)).toBeVisible();
+  const every = lockedSection(page).getByRole("checkbox", { name: /^Use for all \d+ files$/ });
+  if (await every.isVisible()) await every.check();
   await passwordField(page).fill(password);
   await passwordField(page).press("Enter");
 }

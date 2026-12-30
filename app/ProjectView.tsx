@@ -42,7 +42,7 @@ import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } f
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { earlierStepsText, errorText, passwordText, passwordWaitsText, valuesOnOriginal, waitingRefusalText } from "./errors";
+import { earlierStepsText, errorText, passwordWaitsText, valuesOnOriginal, waitingRefusalText } from "./errors";
 import { useDownloadRules } from "./DownloadWarning";
 import { focusGate } from "./ProposalGate";
 import { useFindBar } from "./useFindBar";
@@ -62,7 +62,7 @@ import type { StandInsShown } from "./PageList";
 import { useSaid } from "./useSaid";
 import { useUndoKeys } from "./useUndoKeys";
 import { focusSidePanel } from "./pageGeometry";
-import { usePasswordPlace, type PasswordPlace } from "./PasswordField";
+import { usePasswords, type Passwords } from "./usePasswords";
 import { WaitingFiles } from "./WaitingFiles";
 import { initialWidths, Workspace, type Gate, type PanelWidths } from "./Workspace";
 
@@ -485,10 +485,10 @@ function TabContent({ front, result, onCopy, active, standInRows, shown, pageInV
   );
 }
 
-/** What to do with no document in front; a project of waiting files alone has none to open, but `field` a password may open one. */
-function emptyTextOf({ project, waiting }: SessionState, { field }: PasswordPlace) {
+/** What to do with no document in front; a project of waiting files alone has none to open, but a password may open one. */
+function emptyTextOf({ project, waiting }: SessionState, passwords: Passwords) {
   if (waiting.length === 0 || everyDocument(project).length > 0) return "Open a document from the list, or drop PDFs or images here to add them.";
-  return field ? "Type a password in the list to open a file, or drop PDFs or images here to add them." : "Drop PDFs or images here to add them.";
+  return waiting.some(passwords.isOpen) ? "Type a password in the list to open a file, or drop PDFs or images here to add them." : "Drop PDFs or images here to add them.";
 }
 
 /** The panel of the tab in front, with the notification area over it. */
@@ -506,21 +506,17 @@ function DocumentPanel({ children, ...content }: DocumentPanelProps) {
   );
 }
 
-/** What the last password came to: how many files it added, or why it could not be tried. */
-type PasswordResult = { readonly added: number } | { readonly problem: string };
-
 /**
- * Adds chosen files to the project, and those a password opens, and keeps the "files not added"
- * notice: an add replaces it with its own refusals, and one refused as a whole lists each file under
- * the notice already shown. Files a password opened get no tab, so the focus stays in its field.
+ * Adds chosen files to the project, and keeps the "files not added" notice: an add replaces it
+ * with its own refusals, and one refused as a whole lists each file under the notice already shown.
+ * With it, the passwords of the files that need one, whose messages the next add takes away.
  */
 function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps, "session" | "opened" | "initialRefused">, onAdded: (added: readonly DocumentId[]) => void) {
-  const place = usePasswordPlace(opened);
+  const passwords = usePasswords(session, opened);
   const [refused, setRefused] = useState(initialRefused);
-  const [result, setResult] = useState<PasswordResult | undefined>(undefined);
   function add(files: readonly ChosenFile[]) {
     const incoming = incomingFiles(files);
-    setResult(undefined);
+    passwords.clear();
     void session.documents.add(incoming).then((result) => {
       if (result.ok) {
         setRefused(result.value.refused);
@@ -533,29 +529,12 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
       }
     });
   }
-  /** Tries a password; whether it opened a file, added or not. */
-  async function unlock(password: string): Promise<boolean> {
-    setResult(undefined);
-    const unlocked = await session.waiting.unlock(password);
-    if (!unlocked.ok) {
-      // For work under way and a stopped engine the field says itself why it waits.
-      const problem = unlocked.error.code === "change-failed" ? errorText(unlocked.error) : undefined;
-      if (problem !== undefined) setResult({ problem });
-      return false;
-    }
-    const { added, refused: left } = unlocked.value;
-    if (added.length > 0 || left.length === 0) setResult({ added: added.length });
-    // A password that opened nothing leaves the notice of the last add.
-    if (added.length > 0 || left.length > 0) setRefused(left);
-    // A damaged copy is refused before any password is tried on it.
-    return added.length > 0 || left.some(({ error }) => error.code !== "unreadable-file");
-  }
   /** Forgets `dismissed`, whose message was put away. */
   const forget = (dismissed: readonly Refusal[]) => {
     const gone = new Set(dismissed);
     setRefused((current) => current.filter((each) => !gone.has(each)));
   };
-  return { refused, add, forget, password: { place, result, unlock } };
+  return { refused, add, forget, passwords };
 }
 
 function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: readonly DocumentId[]) {
@@ -823,25 +802,25 @@ const phaseIn = (band: Band | undefined): Phase => band?.phase ?? "auto";
 /** The appearance is changed on the original pages only. */
 const appearanceSwitch = ({ onAppearance }: Pick<ProjectViewProps, "onAppearance">, { shown }: { readonly shown: boolean }) => (shown ? {} : { onAppearance });
 
-/** What the line above the list says of the last password, with the files that need one now. */
-function resultText(result: PasswordResult | undefined, waiting: SessionState["waiting"]): string | undefined {
-  if (result === undefined) return undefined;
-  return "problem" in result ? result.problem : passwordText(result.added, waiting.filter(({ state }) => state === "needs-password").length);
-}
-
 interface DocumentsPaneProps extends Pick<ExplorerProps, "active" | "onOpen"> {
   readonly session: Session;
   readonly opened: SessionState;
   readonly worker: EngineState["worker"];
-  /** The password of the files that need one: what shows for it, what the last came to, and what tries one. */
-  readonly password: ReturnType<typeof useAddFiles>["password"];
+  readonly passwords: Passwords;
   readonly onRemove: (removing: Removing) => void;
   readonly width: number;
   readonly onWidth: (width: number) => void;
 }
 
 /** The document list at the left, and the splitter that resizes it. */
-function DocumentsPane({ session, opened, worker, password, onRemove, width, onWidth, ...explorer }: DocumentsPaneProps) {
+function DocumentsPane({ session, opened, worker, passwords, onOpen, onRemove, width, onWidth, active }: DocumentsPaneProps) {
+  /** The next thing the user does here takes the last password's messages away. */
+  const next =
+    <T,>(act: (on: T) => void) =>
+    (on: T) => {
+      passwords.clear();
+      act(on);
+    };
   return (
     <>
       <Explorer
@@ -855,19 +834,11 @@ function DocumentsPane({ session, opened, worker, password, onRemove, width, onW
         proposals={opened.proposals}
         onCheckAgain={(id) => void session.proposals.search(id)}
         adding={opened.adding}
-        waiting={
-          <WaitingFiles
-            files={opened.waiting}
-            place={password.place}
-            result={resultText(password.result, opened.waiting)}
-            waits={opened.can.add ? undefined : passwordWaitsText(worker)}
-            onPassword={password.unlock}
-            onRemove={(waiting) => onRemove({ waiting })}
-          />
-        }
-        onRemove={(document) => onRemove({ document })}
+        waiting={<WaitingFiles files={opened.waiting} passwords={passwords} waits={opened.can.add ? undefined : passwordWaitsText(worker)} onRemove={next((waiting) => onRemove({ waiting }))} />}
+        onRemove={next((document) => onRemove({ document }))}
         canOpen={opened.can.switchDocument}
-        {...explorer}
+        active={active}
+        onOpen={next(onOpen)}
       >
         <PlanNotice className="mt-auto border-t border-rule px-3 py-2 text-xs text-ink-muted" />
       </Explorer>
@@ -970,7 +941,7 @@ export function ProjectView(props: ProjectViewProps) {
             session={session}
             opened={props.opened}
             worker={worker}
-            password={adder.password}
+            passwords={adder.passwords}
             active={tabs.inFront}
             onOpen={tabs.open}
             onRemove={removal.ask}
@@ -996,7 +967,7 @@ export function ProjectView(props: ProjectViewProps) {
             shown={shown}
             pageInView={pageInView}
             onPageInView={setPageInView}
-            emptyText={emptyTextOf(props.opened, adder.password.place)}
+            emptyText={emptyTextOf(props.opened, adder.passwords)}
             session={session}
             output={cleaned.pages}
             outdated={cleaned.outdated}
