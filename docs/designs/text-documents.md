@@ -64,7 +64,8 @@ read, with "Reading part 12 of 59". Stop keeps the parts read, and the list says
 **The preview's message** counts what a reader counts: "Checked: 180 values are hidden, at 2,892 places. This is a preview until
 you approve."
 
-**Hindi.** While a text with Hindi letters is in review, a line says "Hindi is not searched. Hide names in it by hand."
+**Hindi.** Nothing is said of it. The model finds names in Hindi too, though how many has not been measured, and patterns find a
+PAN or a phone number between Hindi words as anywhere.
 
 **Copy.** An approved text document has **Copy** as its main button, with Download beside it. Copy opens a menu of two,
 "Pseudonymised" and "Redacted", with a small line under each: "Names can be put back in the reply" and "Names can't be put
@@ -334,9 +335,9 @@ Each slice is a pull request of its own, and leaves the app usable.
 
 *   **First a prototype** of the text sheet, to try by hand.
 *   The picker, dropping, the folder rule, the refusals, the sheet, Auto, the model's parts, marking, the preview, Approve,
-    Download, the line about Hindi.
+    Download.
 *   **Tests:** the whole leak suite, each text chosen in the picker; the size limit; a value of an approved PDF is asked about in the text; a second version;
-    an update of the app that changes a width; each refusal; the line about Hindi; opening a text after a PDF, with no page or byte of the PDF
+    an update of the app that changes a width; each refusal; a Hindi name marked by hand; opening a text after a PDF, with no page or byte of the PDF
     in it; a folder with a PDF and a `notes.txt` adds the PDF only and counts one free document; and the model's names, listed
     part by part, and kept by Stop and by a reload.
 
@@ -363,7 +364,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 | Chrome allows a copy only shortly after a press, and the pseudonymised file is made at its first request. It may also refuse once the user has gone to another window | Copy hands the browser a promise of the text within the press. Slice 4's prototype tries this first. If it fails, the pseudonymised text is made at approval |
 | A number split over two lines is not found | Accepted (owner). The same as in a PDF; it can be marked by hand |
 | The model takes minutes on a long text: some 4 seconds a part on an Apple M3 Pro, and 59 parts for a made-up text of 300,000 characters | It shows each part's names as it goes, and Stop keeps them (owner, 31 December 2026) |
-| Hindi left in a mixed email is not searched | The line of section 2. The text is kept as it came |
+| How well Hindi in a mixed email is searched has not been measured | The model finds names in it, as it did in the owner's try; what it misses is marked by hand. The text is kept as it came |
 | A PDF that writes "é" as two characters doesn't match a text that writes it as one, so the name isn't asked about | Accepted here: it is so between two PDFs today, and closing it changes stored values |
 | A project with text in it is called damaged by an earlier release, or in a tab left open since before the update | Accepted (owner) |
 | An approved email makes other documents "to check" for its values | As for any document |
@@ -397,6 +398,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 | Select text is not shown on a text, as it is the only tool |
 | The preview may open some lines away from where the original stood |
 | The preview's message counts values and places |
+| No line that Hindi is not searched: the model finds names in it |
 
 **Proposed here, for the owner to object to**
 

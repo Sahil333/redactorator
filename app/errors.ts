@@ -15,9 +15,6 @@ const shownPage = (data: (key: string) => string) => Number(data("page")) + 1;
 /** A place hidden in a text that no longer reads as it did. */
 export const textMarkLost = "A hidden value no longer matches the text. Mark it again.";
 
-/** What a text with Hindi in it says while it is in review (docs/designs/text-documents.md, section 2). */
-export const hindiNotSearched = "Hindi is not searched. Hide names in it by hand.";
-
 export const thousands = new Intl.NumberFormat("en-US");
 
 /** Why a text of more than `most` characters is not added; `characters` are counted only once it is read. */

@@ -1,4 +1,4 @@
-import { use, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import type { PlacedImage } from "../engine/model/document";
 import type { Mark } from "../engine/model/marks";
 import type { MarkType } from "../engine/model/markTypes";
@@ -7,12 +7,9 @@ import type { Phase } from "../engine/model/project";
 import { stageSources } from "../engine/model/settle";
 import { plural } from "./marks";
 import { MergeCard } from "./MergeCard";
-import { hindiNotSearched } from "./errors";
-import { PanelNotice } from "./RunNotices";
 import { ReviewRow, type PageTexts, type RowShared } from "./ReviewRow";
 import { groupName, newFirst, ReviewSection } from "./ReviewSection";
 import type { PanelWidth } from "./Splitter";
-import { IsText } from "./TextSheet";
 import { TickBox } from "./TickBox";
 import { Chevron, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useGateInView, type OpenValues, type Review, type ValueRow } from "./useReview";
@@ -214,19 +211,6 @@ function useRowChanges(review: Review, approved: boolean, openGroup: (name: stri
   };
 }
 
-const HINDI = /\p{Script=Devanagari}/u;
-
-/** That Hindi is not searched, over the list of a text that has some, while it is in review. A PDF says nothing: its letters are often not what they look like. */
-function HindiNotice({ phase, texts }: Pick<ReviewPanelProps, "phase" | "texts">) {
-  const isText = use(IsText);
-  const has = useMemo(() => isText && [...texts.values()].some(({ chars }) => chars.some(({ c }) => HINDI.test(c))), [texts, isText]);
-  return has && phase === "review" ? (
-    <div className="pt-2">
-      <PanelNotice line={{ text: hindiNotSearched, tone: "info" }} />
-    </div>
-  ) : null;
-}
-
 interface GroupsProps {
   readonly rows: readonly ValueRow[];
   readonly approved: boolean;
@@ -355,7 +339,6 @@ export function ReviewPanel({ review, marking, findings, merging, phase, canEdit
     <aside aria-label="Values" data-tour="values" className="flex min-h-0 flex-1 flex-col">
       <Heading headingRef={headingRef} rows={rows} approved={approved} canEdit={canEdit} locked={locked} onTickAll={review.tickAll} />
       <Picking merging={merging} canEdit={canEdit} {...{ rows, texts, onNeedText }} onCancelled={() => headingRef.current?.focus()} />
-      <HindiNotice phase={phase} texts={texts} />
       <ValueList listRef={listRef} gate={gate} empty={emptyText(review, gate, findings, phase)}>
         <Groups rows={rows} approved={approved} stages={findings.stages} folded={folded}>
           {(grouped) => <RowList rows={grouped} highlighted={marking.highlighted} {...{ shared, changes }} />}

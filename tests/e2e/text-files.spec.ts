@@ -216,18 +216,13 @@ test("a value an approved PDF hides is asked about in the text, and gets the sam
   await judge(path, await downloadVersionFile(page, "pseudonymised"), [{ check: "text-exact", ranges: [{ at: [0, 8], put: "PERSON_1" }] }]);
 });
 
-test("a text with Hindi says in review that it is not searched, and what is marked in it by hand is hidden", async ({ page }) => {
+test("a Hindi name marked by hand is hidden, and the rest of the Hindi comes out as it came", async ({ page }) => {
   const mixed = "प्रिय राजेश शर्मा,\nDear Rajesh Sharma,\n";
   const path = await openNotice(page, mixed);
-  const line = valuesPanel(page).getByText("Hindi is not searched. Hide names in it by hand.");
-  await expect(line).toHaveCount(0);
 
-  await skipButton(page).click();
-  await expect(line).toBeVisible();
   await markLetters(page, path, mixed, { find: "राजेश शर्मा", nth: 1 }, "Person");
   await approve(page, undefined);
 
-  await expect(line).toHaveCount(0);
   expect(await readFile(await downloadVersionFile(page, "redacted"), "utf8")).toBe(mixed.replace("राजेश शर्मा", "[REDACTED]"));
 });
 
