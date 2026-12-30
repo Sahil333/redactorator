@@ -181,7 +181,7 @@ resolver.
   no change of the user's and no mark moves a row. The user's changes apply by
   key: the tick, the type (`Finding.type`; its `reasons` are empty for a type
   no candidate has), and what only an earlier build stored, moved edges and merges, worked out from `pages`, the
-  characters of the document's pages. With no type picked, a row takes the one the document has it in (`types`), else
+  characters of the document's pages. A row takes the type the document has it in (`types`), else the one picked, else
   the one another document hides it with (`elsewhere`; `Finding.typeFrom` says so), else its default candidate's
   (docs/designs/text-documents.md, section 6). What covers a place is judged by the default candidate's
   type, whichever the row shows. A place where a text mark of its own key, or of its span's key,

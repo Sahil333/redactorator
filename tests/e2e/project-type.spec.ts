@@ -13,6 +13,7 @@ import {
   changeType,
   dear,
   eyeButton,
+  firstProject,
   fixturePath,
   janeRoe,
   letterA,
@@ -24,11 +25,14 @@ import {
   openPdf,
   openStandIns,
   pickType,
+  saved,
   setMode,
   show,
   showCleaned,
   showOriginal,
   standInRows,
+  storeUnderOlderReader,
+  valueRows,
   type PointBox,
 } from "./app";
 import { chooseProfile, findingOf, findingRows, labelled, preparedHits, runAuto, saysReason, type Prepared } from "./auto";
@@ -156,5 +160,22 @@ test("approving one document changes the list and the preview of another whose r
   await showOriginal(page);
   await expect.poll(() => foundType(page, "Jane Roe")).toBe("company");
 
+  await judge(oneWordPdf, await approveAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "COMPANY_1")]);
+});
+
+test("an update of the app settles an open review in the type the value has in the other document", async ({ page }) => {
+  await openJane(page);
+  await approveJaneInA(page, "Company", asks());
+  await show(page, "one-word.pdf");
+  await runAuto(page);
+  await expect.poll(() => foundType(page, "Jane Roe")).toBe("company");
+  await saved(page);
+  await storeUnderOlderReader(page, firstProject);
+  await page.reload();
+
+  await show(page, "one-word.pdf");
+  await expect(valueRows(page)).toHaveCount(1);
+  await expect(findingRows(page)).toHaveCount(0);
+  await setMode(page, "Pseudonymise");
   await judge(oneWordPdf, await approveAndDownload(page), [{ check: "absent", values: ["Jane Roe"] }, standInAt(janeRoe, "COMPANY_1")]);
 });

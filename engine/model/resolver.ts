@@ -452,8 +452,8 @@ function moreOf(all: readonly Standing[], key: string, foundAs: MarkType, change
 }
 
 /**
- * Step 4: a row with the user's changes: its type, which is the one picked here, else its row's in
- * the document, else the one another document hides it with, else Auto's; its ticks, and at each place the span its moves
+ * Step 4: a row with the user's changes: its type, which is its row's in
+ * the document, else the one picked here, else the one another document hides it with, else Auto's; its ticks, and at each place the span its moves
  * reach there. A place where its value, or its span's own value, is already marked is left out,
  * and so is one the user left visible for its value, and one lying wholly inside a text mark of
  * the type it was found as; but only where that mark hides the whole span, or what the user
@@ -467,7 +467,7 @@ function findingOf({ found, placed, standing }: PlacedRow, input: ResolverInput,
   const change = input.changes.get(found.key);
   // Judged by the type it was found as, so that retyping a row never hides it.
   const foundAs = found.candidates[0]?.identifier ?? "other";
-  const typeHere = change?.type ?? input.types?.get(found.key);
+  const typeHere = input.types?.get(found.key) ?? change?.type;
   const typeElsewhere = typeHere === undefined ? input.elsewhere?.get(found.key) : undefined;
   const type = typeHere ?? typeElsewhere ?? foundAs;
   const kept = placed.filter(({ place, span, value }) => {
