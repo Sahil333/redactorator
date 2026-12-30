@@ -57,7 +57,7 @@ function targetOver({ pages }: EdgesOn, ranges: readonly FindingPlace[], byHand:
 
 /** A target over `range` that reads as `key`, its ends inside a word where the key says so. */
 export function targetAs({ pages }: Pick<EdgesOn, "pages">, range: FindingPlace, key: string): TextTarget | undefined {
-  const made = textTarget(pages, [range]);
+  const made = textTarget(pages, [{ ...range, key }]);
   const cut = cutOf(key);
   return typeof made === "string" ? undefined : { ...made, ...(cut && { cut }) };
 }

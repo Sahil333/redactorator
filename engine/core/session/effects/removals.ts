@@ -20,7 +20,7 @@ const unknownRow: Result<never> = { ok: false, error: { code: "unknown-row" } };
 /** A place of an open finding as a place of the document, to remove alone or with what covers it. */
 function placeFound(rows: Places, { pages, found }: Pick<EdgesOn, "pages" | "found">, key: string, { page, start, end }: FindingPlace): Mark | undefined {
   const row = found.get(key);
-  const target = textTarget(pages, [{ page, start, end }]);
+  const target = textTarget(pages, [{ page, start, end, key }]);
   if (row === undefined || typeof target === "string") return undefined;
   return { id: nextPlaceId(rows), type: row.type, linkId: "", isNew: false, target, source: row.source, ...(row.reach === "here" && { reach: row.reach }) };
 }

@@ -1,5 +1,5 @@
 // The platform globals the engine uses, for configs without the DOM library. Node 20 and
-// later, Bun and browsers provide all three. A .ts file, not a .d.ts, so the typecheck
+// later, Bun and browsers provide all four. A .ts file, not a .d.ts, so the typecheck
 // reads these declarations instead of skipping them under skipLibCheck.
 declare global {
   const crypto: {
@@ -8,8 +8,12 @@ declare global {
   };
 
   class TextDecoder {
-    constructor(label?: "utf-8", options?: { readonly fatal?: boolean });
+    constructor(label?: "utf-8", options?: { readonly fatal?: boolean; readonly ignoreBOM?: boolean });
     decode(input?: Uint8Array): string;
+  }
+
+  class TextEncoder {
+    encode(input: string): Uint8Array<ArrayBuffer>;
   }
 }
 

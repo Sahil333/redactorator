@@ -52,8 +52,10 @@ The Session's detection effect runs the model client for a run's model stage
     and starts no worker. A document with another page ends the stage as
     `model-missing`.
 - `pageLoop.ts`
-  - `Page`: a page's index and its characters, as both workers take them.
-  - `pageLoop({ pages, send, answerOf, onPage })`: sends the first page at
+  - `Page`: a page's index and its characters, as both workers take them, and
+    for a text with invisible characters its `second` reading
+    (`model/pageText.ts:SecondReading`).
+  - `pageLoop({ pages, send, answerOf, both, onPage })`: sends the first page at
     once and each next one after the page before has its answer. It does not
     listen to a worker: the client hands it each reply of the current run
     (`reply`), reports a dead or unreadable worker (`fail(code)`), or stops it
@@ -65,6 +67,12 @@ The Session's detection effect runs the model client for a run's model stage
 ## Invariants
 
 Both clients:
+
+- **A page with a second reading is searched twice**
+  (docs/designs/text-documents.md, section 3): as it is, then with a space at each
+  gap. `onPage` hears of it once, with what either found: the second's hits are
+  placed on the page's own entries, and one both found is listed once. A PDF's
+  page has no second reading, and is sent once.
 
 - **What `pages[].chars` holds.** Entry i is the stored `PageText`'s
   character i: `"\n"` where that character has no box, its `c` otherwise.

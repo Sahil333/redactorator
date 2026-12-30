@@ -3,7 +3,7 @@
 import pytest
 
 import make_fixtures as fx
-from oracle import checks
+from oracle import checks, text
 
 
 def test_absent_finds_the_value_in_text_raw_streams_and_metadata():
@@ -1235,3 +1235,69 @@ def test_image_pixels_convert_a_display_p3_input_to_srgb_by_its_profile():
         assert judge_image(source, cleaned, check) == [], kind
         # Read without its profile, the input's paper is a picture changed all over.
         assert judge_image(source, fx.plain(fx.decoded(source), kind), check | {"outside": 0})[-1].endswith("changed outside its regions"), kind
+
+
+LETTER = "Dear Rajesh Sharma,\r\n> PAN\u200b ABCPS1234F\u00e9\n\n".encode()
+HIDDEN = [{"at": [5, 18], "put": "PERSON_1"}, {"at": [LETTER.index(b"ABCPS"), LETTER.index(b"ABCPS") + 10], "put": "PAN_1"}]
+CLEANED = "Dear PERSON_1,\r\n> PAN\u200b PAN_1\u00e9\n\n".encode()
+
+
+def test_text_exact_passes_on_the_source_with_each_range_replaced():
+    assert text.exact(LETTER, CLEANED, HIDDEN) == []
+
+
+@pytest.mark.parametrize(("output", "at"), [
+    (LETTER, 5),
+    (CLEANED.replace(b"PERSON_1,", b"PERSON_1 Sharma,"), 13),
+    (CLEANED.replace(b"PAN_1", b"PAN_2"), 29),
+    (CLEANED.replace(b"PAN_1", b""), 25),
+    # What is not hidden changed: a line end, an invisible character, an accent, a line at the end, a space.
+    (CLEANED.replace(b"\r\n", b"\n"), 14),
+    (CLEANED.replace("\u200b".encode(), b""), 21),
+    (CLEANED.replace("\u00e9".encode(), "e\u0301".encode()), 30),
+    (CLEANED[:-1], 33),
+    (CLEANED + b" ", 34),
+    (b"", 0),
+])
+def test_text_exact_fails_from_the_first_byte_that_is_not_as_expected(output: bytes, at: int):
+    [reason] = text.exact(LETTER, output, HIDDEN)
+    assert f"from byte {at} on" in reason
+
+
+@pytest.mark.parametrize("ranges", [[{"at": [5, 99], "put": ""}], [{"at": [5, 5], "put": ""}], [{"at": [5, 18], "put": ""}, {"at": [10, 20], "put": ""}]])
+def test_text_exact_fails_on_ranges_that_are_not_in_the_file_in_order(ranges: list[dict]):
+    [reason] = text.exact(LETTER, CLEANED, ranges)
+    assert "is not in the file, in order and apart" in reason
+
+
+def test_text_absent_passes_once_no_value_is_left():
+    assert text.absent(CLEANED, ["Rajesh Sharma", "ABCPS1234F"]) == []
+
+
+@pytest.mark.parametrize("left", [
+    "Rajesh Sharma", "RAJESH SHARMA", "Ra\u200bjesh Sharma", "Rajesh\u200bSharma", "Raj\u00adesh\u00a0Sharma", "Rajesh\n>> Sharma",
+    "Rajesh\r\n> > Sharma", "R\u00e1jesh Sharma", "Ra\u0301jesh Sharma", "Rajesh \u202aSharma\u202c", "R a j e s h Sharma",
+    "\uff32ajesh Sharma", "Rajesh\u3164Sharma",
+])
+def test_text_absent_finds_a_value_however_it_is_broken_up(left: str):
+    assert text.absent(f"Dear {left}, reply".encode(), ["Rajesh Sharma"]) == ["'Rajesh Sharma' is in the output"]
+
+
+def test_text_absent_fails_on_a_value_that_folds_to_nothing():
+    assert text.absent(b"anything", ["\u200b"]) == ["'\\u200b' has nothing to look for"]
+
+
+def test_a_text_check_judges_plain_texts_only(tmp_path):
+    from oracle.__main__ import run
+
+    letter, broken, pdf = tmp_path / "letter.txt", tmp_path / "broken.txt", tmp_path / "letter.pdf"
+    letter.write_bytes(LETTER)
+    broken.write_bytes(LETTER[:-3])
+    pdf.write_bytes(fx.one_word())
+    utf16 = tmp_path / "utf16.txt"
+    utf16.write_bytes("Dear".encode("utf-16-le"))
+    checks = [{"check": "text-absent", "values": ["Meera"]}]
+    assert run({"input": str(letter), "output": str(letter), "checks": checks}) == []
+    for output in (broken, pdf, utf16):
+        assert run({"input": str(letter), "output": str(output), "checks": checks}) == ["text-absent judges a text file, and the input or the output is not one"]
+    assert run({"input": str(letter), "output": str(letter), "checks": [{"check": "metadata"}]}) == ["metadata judges a pdf file, and the input or the output is not one"]

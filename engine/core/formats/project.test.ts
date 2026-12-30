@@ -299,6 +299,22 @@ describe("parseTexts", () => {
     expect(parseTexts(textsJson(withWords, tag, [], pictures).replace('"end":1', '"end":3'), 1)).toBe("damaged");
     expect(parseTexts(textsJson(texts, tag, [], [[], []]), 1)).toBe("damaged");
   });
+
+  test("reads back how a text document's sheet is laid out, a PDF's page having none of it", () => {
+    const { x0: width, y0: height } = box;
+    const sheet = { wraps: [1], quotes: [{ start: 2, text: "> ", box }], gaps: [1], size: { width, height } };
+    const letters = texts[0]?.chars.slice(0, 1) ?? [];
+    const stored = textsJson([{ chars: [...letters, ...letters], ...sheet }], tag, []);
+    const read = parseTexts(stored, 1);
+    if (typeof read === "string") throw new Error(read);
+    expect(read.pages[0]).toMatchObject(sheet);
+    const plain = parseTexts(textsJson(texts, tag, []), 1);
+    expect(typeof plain === "string" ? [] : Object.keys(plain.pages[0] ?? {})).toEqual(["chars"]);
+    for (const [part, broken] of [['"wraps":[1]', '"wraps":[2]'], ['"gaps":[1]', '"gaps":["1"]'], ['"start":2', '"start":3'], [',"gaps":[1]', ""], [`"size":{"width":${width}`, '"size":{"width":0'], [/"size":\{[^}]*\},/, ""]] as const) {
+      expect(stored.replace(part, broken), String(part)).not.toBe(stored);
+      expect(parseTexts(stored.replace(part, broken), 1), String(part)).toBe("damaged");
+    }
+  });
 });
 
 describe("text pieces", () => {

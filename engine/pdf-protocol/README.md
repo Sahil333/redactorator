@@ -23,7 +23,8 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   can first hold our OCR layer and a prepared reading lists its pictures to read,
   and `pdf-5` in slice S6, where preparation deletes another program's text layer
   over a picture (docs/designs/ocr-and-images.md, T41). It changes on any change to preparation, to reading, or to
-  `vendor/mupdf`'s patches or `SHA256SUMS`. The core reads it from here, so
+  `vendor/mupdf`'s patches or `SHA256SUMS`. and on any change to how a text document is read or laid out
+  (`engine/text`). The core reads it from here, so
   the core and the worker share one constant.
 - `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `wrap`
   (`preparation`, `image`: an image file's pixels as the browser decoded them,

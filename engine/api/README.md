@@ -276,7 +276,7 @@ These are contracts stated in the type docs. The implementation in
 - The cleaned output's bytes stay inside the engine. `output.bytes()` releases
   them for Download (`state.ts:SessionState.output`, `facade.ts:Session.output`):
   the PDF, or for a document made from an image file the image in its own
-  format.
+  format, or for a text document the text.
 - The mode, Redact or Pseudonymise, is the Session's and never stored; a project
   opens in Redact. `output.setMode(mode)` sets it and changes nothing else.
   `apply()` and `bytes()` make and return the file in the Session's mode; the

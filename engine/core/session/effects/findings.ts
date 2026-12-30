@@ -9,8 +9,8 @@ import type { MarkType } from "../../../model/markTypes";
 import { joined, phaseOf, type DocumentId, type Project } from "../../../model/project";
 import { isPageIndex } from "../../../model/geometry";
 import { pageChars } from "../../../model/edges";
-import { keyOf, placesFinder } from "../../../model/match";
-import { searchChars, textsByPage } from "../../../model/pageText";
+import { keyOf } from "../../../model/match";
+import { textPlaces, textsByPage } from "../../../model/pageText";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { foundAgain } from "../../../model/removals";
 import { hiddenTypes, resolvedAgainst } from "../../../model/settle";
@@ -242,7 +242,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   const standing = (document: DocumentId) => (removedInRun.get(document) ?? []).filter(({ isUndone }) => !isUndone);
   /** The changes a stage's review of `document` opens with, as its run goes. */
   const firstChanges = (document: DocumentId, text: SearchedText) => withRemoved(standing(document), { changes: new Map(), findings: [], text });
-  const searched = (pages: readonly PageText[]): SearchedText => ({ pages, chars: pageChars(pages), others: placesFinder(pages, searchChars) });
+  const searched = (pages: readonly PageText[]): SearchedText => ({ pages, chars: pageChars(pages), others: textPlaces(pages) });
   const filesOf = (document: DocumentId, stage: Stage) => (stage === "patterns" ? findingsFiles : modelFindingsFiles)(recordsIn(source.folder, READER_TAG), document);
 
   /**

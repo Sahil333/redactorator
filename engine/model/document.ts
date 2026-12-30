@@ -23,6 +23,14 @@ export const imageFiles: Readonly<Record<ImageFormat, { readonly name: string; r
   webp: { name: "WebP image", type: "image/webp", endings: [".webp"] },
 };
 
+/** What a document is made from when it is no PDF: an image file, or plain text (docs/designs/text-documents.md). */
+export type DocumentFormat = ImageFormat | "text";
+
+export const documentFormats: readonly DocumentFormat[] = [...imageFormats, "text"];
+
+/** Each format's name, media type and endings, plain text's beside the images'. */
+export const formatFiles: Readonly<Record<DocumentFormat, (typeof imageFiles)[ImageFormat]>> = { ...imageFiles, text: { name: "Text", type: "text/plain", endings: [".txt"] } };
+
 /** The endings an image file's name may have. */
 export const imageEnding = new RegExp(`(${imageFormats.flatMap((format) => imageFiles[format].endings.map((ending) => `\\${ending}`)).join("|")})$`, "i");
 
@@ -69,6 +77,30 @@ export interface PageText {
    * page with no such word.
    */
   readonly ocrWords?: readonly OcrRange[];
+  /**
+   * How a text document's one sheet is laid out, and how it is read (docs/designs/text-documents.md,
+   * sections 3 and 4). All of it is absent on a PDF's page. `wraps`: the entries that start a line
+   * with no line end before them, in order.
+   */
+  readonly wraps?: readonly number[];
+  /** The `>` marks of quoted lines, to draw: they are no entries, so they can't be marked. */
+  readonly quotes?: readonly QuoteMarks[];
+  /** The entries, in order, that only an invisible character sets apart from the entry before: the second reading has a space there (`secondReading`). */
+  readonly gaps?: readonly number[];
+  /** The sheet's size, which a PDF's page gets from the worker. */
+  readonly size?: SheetSize;
+}
+
+/** The `>` marks at the start of a quoted line: the entry they stand before, as they are written, and their box. */
+export interface QuoteMarks {
+  readonly start: number;
+  readonly text: string;
+  readonly box: Box;
+}
+
+export interface SheetSize {
+  readonly width: Points;
+  readonly height: Points;
 }
 
 /**

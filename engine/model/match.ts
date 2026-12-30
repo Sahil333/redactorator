@@ -15,7 +15,8 @@ export const isJoiner = (c: string) => isSpace(c) || isJoinerMark.test(c);
 export const joinerClass = `[\\s${joinerMarks}]`;
 
 const isDigit = (c: string | undefined) => c !== undefined && /^\p{Nd}$/u.test(c);
-const isWordUnit = (c: string | undefined) => c !== undefined && /^[\p{L}\p{N}\p{M}]$/u.test(c);
+/** Whether `c` is a character of a word: a letter or digit, with the vowel signs or accents a text document's entry has after it, or a sign alone. */
+const isWordUnit = (c: string | undefined) => c !== undefined && /^(?:[\p{L}\p{N}]\p{M}*|\p{M})$/u.test(c);
 
 /** Where the run of joiners starting at `start` ends; `start` itself when there is none there. */
 function runEnd(chars: readonly string[], start: number): number {

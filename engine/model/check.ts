@@ -4,7 +4,7 @@ import { isPageIndex, parseBox, type Box, type PageIndex } from "./geometry";
 import { isOffset, isRecord, parseAll } from "./guards";
 
 /** The codes of the check's rules, run on a cleaned file once it is written. */
-export const checkCodes = ["check-failed", "extra-text-removed", "text-moved", "partly-covered-drawing", "drawing-under-value", "stand-in-missing"] as const;
+export const checkCodes = ["check-failed", "extra-text-removed", "text-moved", "partly-covered-drawing", "drawing-under-value", "stand-in-missing", "text-differs"] as const;
 
 export type CheckCode = (typeof checkCodes)[number];
 
@@ -19,6 +19,7 @@ export const checkRules: Readonly<Record<CheckCode, "warn" | "refuse">> = {
   "partly-covered-drawing": "warn",
   "drawing-under-value": "warn",
   "stand-in-missing": "warn",
+  "text-differs": "warn",
 };
 
 /** Where a finding or a refusal applies, never what the document says. A type, not an interface, so an error's data can hold it. */

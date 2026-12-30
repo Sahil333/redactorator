@@ -3,14 +3,14 @@
 // versions, so each carries a version and is checked whole when read.
 import { cuts } from "../../model/match";
 import { countries, industries, runEndings, stages, type Profile } from "../../model/detection";
-import { imageFormats, isReaderTag, type PageChar, type PageText, type Picture, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
-import { isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
+import { documentFormats, isReaderTag, type PageChar, type PageText, type Picture, type PlacedImage, type ReaderTag, type RemovalKind } from "../../model/document";
+import { hundredths, isPageIndex, parseBox, pointBox, type PagePoint, type Quad } from "../../model/geometry";
 import { isName, isOffset, isPositiveNumber, isRecord, isText, parseAll } from "../../model/guards";
 import type { ImageAnchor } from "../../model/images";
 import { edgedRoles, markKey, markSources, removedAs, type Mark, type MarkTarget, type Merge, type MergePart, type Removed, type TextPiece } from "../../model/marks";
 import { modelSpec, type KindId } from "../../model/modelSpec";
 import type { OneValue, SpelledRow } from "../../model/oneValues";
-import { isFingerprint, optionalOcrWords, optionalPictures, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
+import { isFingerprint, optionalOcrWords, optionalPictures, optionalSheet, parseAppearance, parsePlacedImage, parseRemovalKind } from "../../model/parse";
 import {
   autoRuns,
   defaultSettings,
@@ -47,7 +47,8 @@ const SETTINGS_FORMAT = "redactorator-settings";
 // version without them has no profile and nothing rejected. From Phase 7 a document may be still
 // being read (`ocr`); one without the field has joined. From Phase 7 a project may carry the files
 // removed from it (`held`), and a hidden value may lack `from`; a file without `held` has none. From
-// Phase 7 a document made from an image file carries its `format`; one without the field is a PDF.
+// Phase 7 a document made from an image file carries its `format`, and later one that is plain text
+// carries "text", which earlier builds call damaged; one without the field is a PDF.
 // From the phased workbench's slice 1 a hidden value carries the documents that hide it
 // (`documents`); one without the list, as every earlier build writes it, gets the document of its
 // `from` and every document that marks it. `from` is still written, for those builds.
@@ -62,7 +63,8 @@ const PROJECT_VERSION = 3;
 export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
-// one without them has none.
+// one without them has none. A text document's page carries how its sheet is laid out (`wraps`,
+// `quotes`, `gaps`, `size`; docs/designs/text-documents.md, section 4); a PDF's has none of it.
 const TEXT_VERSION = 2;
 const IMAGES_VERSION = 1;
 // From Phase 6 settings carry what Auto runs and the model's kinds the user switched, and from
@@ -211,13 +213,13 @@ function parseReview(value: Record<string, unknown>, version: number, marks: rea
 
 const parseRemovedSeen = (value: unknown) => (value === undefined ? [] : parseAll(value, parseRemovalKind));
 
-/** The fields every format keeps alike: its id, file, hash, pages, rejected values, reading state and image format. */
+/** The fields every format keeps alike: its id, file, hash, pages, rejected values, reading state and format. */
 function documentBase(value: Record<string, unknown>): Pick<ProjectDocument, "id" | "file" | "sha256" | "pages" | "rejected" | "ocr" | "format"> | undefined {
   const { id, file, sha256, pages } = value;
   if (!isDocumentId(id) || !isText(file) || !isText(sha256) || !isOffset(pages) || pages === 0) return undefined;
   const rejected = value.rejected === undefined ? [] : parseStrings(value.rejected);
   if (value.ocr !== undefined && value.ocr !== "pending") return undefined;
-  const format = value.format === undefined ? undefined : oneOf(imageFormats, value.format);
+  const format = value.format === undefined ? undefined : oneOf(documentFormats, value.format);
   if (value.format !== undefined && format === undefined) return undefined;
   return rejected && { id, file, sha256, pages, rejected, ...(value.ocr === "pending" && { ocr: "pending" as const }), ...(format !== undefined && { format }) };
 }
@@ -456,16 +458,14 @@ export function project4Json(project: Project, reader: ReaderTag): string {
   });
 }
 
-// A page's text as stored: its characters, four numbers for the box of each that has one, and
-// the ranges of our layer's words with their quads and letter edges. Boxes and quads are kept to a
+// A page's text as stored: its characters, four numbers for the box of each that has one,
+// the ranges of our layer's words with their quads and letter edges, and how a text's sheet is laid out. Boxes and quads are kept to a
 // hundredth of a point; they only draw marks, and apply reads the original. Edges are kept as read.
-interface StoredPage {
+interface StoredPage extends Pick<PageText, "wraps" | "quotes" | "gaps" | "size"> {
   readonly chars: readonly string[];
   readonly boxes: readonly number[];
   readonly ocrWords?: readonly { readonly start: number; readonly end: number; readonly quad: Quad; readonly edges?: readonly number[] }[];
 }
-
-const hundredths = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * A document's reading as one build read it: which build, what preparation removed, each page's
@@ -482,8 +482,9 @@ export interface StoredTexts {
 const storedPoint = ([x, y]: PagePoint): PagePoint => [hundredths(x), hundredths(y)];
 const storedQuad = ([a, b, c, d]: Quad): Quad => [storedPoint(a), storedPoint(b), storedPoint(c), storedPoint(d)];
 
-function storedPage({ chars, ocrWords }: PageText): StoredPage {
+function storedPage({ chars, ocrWords, ...sheet }: PageText): StoredPage {
   return {
+    ...sheet,
     chars: chars.map((char) => char.c),
     boxes: chars.flatMap(({ box }) => (box === undefined ? [] : [box.x0, box.y0, box.x1, box.y1].map(hundredths))),
     ...(ocrWords !== undefined && { ocrWords: ocrWords.map(({ start, end, quad, edges }) => ({ start, end, quad: storedQuad(quad), ...(edges && { edges }) })) }),
@@ -498,7 +499,8 @@ function parseStoredPage(value: unknown): PageText | undefined {
   const chars = parseStrings(value.chars);
   const boxes = parseAll(value.boxes, (n) => (typeof n === "number" ? n : undefined));
   const words = chars && optionalOcrWords(value.ocrWords, chars.length);
-  if (chars === undefined || boxes === undefined || words === undefined) return undefined;
+  const sheet = chars && optionalSheet(value, chars.length);
+  if (chars === undefined || boxes === undefined || words === undefined || sheet === undefined) return undefined;
   const parsed: PageChar[] = [];
   let at = 0;
   for (const c of chars) {
@@ -511,7 +513,7 @@ function parseStoredPage(value: unknown): PageText | undefined {
     parsed.push({ c, box });
     at += 4;
   }
-  return at === boxes.length ? { chars: parsed, ...words } : undefined;
+  return at === boxes.length ? { chars: parsed, ...words, ...sheet } : undefined;
 }
 
 export function parseTexts(text: string, pages: number): StoredTexts | StoredFileProblem {

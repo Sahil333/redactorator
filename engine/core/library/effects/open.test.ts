@@ -57,7 +57,7 @@ async function storeWith(files: Readonly<Record<string, string>>, failing: reado
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
 // A paid account's allowance, which these tests never draw on.
 const unlimited: AllowancePort = { budget: () => "unlimited", claim: (ids) => Promise.resolve(ids) };
-const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, tryPassword: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
+const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, tryPassword: nothing, match: nothing, open: nothing, close: () => undefined, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
 const codec: ImageCodec = { decode: () => Promise.resolve(undefined), encodeWebp: () => Promise.reject(new Error("No image codec here")) };
 
 /**
@@ -91,6 +91,7 @@ async function opened(store: Store) {
     intake: () => Promise.resolve({ added: [], waiting: [], refused: [] }),
     allowance: unlimited,
     codec,
+    ruler: () => Promise.resolve((text) => text.length * 7),
     addCustomType: () => undefined,
     build: "test",
   };

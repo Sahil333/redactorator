@@ -1,16 +1,16 @@
 // Keeping text marks on their letters when a build reads a page's text otherwise. A piece's
 // stored letters and boxes are what it marks; its offsets only point at them.
 import type { PageText } from "./document";
-import type { PageIndex } from "./geometry";
+import type { Box, PageIndex } from "./geometry";
 import type { TextPiece, TextTarget } from "./marks";
-import { contains, rangeText } from "./pageText";
+import { contains, rangeBoxes, rangeText, readings } from "./pageText";
 
 type Texts = ReadonlyMap<PageIndex, PageText>;
 
-/** Whether `text` still reads at its offsets on its page, as `rangeText` reads them. Empty text is unknown, so it never does. */
+/** Whether `text` still reads at its offsets on its page, in either way they read (`readings`). Empty text is unknown, so it never does. */
 export const readsAt = (texts: Texts, { page, start, end, text }: Pick<TextPiece, "page" | "start" | "end" | "text">): boolean => {
   const pageText = texts.get(page);
-  return text !== "" && pageText !== undefined && rangeText(pageText, start, end) === text;
+  return text !== "" && pageText !== undefined && readings(pageText, start, end).includes(text);
 };
 
 /** The indexes of the target's pieces whose letters are no longer at their offsets. */
@@ -72,17 +72,29 @@ function placed(piece: TextPiece, text: PageText): TextPiece | undefined {
   return only === undefined || more.length > 0 ? undefined : { ...piece, start: only[0], end: only[1] };
 }
 
-/** The target with each lost piece placed again, or "lost" when one can't be. Unchanged when none is lost. */
+const isSameBox = (a: Box | undefined, b: Box) => a?.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
+
+/** A piece that reads at its offsets of a text document, with its boxes as the sheet is laid out now: there the letters move, and the offsets stay. */
+function laidOut(piece: TextPiece, text: PageText): TextPiece {
+  const boxes = rangeBoxes(text, piece.start, piece.end);
+  return boxes.length === piece.boxes.length && boxes.every((box, index) => isSameBox(piece.boxes[index], box)) ? piece : { ...piece, boxes };
+}
+
+/**
+ * The target with each lost piece placed again, or "lost" when one can't be. Unchanged when none is lost, but in a text
+ * document, whose pieces keep to their offsets: there each takes its boxes from the sheet, and one lost stays lost.
+ */
 export function reanchor(target: TextTarget, texts: Texts): TextTarget | "lost" {
   const lost = new Set(lostPieces(target, texts));
-  if (lost.size === 0) return target;
   const pieces: TextPiece[] = [];
   for (const [index, piece] of target.pieces.entries()) {
     const text = texts.get(piece.page);
-    const again = !lost.has(index) ? piece : text && placed(piece, text);
+    const isSheet = text?.size !== undefined;
+    const again = !lost.has(index) ? (isSheet ? laidOut(piece, text) : piece) : text && !isSheet ? placed(piece, text) : undefined;
     if (again === undefined) return "lost";
     pieces.push(again);
   }
+  if (pieces.every((piece, index) => piece === target.pieces[index])) return target;
   const [one, ...rest] = pieces;
   return one === undefined ? "lost" : { ...target, pieces: [one, ...rest] };
 }

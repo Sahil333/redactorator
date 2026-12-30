@@ -220,8 +220,9 @@ export interface Session {
   };
   /** The open document. Results never enter the state. */
   readonly viewer: {
-    /** Opens `document` in the PDF worker, in place of the one open before. */
+    /** Opens `document` in the PDF worker, in place of the one open before. A text document opens from its stored page text, and the worker's is closed. */
     open(document: DocumentId): Promise<Result<DocumentHandle>>;
+    /** Refused with `stale-handle` for a text document, which has no page picture. */
     render(handle: DocumentHandle, source: Source, page: PageIndex, scale: number): Promise<Result<Pixels>>;
     /** Fetched once per page; `marks.add` needs the text of each page a mark is on. */
     pageText(handle: DocumentHandle, page: PageIndex): Promise<Result<PageText>>;
