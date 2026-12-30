@@ -15,6 +15,7 @@ import {
   imagePdf,
   inAccount,
   janeRoe,
+  lockedRows,
   markText,
   notAdded,
   notifications,
@@ -108,15 +109,33 @@ async function projectMade(page: Page, id: string): Promise<string> {
   return projectFolder(page, firstProject, inAccount("", id));
 }
 
-test("journey 2: of two PDFs and a password-protected one, the two are added and counted, and the protected one is refused as before and not counted", async ({ page }) => {
+test("journey 2: of two PDFs and a password-protected one, the two are added and counted, and the protected one is listed as needing a password and not counted", async ({ page }) => {
   const person = await signedIn(page);
 
   await openPdf(page, oneWordPdf, twoPagePdf, encryptedPdf);
 
   await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/, /^two-pages\.pdf/]);
-  await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["encrypted.pdf"]);
+  await expect(lockedRows(page)).toHaveText(["encrypted.pdf"]);
   await expect(explorer(page).getByText(freeNote(8))).toBeVisible();
   expect(countedFor(person.email)).toBe(2);
+});
+
+test("with no free document left, protected files are listed and not counted, wherever they come in the add, and the others are refused", async ({ page }) => {
+  const person = await signedIn(page, 10);
+  const folder = await mkdtemp(join(tmpdir(), "locked-"));
+  const files = { "a-letter.pdf": oneWordPdf, "b-locked.pdf": encryptedPdf, "c-letter.pdf": oneWordPdf, "d-locked.pdf": encryptedPdf };
+  const paths = Object.keys(files).map((name) => join(folder, name));
+  for (const [name, from] of Object.entries(files)) await copyFile(from, join(folder, name));
+
+  await openPdf(page, ...paths);
+
+  await expect(lockedRows(page)).toHaveText(["b-locked.pdf", "d-locked.pdf"]);
+  await expectNotAdded(page, limitReason, ["a-letter.pdf", "c-letter.pdf"]);
+  await addDocuments(page, encryptedPdf, twoPagePdf);
+  await expect(lockedRows(page)).toHaveText(["b-locked.pdf", "d-locked.pdf", "encrypted.pdf"]);
+  await expectNotAdded(page, limitReason, ["two-pages.pdf"]);
+  await expect(documentButtons(page)).toHaveCount(0);
+  expect(countedFor(person.email)).toBe(10);
 });
 
 test("an image file is a document: it is added and counted as a PDF is (docs/designs/ocr-and-images.md, section 17)", async ({ page }) => {

@@ -242,7 +242,7 @@ rotation and crop applied):
 | `one-word.pdf` | 612 × 792 | "Dear Jane Roe, thank you for writing to us." with "Jane Roe" at x 101.3–152.7, y 99.1–115.6. "Jane Roe" is also in Info, XMP and an incremental update |
 | `image.pdf` | 612 × 792 | A 64 × 48 RGB image at x 100–356, y 200–392. Its left half, x 100–228, is user space `[100, 400, 228, 592]` |
 | `rotated-cropped.pdf` | 720 × 540 shown (`/Rotate 90`, CropBox inset 36 pt) | "Account holder: Amara Okonkwo", running down the page; "Okonkwo" at x 459.8–479.0, y 210.3–268.6 |
-| `encrypted.pdf` | — | AES-256 with a user password; must be refused |
+| `encrypted.pdf` | — | AES-256 with a user password; must be listed as needing a password, and never opened |
 | `edit-locked.pdf` | 612 × 792 | `one-word.pdf`'s page and geometry, AES-128 with an empty password to open it and an owner password that locks editing and copying; must be cleaned, with no encryption left |
 | `cross-page.pdf` | 612 × 792, three pages | "… signed by Jane" ends page 1 (x 236.1–262.1, y 99.1–115.6) and "Roe, on behalf …" starts page 2 (x 72.0–97.3, y 79.1–95.6). Each page draws its header "Agreement 2026" after the body, then a footer "Page N of 3". Page 2 has two side-by-side columns whose lines are 15 pt apart, so their character boxes overlap; page 3 starts "Closing words of the claim." |
 | `table.pdf` | 612 × 792 | A two-column table drawn row by row ("Engagement" / "Design and build", "Duration" / "Three months from the start," and "in four parts", "Monthly fee" / "Fifty thousand rupees each month"), left cells at x 72 and right at x 320, between a line above and a line below that start at x 64 |
@@ -573,7 +573,7 @@ The list covers:
   `glyphs-absent`; and a font declaring its letters wider than drawn;
 - the free text in keys kept by decision: font, CMap and CID names, resource, glyph and colorant
   names, an image's intent, a palette, graphics-state function names and the file ID;
-- one entry per refusal a synthetic file reaches: an XFA form, an encrypted file, a file with
+- one entry per refusal a synthetic file reaches: an XFA form, a file with
   no pages, each `prepare-failed` rule of Appendix A.1 and A.2, letters declared taller than
   drawn (CUJ 8) and a partly covered drawing (CUJ 3);
 - phase 7's pictures of text: a value read by OCR on a scan of several pages and kinds of picture,

@@ -11,7 +11,7 @@ import {
   crossPagePdf,
   dear,
   dropFiles,
-  encryptedPdf,
+  noPagesPdf,
   expectNotAdded,
   explorer,
   firstProject,
@@ -193,29 +193,29 @@ test("a chosen folder becomes a project, and files that cannot be added are list
   const folder = await mkdtemp(join(tmpdir(), "folder-"));
   await copyFile(oneWordPdf, join(folder, "a-letter.pdf"));
   await copyFile(twoPagePdf, join(folder, "b-report.pdf"));
-  await copyFile(encryptedPdf, join(folder, "c-locked.pdf"));
+  await copyFile(noPagesPdf, join(folder, "c-empty.pdf"));
   await writeFile(join(folder, "d-notes.txt"), "not a document");
   await openApp(page);
 
   await page.getByLabel("Choose a folder").setInputFiles(folder);
 
   await expect(documentButtons(page)).toHaveText([/^a-letter\.pdf/, /^b-report\.pdf/]);
-  const locked = await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["c-locked.pdf"]);
+  const empty = await expectNotAdded(page, "This PDF has no pages. Choose another file.", ["c-empty.pdf"]);
   const notPdf = await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG or WebP file.", ["d-notes.txt"]);
   // A fault is read out at once, and its message stays while another document opens, until Dismiss.
-  await expect(locked.getByRole("alert")).toBeVisible();
+  await expect(empty.getByRole("alert")).toBeVisible();
   await show(page, "b-report.pdf");
-  await expect(locked).toBeVisible();
-  await locked.getByRole("button", { name: "Dismiss" }).click();
-  await expect(locked).toHaveCount(0);
+  await expect(empty).toBeVisible();
+  await empty.getByRole("button", { name: "Dismiss" }).click();
+  await expect(empty).toHaveCount(0);
   await expect(notPdf).toBeVisible();
 });
 
 test("when no chosen file can be added, no project is made", async ({ page }) => {
   await openApp(page, "/", { auto: "untouched" });
-  await openPdf(page, encryptedPdf);
+  await openPdf(page, noPagesPdf);
 
-  const refused = await expectNotAdded(page, "This PDF is encrypted.", ["encrypted.pdf"]);
+  const refused = await expectNotAdded(page, "This PDF has no pages. Choose another file.", ["no-pages.pdf"]);
   await expect(page.getByLabel("Choose files")).toBeEnabled();
   await refused.getByRole("button", { name: "Dismiss" }).click();
   await expect(refused).toHaveCount(0);

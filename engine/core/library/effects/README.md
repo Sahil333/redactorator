@@ -18,16 +18,20 @@ calls these effects after its gate allows a command.
     store it lists nothing and resolves ok. A failed list dispatches
     `problemRaised` with `projects-read-failed` and resolves to that error
     (`refresh.ts:listAgain`).
-  - `summaries(entries): ProjectSummary[]`: turns stored entries into list
-    rows (mark, approved and document counts; `unreadable` for problem entries).
+  - `projectSummaries(store)`: the projects in a store as list rows (mark,
+    approved and document counts, and how many files need a password;
+    `unreadable` for problem entries). Home's first list, from `move.ts`, uses
+    it too.
   - `readFailed`: the `projects-read-failed` error.
 - `open.ts`
   - `openProject(host, listed, store, demo?): Promise<Result<Session>>`: locks a
     listed project, reads it again with its table of stand-ins and whether a
     newer release keeps a record of it (`stored/projects.ts:hasNewerRecord`),
-    clears what a removed document's deletes left
-    (`session/effects/remove.ts:clearRemoved`), opens a Session that holds the
-    lock, the table and `newer`, and dispatches `opened`. The
+    clears waiting files' unfinished folders (`stored/waiting.ts:clearUnfinished`)
+    and what a removed document's deletes left
+    (`session/effects/remove.ts:clearRemoved`), neither while that record is
+    there, lists the waiting files, opens a Session that holds the
+    lock, the table, `newer` and that list, and dispatches `opened`. The
     close callback it gives the Session dispatches `closed` and refreshes the
     list. With `demo`, for the tour's project alone, the Session has a model of
     its own, always ready (`../../detect-client/demoModel.ts`).
@@ -36,10 +40,11 @@ calls these effects after its gate allows a command.
 - `create.ts`: `createFrom(host, files, store, demo?)`: runs intake on the chosen
   files within the allowance's budget, dispatching `createProgress` as it
   starts on each chosen document, creates a project of those that were added and that the
-  allowance grants once they are written (`keepClaimed`), named by `newName`
+  allowance grants once they are written (`keepClaimed`), and of those that need
+  a password (`stored/waiting.ts:writeWaiting`), named by `newName`
   from the store as it is then, refreshes the list, and opens it. It returns
   the optional `session` and the `refused` files. When the allowance grants
-  none, no project is left and every written file is refused with
+  none and no file waits, no project is left and every written file is refused with
   `free-limit` or `count-unreachable`; that is not the `change-failed`
   problem, which stays for real failures. `demo` goes to `openProject`. `newName(projects)`:
   "Unnamed (n)", the lowest n no listed project, archived ones included, has

@@ -562,6 +562,19 @@ export async function failWritesTo(page: Page, named: RegExp): Promise<void> {
 /** Lets writes through again after `failWrites`. */
 export const restoreWrites = (page: Page) => page.evaluate(() => Reflect.get(globalThis, "restoreWrites")());
 
+/** Makes every delete of a file or folder named `name` in the browser's private storage fail from now on. */
+export async function failRemovesOf(page: Page, name: string): Promise<void> {
+  (await fakesOf(page)).expected.add("failRemovesOf");
+  await page.evaluate((name) => {
+    const original = FileSystemDirectoryHandle.prototype.removeEntry;
+    FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
+      if (args[0] !== name) return original.apply(this, args);
+      await Reflect.get(globalThis, "fakeActed")("failRemovesOf");
+      throw new DOMException("The file is in use", "NoModificationAllowedError");
+    };
+  }, name);
+}
+
 /** How many writes `failWrites` has seen. */
 export const writeAttempts = (page: Page): Promise<unknown> => page.evaluate(() => Reflect.get(globalThis, "writeAttempts"));
 

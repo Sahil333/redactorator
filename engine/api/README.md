@@ -73,6 +73,11 @@ limit this folder to importing [engine/model](../model/README.md) and
     version, Discard draft, a version's file in a mode (`VersionDownload`),
     and its kept file opened to draw.
   - `documents`: `add`, whose result names in `reading` the documents written still to be read, each joining with no marks and then searched for the project's hidden values; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto is on it; the hidden values keep its id in their lists (docs/designs/ocr-and-images.md, T40; docs/designs/phased-workbench.md, section 1)
+  - `waiting`: `remove(id)`, which deletes the project's copy of a file that is
+    not a document, refused with `remove-while-busy` while an operation runs and
+    `newer-release` while a newer release keeps a record of the project
+    (docs/designs/password-protected-pdfs.md, section 7). `documents.add` and
+    `projects.create` list a PDF that needs a password, rather than refuse it.
   - `viewer`: `open`, `render`, `pageText`, `images`
   - `detection`: `run` (with optional choices for this run only) and
     `stop`, per document: Auto mode's run. `run` resolves once the run has
@@ -132,8 +137,12 @@ limit this folder to importing [engine/model](../model/README.md) and
   until the first list lands), `settings`, `creating` (while files are made
   into a project: its name, and the chosen document being added, `at` of `of`), and
   the `can` gate for the Library's commands.
-- `Problem` and `ProjectSummary` (readable or `unreadable: "damaged" | "newer"`).
-- `SessionState` holds `project`, `folder`, the `save` status, `operation`
+- `Problem` and `ProjectSummary` (readable, with `needPassword`, how many of its
+  files wait for a password, or `unreadable: "damaged" | "newer"`).
+- `WaitingFile`: a file listed in the project that is not a document: its `id`,
+  its name, the folder it was chosen from, and its `state`, `needs-password` or
+  `unusable`.
+- `SessionState` holds `project`, `folder`, `waiting`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
   build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
   `writtenMarks` and `writtenStandIns`, what `output` was made from and holds, `shownVersion` (the handle of a version's kept file the

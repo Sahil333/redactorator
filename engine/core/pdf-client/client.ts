@@ -3,10 +3,12 @@ import type { CheckReport } from "../../model/check";
 import type { Appearance, DocumentModel, Edit, ImageFormat, OcrRange, PageText, Pixels, Source, WrittenStandIn } from "../../model/document";
 import type { PageIndex } from "../../model/geometry";
 import {
+  isAttemptNumber,
   isFileNumber,
   isMatchNumber,
   isPreparationNumber,
   READER_TAG,
+  type AttemptNumber,
   type DocumentFound,
   type FileNumber,
   type MatchNumber,
@@ -14,6 +16,7 @@ import {
   type PdfError,
   type PdfReply,
   type PdfRequest,
+  type TriedAnswer,
 } from "../../pdf-protocol/messages";
 import { parsePdfReply } from "../../pdf-protocol/parse";
 import type { WorkerChannel } from "../ports";
@@ -42,6 +45,8 @@ export interface PdfClient {
   start(): void;
   /** Makes the file's working copy and reads it; the caller's bytes are left as they were. */
   prepare(bytes: Uint8Array): Promise<PreparedFiles | ClientError>;
+  /** Whether the file needs a password to open; the caller's bytes are left as they were. */
+  tryPassword(bytes: Uint8Array): Promise<TriedAnswer | ClientError>;
   /** Every place each key is in each document's text. */
   match(keys: readonly string[], documents: readonly { readonly texts: readonly PageText[] }[]): Promise<readonly DocumentFound[] | ClientError>;
   open(bytes: Uint8Array, ocr: readonly (readonly OcrRange[])[]): Promise<DocumentModel | ClientError>;
@@ -91,6 +96,7 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
   let held: [PdfRequest, ArrayBuffer[]][] | undefined = [];
   let latestFile = 0;
   const preparations = new Waiting<PreparationNumber, PreparedFiles>(isPreparationNumber);
+  const attempts = new Waiting<AttemptNumber, TriedAnswer>(isAttemptNumber);
   const matches = new Waiting<MatchNumber, readonly DocumentFound[]>(isMatchNumber);
   // Oldest first. The worker answers in the order it is asked, so the oldest that fits an answer is the one it answers.
   const asked: FileRequest[] = [];
@@ -110,6 +116,7 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
     const error: ClientError = { code };
     setStatus({ state: "stopped", error });
     preparations.stop(error);
+    attempts.stop(error);
     matches.stop(error);
     for (const request of asked.splice(0)) request.settle(error);
   }
@@ -213,6 +220,9 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
       case "refused":
         preparations.answer(reply.preparation, reply.error);
         break;
+      case "tried":
+        attempts.answer(reply.attempt, reply.answer);
+        break;
       case "matched":
         matches.answer(reply.match, reply.found);
         break;
@@ -259,6 +269,10 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
       // Sent as a copy, so the caller's array is not detached.
       const copy = bytes.slice().buffer;
       return preparations.ask((preparation) => post({ type: "prepare", preparation, bytes: copy }, [copy]));
+    },
+    tryPassword(bytes) {
+      const copy = bytes.slice().buffer;
+      return attempts.ask((attempt) => post({ type: "tryPassword", attempt, bytes: copy }, [copy]));
     },
     match(keys, documents) {
       const pages = documents.map(({ texts }) => texts.map((text) => text.chars.map((char) => char.c)));

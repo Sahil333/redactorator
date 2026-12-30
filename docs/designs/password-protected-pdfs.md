@@ -1,7 +1,7 @@
 # Opening password-protected PDFs
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed. Reviewed on 2026-12-30, rewritten, and the new parts checked once more; not built
+*   **Status:** Reviewed on 2026-12-30, rewritten, and the new parts checked once more. Slice 1 is built; slice 2 is not
 *   **Date:** 2026-12-30
 
 --------------------------------------------------------------------------------
@@ -253,13 +253,14 @@ Each waiting file has a folder of its own, `.localguard/locked/<document id>/`:
 
 *   **A missing folder reads as empty.** No project made before this feature has `locked/` or `unlocked/`, and Home
     must go on listing those projects.
-*   **An entry that can't be read is listed as unusable,** under its folder's name, with Remove. So is one whose `id` is
+*   **An entry that can't be read is listed as unusable,** under its folder's name, with Remove. So is, under its own
+    name, one whose `id` is
     not its folder's name, as after a folder was copied by hand, which would give two documents one id; and one whose
     `file.pdf` is missing, or whose hash turns out to be wrong when a password is tried. One bad entry never fails
     the list or Home.
 *   **Waiting files take part in nothing else:** Auto, spreading marks, approval and downloads see documents only.
 
-Duplicating, moving and importing copy `.localguard/` whole (`engine/core/stored/projects.ts:538`, `:552`, `:578`),
+Duplicating, moving and importing copy `.localguard/` whole (`engine/core/stored/projects.ts:549`, `:563`, `:589`),
 so waiting files go along with no new code. A duplicate keeps the ids, as it does for documents.
 
 ### 3. Adding files
@@ -284,7 +285,9 @@ puts that file in `waiting`.
     and `waiting.remove` counts as a removal.
 
 **Making a project from files** needs at least one document or one waiting file. The order is: waiting files,
-documents, claim, record. If neither is left, the folder is removed and no project is made, as today.
+documents, claim, record. If neither is left, the folder is removed and no project is made, as today. A document or the
+record that can't be written fails the whole project, waiting files included, as today: nothing is left, and the user is
+told that the change could not be saved.
 
 ### 4. A password is one add
 
@@ -430,7 +433,8 @@ from, the reason in the second group, and Remove. A group with no rows is not sh
 are not in the number beside "Documents". There is no padlock or tick, so a file looks neither protected by the app nor
 finished.
 
-**Words.** Each has a form for one file.
+**Words.** Each has a form for one file, and so do the first group's title, "Needs a password (1)", and slice 1's
+sentence, "To use this file, save a copy …".
 
 | When | Text |
 | --- | --- |
@@ -444,7 +448,10 @@ finished.
 | `unlock-failed` | "The password was right, but this PDF can't be opened here. Save a copy without its password in another app, then add that copy." |
 | The stored copy is damaged | "The project's copy of this file is damaged or missing. Remove it here, then add the file again." |
 | Removing a waiting file | "The project's copy is deleted. Your own file stays where it is." |
-| A project with waiting files only | "Type a password in the list to open a file, or drop PDFs or images here to add them." |
+| Removing it is refused while work runs | "This file can't be removed yet. Try again once the current work is done." |
+| Removing it is refused, as a newer release has a record of the project | "This file was not removed. Remove it in the newer version that changed this project." |
+| A project with waiting files only, in slice 1 | "Drop PDFs or images here to add them." |
+| The same, in slice 2 | "Type a password in the list to open a file, or drop PDFs or images here to add them." |
 | On Home, beside the approved count | "3 files need a password" |
 
 The result is shown on screen and announced by a screen reader.
@@ -597,13 +604,14 @@ both change `engine/core/intake.ts` and `engine/core/session/effects/add.ts`.
 | `engine/core/library/effects/open.ts` | Modify | Section 7's step 2, unless a newer record is there. Gives the Session the list |
 | `engine/core/library/effects/refresh.ts`, `engine/core/library/effects/move.ts` | Modify | One function that lists the projects with their counts, used by both: Home's first list after a reload comes from `move.ts`. A count that fails is 0 and does not fail the list |
 | `engine/core/session/changes.ts` | Modify | `waitingListed` with files, `waitingRemoved` with an id |
-| `engine/core/session/slices/waiting.ts` | Create | The list, in order. `documentsAdded` takes out the ids that joined |
+| `engine/core/session/slices/waiting.ts` | Create | The list, in order |
 | `engine/core/session/slices/index.ts`, `engine/core/session/selectors.ts` | Modify | The new part, first filled from the opening's list, and `waiting` in the state |
 | `engine/core/session/gate.ts` | Modify | `removeWaiting`: refused with `remove-while-busy` unless the operation is `idle` |
 | `engine/core/session/effects/waiting.ts` | Create | `waiting.remove`: section 7's rules. A failed delete answers `change-failed` and the row stays |
 | `engine/core/session/effects/add.ts` | Modify | Before intake, takes ids that already wait out of the removed files. Waits for removals under way, writes the waiting files and sends `waitingListed`, then goes on as today |
 | `engine/core/session/facade.ts` | Modify | Wires the command, takes the list on opening, and `close` waits for a removal under way |
 | `app/WaitingFiles.tsx` | Create | The two groups, their rows, and slice 1's sentence |
+| `app/errors.ts` | Modify | "3 files need a password", which the notice and Home share, and the two refusals of removing a waiting file |
 | `app/Explorer.tsx`, `app/ProjectView.tsx` | Modify | The groups above the documents, the remove command, and the text of a project with waiting files only |
 | `app/useMessages.ts` | Modify | The notice "12 files need a password.", from the state, until dismissed |
 | `app/RemoveDocumentDialog.tsx` | Modify | The text for a waiting file, which has no marks or versions |
@@ -638,7 +646,7 @@ felt, count these files too.
 | `engine/core/stored/waiting.ts` | Modify | Reads a file and checks its hash; stores `cannot-clean`; steps 1 and 4 of section 7. The list and the count leave out ids that are documents |
 | `engine/core/library/effects/open.ts` | Modify | Steps 1, 3 and 4, in the order of section 7 |
 | `engine/core/library/effects/refresh.ts` | Modify | Gives the count each project's document ids |
-| `engine/core/session/changes.ts`, `engine/core/session/slices/waiting.ts` | Modify | `waitingChanged`: a file's new state |
+| `engine/core/session/changes.ts`, `engine/core/session/slices/waiting.ts` | Modify | `waitingChanged`: a file's new state. `documentsAdded` takes out the ids that joined |
 | `engine/core/session/effects/add.ts` | Modify | `unlock` beside `add`: section 4. It waits for removals under way first. Both share the steps after intake and one `settled`, so closing waits for either, with the last deletes included |
 | `engine/core/session/effects/reprepare.ts`, `engine/core/session/effects/ocrQueue.ts` | Modify | Give `prepareOriginal` the function that reads the copy |
 | `engine/core/session/effects/remove.ts` | Modify | `clearRemoved` also takes the waiting ids, never a document's. Removing a document deletes its unlocked copy and a `locked/` folder of its id |
@@ -681,10 +689,10 @@ times as they are added.
 | `tests/e2e/redact-unchanged.spec.ts`, `fixtures/golden/redact-content.json` | 2 | Modify | The new entries are recorded once, by the writer of this slice. No line already there changes |
 | `tests/e2e/reading.spec.ts` | 2 | Modify | A protected scan is read once it is added |
 | `tests/e2e/engine-replies.spec.ts` | 1, 2 | Modify | A malformed answer to each new request stops the worker |
-| `tests/e2e/fakes.ts`, `tests/e2e/app.ts` | 1, 2 | Modify | 1: helpers for waiting rows; `documentButtons` leaves the two groups out. 2: a helper that types a password, and a worker that stops or answers `unlock-failed` |
+| `tests/e2e/fakes.ts`, `tests/e2e/app.ts` | 1, 2 | Modify | 1: helpers for waiting rows, and a delete that fails. 2: `documentButtons` leaves the field's buttons out; a helper that types a password, and a worker that stops or answers `unlock-failed` |
 | `engine/core/session/facade.test.ts`, `engine/core/session/output.test.ts`, `engine/core/library/effects/open.test.ts` | 1, 2 | Modify | Their whole fakes of the PDF client, intake and opening get the new members, or the typecheck fails |
 | `engine/pdf/passwordForms.test.ts` | 2 | Create | The spellings and their order |
-| `tests/oracle/make_fixtures.py`, `tests/oracle/README.md` | 2 | Modify | The fixtures above and the two fields |
+| `tests/oracle/make_fixtures.py`, `tests/oracle/README.md` | 1, 2 | Modify | 1: the README no longer says that a protected file is refused. 2: the fixtures above and the two fields |
 
 `tests/e2e/restore-pdf.spec.ts` does not change: Restore still refuses a protected PDF with the same sentence.
 

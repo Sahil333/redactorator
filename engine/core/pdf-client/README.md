@@ -18,6 +18,8 @@ status (`unstarted`, `starting`, `ready`, `applying` or `stopped`).
     - `start()`: starts the worker, if no request has started it yet.
     - `prepare(bytes)`: the file's working copy, reading and removed kinds
       (`PreparedFiles`), or the worker's refusal.
+    - `tryPassword(bytes)`: whether the file needs a password to open:
+      `needs-password`, `not-needed` or `unreadable`. It sends a copy.
     - `match(keys, documents)`
     - `open(bytes, ocr)`: `ocr` gives each page's ranges of our OCR layer's
       words, as the stored page text has them.

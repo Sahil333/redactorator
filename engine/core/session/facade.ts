@@ -1,6 +1,6 @@
 import type { Result } from "../../api/errors";
 import type { AllowancePort, IncomingFile, Session, TargetInput } from "../../api/facade";
-import type { DocumentHandle, EngineState } from "../../api/state";
+import type { DocumentHandle, EngineState, WaitingFile } from "../../api/state";
 import { groundTruth } from "../../model/groundTruth";
 import { itemKey, markedAgain, rowKey, type Mark, type MarkSource, type MarkTarget } from "../../model/marks";
 import { hiddenAt, listed, nextPlaceId, rowSource, sectionOf, withHidden, type Places, type RowReach } from "../../model/places";
@@ -30,6 +30,7 @@ import { ocrQueueOf } from "./effects/ocrQueue";
 import { staleHandle, viewerOf } from "./effects/open";
 import { approvalOf } from "./effects/plan";
 import { versionsOf } from "./effects/versions";
+import { waitingRemoverOf } from "./effects/waiting";
 import { choicesCommandsOf, projectOf } from "./effects/record";
 import { searcherOf } from "./effects/proposals";
 import { removerOf } from "./effects/remove";
@@ -118,6 +119,7 @@ function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput, asTe
  * this build's tag folder, so every document is prepared again. `standIns`: the project's table of
  * stand-ins as read with it, or "unreadable". `newer`: a newer release keeps a record of the
  * project, so no file of a removed document is deleted (docs/designs/phased-workbench.md, section 10).
+ * `waiting`: the project's files that are not documents, as listed with it.
  */
 export function openSession(
   host: SessionHost,
@@ -128,6 +130,7 @@ export function openSession(
     readonly migrated: boolean;
     readonly standIns: StandInTable | "unreadable";
     readonly newer: boolean;
+    readonly waiting: readonly WaitingFile[];
   },
   hold: LockHold,
   onClosed: () => void,
@@ -275,7 +278,9 @@ export function openSession(
   });
   const { newer } = opening;
   const remover = removerOf({ store, folder, newer, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
-  const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals: remover.settled });
+  const waitingRemover = waitingRemoverOf({ store, folder, newer, allowed, dispatch });
+  const removals = () => Promise.all([remover.settled(), waitingRemover.settled()]);
+  const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush });
   const detection = detectionOf({ source, allowed, dispatch, change, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
@@ -440,6 +445,7 @@ export function openSession(
       },
       remove: remover.remove,
     },
+    waiting: { remove: waitingRemover.remove },
     viewer,
     detection: { run: detection.run, stop: detection.stop },
     findings: {
@@ -502,7 +508,7 @@ export function openSession(
       await detection.end();
       // An add, a removal, or an approval being worked out or committed lands first; an approval whose dialog waits is cancelled.
       await adder.settled();
-      await remover.settled();
+      await removals();
       await approval.closing();
       await updater.settled();
       // The reading ends in order: the mark on the page in hand is taken off before the worker ends (T13).
@@ -525,7 +531,7 @@ export function openSession(
     session,
     store,
     folder,
-    parts: firstParts(opening.project, opening.standIns),
+    parts: firstParts(opening.project, opening.standIns, opening.waiting),
     begin: () => void begin(),
     ocrSettingChanged: () => queue.wake(),
   };

@@ -16,6 +16,16 @@ export type PreparationNumber = Brand<number, "PreparationNumber">;
 /** Numbers each search the UI asks the engine to run over documents' text, starting at 1. */
 export type MatchNumber = Brand<number, "MatchNumber">;
 
+/** Numbers each file the UI asks about needing a password, starting at 1. */
+export type AttemptNumber = Brand<number, "AttemptNumber">;
+
+export const isAttemptNumber = (value: unknown): value is AttemptNumber =>
+  typeof value === "number" && Number.isInteger(value) && value > 0;
+
+/** Whether a file needs a password to open; `unreadable` when it does not open as a PDF. */
+export const triedAnswers = ["needs-password", "not-needed", "unreadable"] as const;
+export type TriedAnswer = (typeof triedAnswers)[number];
+
 export const isFileNumber = (value: unknown): value is FileNumber =>
   typeof value === "number" && Number.isInteger(value) && value > 0;
 
@@ -42,6 +52,8 @@ export type PdfRequest =
   // An image file's pixels, decoded by the browser, wrapped as a one-page PDF, one point a pixel, and
   // prepared as `prepare` prepares a file; its answer is the same (docs/designs/ocr-and-images.md, T38).
   | { readonly type: "wrap"; readonly preparation: PreparationNumber; readonly image: Pixels }
+  // Whether the file needs a password to open (docs/designs/password-protected-pdfs.md, section 8).
+  | { readonly type: "tryPassword"; readonly attempt: AttemptNumber; readonly bytes: ArrayBuffer }
   | {
       readonly type: "match";
       readonly match: MatchNumber;
@@ -110,6 +122,7 @@ export type PdfReply =
       /** Sorted, with no repeats. */
       readonly removed: readonly RemovalKind[];
     }
+  | { readonly type: "tried"; readonly attempt: AttemptNumber; readonly answer: TriedAnswer }
   | { readonly type: "matched"; readonly match: MatchNumber; readonly found: readonly DocumentFound[] }
   | { readonly type: "refused"; readonly preparation: PreparationNumber; readonly error: PdfError }
   | { readonly type: "opened"; readonly file: FileNumber; readonly document: DocumentModel }

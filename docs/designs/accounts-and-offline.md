@@ -312,7 +312,8 @@ the decision for each.
 *   **Given**: a signed-in free account with 10 documents left, online.
 *   **When**: they add 2 PDFs and a password-protected PDF.
 *   **Then**: the 2 PDFs are added and the count shows 8 left. The protected
-    file is refused as it is today and is not counted.
+    file is listed as one that needs a password and is not counted
+    ([password-protected-pdfs.md](./password-protected-pdfs.md)).
 
 ### CUJ 3: A drop larger than the allowance
 
@@ -1108,7 +1109,9 @@ alternatives: A12 and A13).**
 ```text
  1. intake, with the budget: files are taken in path order, each is checked
     and prepared; once as many are accepted as the budget allows, the rest
-    are not prepared and are refused with the code "free-limit". The
+    are not prepared and are refused with the code "free-limit", but for a
+    PDF that needs a password, which is listed and not counted, within the
+    budget or past it (password-protected-pdfs.md, section 3). The
     progress total is the number of documents within the budget; intake cannot know
     ahead of time that one of them will be refused and bring in one more, so
     the count stops at that total
@@ -1123,8 +1126,8 @@ alternatives: A12 and A13).**
 ```
 
 *   A file refused in step 1 for any other reason (not a PDF or an image
-    file, unreadable, password-protected) uses none of the budget and reaches
-    no claim.
+    file, unreadable) uses none of the budget and reaches no claim. Nor does
+    a PDF that needs a password, which is listed and not refused.
 *   A failure in step 2, or in step 3 before the claim, ends the add with
     nothing counted.
 *   **The messages.** `free-limit`: "Not added: you have used your 10 free
@@ -1151,7 +1154,9 @@ alternatives: A12 and A13).**
 **Making a new project from files** uses the same write step and the same
 "keep" function. The project's record is saved once, listing the kept
 documents only. When none is kept, no project is made, and the effect is told
-why, so it can refuse every file with `free-limit` or `count-unreachable`.
+why, so it can refuse every file with `free-limit` or `count-unreachable`. A
+PDF that needs a password is written first and needs no claim: with one, the
+project is made even when no document is kept.
 
 **Path order.** Intake already sorts by path. A dropped folder gives each file
 only its name today, while a folder picked with the button gives the path

@@ -40,6 +40,7 @@ import {
   type TakenFrom,
 } from "../../model/project";
 import type { Refusal } from "../../api/errors";
+import type { WaitingFile } from "../../api/state";
 import type { LockPort } from "../ports";
 import { sha256 } from "../hash";
 import type { Store } from "../../storage/store";
@@ -467,10 +468,16 @@ async function intoNewFolder<T>(store: Store, name: string, fill: (folder: strin
   }
 }
 
+/** The chosen files listed as waiting, and those that could not be written, with why. */
+export interface WaitingWritten {
+  readonly listed: readonly WaitingFile[];
+  readonly refused: readonly Refusal[];
+}
+
 /**
- * Makes a project in a new folder named by its id, which no rename changes, of the documents
- * `keep` keeps, with the chosen files it does not keep refused. When it keeps none, the folder is
- * removed and no project is made.
+ * Makes a project in a new folder named by its id, which no rename changes, of the waiting files
+ * `writeWaiting` writes there and the documents `keep` keeps, with the chosen files neither takes
+ * refused. When there is none of either, the folder is removed and no project is made.
  */
 export function createProject(
   store: Store,
@@ -478,12 +485,16 @@ export function createProject(
   added: readonly NewDocument[],
   tag: ReaderTag,
   keep: Keep,
+  writeWaiting: (folder: string) => Promise<WaitingWritten>,
 ): Promise<{ readonly stored?: StoredProject; readonly refused: readonly Refusal[] }> {
   const id = crypto.randomUUID();
   return intoNewFolder(store, id, async (folder) => {
     const project: Project = { id, name, created: new Date().toISOString(), archived: false, documents: [], hidden: [] };
-    const { documents, refused } = await writeOriginals(store, { folder, project }, added, tag, keep);
-    if (documents.length === 0) {
+    const waiting = await writeWaiting(folder);
+    const written = await writeOriginals(store, { folder, project }, added, tag, keep);
+    const { documents } = written;
+    const refused = [...waiting.refused, ...written.refused];
+    if (documents.length === 0 && waiting.listed.length === 0) {
       await store.remove(folder);
       return { refused };
     }

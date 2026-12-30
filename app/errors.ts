@@ -280,3 +280,15 @@ export const downloadProgress = {
     return state.is === "downloading" ? downloadQuarters[quarter] : undefined;
   },
 };
+
+/** How many of a project's files wait for a password, on its tile on Home and, as a sentence, in its notice. */
+export const needPasswordText = (count: number): string => (count === 1 ? "1 file needs a password" : `${count} files need a password`);
+
+// Their sentences for a document, or for a project as it opens, do not say what became of the file.
+const waitingRefusals: Partial<Record<ErrorCode, string>> = {
+  "remove-while-busy": "This file can't be removed yet. Try again once the current work is done.",
+  "newer-release": "This file was not removed. Remove it in the newer version that changed this project.",
+};
+
+/** Why a file that needs a password, or can't be used, was not removed from the project. */
+export const waitingRefusalText = (error: EngineError): string | undefined => waitingRefusals[error.code] ?? errorText(error);

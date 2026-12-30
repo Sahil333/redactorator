@@ -283,6 +283,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
   return {
     project,
     folder,
+    waiting: view.parts.waiting,
     save: view.parts.operation.save,
     operation: view.parts.operation.operation,
     adding: view.parts.operation.adding,

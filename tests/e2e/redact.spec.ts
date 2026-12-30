@@ -6,7 +6,6 @@ import {
   dear,
   drawBox,
   editLockedPdf,
-  encryptedPdf,
   crossPagePdf,
   expectNotAdded,
   firstProject,
@@ -263,14 +262,6 @@ test("a custom type joins the picker for the next mark", async ({ page }) => {
   await markText(page, 1, dear, "Cli");
 
   await expect(valuesPanel(page).getByText("Client · 1 place")).toHaveCount(2);
-});
-
-test("an encrypted PDF is refused with a reason", async ({ page }) => {
-  await openApp(page);
-  await openPdf(page, encryptedPdf);
-
-  await expectNotAdded(page, "This PDF is encrypted. Remove its password in the app that made it, then open it again.", ["encrypted.pdf"]);
-  await expect(page.getByRole("img", { name: "Page 1" })).toHaveCount(0);
 });
 
 test("a text mark that runs past the page's text is refused as lost, and nothing is exported", async ({ page }) => {

@@ -29,6 +29,15 @@ test("an engine reply the app cannot read stops the engine", async ({ page }) =>
   await expect(page.getByLabel("Choose files")).toBeDisabled();
 });
 
+test("an answer about a password that the app does not know stops the engine", async ({ page }) => {
+  await replyWith(page, { type: "tried", attempt: 1, answer: "maybe" });
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+
+  await expect(notifications(page).getByRole("alert").first()).toHaveText("The PDF engine sent something unexpected. Reload the page to try again.");
+  await expect(page.getByLabel("Choose files")).toBeDisabled();
+});
+
 test("a request the engine could not read is reported with the engine's own sentence, and the engine keeps running", async ({ page }) => {
   const sentence = "The engine got a message it does not know. Reload the page to try again.";
   await replyWith(page, { type: "error", error: { code: "bad-message", message: sentence } });

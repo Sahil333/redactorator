@@ -61,7 +61,7 @@ const stateText: Readonly<Record<Exclude<OcrState["documents"][number]["state"],
 };
 
 /** A document's file name, cut short where the list is too narrow for it, and in full on hover. */
-const FileName = ({ file }: { readonly file: string }) => (
+export const FileName = ({ file }: { readonly file: string }) => (
   <span title={file} className="w-full truncate">
     {file}
   </span>
@@ -94,8 +94,8 @@ function TakeOutButton({ file, onTakeOut }: { readonly file: string; readonly on
   );
 }
 
-/** "Remove" on a document's row, which asks first (docs/designs/ocr-and-images.md, T40). */
-function RemoveButton({ file, onRemove }: { readonly file: string; readonly onRemove: () => void }) {
+/** "Remove" on a file's row, which asks first (docs/designs/ocr-and-images.md, T40). */
+export function RemoveButton({ file, onRemove }: { readonly file: string; readonly onRemove: () => void }) {
   return (
     <button
       type="button"
@@ -171,15 +171,18 @@ export interface ExplorerProps {
   readonly onOpen: (id: DocumentId) => void;
   /** Asks whether to remove a document from the project. */
   readonly onRemove: (document: ProjectDocument) => void;
+  /** The project's files that are not documents, shown above them. */
+  readonly waiting: ReactNode;
   /** Shown at the foot of the list. */
   readonly children?: ReactNode;
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab; each can be removed. */
-export function Explorer({ id, width, documents, ocr, onReadNext, detection, proposals, onCheckAgain, onTakeOut, adding, active, canOpen, onOpen, onRemove, children }: ExplorerProps) {
+export function Explorer({ id, width, documents, ocr, onReadNext, detection, proposals, onCheckAgain, onTakeOut, adding, active, canOpen, onOpen, onRemove, waiting, children }: ExplorerProps) {
   const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
     <nav id={id} aria-label="Documents" className="flex shrink-0 flex-col overflow-y-auto bg-paper" style={{ width }}>
+      {waiting}
       <h2 className="flex items-baseline justify-between px-3 pt-3 pb-2 font-display font-semibold text-base">
         Documents <span className="text-xs font-normal text-ink-muted">{documents.length}</span>
       </h2>

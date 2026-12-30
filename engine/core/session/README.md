@@ -18,7 +18,8 @@ parts into the published `SessionState`.
     `opening.standIns`, the project's table of stand-ins or `"unreadable"`.
     `opening.newer`: a newer release keeps a record of the project,
     `.localguard/project-4.json`, so no file of a removed document is deleted
-    (docs/designs/phased-workbench.md, section 10).
+    (docs/designs/phased-workbench.md, section 10). `opening.waiting`: the
+    project's files that are not documents.
   - `OpenSession`: `session`, `store`, `folder`, `parts`, `hasDemoModel`, set
     for the tour's project, `begin()` and `ocrSettingChanged()`, which has the
     reading queue check the setting.
@@ -43,7 +44,8 @@ parts into the published `SessionState`.
     and the reading's (docs/designs/ocr-and-images.md, "Shapes decided here"):
     `ocrQueued`, `ocrStarted`, `ocrPageDone`, `ocrNext`, `ocrStopped`,
     `ocrPaused`, `ocrResumed`, `joinStarted` and `documentJoined`; and
-    `documentRemoved`, which carries the removed file's `held` entry (T40).
+    `documentRemoved`, which carries the removed file's `held` entry (T40);
+    and `waitingListed` and `waitingRemoved`, of the files that are not documents.
   - `Edits`: a document's `marks`, its `visible` places and its kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`, `mode`, and `revision`: the table of stand-ins' revision in
@@ -186,6 +188,11 @@ parts into the published `SessionState`.
   removal under way. With `opening.newer` set, the record is saved and no
   file is deleted, neither by the removal nor by adding the file again
   (docs/designs/phased-workbench.md, section 10).
+- `waiting.remove` (`effects/waiting.ts`) deletes a waiting file's copy, and
+  only then takes it off the list. It is refused with `remove-while-busy` unless
+  the operation is `idle`, and with `newer-release` when `opening.newer` is set.
+  Adding a file that needs a password, and closing, wait for it as for a
+  document's removal (docs/designs/password-protected-pdfs.md, section 7).
 - The OCR worker and the model worker are never alive together (T17). Before
   a run's model stage starts its worker, the Session dispatches `ocrPaused`,
   lets the page in hand finish, and ends the OCR worker, with a layer step in

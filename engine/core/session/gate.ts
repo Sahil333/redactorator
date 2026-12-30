@@ -29,7 +29,8 @@ export interface SessionView {
  * `restore.text` and `restore.pdf`, which read the table only; `restore.page` is a query.
  * `standIns` is `standIns.link` and `standIns.split`, which change the table alone and are taken
  * at any time, a file being made included: it gives stand-ins from the table as it is then.
- * `remove` is `documents.remove`, which has rules of its own (`removing`). `answer` is
+ * `remove` is `documents.remove`, which has rules of its own (`removing`), and `removeWaiting`
+ * `waiting.remove`, which waits for every operation. `answer` is
  * `proposals.answer`, which an approved document takes too; `search` is `proposals.search`, which
  * reads the documents' stored text. `skip` is `review.skip`; `version` is `versions.start`, `discard` `versions.discard`,
  * `versionMade` `versions.file` for a file made now, and `versionShow` `versions.show`.
@@ -55,6 +56,7 @@ type SessionCommand =
   | "standIns"
   | "search"
   | "remove"
+  | "removeWaiting"
   | "answer"
   | "version"
   | "skip"
@@ -303,6 +305,7 @@ export function gate(view: SessionView, command: SessionCommand, document?: Docu
   const missing = documentRefusal(parts, command, document);
   if (missing !== undefined) return missing;
   if (command === "remove") return removing(parts, document);
+  if (command === "removeWaiting") return parts.operation.operation === "idle" ? undefined : "remove-while-busy";
   if (parts.operation.operation === "updating" && waitsForUpdate.has(command)) return "busy-updating";
   return (
     preparing(parts, command, document) ??

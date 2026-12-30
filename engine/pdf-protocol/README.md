@@ -28,7 +28,8 @@ restore worker runs the PDF worker's script and speaks the same protocol.
 - `PdfRequest`: one of `prepare` (`preparation`, `bytes`), `wrap`
   (`preparation`, `image`: an image file's pixels as the browser decoded them,
   wrapped as a one-page PDF, one point a pixel, and prepared as `prepare`
-  prepares a file, with the same answer; docs/designs/ocr-and-images.md, T38), `match` (`match`,
+  prepares a file, with the same answer; docs/designs/ocr-and-images.md, T38), `tryPassword`
+  (`attempt`, `bytes`: whether the file needs a password), `match` (`match`,
   `keys`, `documents` as each page's characters), `open` (`file`, `bytes`,
   `ocr`: each page's `OcrRange`s, as the stored page text has them, empty for
   a page with none),
@@ -45,7 +46,8 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   for), `restorePage` (`file`, `page`, `scale`) or `restoreClose` (`file`). There
   `file` numbers each PDF restored.
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
-  `preparedBytes`, `reading`, with each page's pictures to read, `removed`), `matched`, `refused`, `opened`,
+  `preparedBytes`, `reading`, with each page's pictures to read, `removed`), `tried` (`attempt`, `answer`,
+  one of `triedAnswers`), `matched`, `refused`, `opened`,
   `rendered`, `text`, `applied` (`bytes`, `output`, `written`, each stand-in
   the file holds with its page and box, and `warnings`, the `CheckReport` of what
   the check on the file found, `engine/model/check.ts`), `shown` (`file`), `encoded` (`file`,
@@ -76,9 +78,9 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `parseAll`, which drops the whole message when one element fails
   (`parse.ts`).
 - **What each message must carry.**
-  - `prepare`, `wrap` and `match` carry no `file`. Every other request needs a valid
+  - `prepare`, `wrap`, `tryPassword` and `match` carry no `file`. Every other request needs a valid
     `FileNumber` (`parsePdfRequest`).
-  - The `bytes` of `prepare`, `open`, `show`, `cutProfile`, `applied`, `cut`,
+  - The `bytes` of `prepare`, `tryPassword`, `open`, `show`, `cutProfile`, `applied`, `cut`,
     `restore` and `restored`, and `prepared`'s `preparedBytes`, must be an
     `ArrayBuffer`; `encoded.bytes` is absent or an `ArrayBuffer`.
   - `encode.format` must be one of `imageFormats` (`png`, `jpeg`, `webp`).

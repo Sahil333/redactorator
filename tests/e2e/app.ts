@@ -97,6 +97,10 @@ export const explorer = (page: Page) => page.getByRole("navigation", { name: "Do
 /** The documents list's rows, each a button named by its file, leaving out each row's Remove. */
 export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove )/ });
 
+/** The documents list's rows of files that need a password, and of files that can't be used; neither are documents. */
+export const lockedRows = (page: Page) => explorer(page).getByRole("region", { name: /^Needs? a password \(\d+\)$/ }).getByRole("listitem");
+export const unusableRows = (page: Page) => explorer(page).getByRole("region", { name: /^Can't be used \(\d+\)$/ }).getByRole("listitem");
+
 /** A document's entry in the explorer, with its review state. */
 export const inExplorer = (page: Page, file: string) => explorer(page).getByRole("button", { name: new RegExp(`^${literally(file)}`) });
 

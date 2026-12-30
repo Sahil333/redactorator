@@ -67,6 +67,9 @@ is asked `restore`, `restorePage` and `restoreClose`.
   The writer no longer asks whether a stand-in shows (T35).
 - `readingOptions.ts`: `READING_OPTIONS`, how every reading of text runs:
   `"preserve-whitespace,ignore-actualtext"`. It imports nothing.
+- `tryPassword.ts`: `tryPassword(bytes)`, whether a PDF needs a password to open,
+  reading none of its pages; anything thrown is `unreadable`
+  (docs/designs/password-protected-pdfs.md, section 8).
 - `match.ts`: `match(number, keys, documents)`, which uses
   `engine/model/match.ts:findAll`.
 - `render.ts`: `render(file, source, index, scale)`, and `renderRestored(file, index, scale)`

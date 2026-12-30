@@ -9,6 +9,7 @@ import { openSession, type SessionHost } from "../../session/facade";
 import { hasNewerRecord, inRecord, readProject, type Kept } from "../../stored/projects";
 import { readStandIns, standInsFile } from "../../stored/standIns";
 import { removeUnnamed } from "../../stored/versions";
+import { clearUnfinished, listWaiting } from "../../stored/waiting";
 import type { LibraryHost } from "../host";
 import { readFailed, refresh } from "./refresh";
 
@@ -30,15 +31,20 @@ function notices(host: LibraryHost, folder: string, standIns: StandInTable | "un
 }
 
 /**
- * The project in `folder` as it is stored now, its table of stand-ins, and whether a newer release
- * keeps a record of it. What removing a document left behind is cleared, its deletes tried again
- * before anything can be added (T40), unless that newer record is there: then no file of a removed
- * document is deleted.
+ * The project in `folder` as it is stored now, its table of stand-ins, its waiting files, and
+ * whether a newer release keeps a record of it. What an add or a removal of a waiting file left
+ * unfinished is cleared (docs/designs/password-protected-pdfs.md, section 7), and what removing a
+ * document left behind, its deletes tried again before anything can be added (T40), unless that
+ * newer record is there: then no file of a removed document, and no waiting file, is deleted.
  */
 async function readForOpening(store: Store, folder: string) {
   const [current, standIns, newer] = await Promise.all([readProject(store, folder, READER_TAG), readStandIns(store, folder), hasNewerRecord(store, folder)]);
-  if (current !== undefined && "project" in current && !newer) await clearRemoved(store, folder, current.project).catch(() => undefined);
-  return { current, standIns, newer };
+  if (current === undefined || !("project" in current)) return { current, standIns, newer, waiting: [] };
+  if (!newer) {
+    await clearUnfinished(store, folder).catch(() => undefined);
+    await clearRemoved(store, folder, current.project).catch(() => undefined);
+  }
+  return { current, standIns, newer, waiting: await listWaiting(store, folder) };
 }
 
 /** What a Session is given: with `demo`, the demo's own model in place of the downloaded one, always ready. */
@@ -66,7 +72,7 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
     hold.release();
     return raised(host, readFailed);
   }
-  const { current, standIns, newer } = read;
+  const { current, standIns, newer, waiting } = read;
   // While this one was read, projects began to move into another store, where it would be left
   // behind, or another project opened, whose lock would never be let go once this one replaced it.
   const { library, session } = host.state();
@@ -85,7 +91,7 @@ export async function openProject(host: LibraryHost, listed: { readonly folder: 
     const { project, migrated } = kept;
     // A version folder a closed tab left, which no record names, goes; not while a newer record is there.
     if (!newer) await removeUnnamed(store, listed.folder, project);
-    const opened = openSession(givenTo(host.session, demo), { store, folder: listed.folder, project, migrated, standIns, newer }, hold, () => {
+    const opened = openSession(givenTo(host.session, demo), { store, folder: listed.folder, project, migrated, standIns, newer, waiting }, hold, () => {
       host.dispatch({ type: "closed" });
       void refresh(host);
     });
