@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "./app";
 import type { Config } from "./config";
 import { openDatabase } from "./db";
+import { funnelOf } from "./funnel";
 import { razorpaySettings, recordKeyPair } from "./testing";
 
 let folder: string;
@@ -48,6 +49,7 @@ beforeAll(async () => {
     sessionSecret: "s".repeat(32),
     record: recordKeyPair(),
     razorpay: razorpaySettings("http://127.0.0.1:9/"),
+    panel: undefined,
   };
   app = createApp(settings, { db: openDatabase(":memory:"), log: (line) => logged.push(line), now: () => 0 });
   server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
@@ -227,4 +229,19 @@ test.each([
   const response = await app.request(path, { method });
 
   for (const [name, value] of Object.entries(shipped)) expect(response.headers.get(name)).toBe(value);
+});
+
+test("only a load of the app's page by a link on the website counts as opened from it", async () => {
+  const db = openDatabase(":memory:");
+  const counting = createApp(settings, { db, log: () => {}, now: () => 0 });
+  const site = { headers: { Referer: "https://localguardai.com/" } };
+
+  await counting.request("/", site);
+  await counting.request("/", { headers: { ...site.headers, "If-None-Match": (await counting.request("/")).headers.get("ETag") ?? "" } });
+  await counting.request("/sw.js", site);
+  await counting.request("/", { headers: { Referer: "https://accounts.google.com/" } });
+  await counting.request("/", { headers: { Referer: "https://localguardai.com.other.example/" } });
+  await counting.request("/", { headers: { Referer: "not an address" } });
+
+  expect(funnelOf(db, 7, 0)).toContainEqual({ step: "opened-app", total: 2 });
 });

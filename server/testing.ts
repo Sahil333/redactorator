@@ -105,6 +105,7 @@ export async function startTestServer({ issuer, razorpayBase, clientIpHeader, pa
     clientIpHeader,
     sessionSecret,
     record: recordKey,
+    panel: undefined,
     razorpay: paymentOff ? undefined : razorpaySettings(razorpayBase ?? razorpay.base, razorpay.pages),
   };
   const logged: string[] = [];

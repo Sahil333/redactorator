@@ -191,3 +191,15 @@ test("PAYMENT blank is as if unset: payment is on and Razorpay's settings are re
   expect(readConfig({ ...complete, PAYMENT: "" }).razorpay).toMatchObject({ keyId: "rzp_test_x", planId: "plan_x" });
   expect(() => readConfig({ ...paymentOff, PAYMENT: "" })).toThrow("Missing settings: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, RAZORPAY_PLAN_ID.");
 });
+
+test("the stats panel is off unless asked for, and lacks the website's visits until every setting of Cloudflare's is there", () => {
+  const id = "0123456789abcdef".repeat(2);
+  const cloudflare = { CLOUDFLARE_ACCOUNT_ID: id, CLOUDFLARE_SITE_TAG: id, CLOUDFLARE_ANALYTICS_TOKEN: "token" };
+
+  expect(readConfig({ ...complete, ...cloudflare }).panel).toBeUndefined();
+  expect(readConfig({ ...complete, ...cloudflare, STATS_PANEL: "on" }).panel).toEqual({ website: { accountId: id, siteTag: id, token: "token" } });
+  expect(readConfig({ ...complete, ...cloudflare, STATS_PANEL: "on", CLOUDFLARE_ANALYTICS_TOKEN: "" }).panel).toEqual({ website: undefined });
+  // A wrong value must not stop the server.
+  expect(readConfig({ ...complete, ...cloudflare, STATS_PANEL: "yes" }).panel).toBeUndefined();
+  expect(readConfig({ ...complete, ...cloudflare, STATS_PANEL: "on", CLOUDFLARE_SITE_TAG: 'x" }' }).panel).toEqual({ website: undefined });
+});

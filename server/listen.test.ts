@@ -22,6 +22,7 @@ const config: Config = {
   sessionSecret: "s".repeat(32),
   record: recordKeyPair(),
   razorpay: undefined,
+  panel: undefined,
 };
 
 const running: Listening[] = [];

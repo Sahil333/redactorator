@@ -26,6 +26,8 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `app.ts` | The `hono` application: the security headers on every response; `/api/`, whose answers are never kept (`no-store`) and where an unknown path is a 404 in JSON; `/models/`; the files in `APP_DIR` (see "What the browser may keep"); and a request log of the time, method, path without its query string, and status |
 | `db.ts` | Opens the SQLite file with the write-ahead log on and makes any table it lacks. A later change only adds tables or columns |
 | `events.ts` | Writes and reads `account_events`; an event's detail holds only numbers and fixed words |
+| `funnel.ts` | The sales funnel's steps (`docs/designs/sales-funnel.md`): counts two of them by day in `funnel_days`, and works out every step's total for the last 7 and 30 days |
+| `panel.ts` | With `STATS_PANEL=on`, writes those totals, and the website's visits from Cloudflare Web Analytics, to Google Cloud Monitoring at start and each hour |
 | `identity.ts` | An address's compared form, and the account a sign-in reaches: found by its subject, linked by a proven address, or made |
 | `session.ts` | The signed session cookie `rd_session`, the check that loads its account (401 otherwise), and the check that a `POST` comes from the app's own origin (403 otherwise) |
 | `auth.ts` | `auth/google`, `auth/start`, `auth/callback`, `auth/code`, `auth/code/sign-in` and `auth/signout`; the only file that speaks the provider's protocol |
@@ -120,6 +122,8 @@ reload, step 3 below, was not watched for. It can be rehearsed on a computer the
 | `SESSION_SECRET` | At least 32 characters; signs the session cookie and each sign-in's cookie. Changing it signs everyone out |
 | `RECORD_PRIVATE_KEY`, `RECORD_KEY_ID` | The path of the record's signing key, an ECDSA P-256 private key in PEM, and its id (see "The record") |
 | `PAYMENT` | Optional. `off` switches payment off (see "Payment"): the four Razorpay settings below are then not required, and any of the six Razorpay settings below that is not empty stops the server, naming it, since a host that holds Razorpay's keys takes payment. Unset or empty, the server takes payment and needs the four. Any other value stops the server |
+| `STATS_PANEL` | Optional. `on` sends the sales funnel's totals to Google Cloud Monitoring each hour; it works only on a Google Cloud machine. With any other value nothing is sent |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_SITE_TAG`, `CLOUDFLARE_ANALYTICS_TOKEN` | Optional, used with `STATS_PANEL=on`: the account and the website's tag in Cloudflare Web Analytics, each 32 hexadecimal characters, and an API token with Account Analytics Read alone. While one is missing or wrong the panel lacks the website's visits |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Required unless `PAYMENT=off`. The API key's id, `rzp_test_…` or `rzp_live_…` (any other start stops the server), which the hand-off page's form also carries; and its secret, which never leaves the server |
 | `RAZORPAY_WEBHOOK_SECRET` | Required unless `PAYMENT=off`. The secret set on the webhook endpoint in Razorpay's dashboard; random text where no event is sent |
 | `RAZORPAY_PLAN_ID` | Required unless `PAYMENT=off`. The monthly rupee plan. Its amount and currency are read from Razorpay, never set here |
@@ -487,11 +491,14 @@ account command"):
   any was not. A `429` is sent again as every call's is. When Razorpay does not answer the list it
   stores and syncs nothing. A second run changes nothing.
 
+- `stats`: the sales funnel's steps the server knows, for the last 7 and 30 days in UTC, today included
+  (`docs/designs/sales-funnel.md`). The website's visits are on the panel only.
+
 `end`, `delete` and `sync` need `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (and
 `RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel, and
 `sync --all` needs them and `RAZORPAY_PLAN_ID` always; the other commands need only `DATABASE_PATH`.
 
-**While payment is off, the owners use only `show` and `delete`.** Both work with `DATABASE_PATH`
+**While payment is off, the owners use only `show`, `delete` and `stats`.** They work with `DATABASE_PATH`
 alone for an account with no subscription, and with payment off the server makes none. The other
 commands are not used. All but `sync --all` still run with `DATABASE_PATH` alone; `sync --all`
 stops at once, naming `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` as missing settings:

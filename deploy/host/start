@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The server's start script, run by redactorator.service as the server's user
-# (docs/designs/hosting.md, section 4). It reads the settings and the three server secrets, writes
+# (docs/designs/hosting.md, section 4). It reads the settings and the server's secrets, writes
 # the record's key into the memory-only folder systemd made for the service, and becomes the Node
-# server, with the settings and the two other secrets in its environment only. If anything cannot be
+# server, with the settings and the others in its environment only. If anything cannot be
 # read it says what, never a value, and stops; the service tries again in 10 seconds.
 set -euo pipefail
 source "$(dirname "$(readlink -f "$0")")/common"
@@ -11,5 +11,10 @@ load_settings
 SESSION_SECRET=$(secret session-secret)
 OIDC_CLIENT_SECRET=$(secret oidc-client-secret)
 export SESSION_SECRET OIDC_CLIENT_SECRET
+# The stats panel's token (docs/designs/sales-funnel.md). Without it the panel lacks the website's
+# visits, which is no reason to keep the server from starting.
+if [[ -n ${CLOUDFLARE_SITE_TAG:-} ]] && CLOUDFLARE_ANALYTICS_TOKEN=$(secret cloudflare-analytics-token); then
+  export CLOUDFLARE_ANALYTICS_TOKEN
+fi
 (umask 077 && secret record-private-key >"$RECORD_PRIVATE_KEY")
 exec node "$CURRENT/server/index.mjs"

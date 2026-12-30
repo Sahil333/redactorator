@@ -309,7 +309,7 @@ see an extra request a browser makes, which is why the list is kept.
 | Speed Brain (speculation rules) | Speed → Settings | off | off |
 | Cloudflare Fonts | Speed → Settings | off | off |
 | Early Hints | Speed → Settings | off | off |
-| Real User Monitoring; Web Analytics | Speed → Settings ("Enable RUM" offered, not taken); account → Web analytics | off; no site | off |
+| Real User Monitoring; Web Analytics | Speed → Settings ("Enable RUM" offered, not taken); account → Web analytics | off; no site. On 2026-12-30 the site was found there, 12 days old, on automatic setup, adding its script to the app's page, where the content security policy blocked it | **Enable with JS Snippet installation**, for the website's pages alone (`docs/designs/sales-funnel.md`); no script on the app's page |
 | Zaraz | account → Web tag management | no tool | none |
 | AI Labyrinth | Security → Settings, "Bot traffic" | off | off |
 | WebMCP | Agent Readiness → WebMCP | off, no tool pack | off |
