@@ -150,6 +150,7 @@ function stagesRun(here: DocumentDetection): Stage[] {
 function goingText(stage: Stage, { run }: DocumentDetection): string | undefined {
   if (run.state !== "running") return undefined;
   if (run.stage === stage) {
+    if (run.pages === 1) return run.page === 0 ? "starting" : "reading the text";
     if (stage === "patterns") return `searching page ${run.page} of ${run.pages}`;
     return run.page === 0 ? "starting" : `reading page ${run.page} of ${run.pages}`;
   }

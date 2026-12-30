@@ -24,6 +24,8 @@ const tools: readonly { readonly id: Tool; readonly label: string; readonly icon
 export interface Editing {
   readonly tool: Tool;
   readonly onTool: (tool: Tool) => void;
+  /** The document is a text, on which no box is drawn. */
+  readonly isText?: boolean;
   /** While the document's cleaned pages show, or another kind of tab is in front, hand marking is off. */
   readonly markingOff: boolean;
   /** Another kind of tab is in front of the document: its eye, Download and Approve are dimmed. */
@@ -109,10 +111,10 @@ interface TopBarProps {
 
 const saveText: Record<SessionState["save"], string> = { saved: "Saved", saving: "Saving…", failed: "Not saved" };
 
-function ToolPicker({ tool, onTool, markingOff }: Pick<Editing, "tool" | "onTool" | "markingOff">) {
+function ToolPicker({ tool, onTool, markingOff, isText = false }: Pick<Editing, "tool" | "onTool" | "markingOff" | "isText">) {
   return (
     <div role="group" aria-label="Tool" className="flex gap-0.5 rounded-md border border-rule bg-paper-raised p-0.5">
-      {tools.map((option) => (
+      {tools.filter(({ id }) => id === "text" || !isText).map((option) => (
         <button
           key={option.id}
           type="button"
@@ -383,7 +385,7 @@ function MarkingGroup({ shown, auto, choices, standing, editing, history }: Phas
       <Group>
         {shown.run && <RunButton place="bar" auto={auto} />}
         {shown.choices && <ChoicesButton {...choices} card={auto.card} belowBand={standing?.phase === "auto" && !standing.away} />}
-        {editing && shown.tools && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+        {editing && shown.tools && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} {...(editing.isText && { isText: true })} />}
         {history && shown.history && <HistoryButtons history={history} />}
       </Group>
       <Divider />

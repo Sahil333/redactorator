@@ -12,7 +12,7 @@ declare global {
 }
 
 /** The picked file's name without its ending as a PDF or an image file, to name what the app saves. */
-export const baseName = (name: string) => name.replace(/\.pdf$/i, "").replace(imageEnding, "");
+export const baseName = (name: string) => name.replace(/\.pdf$/i, "").replace(imageEnding, "").replace(/\.txt$/i, "");
 
 /** Saves `blob` as a download made in this browser: nothing is uploaded. */
 export function download(blob: Blob, name: string) {

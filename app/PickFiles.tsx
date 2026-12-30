@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ChangeEvent, type ReactNode } from "react";
-import { imageFiles, imageFormats } from "../engine/model/document";
+import { formatFiles, documentFormats } from "../engine/model/document";
 
-// The files that can be documents: PDFs, and PNG, JPEG and WebP images (docs/designs/ocr-and-images.md, G22).
-const DOCUMENT_TYPES = ["application/pdf", ...imageFormats.map((format) => imageFiles[format].type)].join(",");
+// The files that can be documents: PDFs, PNG, JPEG and WebP images, and texts (docs/designs/ocr-and-images.md, G22).
+const DOCUMENT_TYPES = ["application/pdf", ...documentFormats.map((format) => formatFiles[format].type)].join(",");
 
 /**
  * A file input styled as a button, named `label`. It shows `children`, such as an icon, or else

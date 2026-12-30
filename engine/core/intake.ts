@@ -1,6 +1,6 @@
 import type { EngineError, Refusal } from "../api/errors";
 import type { AllowancePort, IncomingFile } from "../api/facade";
-import { imageFormatOf, isImageFile, isPdfFile, type DocumentFormat } from "../model/document";
+import { imageFormatOf, isImageFile, isPdfFile, isTextFile, type DocumentFormat } from "../model/document";
 import { newDocumentId, type DocumentId, type HeldFile, type OcrSetting } from "../model/project";
 import { sha256 } from "./hash";
 import type { PdfClient } from "./pdf-client/client";
@@ -25,8 +25,8 @@ const isHidden = (file: IncomingFile) => file.name.startsWith(".");
 /** The chosen files intake takes, in the order a folder lists them. */
 const chosen = (files: readonly IncomingFile[]) => files.filter((file) => !isHidden(file)).toSorted((a, b) => a.path.localeCompare(b.path));
 
-/** Whether a chosen file may be a document, by its type or name: a PDF, or a PNG, JPEG or WebP file. */
-const mayBeDocument = (file: IncomingFile) => isPdfFile(file) || isImageFile(file);
+/** Whether a chosen file may be a document, by its type or name: a PDF, a PNG, JPEG or WebP file, or a text. */
+const mayBeDocument = (file: IncomingFile) => isPdfFile(file) || isImageFile(file) || isTextFile(file);
 
 /** How many documents the account may still add: a free account's allowance, or "unlimited". */
 type Budget = ReturnType<AllowancePort["budget"]>;
@@ -84,7 +84,7 @@ const heldIndex = (untaken: readonly HeldFile[], read: Read | undefined): number
 
 /** A chosen file, as it was `read`, prepared, as a PDF or by its first bytes as an image file; or why it is refused. */
 async function prepareChosen(file: IncomingFile, read: Exclude<Read, "unreadable">, preparers: Preparers): Promise<Omit<NewDocument, "id" | "file" | "toRead"> | Refusal["error"]> {
-  const format = imageFormatOf(read.bytes);
+  const format = imageFormatOf(read.bytes) ?? (isTextFile(file) && !isPdfFile(file) ? "text" : undefined);
   if (format === undefined && !isPdfFile(file)) return { code: "unsupported-file" };
   const prepared = await prepareOriginal(read.bytes, format, preparers);
   if ("code" in prepared) return prepared;

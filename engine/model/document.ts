@@ -31,6 +31,9 @@ export const documentFormats: readonly DocumentFormat[] = [...imageFormats, "tex
 /** Each format's name, media type and endings, plain text's beside the images'. */
 export const formatFiles: Readonly<Record<DocumentFormat, (typeof imageFiles)[ImageFormat]>> = { ...imageFiles, text: { name: "Text", type: "text/plain", endings: [".txt"] } };
 
+/** Whether a chosen file may be a text document, by its type or its name. */
+export const isTextFile = (file: { readonly type: string; readonly name: string }): boolean => file.type === "text/plain" || /\.txt$/i.test(file.name);
+
 /** The endings an image file's name may have. */
 export const imageEnding = new RegExp(`(${imageFormats.flatMap((format) => imageFiles[format].endings.map((ending) => `\\${ending}`)).join("|")})$`, "i");
 

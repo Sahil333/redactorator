@@ -15,6 +15,7 @@ import type { CheckedPlace } from "./PageView";
 import { PageList, type StandInsShown } from "./PageList";
 import type { ProposalAnswer } from "../engine/model/proposals";
 import { Splitter } from "./Splitter";
+import { IsText } from "./TextSheet";
 import { Thumbnails, thumbnailsWidth } from "./Thumbnails";
 import type { EngineError } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
@@ -84,6 +85,8 @@ interface WorkspaceProps {
   /** Why values can't be changed now, while the cleaned pages show. */
   readonly locked: string | undefined;
   readonly phase: Phase;
+  /** The document is a text: one sheet, with no pages to list and no box to draw. */
+  readonly isText: boolean;
 }
 
 /** Where a refused cleaned file points, as its error's data gives it: boxes on one page. */
@@ -105,9 +108,10 @@ function pageInMiddle(view: HTMLElement, pages: readonly PageModel[]): PageIndex
 const onPage = (target: EventTarget) => target instanceof Element && target.closest(".page-sheet") !== null;
 
 /** What the mouse does on the pages: nothing on the cleaned ones, and reads those that take no marks, as an approved document's. */
-function toolOn({ output, canMark, tool }: Pick<WorkspaceProps, "output" | "canMark" | "tool">): PageTool | undefined {
+function toolOn({ output, canMark, tool, isText }: Pick<WorkspaceProps, "output" | "canMark" | "tool" | "isText">): PageTool | undefined {
   if (output !== undefined) return undefined;
-  return canMark ? tool : "read";
+  if (!canMark) return "read";
+  return isText ? "text" : tool;
 }
 
 /** How the pages show the marks and what they do to them: outlined, with handles on the edges of the one selected, but on an approved document or the cleaned pages. */
@@ -126,7 +130,7 @@ export function Workspace(props: WorkspaceProps) {
   const marks = values.marking;
   const [liveEdge] = useState(createLiveEdge);
   const { pages } = output ?? handle;
-  const viewer = usePageImages(session, handle, output, props.onFailure);
+  const viewer = usePageImages(session, handle, output, props.onFailure, props.isText);
   const source = output === undefined ? "original" : "output";
   const editing = output === undefined && props.canMark;
   const shown = output === undefined ? { marks: marks.marks, places: marks.places.filter(({ id }) => !values.review.covered.has(id)) } : noMarks;
@@ -135,9 +139,10 @@ export function Workspace(props: WorkspaceProps) {
   const search = useSearch(props.find, handle.pages, viewer, marks.marks);
   const { proposed, step } = useProposed(props.gate?.proposals, output === undefined);
   return (
+    <IsText value={props.isText}>
     <LiveEdgeContext value={liveEdge}>
       <div className="flex min-h-0 min-w-0 flex-1">
-        {props.showPages && (
+        {props.showPages && !props.isText && (
           <>
             <Thumbnails
               id={THUMBNAILS_ID}
@@ -175,6 +180,7 @@ export function Workspace(props: WorkspaceProps) {
                   images={viewer.images[source]}
                   round={viewer.round}
                   texts={viewer.texts}
+                  cleaned={output && viewer.cleaned}
                   marks={shown.places}
                   review={output === undefined ? values.findings.review : undefined}
                   pending={marks.pending}
@@ -205,6 +211,7 @@ export function Workspace(props: WorkspaceProps) {
         <SidePanel {...props} editable={editing} pageImages={viewer.images.original} step={step} reading={{ texts: viewer.texts, onNeedText: viewer.readText }} />
       </div>
     </LiveEdgeContext>
+    </IsText>
   );
 }
 

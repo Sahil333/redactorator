@@ -37,4 +37,15 @@ export function readAgain(bytes: Uint8Array, text: PageText | undefined): ReadTe
 }
 
 /** The handle of a text document's sheet; undefined for a page text with no size, which is no sheet. */
-export const sheetHandle = (document: DocumentId, { size }: PageText): DocumentHandle | undefined => size && { document, pages: [{ index: sheetPage, ...size }] };
+export function sheetHandle(document: DocumentId, text: PageText): DocumentHandle | undefined {
+  if (text.size === undefined) return undefined;
+  const handle: DocumentHandle = { document, pages: [{ index: sheetPage, ...text.size }] };
+  sheets.set(handle.pages, text);
+  return handle;
+}
+
+// PROTOTYPE: the text of each sheet laid out, by the pages of its handle, so that a cleaned one can be drawn.
+const sheets = new WeakMap<DocumentHandle["pages"], PageText>();
+
+/** The text a sheet's handle was made from. */
+export const sheetOn = ({ pages }: Pick<DocumentHandle, "pages">): PageText | undefined => sheets.get(pages);

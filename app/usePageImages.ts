@@ -48,7 +48,7 @@ function forgetRequests(requested: Set<string>, prefix: string) {
  * `onFailure` hears why a page could not be drawn or read. A page waiting for its image asks
  * again when `round` changes.
  */
-export function usePageImages(session: Session, handle: DocumentHandle, output: DocumentHandle | undefined, onFailure: (error: EngineError) => void) {
+export function usePageImages(session: Session, handle: DocumentHandle, output: DocumentHandle | undefined, onFailure: (error: EngineError) => void, isText: boolean) {
   const requested = useRef(new Set<string>());
   // The pages drawn at detail 2, oldest first. One can take some 55 MB at a pixel ratio of 2,
   // so only the latest few are kept; an older one is drawn again if it is shown again.
@@ -102,6 +102,10 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
     if (evicted !== undefined) forget(evicted.source, evicted.page);
     const model = handle.pages.find(({ index }) => index === page);
     if (model === undefined) return;
+    if (isText) {
+      fetchText(page);
+      return;
+    }
     const scale = drawingScale(model, detail);
     once(renderKey(source, page, detail), () =>
       void session.viewer.render(handle, source, page, scale).then((pixels) => {
@@ -123,5 +127,5 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
     for (const { index } of handle.pages) fetchText(index);
   };
 
-  return { images, texts, unreadable, show, round, readAll, readText: fetchText };
+  return { images, texts, unreadable, show, round, readAll, readText: fetchText, cleaned: isText && output !== undefined ? session.viewer.cleanedSheet(output) : undefined };
 }

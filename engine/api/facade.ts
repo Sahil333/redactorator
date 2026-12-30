@@ -226,6 +226,8 @@ export interface Session {
     render(handle: DocumentHandle, source: Source, page: PageIndex, scale: number): Promise<Result<Pixels>>;
     /** Fetched once per page; `marks.add` needs the text of each page a mark is on. */
     pageText(handle: DocumentHandle, page: PageIndex): Promise<Result<PageText>>;
+    /** The text of a cleaned text document's sheet; undefined for any other. */
+    cleanedSheet(output: DocumentHandle): PageText | undefined;
     /** The document's images a box can spread over; undefined when they can't be known. */
     images(document: DocumentId): Promise<Result<readonly PlacedImage[] | undefined>>;
   };

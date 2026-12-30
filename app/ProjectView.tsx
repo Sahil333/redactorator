@@ -92,10 +92,10 @@ interface Panels {
   readonly pages: boolean;
 }
 
-function statusText(worker: EngineState["worker"], operation: SessionState["operation"], shown: DocumentHandle | undefined, currentPage: PageIndex | undefined): string {
+function statusText(worker: EngineState["worker"], operation: SessionState["operation"], shown: DocumentHandle | undefined, currentPage: PageIndex | undefined, isText: boolean): string {
   if (worker.status !== "ready" && worker.status !== "applying") return engineStatus(worker) ?? "";
   if (operation === "updating") return "Updating documents…";
-  if (shown === undefined) return "";
+  if (shown === undefined || isText) return "";
   return `Page ${(currentPage ?? 0) + 1} of ${shown.pages.length}`;
 }
 
@@ -112,10 +112,10 @@ const panelButtons: readonly { readonly id: keyof Panels; readonly label: string
 ];
 
 /** The thin strip at the far left that shows and hides the side panels, as in a code editor, with the account at its foot. */
-function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly onToggle: (id: keyof Panels) => void }) {
+function PanelStrip({ panels, isText, onToggle }: { readonly isText: boolean; readonly panels: Panels; readonly onToggle: (id: keyof Panels) => void }) {
   return (
     <div className="flex w-10 shrink-0 flex-col items-center gap-1.5 border-r border-rule bg-paper-sunk py-2">
-      {panelButtons.map((button) => (
+      {panelButtons.filter(({ id }) => id !== "pages" || !isText).map((button) => (
         <button
           key={button.id}
           type="button"
@@ -375,6 +375,7 @@ function editingOf(
   if (document === undefined) return undefined;
   return {
     ...controls,
+    ...(document.format === "text" && { tool: "text" as const, isText: true }),
     markingOff: controls.away || cleaned.shown,
     cleaned,
     phase: shownPhaseOf(document),
@@ -486,7 +487,7 @@ function TabContent({ front, result, onCopy, active, standInRows, shown, pageInV
 
 /** What to do with no document in front; a project of waiting files alone has none to open. */
 const emptyTextOf = ({ project, waiting }: SessionState) =>
-  waiting.length > 0 && everyDocument(project).length === 0 ? "Drop PDFs or images here to add them." : "Open a document from the list, or drop PDFs or images here to add them.";
+  waiting.length > 0 && everyDocument(project).length === 0 ? "Drop PDFs, images or text files here to add them." : "Open a document from the list, or drop PDFs, images or text files here to add them.";
 
 /** The panel of the tab in front, with the notification area over it. */
 function DocumentPanel({ children, ...content }: DocumentPanelProps) {
@@ -842,6 +843,7 @@ export function ProjectView(props: ProjectViewProps) {
   const restoreView = useRestoreView(props.opened, tabs, restoring);
   const { active, front, away } = tabs;
   const activeDocument = documentOf(project, active);
+  const isText = activeDocument?.format === "text";
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(session, props.initialRefused, (added) => openInTabs(tabs, added));
@@ -878,7 +880,7 @@ export function ProjectView(props: ProjectViewProps) {
         onRename={rename}
         onProjects={onClose}
         saveState={save}
-        status={statusText(worker, props.opened.operation, shownInFront, pageOf(pageInView, active))}
+        status={statusText(worker, props.opened.operation, shownInFront, pageOf(pageInView, active), isText)}
         canAdd={can.add}
         onAdd={adder.add}
         history={history}
@@ -919,7 +921,7 @@ export function ProjectView(props: ProjectViewProps) {
         onApproved={onApproved}
       />
       <div className="flex min-h-0">
-        <PanelStrip panels={panels} onToggle={togglePanel} />
+        <PanelStrip panels={panels} isText={isText} onToggle={togglePanel} />
         {panels.documents && (
           <DocumentsPane
             session={session}
@@ -968,6 +970,7 @@ export function ProjectView(props: ProjectViewProps) {
             onWidths={setWidths}
             find={find}
             locked={locked}
+            isText={isText}
             phase={phaseIn(band)}
           >
             <Notifications

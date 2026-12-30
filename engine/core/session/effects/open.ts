@@ -7,7 +7,7 @@ import { joined, type DocumentId, type ProjectDocument } from "../../../model/pr
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { PdfClient } from "../../pdf-client/client";
 import { findOriginal, readWorking } from "../../stored/projects";
-import { readAgain, sheetHandle } from "../../textDocument";
+import { readAgain, sheetHandle, sheetOn } from "../../textDocument";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import { validOutput } from "../selectors";
@@ -138,6 +138,7 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
       texts.set(page, asked);
       return asked;
     },
+    cleanedSheet: sheetOn,
     async images(document) {
       const at = allowed("query", document);
       if (!at.ok) return at;

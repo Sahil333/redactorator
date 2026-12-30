@@ -1,4 +1,4 @@
-import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { use, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { PageText, PlacedImage } from "../engine/model/document";
 import type { Evidence, Finding } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
@@ -11,6 +11,7 @@ import { mergeNames, pagesLabel, pagesList, plural } from "./marks";
 import { PageLink } from "./PageLink";
 import { rowId } from "./pageGeometry";
 import { hiddenText, NotSpread, PlaceArrows, PlaceList, PlacesToggle, RowMenu } from "./PlaceTicks";
+import { IsText } from "./TextSheet";
 import { TickBox } from "./TickBox";
 import { RowTypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
@@ -60,8 +61,10 @@ function originText({ section, marks: [first] }: ValueRow): string | undefined {
 }
 
 /** "page 2", "pages 2–3" for one mark across pages, or "3 places, pages 1 and 4". */
-function whereText({ places }: ValueRow): string {
+function whereText({ places }: ValueRow, isText: boolean): string {
   const [first, second] = places;
+  // A text's sheet has no page number to name.
+  if (isText) return plural(places.length, "place");
   if (second === undefined && "mark" in first.of) return pagesLabel(first.of.mark.target);
   const pages = [...new Set(places.flatMap(({ of, page }): readonly PageIndex[] => ("mark" in of ? markPages(of.mark.target) : [page])))].toSorted((a, b) => a - b).map((page) => page + 1);
   return places.length === 1 ? pagesList(pages) : `${plural(places.length, "place")}, ${pagesList(pages)}`;
@@ -382,7 +385,7 @@ export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRet
   const [retyping, setRetyping] = useState(false);
   const selected = at !== undefined;
   const rowRef = useKeptInView<HTMLLIElement>(selected);
-  const where = `${name} on ${whereText(row)}`;
+  const where = `${name} on ${whereText(row, use(IsText))}`;
   const [firstMark] = marks;
   const [isPicking, isPicked] = [merging?.isOn === true, merging?.has(row) === true];
   const pickedAt = merging?.pickedIn(row).at(-1);

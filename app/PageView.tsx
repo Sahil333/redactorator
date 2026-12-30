@@ -8,6 +8,7 @@ import { foundPlaceId, markPlaceId } from "./foundPlaces";
 import { FoundValues, pressFound, useFound } from "./FoundValues";
 import type { OpenReview } from "./useFindings";
 import { PlaceBadges, useLinger } from "./PlaceCross";
+import { TextSheet } from "./TextSheet";
 import { TypeTag } from "./TypeTag";
 import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
 import type { CrossId, PageTarget, Under } from "./pageTargets";
@@ -25,6 +26,8 @@ interface PageViewProps {
   readonly marks: readonly Mark[];
   /** The page's text, once it has arrived: where the words of our OCR layer lean. */
   readonly pageText: PageText | undefined;
+  /** What is drawn in place of an image: a text document's sheet, its own or the cleaned one. */
+  readonly sheet: PageText | undefined;
   /** A new mark still waiting for its type. */
   readonly pending: Pending | undefined;
   /** The mark under the pointer here or in the list, the one clicked on its page or stepped to from its row, and what a click does to them. */
@@ -337,6 +340,7 @@ export function PageView({
   image,
   marks,
   pageText,
+  sheet,
   pending,
   focus,
   review,
@@ -364,6 +368,7 @@ export function PageView({
       className="page-sheet relative shrink-0 shadow-[0_1px_3px_rgb(31_27_22/0.18)]"
       style={{ width: `${page.width * scale}px`, height: `${page.height * scale}px` }}
     >
+      {sheet !== undefined && <TextSheet page={page} text={sheet} />}
       {image.drawn !== undefined && <PageImage image={image.drawn} label={`Page ${pageNumber}`} />}
       <MarkLayer
         page={page}
