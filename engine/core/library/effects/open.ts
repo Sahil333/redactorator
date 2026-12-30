@@ -9,7 +9,7 @@ import { openSession, type SessionHost } from "../../session/facade";
 import { hasNewerRecord, inRecord, readProject, type Kept } from "../../stored/projects";
 import { readStandIns, standInsFile } from "../../stored/standIns";
 import { removeUnnamed } from "../../stored/versions";
-import { clearUnfinished, listWaiting } from "../../stored/waiting";
+import { clearLocked, clearUnlocked, listWaiting, waitingIds } from "../../stored/waiting";
 import type { LibraryHost } from "../host";
 import { readFailed, refresh } from "./refresh";
 
@@ -32,19 +32,23 @@ function notices(host: LibraryHost, folder: string, standIns: StandInTable | "un
 
 /**
  * The project in `folder` as it is stored now, its table of stand-ins, its waiting files, and
- * whether a newer release keeps a record of it. What an add or a removal of a waiting file left
- * unfinished is cleared (docs/designs/password-protected-pdfs.md, section 7), and what removing a
- * document left behind, its deletes tried again before anything can be added (T40), unless that
- * newer record is there: then no file of a removed document, and no waiting file, is deleted.
+ * whether a newer release keeps a record of it. What an add of a waiting file, or its removal, left
+ * behind is cleared (docs/designs/password-protected-pdfs.md, section 7), and what removing a
+ * document did, its deletes tried again before anything can be added (T40), unless that
+ * newer record is there: then no file of a removed document, no waiting file and no unlocked copy
+ * is deleted.
  */
 async function readForOpening(store: Store, folder: string) {
   const [current, standIns, newer] = await Promise.all([readProject(store, folder, READER_TAG), readStandIns(store, folder), hasNewerRecord(store, folder)]);
   if (current === undefined || !("project" in current)) return { current, standIns, newer, waiting: [] };
   if (!newer) {
-    await clearUnfinished(store, folder).catch(() => undefined);
-    await clearRemoved(store, folder, current.project).catch(() => undefined);
+    const { project } = current;
+    // In this order, and with no document's id given to `clearRemoved`, which deletes versions.
+    await clearLocked(store, folder, project).catch(() => undefined);
+    await clearRemoved(store, folder, project, await waitingIds(store, folder, project).catch(() => [])).catch(() => undefined);
+    await clearUnlocked(store, folder, project).catch(() => undefined);
   }
-  return { current, standIns, newer, waiting: await listWaiting(store, folder) };
+  return { current, standIns, newer, waiting: await listWaiting(store, folder, current.project) };
 }
 
 /** What a Session is given: with `demo`, the demo's own model in place of the downloaded one, always ready. */

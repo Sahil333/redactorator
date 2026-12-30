@@ -13,8 +13,9 @@ import type { Store } from "../../../storage/store";
 import { sha256 } from "../../hash";
 import { everyFindingsFile } from "../../stored/findings";
 import { ocrDocumentFolder } from "../../stored/ocr";
-import { originalPath, preparedPaths, recordsIn } from "../../stored/projects";
+import { originalPath, preparedPaths, recordsIn, unlockedPath } from "../../stored/projects";
 import { versionsPath } from "../../stored/versions";
+import { removeWaiting } from "../../stored/waiting";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 
@@ -45,6 +46,12 @@ export const queuedFiles = (folder: string, document: DocumentId): string[] => [
   ...everyFindingsFile(recordsIn(folder, READER_TAG), document, "3"),
 ];
 
+/** A document's files besides its original that are deleted from the store itself: its prepared files in this build's tag folder, its versions and its unlocked copy. */
+const filesOf = (folder: string, id: DocumentId): string[] => [...preparedPaths(folder, READER_TAG, id), versionsPath(folder, id), unlockedPath(folder, id)];
+
+/** Deletes every file the project keeps under `id` but an original and a folder in `locked/`; one that can't be deleted stays. Never for a document in the project, whose versions go too. */
+export const clearFilesOf = (store: Store, folder: string, id: DocumentId): Promise<unknown> => Promise.allSettled([...queuedFiles(folder, id), ...filesOf(folder, id)].map((path) => store.remove(path)));
+
 /** `documents.remove`, and `settled`, which resolves once no removal is under way. */
 export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"> & { settled(): Promise<unknown> } {
   const { store, folder } = host;
@@ -70,8 +77,9 @@ export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"
     for (const path of queuedFiles(folder, id)) host.file(path, undefined);
     // Until the record has landed, the document's working copy and original stay, so a project
     // whose record could not be saved still opens with it.
+    // A folder in `locked/` its add left behind goes too, or it would be listed again as a waiting file.
     // Its versions go with it; the entry of its file keeps the last one's number (docs/designs/phased-workbench.md, section 8).
-    if (await host.flush()) await Promise.allSettled([...preparedPaths(folder, READER_TAG, id), originalPath(folder, document), versionsPath(folder, id)].map((path) => store.remove(path)));
+    if (await host.flush()) await Promise.allSettled([...filesOf(folder, id), originalPath(folder, document)].map((path) => store.remove(path)).concat(removeWaiting(store, folder, id)));
     return { ok: true, value: undefined };
   }
 
@@ -87,22 +95,25 @@ export function removerOf(host: RemoveHost): Pick<Session["documents"], "remove"
 
 /**
  * Tries again each delete of a removed document's that may not have landed, as the project opens:
- * the stored words, findings files and prepared files in this build's tag folder of each id in
- * `held`, and any file in the project's folder that no document lists whose bytes are a removed
- * file's. A delete that fails waits for the next opening.
+ * the stored words, findings files and other files of each id in `held`, and any file in the
+ * project's folder that no document lists whose bytes are a removed file's. `waiting`, the ids of
+ * the waiting files and never a document's, whose versions this would delete, may have left the
+ * same in an add cut short (docs/designs/password-protected-pdfs.md, section 7); those files are
+ * not matched by their bytes, as the user may keep one in the project's folder. A delete that fails
+ * waits for the next opening.
  */
-export async function clearRemoved(store: Store, folder: string, project: Project): Promise<void> {
+export async function clearRemoved(store: Store, folder: string, project: Project, waiting: readonly DocumentId[]): Promise<void> {
   const held = project.held ?? [];
-  if (held.length === 0) return;
   const listed = new Set(everyDocument(project).map((document) => originalPath(folder, document)));
   const fingerprints = new Set(held.map((file) => file.sha256));
   const originals: string[] = [];
-  for (const name of await store.files(folder)) {
+  for (const name of held.length === 0 ? [] : await store.files(folder)) {
     const path = originalPath(folder, { file: name });
     if (listed.has(path)) continue;
     const bytes = await store.read(path);
     if (bytes !== undefined && fingerprints.has(await sha256(bytes))) originals.push(path);
   }
-  const paths = held.flatMap(({ id }) => [...queuedFiles(folder, id), ...preparedPaths(folder, READER_TAG, id), versionsPath(folder, id)]);
-  await Promise.allSettled([...paths, ...originals].map((path) => store.remove(path)));
+  const ids = new Set([...held.map(({ id }) => id), ...waiting]);
+  await Promise.all([...ids].map((id) => clearFilesOf(store, folder, id)));
+  await Promise.allSettled(originals.map((path) => store.remove(path)));
 }

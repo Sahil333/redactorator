@@ -45,8 +45,10 @@ export interface PdfClient {
   start(): void;
   /** Makes the file's working copy and reads it; the caller's bytes are left as they were. */
   prepare(bytes: Uint8Array): Promise<PreparedFiles | ClientError>;
-  /** Whether the file needs a password to open; the caller's bytes are left as they were. */
-  tryPassword(bytes: Uint8Array): Promise<TriedAnswer | ClientError>;
+  /** Whether `password` opens the file, or with none whether it needs one; the caller's bytes are left as they were. */
+  tryPassword(bytes: Uint8Array, password?: string): Promise<TriedAnswer | ClientError>;
+  /** The file without its password, or why it could not be made; the caller's bytes are left as they were. */
+  unlock(bytes: Uint8Array, password: string): Promise<Uint8Array<ArrayBuffer> | ClientError>;
   /** Every place each key is in each document's text. */
   match(keys: readonly string[], documents: readonly { readonly texts: readonly PageText[] }[]): Promise<readonly DocumentFound[] | ClientError>;
   open(bytes: Uint8Array, ocr: readonly (readonly OcrRange[])[]): Promise<DocumentModel | ClientError>;
@@ -100,6 +102,7 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
   let isClosed = false;
   const preparations = new Waiting<PreparationNumber, PreparedFiles>(isPreparationNumber);
   const attempts = new Waiting<AttemptNumber, TriedAnswer>(isAttemptNumber);
+  const unlocks = new Waiting<AttemptNumber, Uint8Array<ArrayBuffer>>(isAttemptNumber);
   const matches = new Waiting<MatchNumber, readonly DocumentFound[]>(isMatchNumber);
   // Oldest first. The worker answers in the order it is asked, so the oldest that fits an answer is the one it answers.
   const asked: FileRequest[] = [];
@@ -120,6 +123,7 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
     setStatus({ state: "stopped", error });
     preparations.stop(error);
     attempts.stop(error);
+    unlocks.stop(error);
     matches.stop(error);
     for (const request of asked.splice(0)) request.settle(error);
   }
@@ -226,6 +230,12 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
       case "tried":
         attempts.answer(reply.attempt, reply.answer);
         break;
+      case "unlocked":
+        unlocks.answer(reply.attempt, new Uint8Array(reply.bytes));
+        break;
+      case "not-unlocked":
+        unlocks.answer(reply.attempt, reply.error);
+        break;
       case "matched":
         matches.answer(reply.match, reply.found);
         break;
@@ -273,9 +283,13 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
       const copy = bytes.slice().buffer;
       return preparations.ask((preparation) => post({ type: "prepare", preparation, bytes: copy }, [copy]));
     },
-    tryPassword(bytes) {
+    tryPassword(bytes, password) {
       const copy = bytes.slice().buffer;
-      return attempts.ask((attempt) => post({ type: "tryPassword", attempt, bytes: copy }, [copy]));
+      return attempts.ask((attempt) => post({ type: "tryPassword", attempt, bytes: copy, ...(password !== undefined && { password }) }, [copy]));
+    },
+    unlock(bytes, password) {
+      const copy = bytes.slice().buffer;
+      return unlocks.ask((attempt) => post({ type: "unlock", attempt, bytes: copy, password }, [copy]));
     },
     match(keys, documents) {
       const pages = documents.map(({ texts }) => texts.map((text) => text.chars.map((char) => char.c)));

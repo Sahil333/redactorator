@@ -1,6 +1,6 @@
 import type { EngineError, Refusal } from "../api/errors";
 import type { AllowancePort, IncomingFile } from "../api/facade";
-import { imageFormatOf, isImageFile, isPdfFile, type DocumentFormat } from "../model/document";
+import { imageFormatOf, isImageFile, isPdfFile, type DocumentFormat, type RemovalKind } from "../model/document";
 import { newDocumentId, type DocumentId, type HeldFile, type OcrSetting } from "../model/project";
 import { sha256 } from "./hash";
 import type { PdfClient } from "./pdf-client/client";
@@ -49,14 +49,39 @@ export interface Preparers {
   readonly ruler: LoadRuler;
 }
 
+type Refused = Pick<EngineError, "code" | "message">;
+
+/** Gives a protected PDF without its password, or why it can't; undefined when there is no such copy. */
+type Unlocking = () => Promise<Uint8Array<ArrayBuffer> | Refused | undefined>;
+
 /**
- * A document's original prepared by the PDF worker: a PDF as it is, and an image file of `format`
+ * A PDF prepared by the PDF worker as it is, and only when that is refused for its password, as
+ * `unlocked` gives it: a PDF that never had one is never replaced by a stray copy. Unlocking merges
+ * a file's versions into one, so whether it had earlier ones is taken from the refusal
+ * (docs/designs/password-protected-pdfs.md, section 6).
+ */
+async function preparePdf(bytes: Uint8Array, client: Preparers["client"], unlocked: Unlocking): Promise<PreparedFiles | Refused> {
+  const prepared = await client.prepare(bytes);
+  if (!("code" in prepared) || prepared.code !== "encrypted") return prepared;
+  const copy = await unlocked();
+  if (copy === undefined) return prepared;
+  const again = copy instanceof Uint8Array ? await client.prepare(copy) : copy;
+  if ("code" in again || prepared.hadVersions !== true) return again;
+  return { ...again, removed: [...new Set<RemovalKind>([...again.removed, "old-revisions"])].toSorted() };
+}
+
+/** What `prepareOriginal` is given for a file no password has been typed for. */
+const noCopy: Unlocking = () => Promise.resolve(undefined);
+
+/**
+ * A document's original prepared by the PDF worker: a PDF as it is, or as `unlocked` gives it when it
+ * needs a password; and an image file of `format`
  * decoded by the host and wrapped as a one-page PDF first (T38). An image the host can't decode is
  * no image file it takes; one of more than one frame, or more than 40 million pixels, is refused.
  * A text is laid out as it is, with no worker (docs/designs/text-documents.md, section 3).
  */
-export async function prepareOriginal(bytes: Uint8Array, format: DocumentFormat | undefined, { client, codec, ruler }: Preparers): Promise<PreparedFiles | Pick<EngineError, "code" | "message">> {
-  if (format === undefined) return client.prepare(bytes);
+export async function prepareOriginal(bytes: Uint8Array, format: DocumentFormat | undefined, { client, codec, ruler }: Preparers, unlocked: Unlocking): Promise<PreparedFiles | Refused> {
+  if (format === undefined) return preparePdf(bytes, client, unlocked);
   if (format === "text") return prepareText(bytes, ruler);
   const decoded = await codec.decode(bytes, format, MOST_IMAGE_PIXELS);
   if (decoded === undefined) return { code: "unsupported-file" };
@@ -86,7 +111,7 @@ const heldIndex = (untaken: readonly HeldFile[], read: Read | undefined): number
 async function prepareChosen(file: IncomingFile, read: Exclude<Read, "unreadable">, preparers: Preparers): Promise<Omit<NewDocument, "id" | "file" | "toRead"> | Refusal["error"]> {
   const format = imageFormatOf(read.bytes);
   if (format === undefined && !isPdfFile(file)) return { code: "unsupported-file" };
-  const prepared = await prepareOriginal(read.bytes, format, preparers);
+  const prepared = await prepareOriginal(read.bytes, format, preparers, noCopy);
   if ("code" in prepared) return prepared;
   return { ...prepared, bytes: read.bytes, sha256: read.sha256, ...(format !== undefined && { format }) };
 }
@@ -96,6 +121,9 @@ function waits(file: IncomingFile, { bytes, sha256 }: Exclude<Read, "unreadable"
   const from = file.path.slice(0, Math.max(0, file.path.lastIndexOf("/")));
   return { waiting: { id, file: file.name, ...(from !== "" && { from }), sha256, size: bytes.length, chosen: file } };
 }
+
+/** Whether a file just prepared is to be read: `ocr` is on and preparation listed pictures to read (docs/designs/ocr-and-images.md, T5). */
+const isToRead = ({ reading }: PreparedFiles, ocr: OcrSetting) => ocr === "on" && (reading.pictures ?? []).some((pictures) => pictures.length > 0);
 
 /**
  * Reads each chosen file and has the PDF worker prepare it, in the order a folder lists them,
@@ -107,8 +135,7 @@ function waits(file: IncomingFile, { bytes, sha256 }: Exclude<Read, "unreadable"
  * `held`, the files removed from the project, takes its old id and uses none of the budget, so it is
  * taken even when none is left; each held id goes to the first such file only
  * (docs/designs/ocr-and-images.md, T43). While `held` has an id no file has taken, every chosen
- * document is read and fingerprinted before the budget is applied. A file is to be read when `ocr`
- * is on and preparation listed pictures to read (T5). It stores nothing.
+ * document is read and fingerprinted before the budget is applied. It stores nothing.
  */
 export async function intake(
   files: readonly IncomingFile[],
@@ -146,8 +173,7 @@ export async function intake(
     const prepared = await prepareChosen(file, read, preparers);
     if ("code" in prepared) return prepared.code === "encrypted" ? waits(file, read, takeId(heldAt)) : prepared;
     if (heldAt < 0) counted++;
-    const toRead = ocr === "on" && (prepared.reading.pictures ?? []).some((pictures) => pictures.length > 0);
-    return { ...prepared, id: takeId(heldAt), file: file.name, toRead };
+    return { ...prepared, id: takeId(heldAt), file: file.name, toRead: isToRead(prepared, ocr) };
   }
 
   const added: NewDocument[] = [];
@@ -160,4 +186,61 @@ export async function intake(
     else added.push(taken);
   }
   return { added, waiting, refused };
+}
+
+/** A waiting file a password opens, and how its stored copy is read, which fails when it is no longer the one recorded. */
+export interface OpenedFile {
+  readonly id: DocumentId;
+  readonly file: string;
+  read(): Promise<{ readonly bytes: Uint8Array<ArrayBuffer>; readonly sha256: string }>;
+}
+
+/** Of the waiting files a password opened, those that can join the project, and those that can't, each named by its id, with why. */
+export interface OpenedIntake {
+  readonly added: readonly NewDocument[];
+  readonly refused: readonly (Refusal & { readonly id: DocumentId })[];
+}
+
+/** What reads a waiting file's stored copy as it is written. Made apart from intake's own work, whose closures would keep the copy read there in memory. */
+const readAsWritten = (read: OpenedFile["read"]) => async () => (await read()).bytes;
+
+/**
+ * Intake of the waiting files `password` opens (docs/designs/password-protected-pdfs.md, section 4):
+ * each unlocked and prepared, in the order given, until as many are accepted as `budget` allows. Each
+ * keeps its own id, and one in `held`, the ids of the documents removed from the project, uses none
+ * of the budget. The protected file is not kept in memory: it is read again as it is written.
+ */
+export async function intakeOpened(
+  files: readonly OpenedFile[],
+  password: string,
+  preparers: Preparers & { readonly client: Pick<PdfClient, "unlock"> },
+  budget: Budget,
+  ocr: OcrSetting,
+  held: ReadonlySet<DocumentId>,
+): Promise<OpenedIntake> {
+  let counted = 0;
+
+  async function take({ id, file, read }: OpenedFile): Promise<NewDocument | Refused> {
+    if (!held.has(id) && counted === budget) return { code: "free-limit" };
+    const stored = await read().catch(() => undefined);
+    if (stored === undefined) return { code: "unreadable-file" };
+    let copy: Uint8Array<ArrayBuffer> | undefined;
+    const prepared = await prepareOriginal(stored.bytes, undefined, preparers, async () => {
+      const unlocked = await preparers.client.unlock(stored.bytes, password);
+      if (unlocked instanceof Uint8Array) copy = unlocked;
+      return unlocked;
+    });
+    if ("code" in prepared) return prepared;
+    if (!held.has(id)) counted++;
+    return { ...prepared, id, file, bytes: readAsWritten(read), ...(copy !== undefined && { unlocked: copy }), sha256: stored.sha256, toRead: isToRead(prepared, ocr) };
+  }
+
+  const added: NewDocument[] = [];
+  const refused: OpenedIntake["refused"][number][] = [];
+  for (const each of files) {
+    const taken = await take(each);
+    if ("code" in taken) refused.push({ file: each.file, id: each.id, error: taken });
+    else added.push(taken);
+  }
+  return { added, refused };
 }

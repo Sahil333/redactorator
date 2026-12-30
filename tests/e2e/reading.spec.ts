@@ -16,6 +16,7 @@ import {
   janeRoe,
   letterA,
   letterB,
+  lockedRows,
   notifications,
   markText,
   oneWordPdf,
@@ -30,6 +31,7 @@ import {
   storedJson,
   storedNamesIn,
   storedPages,
+  typePassword,
   inAccount,
   hideAll,
   valuesPanel,
@@ -93,6 +95,21 @@ test("a scan is read, joins with its words as its page text, and is asked about 
   expect(engine.reads()).toEqual(["1 0", "2 0", "3 0"]);
   // The queue is empty, so no OCR worker is alive (T17).
   await expect.poll(() => ocrWorkers(page).length).toBe(0);
+});
+
+test("a protected scan is read once its password has added it, and its words are its page text (docs/designs/password-protected-pdfs.md)", async ({ page }) => {
+  const engine = await fakeOcrEngine(page, { pictures: wordsOf("fixtures/locked-scan.pdf") });
+  await openApp(page, "/", { ocr: "on" });
+  await openPdf(page, fixturePath("fixtures/locked-scan.pdf"));
+  await expect(lockedRows(page)).toHaveCount(1);
+  expect(engine.reads()).toEqual([]);
+
+  await typePassword(page, "quay-side-7");
+
+  await joins(page, "locked-scan.pdf");
+  expect(engine.reads()).toEqual(["1 0", "2 0", "3 0"]);
+  await saved(page);
+  expect((await storedPages(page, "locked-scan.pdf"))[1]).toContain("Desmond Achterberg");
 });
 
 test("a typed PDF with no pictures joins at once, and OCR does not run (CUJ 3)", async ({ page }) => {

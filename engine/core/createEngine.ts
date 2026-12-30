@@ -5,7 +5,7 @@ import type { HeldFile } from "../model/project";
 import { detectionClient } from "./detect-client/client";
 import { modelClient } from "./detect-client/modelClient";
 import { createDispatcher } from "./dispatcher";
-import { intake, type OnDocument } from "./intake";
+import { intake, intakeOpened, type OnDocument } from "./intake";
 import type { LibraryChange } from "./library/changes";
 import { createLibrary, type FirstStore } from "./library/facade";
 import { can } from "./library/gate";
@@ -136,6 +136,8 @@ export function createEngine(
   /** Intake over the PDF worker within the allowance's budget; `held`, an open project's removed files, take their old ids. */
   const take = (files: readonly IncomingFile[], held: readonly HeldFile[], onDocument?: OnDocument) =>
     intake(files, { client, codec: start.codec, ruler: start.ruler }, allowance.budget(), dispatcher.getState().library.settings.settings.ocr, held, onDocument);
+  const takeOpened: SessionHost["intakeOpened"] = (files, password, held) =>
+    intakeOpened(files, password, { client, codec: start.codec, ruler: start.ruler }, allowance.budget(), dispatcher.getState().library.settings.settings.ocr, held);
   // The open Session's reading queue checks the setting `ocr` whenever it changes (docs/designs/ocr-and-images.md, T6).
   let ocrSetting = dispatcher.getState().library.settings.settings.ocr;
   dispatcher.subscribe(() => {
@@ -164,6 +166,7 @@ export function createEngine(
     // The OCR client starts its worker for a reading or a layer step, and the Session ends it when its queue is empty or it closes.
     ocr: ocrClient(start.startOcrWorker),
     intake: take,
+    intakeOpened: takeOpened,
     build: start.build,
     allowance,
     addCustomType: (name) => addCustomType(name),

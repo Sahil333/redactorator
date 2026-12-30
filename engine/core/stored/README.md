@@ -77,7 +77,13 @@ with it.
 (docs/designs/password-protected-pdfs.md, section 2): `file.pdf`, as it was
 chosen, and `entry.json`, written last and deleted first, so a folder without
 one is an add or a removal that did not finish. The project's record does not
-mention these files. A project without `locked/` has none.
+mention these files. A project without `locked/` has none. A folder there whose
+id is a document's is what its add left behind, and is never listed.
+
+`<folder>/.localguard/unlocked/<documentId>.not-redacted.pdf` holds the file of a
+document that needs a password to open, without it (section 6). It is read
+(`projects.ts:readUnlocked`) only once the original in the project's folder is
+refused as `encrypted`.
 
 `<folder>/.localguard/project-5.json` and later would be a later release's
 record, in a format this one does not read. It looks only for one, for the
@@ -153,8 +159,9 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       image file or a text `Document` with its format's ending (`formatFiles`). Once
       every file is written it asks `keep` which ids to keep,
       removes the files of the others with the paths it holds for undoing a
-      failed write, and returns those others' chosen files as refusals with
-      the reason `keep` gave (`free-limit` or `count-unreachable`).
+      failed write, and returns the reason `keep` gave (`free-limit` or
+      `count-unreachable`) with those others, `left`. A document with an
+      `unlocked` copy has it written too.
     - `preparedPaths(folder, tag, id)`: every path a document's working
       copy, text and images can have in a tag folder, the working copy's as a PDF
       and as a text, since a removed file's entry keeps no format; `originalPath(folder, document)`:
@@ -231,13 +238,19 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   - `writeWaiting(store, folder, files)`: writes each `NewWaiting`, read again
     and checked against its hash; one that can't be written is refused alone
     with `add-save-failed`.
-  - `listWaiting(store, folder)`: the project's `WaitingFile`s by the time they
+  - `listWaiting(store, folder, project)`: the project's `WaitingFile`s by the time they
     were added, then by path. One whose entry can't be read or is newer, has
     another folder's id, or has no `file.pdf` is `unusable`; it never fails the
     list. `countNeedPassword`: how many need a password, 0 when they can't be
     listed.
-  - `removeWaiting(store, folder, id)`, and `clearUnfinished(store, folder)`,
-    which deletes each folder with no entry as a project opens.
+  - `readWaiting(store, folder, id)`: a waiting file's bytes once they match the
+    hash its entry records, else undefined; `storeCannotClean`: records why a
+    file a password opened can't be cleaned.
+  - `removeWaiting(store, folder, id)`; and as a project opens,
+    `clearLocked(store, folder, project)`, which deletes each folder with no
+    entry or with a document's id, and `clearUnlocked`, which deletes each
+    unlocked copy that is no document's. `waitingIds` gives the ids in
+    `locked/` that are no document's.
 - `findings.ts`
   - `findingsFiles(readerFolder, document)`: the paths of a document's three
     findings files.

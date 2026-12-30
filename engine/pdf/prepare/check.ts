@@ -1,18 +1,11 @@
 // Preparation step 9: the working copy checked against the user's file with MuPDF alone.
 import type * as mupdf from "mupdf";
-import { glyphsOf, missingGlyphs, movedGlyphs, type PageGlyph } from "../glyphs";
-import { READING_OPTIONS } from "../readingOptions";
+import { missingGlyphs, movedGlyphs, shownGlyphs, type PageGlyph } from "../glyphs";
 import { checkStructure } from "../structure";
 import { pagesOf, withPage } from "../text";
 import { less, type ForeignLayers, type ForeignPage } from "./foreign";
 import { placesOf } from "./pictures";
 import type { PrepareRefusal } from "./refusal";
-
-/** The page's letters that show inside its visible area, which preparation must keep where they are. */
-function shownGlyphs(page: mupdf.Page): PageGlyph[] {
-  const [x0, y0, x1, y1] = page.getBounds();
-  return glyphsOf(page, READING_OPTIONS).filter(({ box }) => box.x1 > x0 && box.x0 < x1 && box.y1 > y0 && box.y0 < y1);
-}
 
 /**
  * T31's last check on a page where a foreign layer was deleted: every letter T30 found is gone, no

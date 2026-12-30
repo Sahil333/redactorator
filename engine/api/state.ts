@@ -87,17 +87,20 @@ export type ProjectSummary =
   | { readonly folder: string; readonly unreadable: "damaged" | "newer" };
 
 /**
- * A file listed in the project that is not a document (docs/designs/password-protected-pdfs.md): it
- * needs a password to open, or the project's copy of it is damaged or missing.
+ * Where a file stands that is listed in the project and is not a document
+ * (docs/designs/password-protected-pdfs.md): it needs a password to open; a password opened it and
+ * it can't be cleaned, for the reason `code`; or the project's copy of it is damaged or missing.
  */
-export interface WaitingFile {
+export type WaitingState = { readonly state: "needs-password" } | { readonly state: "cannot-clean"; readonly code: ReaderErrorCode } | { readonly state: "unusable" };
+
+/** A file listed in the project that is not a document. */
+export type WaitingFile = WaitingState & {
   readonly id: DocumentId;
   /** Its name; for one whose entry can't be read, its folder's name. */
   readonly file: string;
   /** The path of the folder it was chosen from; absent when there was none. */
   readonly from?: string;
-  readonly state: "needs-password" | "unusable";
-}
+};
 
 export interface SessionState {
   /** The project record, with every change so far; it is saved as each change is made. */

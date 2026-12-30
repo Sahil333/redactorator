@@ -1,7 +1,7 @@
 # Opening password-protected PDFs
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Reviewed on 2026-12-30, rewritten, and the new parts checked once more. Slice 1 is built; slice 2 is not
+*   **Status:** Reviewed on 2026-12-30, rewritten, and the new parts checked once more. Slices 1 and 2 are built
 *   **Date:** 2026-12-30
 
 --------------------------------------------------------------------------------
@@ -55,8 +55,8 @@ folder can look finished without it.
     in the way.
 *   **Files that need a password are saved with the project.** They are there after a reload, and after the project
     is duplicated, moved or imported, until they are added or removed.
-*   **One entry of a password is tried on every file that needs one,** and one result says what was added and how
-    many files still need a password.
+*   **A password is typed for one file, in its row, and can be tried on every file that needs one,** and one result
+    says what was added.
 *   **The app never saves or sends a password,** and Chrome does not offer to save it.
 *   **An unlocked file is an ordinary document,** with the same counting, review and checks as any other PDF.
 *   **The user can't miss that files wait.** A notice, the document list and Home say how many need a password.
@@ -98,6 +98,16 @@ The owner was also told the following and did not object:
     password.
 *   After a temporary failure, such as a failed save, the user types the password again.
 
+Once the owner had tried slice 2 on localhost, on the same day, they changed four points. Where an older part of this
+document differs, these hold:
+
+| # | Question | Answer |
+| --- | --- | --- |
+| O11 | One field for all the files? | No. Each file's password is typed in its own row, one row open at a time, with a tick box, off at first, that uses it for all the files. Chosen from three clickable drawings, against a field on every row, and against the app trying the password on the other files by itself |
+| O12 | Which sentence tells the user about the copy? | "This project keeps a non-encrypted copy of the original file.", or "files". It replaces O10's |
+| O13 | Show and Hide? | An eye icon inside the field |
+| O14 | Where do the messages go? | Inside the section "Need a password", as warnings: under the field for the file it was typed for, and under the section's title otherwise. None is in the notification area |
+
 ## Departures from the PRD and other designs
 
 *   **`docs/PRD.md`, DOC-4** says a file that needs a password to open is "refused or flagged, never passed through
@@ -126,8 +136,9 @@ The scripts are not in the repo.
 | Type into a real password field, with `autocomplete` absent, `off` and `new-password` | Chrome's password manager log says it would offer to save it, each time |
 | Type into masked text | No offer, and the text was not among Chrome's network requests with enhanced spell check on. A plain text area's text was |
 | Read both fields from Chrome's accessibility tree | The real field gives dots. The masked one gives the real characters |
+| Slice 2's build: 12 synthetic protected files with four passwords, three files each, in Chrome on an Apple laptop with 11 cores. One file of each three is a scan of 6 pages, 4.9 MB; the others are typed, of 4 to 20 pages; 19 MB in all | From Enter to the result, 1.3 s for each password, 5.2 s in all. The tab, its workers included, peaked at 570 MB with reading scans turned off, from 210 MB before. With it on, as it is by default, the scans of the first password are read while the next is typed, and the tab peaked at 2.0 GB, which is reading's own need ([ocr-and-images.md](./ocr-and-images.md)) |
 
-**Not tried:** PDFs protected by banks or tax software, scans, memory and time for a real batch, a Chrome profile
+**Not tried:** PDFs protected by banks or tax software, real scans, memory and time for a real batch, a Chrome profile
 signed in to Google, and VoiceOver. "By hand before release" lists them.
 
 ## Critical User Journeys (CUJs)
@@ -142,11 +153,12 @@ signed in to Google, and VoiceOver. "By hand before release" lists them.
 ### CUJ 2: Several passwords, to the end
 
 *   **Given**: the 12 files, with four passwords between them.
-*   **When**: the CPA types the first password and presses Enter.
-*   **Then**: the list shows the five files it opened as "Preparing…". Once they are added, the app says "5 files
-    added. 7 files still need a password." The field is empty and has the focus, ready for the next password.
-*   **And when** a password opens nothing, the app says "That password opened no files." What was typed stays in the
-    field, so a slip can be corrected.
+*   **When**: the CPA types the first password in a file's row, ticks "Use for all 12 files" and presses Enter.
+*   **Then**: the list shows the five files it opened as "Preparing…". Once they are added, the section says "5 files
+    added." The field of the next file is open, empty and has the focus, ready for the next password.
+*   **And when** the box is not ticked, only the file in whose row the password was typed is tried.
+*   **And when** a password opens nothing, a warning under the field says "Wrong password", or with the
+    box ticked "That password opened no files." What was typed stays in the field, so a slip can be corrected.
 *   **And then** the CPA reviews, approves and downloads one of the five as any other document. The cleaned file has
     no password.
 
@@ -168,9 +180,8 @@ signed in to Google, and VoiceOver. "By hand before release" lists them.
 
 *   **Given**: a free user with 2 documents left and 5 files that share one password.
 *   **When**: they type it.
-*   **Then**: the first two in the list are added and counted. The app says "2 files added. 3 files still need a
-    password.", and the usual notice names the three with the free-limit sentence and Upgrade. The field gives way
-    to the limit notice. After upgrading, the user types the password again.
+*   **Then**: the first two in the list are added and counted. The section says "2 files added." and goes on
+    listing the other three. Their fields give way to the limit notice, with Upgrade. After upgrading, the user types the password again.
 *   **And when** a free user with none left drops a folder, its protected files are still listed, and its other
     files are refused as today.
 
@@ -206,7 +217,7 @@ signed in to Google, and VoiceOver. "By hand before release" lists them.
 
 *   **Given**: a free user with none left, who removed an unlocked document and adds the same protected file again.
 *   **When**: they look at the list.
-*   **Then**: the password field is there beside the limit notice. The password adds that file and costs nothing.
+*   **Then**: that file's row has a password field, below the limit notice. The password adds it and costs nothing.
 
 ## Technical Plan (Architecture)
 
@@ -291,16 +302,18 @@ told that the change could not be saved.
 
 ### 4. A password is one add
 
-`waiting.unlock(password)` does this, inside the operation `adding` that files use today:
+`waiting.unlock(password, only)`, with `only` the one file to try, or none for every file that needs a password, does
+this, inside the operation `adding` that files use today:
 
 1.  The gate is asked as for `documents.add`, and `addStarted` begins the hold, with no names yet.
-2.  For each file that needs a password, in list order: read `file.pdf`, check its hash, and ask `tryPassword`.
+2.  For `only`, or each file that needs a password in list order: read `file.pdf`, check its hash, and ask `tryPassword`.
 3.  If the password opened none, `addFailed` ends the hold, and the command says so. It never says so when a file could
     not be tried.
 4.  Otherwise `addStarted` is sent again with the names of the opened files, which the list shows as "Preparing…".
 5.  Intake's second entry takes the opened files one by one, up to the free limit: `unlock`, then `prepare`.
-6.  The write step writes them, one claim is made, and one `documentsAdded` adds them all.
-7.  Files that can't be cleaned get that state in their `entry.json`.
+6.  Files that can't be cleaned get that state in their `entry.json`, while the hold still keeps them from being
+    removed.
+7.  The write step writes the others, one claim is made, and one `documentsAdded` adds them all.
 8.  Once the record has landed, the `locked/` folders of the added files are deleted.
 
 **Intake's second entry** shares the loop's body with the first and differs in four ways:
@@ -308,14 +321,15 @@ told that the change could not be saved.
 *   it takes the files in list order, not by path;
 *   each file keeps its own id. Matching by hash, as for removed files today, could give a file its twin's id;
 *   a file whose id the project holds as removed uses none of the free limit;
-*   every refusal carries the file's id, since two files can have one name.
+*   every refusal carries the file's id, since two files can have one name. The Session lists the file by it, and
+    leaves it out of its answer.
 
 | `tryPassword` answers | What happens |
 | --- | --- |
 | `opens` | The file is one of those to add |
 | `wrong` | It goes on waiting |
 | `not-needed` | It is added as an ordinary file, with no unlocked copy |
-| `unreadable` | It is listed as unusable |
+| `unreadable` | It is listed as unusable, and refused with `unreadable-file`, whose sentence is then the one for a damaged copy. The same holds for a stored copy that can't be read or whose hash is wrong |
 | None: the worker stopped | Trying ends, and every file waits. The command answers with the worker's code |
 
 *   **What the hold refuses** is what it refuses today while files are added: opening another document, approving, undo
@@ -327,13 +341,13 @@ told that the change could not be saved.
     spaces at the ends, since pasted passwords often carry one. A plain password has one spelling. A PDF
     can have a second password, for changing it, and that one opens it too.
 *   **The password lives in the running command** and is dropped when the add ends.
-*   **Unlocked files open no tabs,** so that the focus stays in the password field.
+*   **Unlocked files open no tabs,** so that the focus stays in the list.
 
 ### 5. When something goes wrong
 
 | What goes wrong | Result |
 | --- | --- |
-| More files than free documents | The first in the list are added. The rest wait, with `free-limit` in the usual notice |
+| More files than free documents | The first in the list are added. The rest wait, and the limit notice shows in the section |
 | The server is not reached | The files written are removed again, and all wait, with `count-unreachable` |
 | A write fails | The files written are removed again, and all wait, with `add-save-failed` |
 | The record can't be saved | The files are documents. The usual save-failed state shows, and the next change tries again. Their `locked/` folders stay until the project is next opened |
@@ -385,7 +399,7 @@ As a project opens, under the lock that keeps other tabs out, and in this order:
     folder that no document lists, and the next add then writes "name (2).pdf". The same happens with ordinary files
     today ([accounts-and-offline.md](./accounts-and-offline.md), section 8).
 *   **When a newer release has saved a record of the project,** nothing in `locked/` or `unlocked/` is deleted or changed,
-    as for removed documents today. That holds for steps 7 and 8 of section 4 too, and `waiting.remove` is refused with
+    as for removed documents today. That holds for steps 6 and 8 of section 4 too, and `waiting.remove` is refused with
     `newer-release`.
 
 **Removing a waiting file** asks first, then deletes `entry.json`, the folder, and what step 3 names. It is refused with
@@ -407,27 +421,35 @@ covers those.
 
 Both answer a fixed code for anything that is thrown, so no text of an error leaves the worker.
 
-### 9. The password field
+### 9. The password fields
 
-A text field whose characters CSS hides (`-webkit-text-security`), outside any form, with autocomplete, spell check and
-capitalisation off, and a "Show" button. Chrome offered to save the password for each real password field tried.
+Each file that needs a password has a row. One row at a time has a field: the first, or the one whose "Enter password"
+was pressed. It is a text field whose characters CSS hides (`-webkit-text-security`), outside any form, with
+autocomplete, spell check and capitalisation off, and an eye icon inside it that shows and hides what was typed. Chrome
+offered to save the password for each real password field tried.
 
-*   The label is "Password". Below it: "Each password is tried on every file here. This project keeps a copy that opens
-    without a password."
+*   The field's name is "Password for" and the file's name. Under the section's title, once: "This project keeps a
+    non-encrypted copy of the original files."
+*   Below the field, when more than one file needs a password: "Use for all 4 files", a tick box, off at first. It stays as set
+    while several files need one.
 *   Enter tries the password. The field is then read-only until the add ends. It is not disabled, so it keeps the focus.
 *   While documents can't be added for another reason (an approval, a preview, an update, or a stopped worker,
-    `SessionState.can.add`), the field is read-only too, what was typed stays, and a line says why (section 10). A
-    password refused all the same, because work began at that moment, is treated in the same way. The sentences for
-    adding files are not used here: "Add it again" would list the file twice.
-*   After a password that opened something, the field is emptied. After one that opened nothing, the text stays.
-*   What is typed is kept in the field's own component, and is gone when the field is no longer on screen.
+    `SessionState.can.add`), the field is read-only too, what was typed stays, and a line under it says why (section
+    10). A password refused all the same, because work began at that moment, is treated in the same way. The sentences
+    for adding files are not used here: "Add it again" would list the file twice.
+*   When the file is added its row goes, and the next file's field opens with the focus, unless the user has moved the
+    focus elsewhere. After a password that opened something but not this file, the field is emptied. After one that
+    opened nothing, the text stays.
+*   What is typed is kept in the field itself, and is gone when its row closes.
+*   What the last password came to shows until the next thing the user does: another password or row, adding files,
+    opening a document or removing one. When the last file is added, the message is all that is left of the section.
 
-**When it shows:** some file needs a password, and the account is paid, or has free documents left, or one of those files
-has the id of a removed one. Otherwise the limit notice takes its place. When only removed files can be added, both show.
+**Which files have a field:** every one, while the account is paid or has free documents left. After that, only one with
+the id of a removed file, since it is counted already, and with no tick box. The limit notice then shows above the rows.
 
 ### 10. The screen
 
-**Two groups, above the documents:** "Need a password (7)", with the field and a row for each file, and "Can't be used
+**Two groups, above the documents:** "Need a password (7)", with a row for each file and a field in the open one, and "Can't be used
 (1)", for files that can't be cleaned or whose stored copy is damaged. A row shows the file's name, the folder it came
 from, the reason in the second group, and Remove. A group with no rows is not shown. Waiting files can't be opened and
 are not in the number beside "Documents". There is no padlock or tick, so a file looks neither protected by the app nor
@@ -439,12 +461,13 @@ sentence, "To use this file, save a copy …".
 | When | Text |
 | --- | --- |
 | Files wait: when the project opens and when some are added, until dismissed | "12 files need a password." |
-| A password added files | "5 files added. 7 files still need a password.", or "5 files added." |
-| It opened none | "That password opened no files." |
+| A password added files | "5 files added." |
+| It did not open the one file it was tried on | "Wrong password" |
+| Tried on all, it opened none | "That password opened no files." |
 | Passwords have to wait | "You can type a password once the current work is done." |
-| The PDF worker stopped | "The PDF engine stopped. Reload the page, then type the password again." |
-| It opened files that were not added | The existing notice for files not added, with their names and the sentence for each reason |
-| `add-save-failed`, after a password | "This file could not be saved in the project. Check that the disk has space, then type its password again." |
+| The PDF worker stopped, also half way through the files | "The PDF engine stopped. Reload the page, then type the password again." |
+| It opened files that were not added | The sentence for each reason, once. The files are still listed. For one that can't be used: "form.pdf can't be used.", with the reason on its row in the other group. For the free limit: the limit notice |
+| `add-save-failed`, after a password, under the field | "This file could not be saved in the project. Check that the disk has space, then type its password again." |
 | `unlock-failed` | "The password was right, but this PDF can't be opened here. Save a copy without its password in another app, then add that copy." |
 | The stored copy is damaged | "The project's copy of this file is damaged or missing. Remove it here, then add the file again." |
 | Removing a waiting file | "The project's copy is deleted. Your own file stays where it is." |
@@ -454,7 +477,8 @@ sentence, "To use this file, save a copy …".
 | The same, in slice 2 | "Type a password in the list to open a file, or drop PDFs or images here to add them." |
 | On Home, beside the approved count | "3 files need a password" |
 
-The result is shown on screen and announced by a screen reader.
+All of these but the first are in the section, and a live region of the list, there before any password, has a screen
+reader say them.
 
 ### 11. Older builds
 
@@ -517,7 +541,7 @@ reviewed, for the reason given.
 | Alternative | For | Against, and why it was rejected |
 | --- | --- | --- |
 | **A17. A real password field** | A screen reader never gets the password | Rejected by owner (O9): Chrome offered to save the password in all three variants tried |
-| **A18. A password field on each file's row** | Clear which file is meant | A password shared by five files is typed five times |
+| **A18. A password field on each file's row** | Clear which file is meant | Rejected while designing, since a password shared by five files is typed five times. Chosen by the owner after trying one field for all (O11), with a tick box for that case |
 | **A19. Several passwords at once, one a line** | Fewer steps for a long list | Hard to hide and to say which line was mistyped. It could be added later |
 | **A20. Remember passwords until the tab closes** | Files added later could open by themselves | It needs the password in memory for hours. The goal is to keep none |
 | **A21. Say which files each password opened** | More detail | The files leave the group and join the list, which shows it |
@@ -625,9 +649,8 @@ felt, count these files too.
 | File | | Change, and why |
 | --- | --- | --- |
 | `engine/model/errors.ts` | Modify | `unlock-failed` in `readerErrorCodes` |
-| `engine/api/facade.ts` | Modify | `Session.waiting.unlock(password)`, whose answer has the shape of `documents.add`: `added`, `reading`, `refused`. Nothing in any of them means the password opened no file. A worker that stopped while passwords were tried is an error, not an empty answer |
+| `engine/api/facade.ts` | Modify | `Session.waiting.unlock(password, only)`, whose answer has the shape of `documents.add`: `added`, `reading`, `refused`. Nothing in any of them means the password opened no file. A worker that stopped while passwords were tried is an error, not an empty answer |
 | `engine/api/state.ts` | Modify | The state `cannot-clean`, with its `code` |
-| `engine/api/errors.ts` | Modify | `Refusal` gets an optional `id`, for a waiting file |
 | `engine/pdf-protocol/messages.ts`, `engine/pdf-protocol/parse.ts` | Modify | `password` on `tryPassword`, with the answers `opens` and `wrong`; the request `unlock` with `unlocked` or `not-unlocked`; `hadVersions` on an error, set only with `encrypted` |
 | `engine/pdf/openLocked.ts` | Create | Opens bytes with a password, trying its spellings. Any answer of MuPDF but 0 opens the file. Used by `tryPassword.ts` and `unlock.ts` |
 | `engine/pdf/passwordForms.ts` | Create | The spellings, in order, with no repeats |
@@ -651,9 +674,11 @@ felt, count these files too.
 | `engine/core/session/effects/reprepare.ts`, `engine/core/session/effects/ocrQueue.ts` | Modify | Give `prepareOriginal` the function that reads the copy |
 | `engine/core/session/effects/remove.ts` | Modify | `clearRemoved` also takes the waiting ids, never a document's. Removing a document deletes its unlocked copy and a `locked/` folder of its id |
 | `engine/core/session/facade.ts` | Modify | Wires the command |
-| `app/PasswordField.tsx` | Create | Section 9 |
-| `app/WaitingFiles.tsx`, `app/ProjectView.tsx` | Modify | The field or the limit notice, by the rule in section 9; the result line. The answer's refusals go to the notice for files not added, in place of the last add's |
-| `app/NotAdded.tsx`, `app/errors.ts` | Modify | The two sentences that differ after a password: `add-save-failed` and `unlock-failed` |
+| `app/PasswordField.tsx` | Create | Section 9: the field of one file, with its eye icon and what is said under it |
+| `app/usePasswords.ts` | Create | Which files can be given a password, trying one, and what the last came to |
+| `app/SectionNotice.tsx` | Create | A warning or a success inside a section of the documents list |
+| `app/WaitingFiles.tsx`, `app/ProjectView.tsx` | Modify | The rows, of which one is open, the tick box, the limit notice and the messages, by section 9; what takes the messages away |
+| `app/errors.ts` | Modify | `unlock-failed`, the sentences that differ after a password (`add-save-failed` and a stopped worker's), and what is said of the files a password opened |
 
 `engine/core/session/gate.ts` and `slices/operation.ts` do not change: `waiting.unlock` is asked as `addDocuments`, and
 the hold is the one files have today.
@@ -676,8 +701,8 @@ times as they are added.
 | Test file | Slice | | Change, and the result it expects |
 | --- | --- | --- | --- |
 | `tests/e2e/waiting-files.spec.ts` | 1 | Create | CUJs 1 and 9; CUJ 4 without the field; CUJ 3 as far as the list and Home. A duplicate, a move and an import list the same files. A damaged entry is listed as unusable and the other files as usual. A folder with no entry is gone after opening. The same file twice gives two rows. A project made before this feature is listed on Home |
-| `tests/e2e/unlock.spec.ts` | 2 | Create | CUJs 2, 3, 5, 6, 7, 8 and 10. After two adds, files join in list order. After a failed save the file is one document, and one after reopening. Server not reached: all wait. Worker stops on the first try: all wait, and the app does not say that the password opened no files. Worker stops half way: the files prepared are added, the rest wait, none is marked as one that can't be cleaned. During a preview, the field takes no password and says why. NFC opens the accented file. A file changed on disk becomes unusable. A resumed scan still lists "Earlier versions of the file" |
-| `tests/e2e/password-stays.spec.ts` | 2 | Create | Types a known password and finds it in no stored file, request, console line or part of the state. The field is a text field, masked, outside any form |
+| `tests/e2e/unlock.spec.ts` | 2 | Create | CUJs 2, 3, 6, 7 and 8; 5 and 10 are in `account-free.spec.ts`. A password typed for one file opens that file alone, and the next field opens with the focus. After two adds, files join in list order. After a failed save the file is one document, and one after reopening. Server not reached: all wait. Worker stops on the first try: all wait, and the app does not say that the password opened no files. Worker stops half way: the files prepared are added, the rest wait, none is marked as one that can't be cleaned. During a preview, the field takes no password and says why. NFC opens the accented file. A file changed on disk becomes unusable. A resumed scan still lists "Earlier versions of the file" |
+| `tests/e2e/password-stays.spec.ts` | 2 | Create | Types a known password and finds it in no stored file, request, console line or part of the state. The field is a text field, masked until the eye icon is pressed, outside any form |
 | `tests/e2e/remove.spec.ts` | 2 | Modify | A `locked/` folder left over for an approved document costs it none of its versions. A protected PDF put in the project folder by hand stays. Removing an unlocked document deletes its copy, and after a failed save it is not listed again. The file added again while the removal is still deleting is kept, and its password opens it |
 | `tests/e2e/account-free.spec.ts` | 1, 2 | Modify | 1: journey 2 lists the protected file, and listing does not count, also at 0 left. 2: unlocking counts; two of five are added with two left; a removed file costs nothing at 0 left |
 | `tests/e2e/earlier-release.spec.ts` | 1, 2 | Modify | After a record saved as an older build saves it: 1: `locked/` is unchanged and the files are listed again. 2: `unlocked/` is unchanged too |
@@ -721,7 +746,7 @@ times as they are added.
 
 1.  In a Chrome profile signed in to Google, with enhanced spell check and a writing extension on: Chrome does not offer
     to save the password, and nothing marks or sends the text.
-2.  With VoiceOver: the field is announced as "Password", and the result line is read out. Whether the password is
+2.  With VoiceOver: the field is announced as "Password for" and the file's name, and what a password came to is read out. Whether the password is
     spoken is written down here; it does not stop the release.
 3.  Real protected PDFs from a bank, a payroll service and tax software, scans among them: they open, each page looks
     like the protected file's, and marked text is not in the cleaned file. They never enter the repo.

@@ -4,7 +4,7 @@ import * as mupdf from "mupdf";
 import type { RemovalKind } from "../../model/document";
 import { nameAt, objectAt, valuesOf } from "../objects";
 import { layersOf } from "./layers";
-import { reopen } from "./reopen";
+import { reopen } from "../reopen";
 
 // Annotation flags (ISO 32000-2, 12.5.3).
 const HIDDEN = 2;

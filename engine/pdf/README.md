@@ -67,9 +67,18 @@ is asked `restore`, `restorePage` and `restoreClose`.
   The writer no longer asks whether a stand-in shows (T35).
 - `readingOptions.ts`: `READING_OPTIONS`, how every reading of text runs:
   `"preserve-whitespace,ignore-actualtext"`. It imports nothing.
-- `tryPassword.ts`: `tryPassword(bytes)`, whether a PDF needs a password to open,
-  reading none of its pages; anything thrown is `unreadable`
+- `openLocked.ts`: `openLocked(bytes, password)`, which opens a PDF and says what the
+  password came to (`opens`, `wrong`), or that it needs one or none. It tries the
+  spellings of `passwordForms.ts` in order; any answer of MuPDF but 0 opens the
+  file, so its password for changing it does too.
+- `tryPassword.ts`: `tryPassword(bytes, password)`, what `openLocked` answers,
+  reading none of the file's pages; anything thrown is `unreadable`
   (docs/designs/password-protected-pdfs.md, section 8).
+- `unlock.ts`: `unlock(bytes, password)`, the file saved with `encrypt=none`, or
+  `unlock-failed`. The result is opened and compared with the protected file: its
+  pages, their sizes, and each letter's place. Pictures are not compared.
+- `reopen.ts`: `reopen(document, options)` saves, frees and opens the result;
+  `open(bytes)` opens bytes as a PDF.
 - `match.ts`: `match(number, keys, documents)`, which uses
   `engine/model/match.ts:findAll`.
 - `render.ts`: `render(file, source, index, scale)`, and `renderRestored(file, index, scale)`
@@ -95,7 +104,8 @@ is asked `restore`, `restorePage` and `restoreClose`.
   The caller brings the font as a font dictionary and its advances. A change
   here is a change to the write path and needs a leak fixture.
 - `read.ts`: `load(bytes)` (returns a document and its model, or an
-  `encrypted` or `open-failed` refusal with its sentence), and
+  `encrypted` or `open-failed` refusal with its sentence; `encrypted` also says
+  whether the file `hadVersions`, which only the protected file can tell), and
   `documentModel(document)`.
 - `images.ts`: `placedImages(page, index): PlacedImage[]`;
   `drawnPictures(page, index): Picture[]`, the pictures OCR reads (T9:
@@ -104,8 +114,8 @@ is asked `restore`, `restorePage` and `restoreClose`.
   visit)`, the page walk both share.
 - `geometry.ts`: `quadCorners`, `transform`, `around`, `bodyOf`.
 - `glyphs.ts`: `PageGlyph` (with `origin`, where its baseline starts),
-  `glyphsOf(page, options)`, `centre`, `inside`, `overlap`, `missingGlyphs`
-  and `movedGlyphs`.
+  `glyphsOf(page, options)`, `shownGlyphs(page)`, the letters in a page's visible
+  area, `centre`, `inside`, `overlap`, `missingGlyphs` and `movedGlyphs`.
 - `clips.ts`: `clipRooms(page, places)`, how far along its line a text written
   at each place can be seen before a clipping path cuts it.
 - `paths.ts`: `drawnParts(page, use, { clips })`, the parts of every path a

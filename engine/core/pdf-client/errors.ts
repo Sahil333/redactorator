@@ -9,4 +9,6 @@ export interface ClientError {
   readonly code: PdfError["code"] | ClientErrorCode;
   readonly message?: string;
   readonly data?: CheckPlace;
+  /** With `encrypted` only: whether the protected file has earlier versions. */
+  readonly hadVersions?: boolean;
 }
