@@ -133,7 +133,7 @@ test("CUJs 3 and 4: a drop of protected files alone makes a project that lists t
   await expect(breadcrumb(page)).toContainText(firstProject);
   await expect(lockedRows(page)).toHaveText(["1099.pdf", "w2.pdf"]);
   await expect(explorer(page).getByRole("heading", { name: "Documents 0" })).toBeVisible();
-  await expect(page.getByText("Type a password in the list to open a file, or drop PDFs or images here to add them.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Type a password in the list to open a file, or drop PDFs, images or text files here to add them.", { exact: true })).toBeVisible();
 
   await goHome(page);
   await expect(tileOf(page, firstProject)).toContainText("0 of 0 approved · 2 files need a password");

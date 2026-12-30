@@ -39,7 +39,7 @@ const [, middleCard] = pageCards;
 const middleKey = "4777777777777778";
 
 const readerChanged =
-  "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
+  "The findings of this document were dropped, because an update changed how the app reads documents. Your unticks and edits were not kept. Run Auto mode to find them again.";
 const unreadable = "The findings of this document were dropped, because they can't be read. Run Auto mode to find them again.";
 const textChanged = "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.";
 

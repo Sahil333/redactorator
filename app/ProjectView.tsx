@@ -7,7 +7,7 @@ import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { ApproveDialog } from "./ApproveDialog";
-import { baseName, download } from "./download";
+import { download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
 import { DropZone } from "./DropZone";
 import { Explorer, explorerWidth, type ExplorerProps } from "./Explorer";
@@ -19,7 +19,7 @@ import { choicesOf, everyDocument, joined, phaseOf, shownPhaseOf, type DocumentI
 import type { EngineError, Refusal } from "../engine/api/errors";
 import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, EngineState, SessionState, UndoStep } from "../engine/api/state";
-import type { Appearance, Mode } from "../engine/model/document";
+import { withoutEnding, type Appearance, type Mode } from "../engine/model/document";
 import { useChoicesCard } from "./AutoChoices";
 import { RunButton, useAutoStarting, type Auto, type ModelControls } from "./AutoControls";
 import { modelKinds } from "../engine/model/kinds";
@@ -42,7 +42,7 @@ import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } f
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { earlierStepsText, errorText, passwordWaitsText, valuesOnOriginal, waitingRefusalText } from "./errors";
+import { earlierStepsText, errorText, passwordWaitsText, textMarkLost, valuesOnOriginal, waitingRefusalText } from "./errors";
 import { useDownloadRules } from "./DownloadWarning";
 import { focusGate } from "./ProposalGate";
 import { useFindBar } from "./useFindBar";
@@ -93,16 +93,16 @@ interface Panels {
   readonly pages: boolean;
 }
 
-function statusText(worker: EngineState["worker"], operation: SessionState["operation"], shown: DocumentHandle | undefined, currentPage: PageIndex | undefined): string {
+function statusText(worker: EngineState["worker"], operation: SessionState["operation"], shown: DocumentHandle | undefined, currentPage: PageIndex | undefined, isText: boolean): string {
   if (worker.status !== "ready" && worker.status !== "applying") return engineStatus(worker) ?? "";
   if (operation === "updating") return "Updating documents…";
-  if (shown === undefined) return "";
+  if (shown === undefined || isText) return "";
   return `Page ${(currentPage ?? 0) + 1} of ${shown.pages.length}`;
 }
 
 function saveLabels(session: Session, document: ProjectDocument, facts: DocumentFacts) {
   const truth = session.labelling.exportGroundTruth(document.id, facts);
-  if (truth.ok) download(new Blob([JSON.stringify(truth.value, null, 2)], { type: "application/json" }), `${baseName(document.file)}.truth.json`);
+  if (truth.ok) download(new Blob([JSON.stringify(truth.value, null, 2)], { type: "application/json" }), `${withoutEnding(document.file)}.truth.json`);
 }
 
 const EXPLORER_ID = "documents-list";
@@ -113,10 +113,10 @@ const panelButtons: readonly { readonly id: keyof Panels; readonly label: string
 ];
 
 /** The thin strip at the far left that shows and hides the side panels, as in a code editor, with the account at its foot. */
-function PanelStrip({ panels, onToggle }: { readonly panels: Panels; readonly onToggle: (id: keyof Panels) => void }) {
+function PanelStrip({ panels, isText, onToggle }: { readonly isText: boolean; readonly panels: Panels; readonly onToggle: (id: keyof Panels) => void }) {
   return (
     <div className="flex w-10 shrink-0 flex-col items-center gap-1.5 border-r border-rule bg-paper-sunk py-2">
-      {panelButtons.map((button) => (
+      {panelButtons.filter(({ id }) => id !== "pages" || !isText).map((button) => (
         <button
           key={button.id}
           type="button"
@@ -263,7 +263,10 @@ function useValues(
 }
 
 /** Why Approve is off, in the few words its button gives (docs/designs/phased-workbench.md, section 2). */
-const approveReasons: Partial<Record<string, string>> = { "mark-lost": "A place no longer matches the page.", "waiting-for-auto": errorText({ code: "waiting-for-auto" }) };
+function approveReason(code: string, isText: boolean): string | undefined {
+  if (code === "mark-lost") return isText ? textMarkLost : "A place no longer matches the page.";
+  return code === "waiting-for-auto" || code === "proposals-open" || code === "search-running" ? errorText({ code }) : undefined;
+}
 
 /**
  * The open document's proposals at its downloads and Approve: the line before an approved file's
@@ -299,7 +302,7 @@ function useProposals(
   });
   // Download waits, as while a save runs, for the approved document's check.
   const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload };
-  const refused = approveRefused === undefined ? undefined : (approveReasons[approveRefused] ?? (approveRefused === "proposals-open" || approveRefused === "search-running" ? errorText({ code: approveRefused }) : undefined));
+  const refused = approveRefused === undefined ? undefined : approveReason(approveRefused, document?.format === "text");
   const onApprove = () => {
     if (active === undefined) return;
     void session.approval.plan(active).then((planned) => {
@@ -363,7 +366,7 @@ function useEditing(
     images,
     autoOff: cleaned.shown || away,
     find,
-    locked: cleaned.shown ? valuesOnOriginal : undefined,
+    locked: cleaned.shown ? valuesOnOriginal(activeDocument?.format === "text") : undefined,
   };
 }
 
@@ -376,6 +379,7 @@ function editingOf(
   if (document === undefined) return undefined;
   return {
     ...controls,
+    isText: document.format === "text",
     markingOff: controls.away || cleaned.shown,
     cleaned,
     phase: shownPhaseOf(document),
@@ -487,8 +491,8 @@ function TabContent({ front, result, onCopy, active, standInRows, shown, pageInV
 
 /** What to do with no document in front; a project of waiting files alone has none to open, but a password may open one. */
 function emptyTextOf({ project, waiting }: SessionState, passwords: Passwords) {
-  if (waiting.length === 0 || everyDocument(project).length > 0) return "Open a document from the list, or drop PDFs or images here to add them.";
-  return waiting.some(passwords.isOpen) ? "Type a password in the list to open a file, or drop PDFs or images here to add them." : "Drop PDFs or images here to add them.";
+  if (waiting.length === 0 || everyDocument(project).length > 0) return "Open a document from the list, or drop PDFs, images or text files here to add them.";
+  return waiting.some(passwords.isOpen) ? "Type a password in the list to open a file, or drop PDFs, images or text files here to add them." : "Drop PDFs, images or text files here to add them.";
 }
 
 /** The panel of the tab in front, with the notification area over it. */
@@ -591,8 +595,9 @@ function useProjectMessages(
   const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
   const { paymentMessages } = useSignedIn();
   const { output } = opened;
-  const warnings = useWarnings(opened.warnings, activeDocument?.id);
-  const versionWarnings = useFileWarnings(cleaned.versionWarnings);
+  const isText = activeDocument?.format === "text";
+  const warnings = useWarnings(opened.warnings, activeDocument?.id, isText);
+  const versionWarnings = useFileWarnings(cleaned.versionWarnings, isText);
   const modelReady = useModelReady(model.state);
   const messages = useMessages({
     findings,
@@ -602,7 +607,7 @@ function useProjectMessages(
     mode: opened.mode,
     // The line that every check passed is not said of a file the check found anything in: the output's own document's.
     // The engine's output is always a preview: an approved document shows its version's kept file.
-    checked: output && !opened.warnings.has(output.document) ? { output, from: checkedFrom(opened) } : undefined,
+    checked: output && !opened.warnings.has(output.document) ? { output, from: isText ? textChecked(opened, output.document) : checkedFrom(opened) } : undefined,
     missing,
     saveProblem: cleaned.saveProblem,
     saveFailed: opened.save === "failed",
@@ -632,6 +637,9 @@ function useProjectMessages(
   const removal = useRemoveDocument(session, closeTab, refuse);
   return { messages: [...paymentMessages, ...messages], warned: warnings.places, rename, removal };
 }
+
+/** What a checked text was written from: its hidden values as the band counts them, and the places they stand at. */
+const textChecked = ({ toApprove, writtenMarks = [] }: SessionState, document: DocumentId): Checked => ({ mode: "text", values: toApprove.get(document)?.values ?? 0, places: writtenMarks.length });
 
 /** What the open document's checked file was written from, for the line after the check. */
 function checkedFrom({ mode, writtenMarks: marks = [], writtenStandIns = [] }: SessionState): Checked {
@@ -858,6 +866,7 @@ export function ProjectView(props: ProjectViewProps) {
   const restoreView = useRestoreView(props.opened, tabs, restoring);
   const { active, front, away } = tabs;
   const activeDocument = documentOf(project, active);
+  const isText = activeDocument?.format === "text";
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
   const adder = useAddFiles(props, (added) => openInTabs(tabs, added));
@@ -894,7 +903,7 @@ export function ProjectView(props: ProjectViewProps) {
         onRename={rename}
         onProjects={onClose}
         saveState={save}
-        status={statusText(worker, props.opened.operation, shownInFront, pageOf(pageInView, active))}
+        status={statusText(worker, props.opened.operation, shownInFront, pageOf(pageInView, active), isText)}
         canAdd={can.add}
         onAdd={adder.add}
         history={history}
@@ -935,7 +944,7 @@ export function ProjectView(props: ProjectViewProps) {
         onApproved={onApproved}
       />
       <div className="flex min-h-0">
-        <PanelStrip panels={panels} onToggle={togglePanel} />
+        <PanelStrip panels={panels} isText={isText} onToggle={togglePanel} />
         {panels.documents && (
           <DocumentsPane
             session={session}

@@ -562,9 +562,10 @@ overlap differ in type. Its checks, and its `pseudonymise` field's, are one `tex
 that Pseudonymise replaces nothing outside those. `text_leaks.py` holds the texts, with what goes in
 each mode and what stands there written by hand, and `make_fixtures.py` writes the files and the
 entries from it. `tests/e2e/leakVectors.ts` gives them apart from the others, so the leak suite and
-`redact-unchanged.spec.ts` leave them out: no `.txt` can be added yet, and
-`tests/e2e/text-documents.spec.ts` runs them on stored texts. A value that only Auto finds has no
-form of entry yet.
+`redact-unchanged.spec.ts` leave them out, and `tests/e2e/text-documents.spec.ts` runs them, each chosen
+in the picker and marked over its letters. An entry with `"auto": true` has no mark: Auto finds its
+values, which a mark by hand would hide even if the app never found them. `labelled` lists the checks of
+Redact's file with labels on in Settings, over the same ranges as `checks`.
 
 For an entry with `words` on a phase 7 scan, the meta-test's negative control judges the fixture
 with those words added as an invisible text layer, which the app's working copy holds once the

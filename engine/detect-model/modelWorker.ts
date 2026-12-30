@@ -112,7 +112,7 @@ const handle = modelHandler(modelSpec, load);
 addEventListener("message", (event: MessageEvent<unknown>) => {
   const request = parseModelRequest(event.data);
   if (request === undefined) throw new Error("The model worker was sent a message it cannot read");
-  handle(request).then(
+  handle(request, (part) => postMessage(part)).then(
     (reply) => postMessage(reply),
     () =>
       setTimeout(() => {

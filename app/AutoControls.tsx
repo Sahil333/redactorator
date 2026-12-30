@@ -133,12 +133,17 @@ function pressOf(lock: Findings["lock"], off: boolean, run: Run, download: Retur
   return run === "model-absent" ? "ask" : "none";
 }
 
-/** The line along the Auto button's bottom edge: the pages the stage running has read, or the model's download. */
+/** How much of the document the stage running has read, from 0 to 1: its pages, and of a text the parts of its one page; none while the model starts. */
+function readShare({ page, pages, parts }: NonNullable<Findings["running"]>): number {
+  const inPage = parts === undefined ? 0 : parts.read / parts.of;
+  return (Math.max(0, page - 1) + inPage) / pages;
+}
+
+/** The line along the Auto button's bottom edge: what the stage running has read, or the model's download. */
 function Line({ findings, idle, model, download }: { readonly findings: Findings; readonly idle: boolean; readonly model: ModelControls; readonly download: ReturnType<typeof downloadOf> }) {
   const { running } = findings;
   if (!idle) {
-    // None while the model starts.
-    const searched = running === undefined ? 0 : Math.max(0, running.page - 1) / running.pages;
+    const searched = running === undefined ? 0 : readShare(running);
     return <span aria-hidden="true" className={autoLine} style={{ width: `${searched * 100}%` }} />;
   }
   return download === "downloading" ? <DownloadLine source={model.progress} /> : null;

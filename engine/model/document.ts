@@ -31,8 +31,19 @@ export const documentFormats: readonly DocumentFormat[] = [...imageFormats, "tex
 /** Each format's name, media type and endings, plain text's beside the images'. */
 export const formatFiles: Readonly<Record<DocumentFormat, (typeof imageFiles)[ImageFormat]>> = { ...imageFiles, text: { name: "Text", type: "text/plain", endings: [".txt"] } };
 
+/** What matches a file name with one of `endings`. */
+const endingIn = (endings: readonly string[]) => new RegExp(`(${endings.map((ending) => `\\${ending}`).join("|")})$`, "i");
+
+const textEnding = endingIn(formatFiles.text.endings);
+
+/** Whether a chosen file is a text document: by its name alone, as browsers call many other files plain text. */
+export const isTextFile = (file: { readonly name: string }): boolean => textEnding.test(file.name);
+
 /** The endings an image file's name may have. */
-export const imageEnding = new RegExp(`(${imageFormats.flatMap((format) => imageFiles[format].endings.map((ending) => `\\${ending}`)).join("|")})$`, "i");
+const imageEnding = endingIn(imageFormats.flatMap((format) => imageFiles[format].endings));
+
+/** A document's file name without the ending of a PDF, an image or a text. */
+export const withoutEnding = (name: string) => name.replace(/\.pdf$/i, "").replace(imageEnding, "").replace(textEnding, "");
 
 /** Whether a chosen file may be an image document, by its type or its name; its first bytes decide (`imageFormatOf`). */
 export const isImageFile = (file: { readonly type: string; readonly name: string }): boolean =>
@@ -87,8 +98,16 @@ export interface PageText {
   readonly quotes?: readonly QuoteMarks[];
   /** The entries, in order, that only an invisible character sets apart from the entry before: the second reading has a space there (`secondReading`). */
   readonly gaps?: readonly number[];
+  /** The entries that are drawn with more of the source than their own character, such as the red of ❤️, in order. */
+  readonly looks?: readonly EntryLook[];
   /** The sheet's size, which a PDF's page gets from the worker. */
   readonly size?: SheetSize;
+}
+
+/** What is drawn for the entry `at` in place of its character. */
+export interface EntryLook {
+  readonly at: number;
+  readonly text: string;
 }
 
 /** The `>` marks at the start of a quoted line: the entry they stand before, as they are written, and their box. */

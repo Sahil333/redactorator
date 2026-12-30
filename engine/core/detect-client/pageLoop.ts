@@ -1,3 +1,4 @@
+import type { PartsRead } from "../../model/detection";
 import type { DetectionErrorCode } from "../../model/errors";
 import type { Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
@@ -57,7 +58,8 @@ const askedFor = (page: Page): Asked[] =>
  * each reply. `answerOf` says what a reply means for the page asked: its answer, a failure, or
  * undefined for a reply that is not about that page, which is the worker's fault. Every hit of an
  * answer must lie on the page asked. A page with a second reading has one answer, made of both by `both`, which is given
- * the second's hits as they stand on the page. There is no timer: a page that never answers keeps the loop
+ * the second's hits as they stand on the page. A page may be answered in parts before its answer, which `onPart` hears with
+ * all that is found so far; the parts of a second reading are counted after those of the first. There is no timer: a page that never answers keeps the loop
  * going until `stop`.
  */
 export function pageLoop<Reply, Answer extends { readonly hits: readonly Hit[] }>(given: {
@@ -66,6 +68,9 @@ export function pageLoop<Reply, Answer extends { readonly hits: readonly Hit[] }
   answerOf(reply: Reply, page: Page): Answer | PageFailed | undefined;
   both(first: Answer, second: Answer): Answer;
   onPage(page: Page, answer: Answer): void;
+  /** Given when a page may be answered in parts: what a reply says of the page so far, undefined for its answer. */
+  partOf?(reply: Reply, page: Page): (Answer & PartsRead) | undefined;
+  onPart?(page: Page, answer: Answer, parts: PartsRead): void;
 }): PageLoop<Reply> {
   const { promise: done, resolve } = Promise.withResolvers<LoopEnd>();
   const asked = given.pages.flatMap(askedFor);
@@ -86,13 +91,26 @@ export function pageLoop<Reply, Answer extends { readonly hits: readonly Hit[] }
     else given.send(now.sent);
   }
 
+  /** `answer`, given to a page's second reading, with the first's; or as it is. */
+  const withFirst = ({ second }: Asked, answer: Answer): Answer =>
+    second === undefined || first === undefined ? answer : given.both(first, { ...answer, hits: hitsOnPage(second, answer.hits, first.hits) });
+
+  /** What was found so far in what was asked. */
+  function answeredInPart(now: Asked, answer: Answer & PartsRead): void {
+    const { page, second } = now;
+    const { read, of } = answer;
+    const parts = page.second === undefined ? { read, of } : { read: second === undefined ? read : of + read, of: 2 * of };
+    given.onPart?.(page, withFirst(now, answer), parts);
+  }
+
   /** An answer to what was asked: handed over once every reading of its page has one. */
-  function answered({ page, second }: Asked, answer: Answer): void {
+  function answered(now: Asked, answer: Answer): void {
+    const { page, second } = now;
     if (page.second !== undefined && second === undefined) {
       first = answer;
       return;
     }
-    given.onPage(page, second === undefined || first === undefined ? answer : given.both(first, { ...answer, hits: hitsOnPage(second, answer.hits, first.hits) }));
+    given.onPage(page, withFirst(now, answer));
     first = undefined;
   }
 
@@ -100,10 +118,16 @@ export function pageLoop<Reply, Answer extends { readonly hits: readonly Hit[] }
     const now = asked[next];
     if (ended || now === undefined) return;
     const { sent } = now;
+    const isOnPage = (found: Answer) => found.hits.every((hit) => hit.page === sent.index && hit.end <= sent.chars.length);
+    const part = given.partOf?.(reply, sent);
+    if (part !== undefined && isOnPage(part)) {
+      answeredInPart(now, part);
+      return;
+    }
     const answer = given.answerOf(reply, sent);
     if (answer !== undefined && "failed" in answer) {
       end(answer.failed);
-    } else if (answer !== undefined && answer.hits.every((hit) => hit.page === sent.index && hit.end <= sent.chars.length)) {
+    } else if (answer !== undefined && isOnPage(answer)) {
       next++;
       answered(now, answer);
       sendNext();

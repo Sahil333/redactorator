@@ -102,6 +102,11 @@ export function usePageImages(session: Session, handle: DocumentHandle, output: 
     if (evicted !== undefined) forget(evicted.source, evicted.page);
     const model = handle.pages.find(({ index }) => index === page);
     if (model === undefined) return;
+    // A text is drawn from its sheet, as it is laid out.
+    if (handle.sheet !== undefined) {
+      fetchText(page);
+      return;
+    }
     const scale = drawingScale(model, detail);
     once(renderKey(source, page, detail), () =>
       void session.viewer.render(handle, source, page, scale).then((pixels) => {

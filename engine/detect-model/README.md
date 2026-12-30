@@ -88,14 +88,16 @@ floor. Hold it to its library with tests of its own, as `parity.test.ts` and
   - `runtime-failed` when the tokenizer cannot be made from its two files, or
     the session from the model file.
 - `handler.ts`: `modelHandler(spec, load)`, the worker's answer to each
-  request, given `load`, which loads the model (`Loaded`: the adapter and the
+  request, and what it tells before it (`onPart`), given `load`, which loads the model (`Loaded`: the adapter and the
   thread count, or a code). On `load`: the loader's code as `failed`; else the
   self-test, `self-test-failed` when it fails; else `ready` with the spec's id
   and the thread count. On `page`: `hits`, with `dropped`, the spans the
-  guards dropped; or `failed` with `inference-failed` and the thread count
+  guards dropped, after a `part` before each window of a page of several, with all
+  that is found in the windows read; or `failed` with `inference-failed` and the thread count
   when the adapter throws on a window of the page. A `page` for a run whose
   model is not loaded throws at once.
-- `adapter.ts`: `Adapter`, the adapter's one function; `Graph`, the graph run
+- `adapter.ts`: `Adapter`, the adapter's one function, which tells `onPart` how far
+  a page of several windows is (`ReadSoFar`); `Graph`, the graph run
   once, its inputs and outputs by name; `Files`, the model's files by name;
   and `adapterFor(spec, files)`, the adapter the spec names. It reads the
   tokenizer files first, which throws when they cannot be read, and then takes

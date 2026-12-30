@@ -5,7 +5,6 @@ import type { DocumentId } from "../engine/model/project";
 import { downloadProgress, errorText, needPasswordText, nothingNewText, notRunText, stoppedText, unreadText } from "./errors";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { plural } from "./marks";
-import { droppedSentences } from "./RunNotices";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
 import type { useEngineError } from "./useEngineError";
@@ -152,7 +151,7 @@ function runMessages({ refusal, lines, nothingNew }: Findings): Message[] {
  * it says.
  */
 function droppedMessages({ dropped, here }: Findings): Message[] {
-  return [...Map.groupBy(dropped, ({ reason }) => droppedSentences[reason])].flatMap(([text, notices]) => {
+  return [...Map.groupBy(dropped, ({ text }) => text)].flatMap(([text, notices]) => {
     const [first] = notices;
     const notice = first && here?.notices[first.stage];
     if (first === undefined || notice === undefined) return [];

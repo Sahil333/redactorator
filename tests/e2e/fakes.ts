@@ -748,6 +748,8 @@ export interface FakeModelPlan {
   readonly pages?: Readonly<Record<number, FakeModelStep>>;
   /** The values found on each page, by its index. */
   readonly hits?: Readonly<Record<number, readonly FakeModelHit[]>>;
+  /** How many parts each page is read in, held before each: after `n` of them its first `n` hits are told. By default it is read whole. */
+  readonly parts?: number;
   /** The spans the guards dropped on each page that answers. */
   readonly dropped?: number;
   /** Whether a hit of a kind the last `load` did not carry is left out, as the model worker leaves it out; by default every hit is sent. */
@@ -833,7 +835,14 @@ function modelWorker(scope: ModelWorkerScope, acted: Acted, plan: FakeModelPlan)
       const step = plan.pages?.[data.page] ?? "answer";
       const outside: Wire<Hit> = { page: data.page, start: 0, end: data.chars.length + 1, text: "x", identifier: "person", evidence: [{ kind: "model", level: "format" }], rule: "person", recognizer: `model:${plan.specId}` };
       const hits = step === "outside" ? [outside] : hitsOn(data.page, data.chars);
-      return stepped(step === "outside" ? "answer" : step, data.run, () => ({ type: "hits", run: data.run, page: data.page, hits, dropped: plan.dropped ?? 0 }));
+      const inParts = async () => {
+        for (let read = 0; read < (plan.parts ?? 0); read++) {
+          scope.postMessage({ type: "part", run: data.run, page: data.page, read, of: plan.parts ?? 0, hits: hits.slice(0, read), dropped: 0 });
+          acted("fakeModel held");
+          await new Promise<void>((resolve) => releases.push(resolve));
+        }
+      };
+      return inParts().then(() => stepped(step === "outside" ? "answer" : step, data.run, () => ({ type: "hits", run: data.run, page: data.page, hits, dropped: plan.dropped ?? 0 })));
     });
   });
 }

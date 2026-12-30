@@ -1,13 +1,13 @@
 import type { EngineError, Refusal } from "../api/errors";
 import type { AllowancePort, IncomingFile } from "../api/facade";
-import { imageFormatOf, isImageFile, isPdfFile, type DocumentFormat, type RemovalKind } from "../model/document";
+import { imageFormatOf, isImageFile, isPdfFile, isTextFile, type DocumentFormat, type RemovalKind } from "../model/document";
 import { newDocumentId, type DocumentId, type HeldFile, type OcrSetting } from "../model/project";
 import { sha256 } from "./hash";
 import type { PdfClient } from "./pdf-client/client";
 import type { ImageCodec, LoadRuler } from "./ports";
 import type { NewDocument, PreparedFiles } from "./stored/projects";
 import type { NewWaiting } from "./stored/waiting";
-import { prepareText } from "./textDocument";
+import { prepareText, refusedText, refusedUnread } from "./textDocument";
 
 /** The chosen files that can join a project, those that wait for a password, and those that can't be taken, with why. */
 export interface Intake {
@@ -25,16 +25,19 @@ const isHidden = (file: IncomingFile) => file.name.startsWith(".");
 /** The chosen files intake takes, in the order a folder lists them. */
 const chosen = (files: readonly IncomingFile[]) => files.filter((file) => !isHidden(file)).toSorted((a, b) => a.path.localeCompare(b.path));
 
-/** Whether a chosen file may be a document, by its type or name: a PDF, or a PNG, JPEG or WebP file. */
-const mayBeDocument = (file: IncomingFile) => isPdfFile(file) || isImageFile(file);
+/** Whether a chosen file may be a document, by its type or name: a PDF, a PNG, JPEG or WebP file, or a text. */
+const mayBeDocument = (file: IncomingFile) => isPdfFile(file) || isImageFile(file) || isTextFile(file);
 
 /** How many documents the account may still add: a free account's allowance, or "unlimited". */
 type Budget = ReturnType<AllowancePort["budget"]>;
 
+/** Why a chosen text is refused with no look at what it holds; undefined for any other file. */
+const refusedAtOnce = (file: IncomingFile) => (isTextFile(file) ? refusedUnread(file) : undefined);
+
 /** The names of the chosen documents intake prepares, in its order: as many as the budget allows, unless one of them is refused. */
 export function chosenDocuments(files: readonly IncomingFile[], budget: Budget): string[] {
   const names = chosen(files)
-    .filter(mayBeDocument)
+    .filter((file) => mayBeDocument(file) && refusedAtOnce(file) === undefined)
     .map(({ name }) => name);
   return budget === "unlimited" ? names : names.slice(0, budget);
 }
@@ -107,10 +110,15 @@ async function readChosen(file: IncomingFile): Promise<Read> {
 const heldIndex = (untaken: readonly HeldFile[], read: Read | undefined): number =>
   read === undefined || read === "unreadable" ? -1 : untaken.findIndex((each) => each.sha256 === read.sha256);
 
-/** A chosen file, as it was `read`, prepared, as a PDF or by its first bytes as an image file; or why it is refused. */
+/** What a chosen file whose bytes are `bytes` is, besides a PDF: a text by its name, or an image by its first bytes. */
+const formatOf = (file: IncomingFile, bytes: Uint8Array): DocumentFormat | undefined => (isTextFile(file) ? "text" : imageFormatOf(bytes));
+
+/** A chosen file, as it was `read`, prepared, as a PDF, a text, or an image file; or why it is refused. */
 async function prepareChosen(file: IncomingFile, read: Exclude<Read, "unreadable">, preparers: Preparers): Promise<Omit<NewDocument, "id" | "file" | "toRead"> | Refusal["error"]> {
-  const format = imageFormatOf(read.bytes);
+  const format = formatOf(file, read.bytes);
   if (format === undefined && !isPdfFile(file)) return { code: "unsupported-file" };
+  const refused = format === "text" ? refusedText(read.bytes) : undefined;
+  if (refused !== undefined) return refused;
   const prepared = await prepareOriginal(read.bytes, format, preparers, noCopy);
   if ("code" in prepared) return prepared;
   return { ...prepared, bytes: read.bytes, sha256: read.sha256, ...(format !== undefined && { format }) };
@@ -131,7 +139,7 @@ const isToRead = ({ reading }: PreparedFiles, ocr: OcrSetting) => ocr === "on" &
  * `free-limit`. A PDF that needs a password goes to `waiting`, and uses none of the budget: past it,
  * each PDF is read only to ask that, so that a file's name does not decide whether it is listed
  * (docs/designs/password-protected-pdfs.md, section 3). A file is a PDF, or a PNG, JPEG or WebP
- * file by its first bytes; any other is refused with `unsupported-file`. A file whose SHA-256 is in
+ * file by its first bytes, or a `.txt` file chosen by itself, not in a folder; any other is refused. A file whose SHA-256 is in
  * `held`, the files removed from the project, takes its old id and uses none of the budget, so it is
  * taken even when none is left; each held id goes to the first such file only
  * (docs/designs/ocr-and-images.md, T43). While `held` has an id no file has taken, every chosen
@@ -163,6 +171,8 @@ export async function intake(
   /** One chosen file added or listed, under a held id or a new one, or why it is refused. */
   async function take(file: IncomingFile): Promise<NewDocument | { readonly waiting: NewWaiting } | Refusal["error"]> {
     if (!mayBeDocument(file)) return { code: "unsupported-file" };
+    const refused = refusedAtOnce(file);
+    if (refused !== undefined) return refused;
     const early = untaken.length > 0 ? await readChosen(file) : undefined;
     const heldAt = heldIndex(untaken, early);
     if (heldAt < 0 && counted === budget) return pastBudget(file, early);

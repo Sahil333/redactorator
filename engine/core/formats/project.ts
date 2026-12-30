@@ -64,7 +64,7 @@ export const PROJECT_4_VERSION = 4;
 // Version 1 had no reader tag and no removed kinds; it is read only to migrate marks from it.
 // From Phase 7 a file may carry each page's pictures to read and the ranges of our layer's words;
 // one without them has none. A text document's page carries how its sheet is laid out (`wraps`,
-// `quotes`, `gaps`, `size`; docs/designs/text-documents.md, section 4); a PDF's has none of it.
+// `quotes`, `gaps`, `looks`, `size`; docs/designs/text-documents.md, section 4); a PDF's has none of it.
 const TEXT_VERSION = 2;
 const IMAGES_VERSION = 1;
 // From Phase 6 settings carry what Auto runs and the model's kinds the user switched, and from
@@ -461,7 +461,7 @@ export function project4Json(project: Project, reader: ReaderTag): string {
 // A page's text as stored: its characters, four numbers for the box of each that has one,
 // the ranges of our layer's words with their quads and letter edges, and how a text's sheet is laid out. Boxes and quads are kept to a
 // hundredth of a point; they only draw marks, and apply reads the original. Edges are kept as read.
-interface StoredPage extends Pick<PageText, "wraps" | "quotes" | "gaps" | "size"> {
+interface StoredPage extends Pick<PageText, "wraps" | "quotes" | "gaps" | "looks" | "size"> {
   readonly chars: readonly string[];
   readonly boxes: readonly number[];
   readonly ocrWords?: readonly { readonly start: number; readonly end: number; readonly quad: Quad; readonly edges?: readonly number[] }[];

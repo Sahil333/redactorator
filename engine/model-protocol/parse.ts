@@ -1,4 +1,4 @@
-import { isRunNumber, type RunNumber } from "../model/detection";
+import { isRunNumber, parsePartsRead, type RunNumber } from "../model/detection";
 import { modelStageErrorCodes } from "../model/errors";
 import { parseHit } from "../model/findings";
 import { isPageIndex } from "../model/geometry";
@@ -35,15 +35,26 @@ function parseFailed(run: RunNumber, { code: value, threads }: Record<string, un
   return isThreads(threads) ? { type: "failed", run, code, threads } : undefined;
 }
 
+/** What the model found on a page, whole or so far. */
+function parseFound({ page, hits: value, dropped }: Record<string, unknown>) {
+  const hits = parseAll(value, parseHit);
+  return hits && isPageIndex(page) && isOffset(dropped) ? { page, hits, dropped } : undefined;
+}
+
 export function parseModelReply(data: unknown): ModelReply | undefined {
   if (!isRecord(data) || !isRunNumber(data.run)) return undefined;
   const { run } = data;
   switch (data.type) {
     case "ready":
       return isName(data.specId) && isThreads(data.threads) ? { type: "ready", run, specId: data.specId, threads: data.threads } : undefined;
+    case "part": {
+      const parts = parsePartsRead(data);
+      const found = parseFound(data);
+      return parts && found && { type: "part", run, ...parts, ...found };
+    }
     case "hits": {
-      const hits = parseAll(data.hits, parseHit);
-      return hits && isPageIndex(data.page) && isOffset(data.dropped) ? { type: "hits", run, page: data.page, hits, dropped: data.dropped } : undefined;
+      const found = parseFound(data);
+      return found && { type: "hits", run, ...found };
     }
     case "failed":
       return parseFailed(run, data);

@@ -35,11 +35,12 @@ The Session's detection effect runs the model client for a run's model stage
     `failed` with `detector-not-started`. Session tests use it.
 - `modelClient.ts`
   - `ModelClient`:
-    - `run({ kinds, pages, onReady, onPage })`: starts a worker, loads the
+    - `run({ kinds, pages, onReady, onPage, onPart? })`: starts a worker, loads the
       model with the kinds that are switched on, calls `onReady` with the
       spec's id and the thread count, then reads the pages one at a time,
       calling `onPage` with each page's index, hits and the number of spans
-      the guards dropped. It resolves when the stage ends, with `ended`
+      the guards dropped. `onPart` hears how far a page read in several parts is
+      (`PartsRead`), and all that is found in it so far, before its `onPage`. It resolves when the stage ends, with `ended`
       (`finished`, `stopped` or a `DetectionErrorCode`) and `threads` once a
       reply gave it.
     - `stop()`: ends the worker; a stage in progress resolves as `stopped`.
@@ -55,13 +56,15 @@ The Session's detection effect runs the model client for a run's model stage
   - `Page`: a page's index and its characters, as both workers take them, and
     for a text with invisible characters its `second` reading
     (`model/pageText.ts:SecondReading`).
-  - `pageLoop({ pages, send, answerOf, both, onPage })`: sends the first page at
+  - `pageLoop({ pages, send, answerOf, both, onPage, partOf?, onPart? })`: sends the first page at
     once and each next one after the page before has its answer. It does not
     listen to a worker: the client hands it each reply of the current run
     (`reply`), reports a dead or unreadable worker (`fail(code)`), or stops it
     (`stop`). `answerOf` says what a reply means for the page asked: its
     answer, `{ failed: code }`, or undefined for a reply that is not about
-    that page. `done` settles once, with `finished`, `stopped` or a
+    that page. `partOf` says what a reply tells of a page not read to its end,
+    which `onPart` hears; the parts of a second reading are counted after those of
+    the first. `done` settles once, with `finished`, `stopped` or a
     `DetectionErrorCode` (`LoopEnd`).
 
 ## Invariants
@@ -95,7 +98,7 @@ Both clients:
 - A reply whose `run` is not the run in progress is ignored. Events of a
   worker already ended are ignored.
 - `hits` must be for the page asked for, and each hit must lie on that page's
-  characters (`pageLoop.ts:pageLoop`). Any other reply while a page is asked
+  characters (`pageLoop.ts:pageLoop`), and so must each `part` before them. Any other reply while a page is asked
   is `detector-failed`, apart from the model worker's `failed`, which ends the
   stage with its own code.
 

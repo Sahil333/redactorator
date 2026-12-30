@@ -2,12 +2,12 @@ import { useState } from "react";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, RunNotice, SessionState } from "../engine/api/state";
 import type { EngineError, ErrorCode } from "../engine/api/errors";
-import { foundNothing, stages, type Stage } from "../engine/model/detection";
+import { foundNothing, stages, type PartsRead, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding, FindingPlace } from "../engine/model/findings";
 import type { AutoChoices, DocumentId, ProjectDocument } from "../engine/model/project";
 import { numberedPlaces } from "./foundPlaces";
 import { errorText, runAnnouncements, type Lock } from "./errors";
-import { reviewLine, runLine, type Line } from "./RunNotices";
+import { droppedText, readingText, reviewLine, runLine, type Line } from "./RunNotices";
 import type { SelectedFinding, Selecting } from "./useSelected";
 
 /**
@@ -53,6 +53,8 @@ export interface StageStatus {
 export interface DroppedNotice {
   readonly stage: Stage;
   readonly reason: DroppedReason | "unreadable";
+  /** What it says. */
+  readonly text: string;
   readonly canRun: boolean;
   readonly canDismiss: boolean;
   readonly onRun: () => void;
@@ -69,6 +71,8 @@ interface Running {
   readonly document: DocumentId;
   readonly page: number;
   readonly pages: number;
+  /** Of a text: how much of its one page the model has read. */
+  readonly parts?: PartsRead;
 }
 
 /** Auto mode as the app shows it: the open document's run and findings reviews, and the project's run in progress. */
@@ -101,7 +105,7 @@ export interface Findings {
 }
 
 function runningIn(detection: SessionState["detection"]): Running | undefined {
-  for (const [document, { run }] of detection) if (run.state === "running") return { document, page: run.page, pages: run.pages };
+  for (const [document, { run }] of detection) if (run.state === "running") return { document, page: run.page, pages: run.pages, ...(run.parts && { parts: run.parts }) };
   return undefined;
 }
 
@@ -127,12 +131,12 @@ const sectionsSay = (here: DocumentDetection): boolean => hasReview(here) || (he
  * stage's. This decides both what the message area shows and whether the end of a run is said
  * there, so a screen reader is not told it twice.
  */
-function messageLines(here: DocumentDetection | undefined): RunLine[] {
+function messageLines(here: DocumentDetection | undefined, isText: boolean): RunLine[] {
   if (here === undefined || sectionsSay(here)) return [];
   const both = foundNothing(here.notices.patterns) && foundNothing(here.notices.model);
   return stages.flatMap((stage) => {
     const notice = here.notices[stage];
-    const line = runLine(stage, here.reviews[stage], notice);
+    const line = runLine(stage, here.reviews[stage], notice, isText);
     return line === undefined || notice === undefined || (both && stage === "model") ? [] : [{ ...line, notice }];
   });
 }
@@ -146,27 +150,28 @@ function stagesRun(here: DocumentDetection): Stage[] {
   return stages.filter((stage) => ran.includes(stage) || here.reviews[stage] !== undefined || (here.notices[stage] !== undefined && here.notices[stage].kind !== "dropped"));
 }
 
-/** What `stage` does in the run going on a document. */
-function goingText(stage: Stage, { run }: DocumentDetection): string | undefined {
+/** What `stage` does in the run going on a document, a text when `isText`. */
+function goingText(stage: Stage, { run }: DocumentDetection, isText: boolean): string | undefined {
   if (run.state !== "running") return undefined;
   if (run.stage === stage) {
-    if (stage === "patterns") return `searching page ${run.page} of ${run.pages}`;
-    return run.page === 0 ? "starting" : `reading page ${run.page} of ${run.pages}`;
+    if (stage === "patterns") return isText ? "searching the text" : `searching page ${run.page} of ${run.pages}`;
+    if (run.page === 0) return "starting";
+    return isText ? readingText(run.parts) : `reading page ${run.page} of ${run.pages}`;
   }
   return stages.indexOf(stage) > stages.indexOf(run.stage) ? "waiting" : undefined;
 }
 
 /** A section's notice: the line of a stage with no review, but for one that read every page and found nothing, which its header says. */
-function sectionNotice(stage: Stage, notice: RunNotice | undefined): Line | undefined {
+function sectionNotice(stage: Stage, notice: RunNotice | undefined, isText: boolean): Line | undefined {
   if (notice === undefined || foundNothing(notice)) return undefined;
-  return runLine(stage, undefined, notice);
+  return runLine(stage, undefined, notice, isText);
 }
 
 /** A stage's notice in the list, while its sections say them. */
-function noticeOf(stage: Stage, here: DocumentDetection): Line | undefined {
+function noticeOf(stage: Stage, here: DocumentDetection, isText: boolean): Line | undefined {
   if (!sectionsSay(here)) return undefined;
   const review = here.reviews[stage];
-  return review === undefined ? sectionNotice(stage, here.notices[stage]) : reviewLine(stage, review);
+  return review === undefined ? sectionNotice(stage, here.notices[stage], isText) : reviewLine(stage, review, isText);
 }
 
 const findingsIn = (here: DocumentDetection): readonly Finding[] => stages.flatMap((stage) => here.reviews[stage]?.findings ?? []);
@@ -175,14 +180,20 @@ const findingsIn = (here: DocumentDetection): readonly Finding[] => stages.flatM
 const foundNothingNew = (ended: DocumentDetection | undefined): boolean => ended !== undefined && hasReview(ended) && findingsIn(ended).length === 0;
 
 /** What the screen reader is told as the run on `document` ends: how many values it found, and the list's lines about its stages, such as the pages not searched, which are not read out there; or nothing when the message area says how it ended. */
-function finishedText(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined): string {
+function finishedText(detection: SessionState["detection"], document: DocumentId, active: DocumentId | undefined, isText: boolean): string {
   const ended = detection.get(document);
   const count = ended === undefined ? 0 : findingsIn(ended).length;
   if (count > 0) return runAnnouncements.finished(count);
-  const lines = ended === undefined ? [] : stagesRun(ended).flatMap((stage) => noticeOf(stage, ended)?.text ?? []);
+  const lines = ended === undefined ? [] : stagesRun(ended).flatMap((stage) => noticeOf(stage, ended, isText)?.text ?? []);
   if (lines.length > 0) return [runAnnouncements.finished(0), ...lines].join(" ");
   // An end with nothing to say clears the region, so it no longer says the run is going.
-  return document === active && (messageLines(ended).length > 0 || foundNothingNew(ended)) ? "" : runAnnouncements.finished(0);
+  return document === active && (messageLines(ended, isText).length > 0 || foundNothingNew(ended)) ? "" : runAnnouncements.finished(0);
+}
+
+/** What the announcements say of the project's documents: each one's file, and whether it is a text. */
+interface About {
+  readonly fileOf: (id: DocumentId) => string;
+  readonly isText: (id: DocumentId | undefined) => boolean;
 }
 
 /** Where the project's runs are, as the announcements follow them: the document one goes on, the first in the queue, and whether the open document waits. */
@@ -203,9 +214,9 @@ interface Told {
 const firstTold: Told = { said: "", next: undefined, nothingNew: undefined };
 
 /** What is told as the run on `ended` ends: how it went, and which waiting document is next. */
-function toldEnd(ended: DocumentId, now: RunsAt, detection: SessionState["detection"], fileOf: (id: DocumentId) => string): Told {
+function toldEnd(ended: DocumentId, now: RunsAt, detection: SessionState["detection"], { fileOf, isText }: About): Told {
   const going = now.running ?? now.next;
-  const parts = [finishedText(detection, ended, now.active), going === undefined ? "" : runAnnouncements.next(fileOf(going))];
+  const parts = [finishedText(detection, ended, now.active, isText(ended)), going === undefined ? "" : runAnnouncements.next(fileOf(going))];
   return {
     said: parts.filter((part) => part !== "").join(" "),
     next: now.running === undefined ? now.next : undefined,
@@ -214,12 +225,13 @@ function toldEnd(ended: DocumentId, now: RunsAt, detection: SessionState["detect
 }
 
 /** What is told once the runs went from `was` to `now`; `told` itself when nothing new is. */
-function toldNext(told: Told, was: RunsAt, now: RunsAt, detection: SessionState["detection"], fileOf: (id: DocumentId) => string): Told {
+function toldNext(told: Told, was: RunsAt, now: RunsAt, detection: SessionState["detection"], about: About): Told {
+  const { fileOf } = about;
   if (was.running === now.running) {
     const joined = now.isWaiting && !was.isWaiting && was.active === now.active;
     return joined && now.active !== undefined ? { ...told, said: runAnnouncements.waiting(fileOf(now.active)) } : told;
   }
-  if (was.running !== undefined) return toldEnd(was.running, now, detection, fileOf);
+  if (was.running !== undefined) return toldEnd(was.running, now, detection, about);
   // The queue's next was named as the last run ended: saying it again as it starts would cut that short.
   if (now.running === undefined || now.running === told.next) return { ...told, next: undefined };
   return { said: runAnnouncements.started(now.running === now.active ? undefined : fileOf(now.running)), next: undefined, nothingNew: undefined };
@@ -233,14 +245,14 @@ function toldNext(told: Told, was: RunsAt, now: RunsAt, detection: SessionState[
  * opened, so nothing is said again. `nothingNew`: the document whose run last ended with nothing new
  * to show (`foundNothingNew`), a new object for each; the queue's next run leaves it.
  */
-function useAnnouncement(detection: SessionState["detection"], active: DocumentId | undefined, fileOf: (id: DocumentId) => string): Told {
+function useAnnouncement(detection: SessionState["detection"], active: DocumentId | undefined, about: About): Told {
   const next = [...detection].find(([, { waiting }]) => waiting === 1)?.[0];
   const now: RunsAt = { running: runningIn(detection)?.document, next, active, isWaiting: active !== undefined && detection.get(active)?.waiting !== undefined };
   const [was, setWas] = useState(now);
   const [told, setTold] = useState(firstTold);
   if (was.running === now.running && was.next === now.next && was.active === now.active && was.isWaiting === now.isWaiting) return told;
   setWas(now);
-  const latest = toldNext(told, was, now, detection, fileOf);
+  const latest = toldNext(told, was, now, detection, about);
   setTold(latest);
   return latest;
 }
@@ -267,8 +279,12 @@ export function useFindings(session: Session, detection: SessionState["detection
   const selection = chosen?.kind === "finding" ? chosen : undefined;
   const running = runningIn(detection);
   const here = active === undefined ? undefined : detection.get(active);
-  const fileOf = (id: DocumentId) => documents.find((document) => document.id === id)?.file ?? "";
-  const { said: announcement, nothingNew } = useAnnouncement(detection, active, fileOf);
+  const about: About = {
+    fileOf: (id) => documents.find((document) => document.id === id)?.file ?? "",
+    isText: (id) => documents.find((document) => document.id === id)?.format === "text",
+  };
+  const isText = about.isText(active);
+  const { said: announcement, nothingNew } = useAnnouncement(detection, active, about);
 
   /** Tells the user why a command on `document` was refused, when the app has a sentence for it. */
   function refusedOn(document: DocumentId, error: EngineError) {
@@ -338,6 +354,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       {
         stage,
         reason: notice.reason,
+        text: droppedText(notice.reason, isText),
         canRun: here?.can.run === true,
         canDismiss: here?.can.dismiss[stage] === true,
         onRun: () => void run(),
@@ -351,11 +368,11 @@ export function useFindings(session: Session, detection: SessionState["detection
   return {
     here,
     running,
-    stages: here === undefined ? [] : stagesRun(here).map((stage) => ({ stage, going: goingText(stage, here), notice: noticeOf(stage, here) })),
+    stages: here === undefined ? [] : stagesRun(here).map((stage) => ({ stage, going: goingText(stage, here, isText), notice: noticeOf(stage, here, isText) })),
     review,
-    lock: lockOf(here, running, active, fileOf),
+    lock: lockOf(here, running, active, about.fileOf),
     dropped,
-    lines: messageLines(here),
+    lines: messageLines(here, isText),
     nothingNew: nothingNew?.document === active ? nothingNew : undefined,
     announcement,
     refusal: refused?.document === active ? refused : undefined,

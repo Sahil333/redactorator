@@ -136,7 +136,7 @@ function ReadingRow({
         className="flex w-full flex-col items-start gap-0.5 py-2 pr-8 pl-3 text-left hover:bg-paper-raised disabled:cursor-default disabled:hover:bg-transparent"
       >
         <FileName file={document.file} />
-        <span className="text-xs text-ink-muted">{document.pages === 1 ? "1 page" : `${document.pages} pages`}</span>
+        <span className="text-xs text-ink-muted">{document.format === "text" ? "Text" : document.pages === 1 ? "1 page" : `${document.pages} pages`}</span>
         <span className="flex items-center gap-1 text-xs text-accent">
           {entry?.state === "reading" && <Spinner />}
           {readingText(document, entry)}
@@ -202,7 +202,7 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, pro
               >
                 <FileName file={document.file} />
                 <span className="text-xs text-ink-muted">
-                  {document.pages === 1 ? "1 page" : `${document.pages} pages`}
+                  {document.format === "text" ? "Text" : document.pages === 1 ? "1 page" : `${document.pages} pages`}
                   {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
                   {document.versions.length > 0 && ` · version ${document.versions.at(-1)?.number}`}
                 </span>

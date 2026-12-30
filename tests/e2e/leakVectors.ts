@@ -7,15 +7,15 @@ import { fakeOcrEngine, type FakeOcrPicture } from "./fakes";
 
 type Entry = (typeof entries)[number];
 
-/** An entry whose fixture is plain text: its marks are over letters, `{ find, nth }`, not at points. */
-type TextVector = Extract<Entry, { readonly mark: { readonly find: string } }>;
+/** An entry whose fixture is plain text: its marks are over letters, `{ find, nth }`, not at points; or it has none, and Auto finds its values. */
+type TextVector = Extract<Entry, { readonly mark: { readonly find: string } } | { readonly auto: boolean }>;
 
 const isText = (entry: Entry): entry is TextVector => entry.fixture.endsWith(".txt");
 
 /** The entries of PDFs and image files, which are added, marked and downloaded in the app. */
 export const vectors = entries.filter((entry): entry is Exclude<Entry, TextVector> => !isText(entry));
 
-/** The entries of plain texts, which no user can add yet (docs/designs/text-documents.md, slice 2): `text-documents.spec.ts` runs them. */
+/** The entries of plain texts (docs/designs/text-documents.md, section 8): `text-documents.spec.ts` runs them. */
 export const textVectors = entries.filter(isText);
 
 type Vector = (typeof vectors)[number];

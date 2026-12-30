@@ -35,7 +35,9 @@ FIELDS = {"id", "spec", "howItLeaks", "rule", "kind", "fixture", "value", "mark"
 # `more` holds further boxes drawn after `mark`, in order (docs/designs/pdf-leak-suite.md, Appendix B).
 # `password` opens a protected fixture, and `plain` is the file it was locked from, which the checker,
 # which opens no password, reads in its place (docs/designs/password-protected-pdfs.md, slice 2).
-OPTIONAL = {"pseudonymise", "words", "since", "more", "password", "plain"}
+# `auto`: nothing is marked in a plain text, and Auto finds its values; `labelled`: what Redact writes in one with labels on
+# (docs/designs/text-documents.md, section 8).
+OPTIONAL = {"pseudonymise", "words", "since", "more", "password", "plain", "auto", "labelled"}
 RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "warn", "keep"}
 # The refusals a synthetic file reaches, and when (owner, 25 Nov 2026): since every rule of the check
 # on a written file warns (owner, 16 Dec 2026), only those when it is added. apply-failed is reached
@@ -113,6 +115,8 @@ def malformed(entry: dict) -> list[str]:
         problems += since_problems(entry["since"])
     if "more" in entry and not is_plain_text(entry):
         problems += more_problems(entry["more"], mark)
+    if ("auto" in entry or "labelled" in entry) and not is_plain_text(entry):
+        problems.append("only a plain text's entry has auto or labelled")
     if "password" in entry or "plain" in entry:
         problems += password_problems(entry)
     if "pseudonymise" in entry:
@@ -147,7 +151,10 @@ def text_problems(entry: dict) -> list[str]:
         return []
     source, mark, more = path.read_bytes().decode("utf-8"), entry["mark"], entry.get("more", [])
     problems = []
-    if not (isinstance(mark, dict) and set(mark) == {"find", "nth"} and place_of(source, mark)):
+    if "auto" in entry:
+        if entry["auto"] is not True or mark is not None or "more" in entry:
+            problems.append("auto must be true, with nothing marked")
+    elif not (isinstance(mark, dict) and set(mark) == {"find", "nth"} and place_of(source, mark)):
         problems.append("a text's mark must be { find, nth }, a place that is in the text")
     if not (isinstance(more, list) and all(isinstance(each, dict) and set(each) == {"find", "nth", "markType"} and place_of(source, each)
                                            and each["markType"] in MARK_TYPES for each in more)) or more == [] and "more" in entry:
@@ -156,12 +163,14 @@ def text_problems(entry: dict) -> list[str]:
         problems.append("a text entry expects 'clean'")
     if problems:
         return problems
-    marks = [place_of(source, each) for each in [mark, *more]]
+    marks = [place_of(source, each) for each in [mark, *more] if each is not None]
     redacted = exact_ranges(entry["checks"], path)
     if redacted is None:
         return ["a text's checks are one text-exact, with ranges in the text's bytes, in order and apart, and one text-absent"]
     if not all(any(start <= at[0] and at[1] <= end for start, end in redacted) for at in marks):
         problems.append("a mark of the entry is in no range that Redact writes")
+    if "labelled" in entry and exact_ranges(entry["labelled"], path) != redacted:
+        problems.append("labelled must hide what checks hides")
     if "pseudonymise" in entry and isinstance(entry["pseudonymise"], dict):
         given = exact_ranges(entry["pseudonymise"].get("checks"), path)
         if given is None:
@@ -291,8 +300,10 @@ def source_of(entry: dict) -> str:
 
 def takes_stand_in(entry: dict) -> bool:
     """A text mark of a type other than Redacted on a value with a letter or a digit, in any script:
-    Pseudonymise writes a stand-in for it; every other mark is removed in both modes."""
+    Pseudonymise writes a stand-in for it, as for what Auto finds; every other mark is removed in both modes."""
     mark = entry["mark"]
+    if "auto" in entry:
+        return True
     return (isinstance(mark, dict) and ("select" in mark or "drag" in mark or "find" in mark) and entry["markType"] != "Redacted"
             and isinstance(entry["value"], str) and re.search(r"[^\W_]", entry["value"]) is not None)
 
@@ -329,6 +340,8 @@ def test_entry(entry: dict, tmp_path: Path):
     judged(source_of(entry), entry["expect"], entry["checks"], output)
     if "pseudonymise" in entry:
         judged(source_of(entry), entry["pseudonymise"]["expect"], entry["pseudonymise"]["checks"], output)
+    if "labelled" in entry:
+        judged(source_of(entry), entry["expect"], entry["labelled"], output)
 
 
 def invisible_layer(words: list[dict]) -> str:

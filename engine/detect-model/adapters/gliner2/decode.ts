@@ -2,6 +2,7 @@
 // `_extract_span_result`, `_extract_entities` and `_find_spans` in inference/runtime.py, and
 // `finalize_spans` in inference/candidate_decoder.py with no overlap policy, the span model's
 // default.
+import type { PartsRead } from "../../../model/detection";
 import { maxWidth } from "./tensors";
 import type { Word } from "./words";
 
@@ -22,6 +23,11 @@ export interface Span {
   readonly score: number;
   readonly start: number;
   readonly end: number;
+}
+
+/** How far a page has been read, in windows, and every span found in those read. */
+export interface ReadSoFar extends PartsRead {
+  readonly spans: readonly Span[];
 }
 
 /** Whether the model's count is 0, read as NumPy's `argmax` reads it: the first index of the largest value. */

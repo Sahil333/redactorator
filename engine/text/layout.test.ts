@@ -69,6 +69,18 @@ describe("layOut", () => {
     expect(boxAt(`a\n${">".repeat(200)} b`, 2).x0).toBeLessThanOrEqual(textSheet.width / 2);
   });
 
+  test("a quoted line goes on under its own text, and the next line at the margin", () => {
+    const source = `a\n> ${"b".repeat(60)} Rajesh\nc`;
+    expect(boxAt(source, source.indexOf("Rajesh") - 2)).toMatchObject({ x0: 44, y0: 60 });
+    expect(boxAt(source, source.length - 3)).toMatchObject({ x0: 24, y0: 78 });
+  });
+
+  test("an emoji is measured as it is drawn, with what an invisible character makes of it", () => {
+    const { chars, looks } = layOut(readSource("\u2764\ufe0f \u{1F468}\u200d\u{1F469}"), (text) => (text === "\u2764\ufe0f" ? 20 : 10));
+    expect(looks).toEqual([{ at: 0, text: "\u2764\ufe0f" }, { at: 2, text: "\u{1F468}\u200d" }]);
+    expect(chars.map(({ box }) => (box === undefined ? 0 : box.x1 - box.x0))).toEqual([20, 10, 10, 1]);
+  });
+
   test("a letter the font sets close to the one before still has a width", () => {
     const { chars } = layOut(readSource("fi"), (text) => (text === "f" ? 10 : 9));
     expect(chars[1]?.box?.x1).toBeGreaterThan(chars[1]?.box?.x0 ?? 0);

@@ -328,7 +328,8 @@ records that the [slices](../slices/README.md) reduce.
     write has landed, and only then does `ModelClient.run` start the worker,
     with the kinds that are on. `modelLoaded` follows its `ready`; each
     page's answer is written by `host.findings.modelRead` and dispatched as
-    `pageSearched`; at its end `host.findings.modelEnded` gets the stage's
+    `pageSearched`, and in a text, whose one page the model reads in parts, what is
+    found so far after each part the same way, with `partRead`; at its end `host.findings.modelEnded` gets the stage's
     record before `runEnded`. A stage that ended with `model-missing`,
     `model-damaged` or `self-test-failed` calls `host.checkModel`.
     Before the model worker starts, `host.heavy.modelStarting()` resolves
@@ -382,7 +383,7 @@ records that the [slices](../slices/README.md) reduce.
     what the run going finds later (`removedInRun`, `firstChanges`); a review opened after a removal follows its undo and redo too (`stepRemoval`). `settleLegacy` settles the rows
     whose edges an earlier build moved, or that it merged, as their review opens, before any step of undo.
     `setPlaces` lists what it unticks by where it stands, and with
-    the places a mark covers now too, which come back as they were left (`uncovered`). `modelRead` writes the model stage's hits file after each page and
+    the places a mark covers now too, which come back as they were left (`uncovered`). `modelRead` writes the model stage's hits file after each page, or part of a text, and
     resolves its hits so far without what the pattern stage owns
     (`OpenFindings.owned`), opening its review, with no ending, once it has a
     hit the pattern stage does not own (`foundOwn`), or giving it the page's

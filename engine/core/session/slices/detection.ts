@@ -61,7 +61,7 @@ function stageEnded(part: DetectionPart, change: Extract<SessionChange, { readon
 
 /**
  * Runs of Auto mode: the stage running and the page it is on, counted from 1 (0 while the model
- * stage starts), and the notice per stage that a stage which opened no findings review leaves, or
+ * stage starts), how much of a text the model has read, and the notice per stage that a stage which opened no findings review leaves, or
  * a dropped findings review. A new run clears every stage's notice; dismissing one clears that
  * stage's; a findings review that ends clears the notices that a stage found nothing. A pattern
  * stage the model stage follows hands the run on to it. A removed document's entry goes.
@@ -72,6 +72,10 @@ export function detection(part: DetectionPart, change: SessionChange): Detection
       return new Map(part).set(change.document, { run: { state: "running", stage: change.stage, page: 1, pages: change.pages, stages: change.stages }, notices: {} });
     case "modelLoaded":
       return onPage(part, change.document, "model", () => 1);
+    case "partRead": {
+      const entry = part.get(change.document);
+      return entry?.run.state === "running" ? new Map(part).set(change.document, { ...entry, run: { ...entry.run, parts: change.parts } }) : part;
+    }
     case "pageSearched":
       // Pages are searched one at a time, in order: the next is being searched now.
       return onPage(part, change.document, change.stage, (pages) => Math.min(change.page + 2, pages));

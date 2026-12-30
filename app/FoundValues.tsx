@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PageModel, PageText } from "../engine/model/document";
 import { boxStyle, findingPlaceId, rowId, showIfOutOfView, showRowAtTop } from "./pageGeometry";
 import { foundPlaceId } from "./foundPlaces";
 import { foundOn, type CrossId, type FoundPlace } from "./pageTargets";
 import { PlaceBadges, useLinger } from "./PlaceCross";
+import { IsText } from "./TextSheet";
 import { TypeTag } from "./TypeTag";
 import type { OpenReview } from "./useFindings";
 import type { Badge, PageFocus, Review } from "./useReview";
@@ -72,6 +73,7 @@ interface FoundValueProps {
 function FoundValue({ page, value, shown, crossed, onPress }: FoundValueProps) {
   const { review } = shown;
   const { finding, place, ticked, boxes } = value;
+  const isText = use(IsText);
   const firstRef = useRef<HTMLDivElement>(null);
   const current = review.selected?.key === finding.key && review.selectedPlace === place;
   const isGoneTo = current && review.isAtPlace;
@@ -107,7 +109,7 @@ function FoundValue({ page, value, shown, crossed, onPress }: FoundValueProps) {
         box={first}
         name={finding.text}
         ticked={ticked}
-        where={`place ${place + 1} of ${finding.places.length + finding.more.length}, page ${page.index + 1}`}
+        where={`place ${place + 1} of ${finding.places.length + finding.more.length}${isText ? "" : `, page ${page.index + 1}`}`}
         colour={colour.solid}
         shown={crossed}
         onPress={(badge) => onPress(foundPlaceId(value.at), badge)}

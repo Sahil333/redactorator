@@ -12,8 +12,20 @@ import { plural } from "./marks";
 // Refusals name a 0-based page; people count pages from 1.
 const shownPage = (data: (key: string) => string) => Number(data("page")) + 1;
 
+/** A place hidden in a text that no longer reads as it did. */
+export const textMarkLost = "A hidden value no longer matches the text. Mark it again.";
+
+export const thousands = new Intl.NumberFormat("en-US");
+
+/** Why a text of more than `most` characters is not added; `characters` are counted only once it is read. */
+function tooLongText(characters: string, most: string): string {
+  const has = characters === "" ? "is too long" : `has ${thousands.format(Number(characters))} characters`;
+  return `Not added: this text ${has}, and the most is ${thousands.format(Number(most))}${characters === "" ? " characters" : ""}. Remove some, or add it in parts.`;
+}
+
 const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => string>> = {
-  "mark-lost": (data) => `A mark on page ${shownPage(data)} no longer matches the page. Mark it again.`,
+  // A text's has no page.
+  "mark-lost": (data) => (data("page") === "" ? textMarkLost : `A mark on page ${shownPage(data)} no longer matches the page. Mark it again.`),
   "extra-text-removed": (data) => `Cleaning would also remove unmarked text next to a mark on page ${shownPage(data)}. The extra letters are highlighted.`,
   "text-moved": (data) => `Other text on page ${shownPage(data)} would move in the cleaned file. This file can't be cleaned here yet.`,
   "partly-covered-drawing": (data) => `A box on page ${shownPage(data)} covers part of a drawing. Draw a box over the whole outlined area, or remove the box.`,
@@ -57,12 +69,16 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "import-failed": () => "That project could not be copied in. Check that the disk has space, then import it again.",
   "import-over-limit": (data) =>
     `This project has ${plural(Number(data("needed")), "document")} you have not added before, and you have ${plural(Number(data("left")), "free document")} left.`,
-  "unsupported-file": () => "Not added: this is not a PDF, PNG, JPEG or WebP file.",
+  "unsupported-file": () => "Not added: this is not a PDF, PNG, JPEG, WebP or .txt file.",
+  "text-too-long": (data) => tooLongText(data("characters"), data("most")),
+  "text-not-plain": () => "Not added: this file is not plain text the app can read. Save it as UTF-8 and add it again.",
+  "text-empty": () => "Not added: there is no text in it.",
+  "text-in-folder": () => "Not added: text files in a folder are left out. Choose them by name.",
   "image-too-large": () => "Not added: this picture is too large.",
   "image-frames": () => "Not added: this picture has more than one frame.",
   "unsupported-form": () => "This PDF is an XFA form, which can't be cleaned here. Save it as an ordinary PDF in the app that made it, then add it again.",
   "unlock-failed": () => "The password was right, but this PDF can't be opened here. Save a copy without its password in another app, then add that copy.",
-  "prepare-failed": () => "This PDF can't be prepared for cleaning here.",
+  "prepare-failed": () => "This file can't be prepared for cleaning here.",
   "unreadable-file": () => "This file could not be read. Choose it again.",
   "add-save-failed": () => "This file could not be saved in the project. Check that the disk has space, then add it again.",
   "add-while-approving": () => "This file wasn't added while a document was being approved. Add it again once the approval is done.",
@@ -118,8 +134,11 @@ const warningSentences: Readonly<Record<CheckCode, (file: string, on: string) =>
   "text-differs": () => "Some text you did not hide has changed. Compare it with the original.",
 };
 
-/** What to tell the user about a finding of the check in the file made in `mode`. */
-export const warningText = ({ code, page }: CheckFinding, mode: Mode): string => warningSentences[code](outputFile[mode], page === undefined ? "" : `on page ${page + 1}`);
+/** What to tell the user about a finding of the check in the file made in `mode`, of a text document when `isText`. */
+export function warningText({ code, page }: CheckFinding, mode: Mode, isText = false): string {
+  if (isText && code === "check-failed") return "Something you hid may still be in this text. Read it through before you use it.";
+  return warningSentences[code](outputFile[mode], page === undefined ? "" : `on page ${page + 1}`);
+}
 
 /** What to tell the user about the findings past those listed. */
 export const moreWarningsText = (more: number): string => `The check found ${plural(more, "more problem")} in this file. Check the whole file before you share it.`;
@@ -204,8 +223,8 @@ function notRunReason(code: ErrorCode): string {
 /** What the notification area says of documents whose turn in the Auto queue came and whose run could not start for `code`. */
 export const notRunText = (files: readonly string[], code: ErrorCode): string => `Auto did not run on ${listed(files)}. ${notRunReason(code)}`;
 
-/** Why values can't be changed while the cleaned pages show. */
-export const valuesOnOriginal = "Values can be changed on the original pages.";
+/** Why values can't be changed while the cleaned pages, or a cleaned text, show. */
+export const valuesOnOriginal = (isText: boolean) => `Values can be changed on the original ${isText ? "text" : "pages"}.`;
 
 /** Why Undo stops during a run, with steps from before it left (docs/designs/phased-workbench.md, section 6). */
 export const earlierStepsText = "Earlier steps can be undone once Auto has finished.";

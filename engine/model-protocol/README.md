@@ -22,7 +22,8 @@ and `engine/detect-model/pipeline.test.ts`.
   switched on, each a `KindId` of `engine/model/modelSpec.ts`) or `page` (`run`, `page`, `chars`, the page's
   characters).
 - `ModelReply`: `ready` (`run`, `specId`, `threads`), `hits` (`run`, `page`,
-  `hits`, `dropped`, how many spans the guards dropped) or `failed` (`run`,
+  `hits`, `dropped`, how many spans the guards dropped), `part` (the same of a page
+  not read to its end, with `read` of its `of` parts) or `failed` (`run`,
   `code`, and `threads` when the runtime had started).
 
 `parse.ts`:

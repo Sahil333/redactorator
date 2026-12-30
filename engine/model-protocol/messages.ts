@@ -15,6 +15,11 @@ export type ModelRequest =
 export type ModelReply =
   /** `threads`: how many threads the runtime started with. */
   | { readonly type: "ready"; readonly run: RunNumber; readonly specId: string; readonly threads: number }
+  /**
+   * How far the page asked has been read, `read` of its `of` parts, and every hit in it so far: 0 as it starts, then after
+   * each part but the last. A page read in one part has none. The page's `hits` then take the place of all of these.
+   */
+  | { readonly type: "part"; readonly run: RunNumber; readonly page: PageIndex; readonly read: number; readonly of: number; readonly hits: readonly Hit[]; readonly dropped: number }
   /** `dropped`: how many spans the guards dropped on the page. */
   | { readonly type: "hits"; readonly run: RunNumber; readonly page: PageIndex; readonly hits: readonly Hit[]; readonly dropped: number }
   /** `threads` is there when the runtime had started. */

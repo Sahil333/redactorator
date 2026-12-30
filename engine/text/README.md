@@ -6,8 +6,8 @@ The pure parts of a text document (docs/designs/text-documents.md): a pasted
 text or a `.txt` file, which stays a text and never becomes a PDF. It reads the
 source into the entries the engine searches and marks, lays them out on one
 sheet, writes the cleaned text from what stands outside the hidden ranges, and
-checks what was written. No `.txt` can be added yet; the core reaches this code
-for a stored document whose `format` is `"text"`.
+checks what was written. The core reaches this code for a document whose `format`
+is `"text"`.
 
 The fallow boundary rules in `.fallowrc.json` (`{ "from": "text", "allow": ["model"] }`)
 let this folder import `model` only. `core` may import it, and so may `tests`.
@@ -18,14 +18,15 @@ let this folder import `model` only. `core` may import it, and so may `tests`.
 - `source.ts`
   - `readSource(source): ReadText`: the source, its `entries` (`{ c, from, to }`,
     each with its range of the source in UTF-16 units), the `quotes` (the `>`
-    marks before an entry) and the `gaps` (the entries that only an invisible
-    character sets apart from the entry before).
+    marks before an entry), the `gaps` (the entries that only an invisible
+    character sets apart from the entry before) and the `looks` (what is drawn for
+    an entry that an invisible character changes, as the red of a heart).
   - `decodeSource(bytes)`: UTF-8 with its byte-order mark kept; undefined for
     bytes that are not UTF-8 or hold a NUL.
   - `isReadAs(read, text)`: whether a stored page text is what `read` was read
     into, so that its offsets are entries of it.
 - `layout.ts`: `layOut(read, ruler): PageText`, each entry in its box on a sheet
-  `textSheet.width` points wide, with `wraps`, `quotes`, `gaps` and `size`
+  `textSheet.width` points wide, with `wraps`, `quotes`, `gaps`, `looks` and `size`
   (`model/document.ts:PageText`). `ruler` gives a piece of text's width
   (`model/textSheet.ts:TextRuler`).
 - `write.ts`
@@ -57,6 +58,8 @@ let this folder import `model` only. `core` may import it, and so may `tests`.
     that runs over it. A gap is noted only between two entries that are no
     space, as elsewhere a word ends there anyway.
 - Layout (`layout.ts:layOut`):
+  - A quoted line that wraps goes on under its own text, beside its `>` marks.
+  - An entry is measured as it is drawn, by its look.
   - A wrap adds nothing to the text: `wraps` names the entry that starts the
     line. No box passes the margins, but for a single letter wider than the sheet.
   - Boxes are rounded to a hundredth of a point, as they are stored, so a sheet
@@ -87,5 +90,5 @@ let this folder import `model` only. `core` may import it, and so may `tests`.
 
 - Run: `pnpm exec vitest run engine/text`. `readings.test.ts` checks how values
   are found in a text's two readings, whose code is in `model/pageText.ts`.
-- `tests/e2e/text-documents.spec.ts` writes every text of
+- `tests/e2e/text-documents.spec.ts` adds and writes every text of
   `tests/oracle/leak-vectors.json` in the app, and the outside checker judges it.

@@ -6,6 +6,7 @@ import { shownPhaseOf, type ProjectDocument } from "../engine/model/project";
 import { nextNumber } from "../engine/model/versions";
 import { queuePlace } from "./errors";
 import { plural } from "./marks";
+import { readingText } from "./RunNotices";
 
 /** How a step stands: done, the current one, not reached yet, or skipped. */
 type StepState = "done" | "current" | "later" | "skipped";
@@ -32,7 +33,7 @@ const findingsOf = (detection: DocumentDetection | undefined) => Object.values(d
 /** The words beside In review: what holds the document there, which version its draft is, or how many values it would hide, in marks and ticked findings together. */
 function reviewDetail(document: ProjectDocument, { detection, proposals, toApprove: { values, lost } }: BandFacts): string {
   const run = detection?.run;
-  if (run?.state === "running") return `Auto: page ${run.page} of ${run.pages}`;
+  if (run?.state === "running") return `Auto: ${document.format === "text" ? readingText(run.parts) : `page ${run.page} of ${run.pages}`}`;
   if (detection?.waiting !== undefined) return `Waiting for Auto, ${queuePlace(detection.waiting)}`;
   if (proposals?.search === "searching") return "Checking";
   if (proposals?.search === "failed") return "Couldn't check";
@@ -79,7 +80,7 @@ const hasHandMark = ({ marks, visible }: ProjectDocument) => [...marks, ...visib
 /** The Auto step: a first run with its page, not run yet, done, as every step before a version is, or skipped, by Skip or for marks made by hand. */
 function autoStep(document: ProjectDocument, facts: BandFacts, firstRun: boolean): Step {
   const run = facts.detection?.run;
-  if (firstRun && run?.state === "running") return { label: "Auto", state: "current", detail: `Page ${run.page} of ${run.pages}` };
+  if (firstRun && run?.state === "running") return { label: "Auto", state: "current", detail: document.format === "text" ? readingText(run.parts).replace("reading", "Reading") : `Page ${run.page} of ${run.pages}` };
   const waiting = facts.detection?.waiting;
   if (shownPhaseOf(document) === "auto") return { label: "Auto", state: "current", detail: waiting === undefined ? "Not run yet" : `Waiting, ${queuePlace(waiting)}` };
   return !neverApproved(document) || autoRan(document, facts.detection) ? { label: "Auto", state: "done" } : { label: hasHandMark(document) ? "Marked by hand" : "Auto skipped", state: "skipped" };

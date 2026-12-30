@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { use, useDeferredValue, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { PageModel, PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { keyOf } from "../engine/model/match";
@@ -8,6 +8,7 @@ import { plural } from "./marks";
 import { longEnough, search, SHORTEST_SEARCH, type SearchMatch, type SearchResult } from "./search";
 import type { Drawn, Shown } from "./SearchMatches";
 import { stepArrows, StepArrow, stepFrom } from "./PlaceSteps";
+import { IsText } from "./TextSheet";
 import { TypePicker } from "./TypePicker";
 import { FIND_FIELD_ID, type FindBar } from "./useFindBar";
 import type { Marks } from "./useMarks";
@@ -106,6 +107,10 @@ function lineFor(query: string, search: Search, marked: number): string {
   return countText(search.result, search.at, marked);
 }
 
+/** What the bar says of a document's pages: why Mark all waits, and where a match is; and of a text, which has none. */
+const pagesSay = { waiting: "Wait until every page is read.", on: (page: PageIndex) => `, page ${page + 1}` } as const;
+const textSays = { waiting: "Wait until the text is read.", on: () => "" } as const;
+
 interface SearchBarProps {
   readonly bar: FindBar;
   /** Why Mark all can't mark while the cleaned pages show. */
@@ -149,7 +154,8 @@ export function SearchBar({ bar, locked, search, marks, canMark }: SearchBarProp
   }
 
   const unmarked = result.matches.filter((match) => !match.marked);
-  const why = locked ?? (result.unread > 0 ? "Wait until every page is read." : undefined);
+  const says = use(IsText) ? textSays : pagesSay;
+  const why = locked ?? (result.unread > 0 ? says.waiting : undefined);
   const line = lineFor(query, search, result.matches.length - unmarked.length);
   const page = at === undefined ? undefined : result.matches[at]?.page;
   return (
@@ -197,7 +203,7 @@ export function SearchBar({ bar, locked, search, marks, canMark }: SearchBarProp
         Enter goes to the next match, Shift+Enter to the previous one, Escape closes.
       </p>
       <p aria-live="polite" className="sr-only">
-        {at === undefined || page === undefined ? line : `Match ${at + 1} of ${result.matches.length}, page ${page + 1}`}
+        {at === undefined || page === undefined ? line : `Match ${at + 1} of ${result.matches.length}${says.on(page)}`}
       </p>
     </div>
   );

@@ -122,7 +122,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   (`facade.ts:Session.flush`).
 - `TargetInput` is the text pieces from `selectionPieces`, or a drawn box.
 - `SettingsChange` is a partial `appearance`, `auto`, `kinds` and `ocr`.
-- `IncomingFile` has `name`, `path`, `type` and `read()`.
+- `IncomingFile` has `name`, `path`, `type`, `read()` and, when known, `size`.
 - `AllowancePort`, the account's allowance of documents, which the app
   implements and gives the engine: `budget()`, the number of documents the
   account may still add or `"unlimited"`, and `claim(ids, allOrNothing)`, the
@@ -275,7 +275,8 @@ These are contracts stated in the type docs. The implementation in
   and joining a document run one at a time (`state.ts:SessionState.operation`). A run of
   Auto mode is not an operation: one runs at a time in a project, and the others wait.
 - Viewer results (pixels, page text, images) never enter the state
-  (`facade.ts:Session.viewer`).
+  (`facade.ts:Session.viewer`). A text document's handle, and its cleaned text's,
+  hold its sheet as laid out (`state.ts:DocumentHandle.sheet`), which the app draws.
 - The cleaned output's bytes stay inside the engine. `output.bytes()` releases
   them for Download (`state.ts:SessionState.output`, `facade.ts:Session.output`):
   the PDF, or for a document made from an image file the image in its own
@@ -313,7 +314,7 @@ These are contracts stated in the type docs. The implementation in
 - No chosen file is left out silently. Each file that is not added comes back
   as a `Refusal` (`errors.ts:Refusal`, DOC-4).
 - `IncomingFile.read()` is called only for PDFs and PNG, JPEG and WebP files,
-  by type or name, one file at a time, in order
+  by type or name, and `.txt` files that are in no folder and not too large, one file at a time, in order
   (`facade.ts:IncomingFile`).
 - `close()` saves every change before it releases the project. If the save
   fails, the Session stays open and the result is `save-failed`

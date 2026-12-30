@@ -24,6 +24,8 @@ const tools: readonly { readonly id: Tool; readonly label: string; readonly icon
 export interface Editing {
   readonly tool: Tool;
   readonly onTool: (tool: Tool) => void;
+  /** The document is a text, on which text is always selected and no box drawn, so it needs no tools. */
+  readonly isText: boolean;
   /** While the document's cleaned pages show, or another kind of tab is in front, hand marking is off. */
   readonly markingOff: boolean;
   /** Another kind of tab is in front of the document: its eye, Download and Approve are dimmed. */
@@ -254,22 +256,22 @@ function IconButton({ label, icon, why, ...button }: { readonly label: string; r
 }
 
 /** What the eye shows in each mode, in its name and in what a screen reader hears once it switches. */
-const outputPages: Record<Mode, { readonly show: string; readonly showing: string }> = {
-  redact: { show: "Show cleaned pages", showing: "Showing the cleaned pages." },
-  pseudonymise: { show: "Show pseudonymised pages", showing: "Showing the pseudonymised pages." },
-};
+const cleanedAs: Record<Mode, string> = { redact: "cleaned", pseudonymise: "pseudonymised" };
+
+/** What the eye shows of a document: its pages, or a text. */
+const shownOf = (isText: boolean) => (isText ? "text" : "pages");
 
 /**
  * Says which pages show once the eye has switched them, by a press, a refusal or a change: a
  * screen reader hears it however focus sits.
  */
-function ViewAnnouncement({ shown, mode }: { readonly shown: boolean; readonly mode: Mode }) {
+function ViewAnnouncement({ shown, mode, isText }: { readonly shown: boolean; readonly mode: Mode; readonly isText: boolean }) {
   const [first] = useState(shown);
   const [switched, setSwitched] = useState(false);
   if (!switched && shown !== first) setSwitched(true);
   return (
     <p aria-live="polite" className="sr-only">
-      {switched && (shown ? outputPages[mode].showing : "Showing the original pages.")}
+      {switched && `Showing the ${shown ? cleanedAs[mode] : "original"} ${shownOf(isText)}.`}
     </p>
   );
 }
@@ -279,11 +281,11 @@ const waits = ({ busy, cleaned }: Editing) => busy && !cleaned.making;
 
 /** The eye, which switches between the original and the cleaned pages, named for the mode. */
 function EyeButton({ editing, mode }: { readonly editing: Editing; readonly mode: Mode }) {
-  const { cleaned, away } = editing;
+  const { cleaned, away, isText } = editing;
   return (
     <>
       <IconButton
-        label={cleaned.shown ? "Show original pages" : outputPages[mode].show}
+        label={`Show ${cleaned.shown ? "original" : cleanedAs[mode]} ${shownOf(isText)}`}
         icon="eye"
         aria-pressed={cleaned.shown}
         data-tour="eye"
@@ -291,7 +293,7 @@ function EyeButton({ editing, mode }: { readonly editing: Editing; readonly mode
         disabled={away || (!cleaned.shown && waits(editing))}
         onClick={cleaned.onToggle}
       />
-      <ViewAnnouncement shown={cleaned.shown} mode={mode} />
+      <ViewAnnouncement shown={cleaned.shown} mode={mode} isText={isText} />
     </>
   );
 }
@@ -383,7 +385,7 @@ function MarkingGroup({ shown, auto, choices, standing, editing, history }: Phas
       <Group>
         {shown.run && <RunButton place="bar" auto={auto} />}
         {shown.choices && <ChoicesButton {...choices} card={auto.card} belowBand={standing?.phase === "auto" && !standing.away} />}
-        {editing && shown.tools && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
+        {editing && shown.tools && !editing.isText && <ToolPicker tool={editing.tool} onTool={editing.onTool} markingOff={editing.markingOff} />}
         {history && shown.history && <HistoryButtons history={history} />}
       </Group>
       <Divider />

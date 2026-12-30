@@ -87,7 +87,7 @@ function Removed({ removed }: { readonly removed: readonly RemovalKind[] }) {
 }
 
 /** The file behind the dialog: being made, with no amount, as the PDF worker reports none; ready, or what its check found; or why it couldn't be written. */
-function FileLine({ file, saveFailed }: { readonly file: ApprovalPlan["file"]; readonly saveFailed: boolean }) {
+function FileLine({ file, saveFailed, isText }: { readonly file: ApprovalPlan["file"]; readonly saveFailed: boolean; readonly isText: boolean }) {
   const box = "rounded-md border px-3 py-2 text-sm";
   if (saveFailed) return <p role="alert" className={`${box} border-mark/40 bg-mark-wash text-mark`}>{errorText({ code: "save-failed" })}</p>;
   if (file.state === "writing")
@@ -103,7 +103,7 @@ function FileLine({ file, saveFailed }: { readonly file: ApprovalPlan["file"]; r
   return (
     <div role="status" className={`${box} flex flex-col gap-1 border-warn/40 bg-warn-wash text-ink`}>
       {findings.map((finding) => (
-        <p key={warningText(finding, "redact")}>{warningText(finding, "redact")}</p>
+        <p key={warningText(finding, "redact", isText)}>{warningText(finding, "redact", isText)}</p>
       ))}
       {more > 0 && <p>{moreWarningsText(more)}</p>}
     </div>
@@ -115,7 +115,7 @@ function HeadsUp({ session, approval, documents, onApproved }: ApproveDialogProp
   const approveRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [saveFailed, setSaveFailed] = useState(false);
-  const name = documents.find((document) => document.id === approval.document)?.file ?? "";
+  const { file: name = "", format } = documents.find((document) => document.id === approval.document) ?? {};
   const { file, committing } = approval;
   const ready = file.state === "ready" && !committing;
   const onApprove = () => {
@@ -148,7 +148,7 @@ function HeadsUp({ session, approval, documents, onApproved }: ApproveDialogProp
         <p>{changesText(approval.changes)}</p>
         {approval.asks.length > 0 && <p>{askingText(approval.asks.length)}</p>}
         <Removed removed={approval.removed} />
-        <FileLine file={file} saveFailed={saveFailed} />
+        <FileLine file={file} saveFailed={saveFailed} isText={format === "text"} />
         <div className="flex justify-end gap-2">
           <button type="button" disabled={committing} onClick={onCancel} className="rounded-md border border-rule px-3 py-1.5 enabled:hover:bg-paper-sunk disabled:opacity-40">
             Cancel

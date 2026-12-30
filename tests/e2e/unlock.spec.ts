@@ -180,7 +180,7 @@ test("a password is typed for one file in its row, and opens that file alone; th
 test("CUJ 3: a file that waited over a reload opens, and files join in the order they are listed, not by name", async ({ page }) => {
   await openApp(page);
   await openPdf(page, ...(await letters("z.pdf")));
-  await expect(page.getByText("Type a password in the list to open a file, or drop PDFs or images here to add them.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Type a password in the list to open a file, or drop PDFs, images or text files here to add them.", { exact: true })).toBeVisible();
   await addDocuments(page, ...(await letters("a.pdf", "b.pdf")));
   await expect(lockedRows(page)).toHaveText(["z.pdf", "a.pdf", "b.pdf"]);
   await page.reload();

@@ -38,7 +38,7 @@ const cutOff =
 const cutOffNotice = (page: Page): Locator => notifications(page).getByRole("listitem").filter({ hasText: cutOff });
 
 const readerChanged =
-  "The findings of this document were dropped, because an update changed how the app reads PDFs. Your unticks and edits were not kept. Run Auto mode to find them again.";
+  "The findings of this document were dropped, because an update changed how the app reads documents. Your unticks and edits were not kept. Run Auto mode to find them again.";
 const textChanged = "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.";
 
 const droppedNotice = (page: Page, text: string): Locator => notifications(page).getByRole("listitem").filter({ hasText: text });

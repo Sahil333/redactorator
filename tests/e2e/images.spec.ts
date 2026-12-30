@@ -151,9 +151,9 @@ test("an image file of two frames is refused when added, and so is one of more t
   await expectNotAdded(page, "Not added: this picture is too large.", ["large.png"]);
 });
 
-test("image files of each format dropped on the page start a project, and the file chooser offers them", async ({ page }) => {
+test("image files of each format dropped on the page start a project, and the file chooser offers them, PDFs and texts", async ({ page }) => {
   await openApp(page);
-  await expect(page.getByLabel("Choose files")).toHaveAttribute("accept", "application/pdf,image/png,image/jpeg,image/webp");
+  await expect(page.getByLabel("Choose files")).toHaveAttribute("accept", "application/pdf,image/png,image/jpeg,image/webp,.txt");
 
   await dropFiles(page, page.getByRole("main"), ["fixtures/picture-meta.png", "fixtures/picture-meta.jpg", "fixtures/picture-meta.webp"].map(fixturePath));
 
@@ -168,7 +168,7 @@ test("a file that is not a PDF, PNG, JPEG or WebP file is refused, though its na
   await openPdf(page, notPicture, fixturePath("fixtures/picture-meta.webp"));
 
   await expect(documentButtons(page)).toHaveText([/^picture-meta\.webp/]);
-  await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG or WebP file.", ["notes.png"]);
+  await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG, WebP or .txt file.", ["notes.png"]);
 });
 
 test("an image file removed from the project and added again takes its old id, and is wrapped and read again (T43)", async ({ page }) => {

@@ -46,15 +46,20 @@ through `AllowancePort` in `engine/api/facade.ts`.
   T38). An image the host can't decode is refused with `unsupported-file`, one
   of more than one frame with `image-frames`, and one of more than 40 million
   pixels (`MOST_IMAGE_PIXELS`) with `image-too-large`. A text (`format` "text")
-  is laid out with no worker (`textDocument.ts:prepareText`); intake takes none
-  yet, so only a stored one is prepared. Intake, the reading queue
+  is laid out with no worker (`textDocument.ts:prepareText`). Intake, the reading queue
   and preparing again for a new build all prepare an original through it.
 - `textDocument.ts`: a text document's prepared files
   (docs/designs/text-documents.md). `prepareText(bytes, ruler)`: the working
   copy, which is the text itself, and its one page text; `sheetOf`: a text read
   and laid out; `readAgain(bytes, text)`: the working copy read again, undefined
   when the stored page text is not what it reads as; `sheetHandle`: the handle
-  of a sheet.
+  of a sheet, with the sheet in it. Why intake refuses a chosen text
+  (section 5 of the design): `refusedUnread(file)`, `text-in-folder` for one in a
+  folder and `text-too-long` for one of more than 1.2 MB, neither of which is read;
+  `refusedText(bytes)`, `text-not-plain` for bytes that are not UTF-8 or hold a NUL,
+  `text-too-long` for more than 300,000 characters (code points), which it counts
+  in the error's data, and `text-empty` for one with nothing to read. A refused text
+  uses none of the budget.
 - `claim.ts`: the two ways a new document is claimed from the allowance.
   `keepClaimed(allowance)` is the write step's `keep`, for adding files and for
   a new project from files: it claims the written ids and keeps those granted,
@@ -139,7 +144,8 @@ through `AllowancePort` in `engine/api/facade.ts`.
   `.jpeg` or `.webp` name (`model/document.ts:isImageFile`). Once read, its
   first bytes decide (`model/document.ts:imageFormatOf`): a PNG, JPEG or WebP
   file is prepared as an image file of that format, whatever its name; any
-  other is prepared as a PDF when its type or name says PDF. A file that is
+  other is prepared as a PDF when its type or name says PDF. A `.txt` file is a
+  text by its name alone (`model/document.ts:isTextFile`). A file that is
   neither is refused with `unsupported-file`, one that cannot be read with
   `unreadable-file`, and one the decoder or the worker's preparation refuses
   with its code (`prepareOriginal`). Every other added file gets a new

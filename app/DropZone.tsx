@@ -58,7 +58,7 @@ function droppedFiles(transfer: DataTransfer): Promise<DroppedFile[]> {
   );
 }
 
-/** The centre pane: it scrolls its content and takes PDFs and images, and folders of them, dropped on it. */
+/** The centre pane: it scrolls its content and takes PDFs, images and texts, and folders of files, dropped on it. */
 export function DropZone({ ref, onFiles, onScroll, onClick, children }: DropZoneProps) {
   const [dragging, setDragging] = useState(false);
 

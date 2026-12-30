@@ -1,4 +1,4 @@
-import { isRunNumber, type RunNumber } from "../../model/detection";
+import { isRunNumber, type PartsRead, type RunNumber } from "../../model/detection";
 import type { DetectionErrorCode } from "../../model/errors";
 import type { Hit } from "../../model/findings";
 import type { PageIndex } from "../../model/geometry";
@@ -19,6 +19,8 @@ export interface ModelClient {
     readonly pages: readonly Page[];
     onReady(specId: string, threads: number): void;
     onPage(page: PageIndex, hits: readonly Hit[], dropped: number): void;
+    /** How far a page read in parts is, and all that is found in it so far, before its `onPage`. */
+    onPart?(hits: readonly Hit[], dropped: number, parts: PartsRead): void;
   }): Promise<{ readonly ended: LoopEnd; readonly threads?: number }>;
   /** Ends the worker; a stage in progress resolves as "stopped". */
   stop(): void;
@@ -65,7 +67,7 @@ export function modelClient(start: () => WorkerChannel): ModelClient {
   function read(run: Current, specId: string, threads: number): void {
     run.threads = threads;
     run.input.onReady(specId, threads);
-    const loop = pageLoop<ModelReply, Extract<ModelReply, { type: "hits" }>>({
+    const loop = pageLoop<ModelReply, Pick<Extract<ModelReply, { type: "hits" }>, "hits" | "dropped">>({
       pages: run.input.pages,
       send: (page) => run.channel.post({ type: "page", run: run.run, page: page.index, chars: page.chars } satisfies ModelRequest),
       answerOf(reply, page) {
@@ -74,6 +76,8 @@ export function modelClient(start: () => WorkerChannel): ModelClient {
       },
       both: (first, second) => ({ ...first, hits: [...first.hits, ...second.hits], dropped: Math.max(first.dropped, second.dropped) }),
       onPage: (page, { hits, dropped }) => run.input.onPage(page.index, hits, dropped),
+      partOf: (reply, page) => (reply.type === "part" && reply.page === page.index ? reply : undefined),
+      onPart: (_page, { hits, dropped }, parts) => run.input.onPart?.(hits, dropped, parts),
     });
     run.loop = loop;
     void loop.done.then((how) => {

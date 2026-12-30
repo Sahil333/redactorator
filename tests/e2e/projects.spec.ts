@@ -124,9 +124,9 @@ test("the projects page names where projects are kept, and its first tile choose
   await goHome(page);
 
   await expect(page.getByRole("heading", { name: "Projects / Browser" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("listitem").first()).toHaveText("New projectDrop PDFs or images, or choose files");
+  await expect(page.getByRole("main").getByRole("listitem").first()).toHaveText("New projectDrop PDFs, images or text files, or choose files");
   const tile = page.getByLabel("New project");
-  await expect(tile).toHaveAccessibleDescription("Drop PDFs or images, or choose files");
+  await expect(tile).toHaveAccessibleDescription("Drop PDFs, images or text files, or choose files");
   await tabTo(page, tile);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Space")]);
   await chooser.setFiles([twoPagePdf]);
@@ -194,14 +194,14 @@ test("a chosen folder becomes a project, and files that cannot be added are list
   await copyFile(oneWordPdf, join(folder, "a-letter.pdf"));
   await copyFile(twoPagePdf, join(folder, "b-report.pdf"));
   await copyFile(noPagesPdf, join(folder, "c-empty.pdf"));
-  await writeFile(join(folder, "d-notes.txt"), "not a document");
+  await writeFile(join(folder, "d-notes.md"), "not a document");
   await openApp(page);
 
   await page.getByLabel("Choose a folder").setInputFiles(folder);
 
   await expect(documentButtons(page)).toHaveText([/^a-letter\.pdf/, /^b-report\.pdf/]);
   const empty = await expectNotAdded(page, "This PDF has no pages. Choose another file.", ["c-empty.pdf"]);
-  const notPdf = await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG or WebP file.", ["d-notes.txt"]);
+  const notPdf = await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG, WebP or .txt file.", ["d-notes.md"]);
   // A fault is read out at once, and its message stays while another document opens, until Dismiss.
   await expect(empty.getByRole("alert")).toBeVisible();
   await show(page, "b-report.pdf");
@@ -223,7 +223,7 @@ test("when no chosen file can be added, no project is made", async ({ page }) =>
 });
 
 test("files that cannot be saved as a new project say so, still list those that were not added, and leave no project", async ({ page }) => {
-  const notes = join(await mkdtemp(join(tmpdir(), "notes-")), "notes.txt");
+  const notes = join(await mkdtemp(join(tmpdir(), "notes-")), "notes.md");
   await writeFile(notes, "not a document");
   await openApp(page, "/", { auto: "untouched" });
   await failWrites(page);
@@ -231,7 +231,7 @@ test("files that cannot be saved as a new project say so, still list those that 
   await page.getByLabel("Choose files").setInputFiles([oneWordPdf, notes]);
 
   await expect(notifications(page).getByRole("alert").filter({ hasText: "That change" })).toHaveText("That change could not be saved. Check that the disk has space, then try again.");
-  await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG or WebP file.", ["notes.txt"]);
+  await expectNotAdded(page, "Not added: this is not a PDF, PNG, JPEG, WebP or .txt file.", ["notes.md"]);
   // Nothing shows as a block at the top of the page.
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(page.getByLabel("Choose files")).toBeEnabled();
@@ -593,7 +593,7 @@ test("a reload with no tabs open keeps them all closed", async ({ page }) => {
   await expect(projectName(page)).toContainText(firstProject);
   await expect(documentButtons(page)).toHaveCount(2);
   await expect(page.getByRole("tab")).toHaveCount(0);
-  await expect(page.getByText("Open a document from the list, or drop PDFs or images here to add them.")).toBeVisible();
+  await expect(page.getByText("Open a document from the list, or drop PDFs, images or text files here to add them.")).toBeVisible();
 });
 
 /** The names of the files in a project's folder, leaving out its records. */

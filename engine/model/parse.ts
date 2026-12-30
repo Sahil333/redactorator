@@ -3,6 +3,7 @@ import {
   type Appearance,
   type DocumentModel,
   type Edit,
+  type EntryLook,
   type OcrRange,
   type PageChar,
   type PageModel,
@@ -106,11 +107,18 @@ function parseSheetSize(value: unknown): SheetSize | undefined {
 }
 
 /** How a text document's sheet of `length` entries is laid out, all of it absent on a PDF's page; undefined when a part is not what it should be. */
-export function optionalSheet({ wraps, quotes, gaps, size }: Record<string, unknown>, length: number): Pick<PageText, "wraps" | "quotes" | "gaps" | "size"> | undefined {
-  if (size === undefined) return wraps === undefined && quotes === undefined && gaps === undefined ? {} : undefined;
+export function optionalSheet({ wraps, quotes, gaps, looks, size }: Record<string, unknown>, length: number): Pick<PageText, "wraps" | "quotes" | "gaps" | "looks" | "size"> | undefined {
+  if (size === undefined) return wraps === undefined && quotes === undefined && gaps === undefined && looks === undefined ? {} : undefined;
   const parseEntry = (at: unknown) => (isOffset(at) && at < length ? at : undefined);
-  const sheet = { wraps: parseAll(wraps, parseEntry), quotes: parseAll(quotes, (marks) => parseQuoteMarks(marks, length)), gaps: parseAll(gaps, parseEntry), size: parseSheetSize(size) };
-  return sheet.wraps && sheet.quotes && sheet.gaps && sheet.size && { wraps: sheet.wraps, quotes: sheet.quotes, gaps: sheet.gaps, size: sheet.size };
+  const parseLook = (look: unknown): EntryLook | undefined => (isRecord(look) && isOffset(look.at) && look.at < length && isName(look.text) ? { at: look.at, text: look.text } : undefined);
+  const sheet = {
+    wraps: parseAll(wraps, parseEntry),
+    quotes: parseAll(quotes, (marks) => parseQuoteMarks(marks, length)),
+    gaps: parseAll(gaps, parseEntry),
+    looks: parseAll(looks, parseLook),
+    size: parseSheetSize(size),
+  };
+  return sheet.wraps && sheet.quotes && sheet.gaps && sheet.looks && sheet.size && { wraps: sheet.wraps, quotes: sheet.quotes, gaps: sheet.gaps, looks: sheet.looks, size: sheet.size };
 }
 
 export function parsePageText(value: unknown): PageText | undefined {

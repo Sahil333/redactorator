@@ -2,7 +2,7 @@
 // the gate (docs/designs/phased-workbench.md, section 3): its places, which open as a list, each
 // with a box of its own; the arrows that go through them; and a row's ⋯ menu,
 // with Spread. A ticked place is hidden; an unticked one is left visible, and stays in the list.
-import { useEffect, useId } from "react";
+import { use, useEffect, useId } from "react";
 import type { PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import type { RowReach } from "../engine/model/places";
@@ -10,6 +10,7 @@ import { plural } from "./marks";
 import { Menu, MenuChoice, MenuItem, MenuSwitch } from "./Menu";
 import { stepFrom } from "./PlaceSteps";
 import { surroundings } from "./surroundings";
+import { IsText } from "./TextSheet";
 import type { RowPlace, RowSpelling } from "./useReview";
 
 /** "3 places", "1 of 3 places" while some are left visible, or "3 places, left visible" while none is hidden. */
@@ -103,6 +104,7 @@ interface PlaceArrowsProps {
  * in the tab order.
  */
 export function PlaceArrows({ name, count, at, page, onStep }: PlaceArrowsProps) {
+  const isText = use(IsText);
   if (count < 2) return null;
   const [previous, next] = arrows.map((arrow) => (
     <button
@@ -127,7 +129,7 @@ export function PlaceArrows({ name, count, at, page, onStep }: PlaceArrowsProps)
       </span>
       {next}
       <span aria-live="polite" className="sr-only">
-        {at === undefined || page === undefined ? "" : `Place ${at + 1} of ${count}, page ${page + 1}`}
+        {at === undefined || page === undefined ? "" : `Place ${at + 1} of ${count}${isText ? "" : `, page ${page + 1}`}`}
       </span>
     </span>
   );
@@ -217,19 +219,20 @@ interface PlaceListProps {
 
 /** Each place of the row with its own box, and the words around it, or its page while they are not here. */
 export function PlaceList({ name, places, at: selected, texts, onNeedText, disabled, onToggle, onShow }: PlaceListProps) {
+  const isText = use(IsText);
   useEffect(() => {
     for (const { pieces = [] } of places) for (const { page } of pieces) if (!texts.has(page)) onNeedText(page);
   }, [places, texts, onNeedText]);
   return (
     <ul aria-label={`Places of ${name}`} className="flex flex-col pt-0.5 pb-1 text-xs text-ink-muted">
       {places.map((place, at) => {
-        const page = `page ${place.page + 1}`;
+        const where = `Place ${at + 1}${isText ? "" : `, page ${place.page + 1}`}`;
         const around = place.pieces && surroundings(place.pieces, texts);
         return (
           <li key={place.id} className="flex items-center gap-1.5">
             <input
               type="checkbox"
-              aria-label={`Hide ${name}, Place ${at + 1}, ${page}`}
+              aria-label={`Hide ${name}, ${where}`}
               checked={place.ticked}
               disabled={disabled}
               onChange={() => onToggle(at)}
@@ -237,13 +240,13 @@ export function PlaceList({ name, places, at: selected, texts, onNeedText, disab
             />
             <button
               type="button"
-              title={`Place ${at + 1}, ${page}`}
+              title={where}
               aria-current={at === selected || undefined}
               onClick={() => onShow(at)}
               className="min-h-6 min-w-0 flex-1 truncate rounded px-1 text-left hover:bg-paper-sunk hover:text-ink aria-current:bg-paper-sunk aria-current:text-ink"
             >
               {around === undefined ? (
-                `Place ${at + 1}, ${page}`
+                where
               ) : (
                 <>
                   {around.before}

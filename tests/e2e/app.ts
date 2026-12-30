@@ -621,7 +621,7 @@ export async function printTypes(page: Page): Promise<void> {
 }
 
 /** The top bar's eye, which switches between the original and the cleaned or pseudonymised pages. */
-export const eyeButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Show (cleaned|pseudonymised|original) pages$/ });
+export const eyeButton = (page: Page): Locator => page.getByRole("banner").getByRole("button", { name: /^Show (cleaned|pseudonymised|original) (pages|text)$/ });
 
 /**
  * The band's Download, an approved document's: a menu of its last version's files. A preview is
@@ -818,7 +818,7 @@ export async function dropFiles(page: Page, target: Locator, paths: readonly str
     paths.map(async (path) => {
       const bytes = await readFile(path);
       const format = imageFormatOf(bytes);
-      return { name: basename(path), type: format === undefined ? "application/pdf" : imageFiles[format].type, data: bytes.toString("base64") };
+      return { name: basename(path), type: format !== undefined ? imageFiles[format].type : path.endsWith(".txt") ? "text/plain" : "application/pdf", data: bytes.toString("base64") };
     }),
   );
   const transfer = await page.evaluateHandle((dropped) => {

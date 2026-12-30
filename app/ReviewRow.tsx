@@ -1,4 +1,4 @@
-import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { use, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import type { PageText, PlacedImage } from "../engine/model/document";
 import type { Evidence, Finding } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
@@ -11,6 +11,7 @@ import { mergeNames, pagesLabel, pagesList, plural } from "./marks";
 import { PageLink } from "./PageLink";
 import { rowId } from "./pageGeometry";
 import { hiddenText, NotSpread, PlaceArrows, PlaceList, PlacesToggle, RowMenu } from "./PlaceTicks";
+import { IsText } from "./TextSheet";
 import { TickBox } from "./TickBox";
 import { RowTypePicker } from "./TypePicker";
 import { useKeptInView } from "./useKeptInView";
@@ -66,6 +67,9 @@ function whereText({ places }: ValueRow): string {
   const pages = [...new Set(places.flatMap(({ of, page }): readonly PageIndex[] => ("mark" in of ? markPages(of.mark.target) : [page])))].toSorted((a, b) => a - b).map((page) => page + 1);
   return places.length === 1 ? pagesList(pages) : `${plural(places.length, "place")}, ${pagesList(pages)}`;
 }
+
+/** "Jane Roe on page 2", or in a text "Jane Roe". */
+const nameWhere = (row: ValueRow, isText: boolean): string => (isText ? row.name : `${row.name} on ${whereText(row)}`);
 
 /** Whether a row is a box that approving won't spread: one not yet anchored, and mostly on no image. */
 function staysPut({ marks: [first] }: ValueRow, images: readonly PlacedImage[] | undefined): boolean {
@@ -382,7 +386,7 @@ export function ReviewRow({ row, shared, at, highlighted, pickedByPointer, onRet
   const [retyping, setRetyping] = useState(false);
   const selected = at !== undefined;
   const rowRef = useKeptInView<HTMLLIElement>(selected);
-  const where = `${name} on ${whereText(row)}`;
+  const where = nameWhere(row, use(IsText));
   const [firstMark] = marks;
   const [isPicking, isPicked] = [merging?.isOn === true, merging?.has(row) === true];
   const pickedAt = merging?.pickedIn(row).at(-1);

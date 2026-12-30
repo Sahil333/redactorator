@@ -3734,6 +3734,7 @@
     "markType": "Person",
     "expect": "clean",
     "checks": [{ "check": "text-exact", "ranges": [{ "at": [34, 47], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }],
+    "labelled": [{ "check": "text-exact", "ranges": [{ "at": [34, 47], "put": "[PERSON]" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }],
     "pseudonymise": { "expect": "clean", "checks": [{ "check": "text-exact", "ranges": [{ "at": [34, 47], "put": "PERSON_1" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }] }
   },
   {
@@ -3833,6 +3834,7 @@
     "more": [{ "find": "Sharma, Delhi", "nth": 1, "markType": "Address" }],
     "expect": "clean",
     "checks": [{ "check": "text-exact", "ranges": [{ "at": [3, 23], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh", "Sharma", "Delhi"] }],
+    "labelled": [{ "check": "text-exact", "ranges": [{ "at": [3, 23], "put": "[PERSON]" }] }, { "check": "text-absent", "values": ["Rajesh", "Sharma", "Delhi"] }],
     "pseudonymise": { "expect": "clean", "checks": [{ "check": "text-exact", "ranges": [{ "at": [3, 23], "put": "PERSON_1" }] }, { "check": "text-absent", "values": ["Rajesh", "Sharma", "Delhi"] }] }
   },
   {
@@ -3848,6 +3850,7 @@
     "more": [{ "find": "Sharma", "nth": 1, "markType": "Redacted" }],
     "expect": "clean",
     "checks": [{ "check": "text-exact", "ranges": [{ "at": [3, 16], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh", "Sharma"] }],
+    "labelled": [{ "check": "text-exact", "ranges": [{ "at": [3, 16], "put": "[PERSON]" }] }, { "check": "text-absent", "values": ["Rajesh", "Sharma"] }],
     "pseudonymise": { "expect": "clean", "checks": [{ "check": "text-exact", "ranges": [{ "at": [3, 10], "put": "PERSON_1" }, { "at": [10, 16], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh", "Sharma"] }] }
   },
   {
@@ -3863,6 +3866,7 @@
     "more": [{ "find": "Rajesh Sharma", "nth": 1, "markType": "Redacted" }],
     "expect": "clean",
     "checks": [{ "check": "text-exact", "ranges": [{ "at": [3, 16], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }],
+    "labelled": [{ "check": "text-exact", "ranges": [{ "at": [3, 16], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }],
     "pseudonymise": { "expect": "clean", "checks": [{ "check": "text-exact", "ranges": [{ "at": [3, 16], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }] }
   },
   {
@@ -4005,6 +4009,36 @@
     "expect": "clean",
     "checks": [{ "check": "text-exact", "ranges": [{ "at": [2, 15], "put": "[REDACTED]" }, { "at": [40, 53], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }],
     "pseudonymise": { "expect": "clean", "checks": [{ "check": "text-exact", "ranges": [{ "at": [2, 15], "put": "PERSON_1" }, { "at": [40, 53], "put": "PERSON_1" }] }, { "check": "text-absent", "values": ["Rajesh Sharma"] }] }
+  },
+  {
+    "id": "text-auto-invisible-inside",
+    "spec": "docs/designs/text-documents.md, section 3",
+    "howItLeaks": "Auto does not find a value that an invisible character cuts in two",
+    "rule": "rewrite",
+    "kind": null,
+    "fixture": "fixtures/text-auto-invisible-inside.txt",
+    "value": "ABCPS1234F",
+    "mark": null,
+    "markType": null,
+    "auto": true,
+    "expect": "clean",
+    "checks": [{ "check": "text-exact", "ranges": [{ "at": [5, 18], "put": "[REDACTED]" }, { "at": [28, 55], "put": "[REDACTED]" }, { "at": [63, 82], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["ABCPS1234F", "rajeshsharma@example.com", "meera@example.org"] }],
+    "pseudonymise": { "expect": "clean", "checks": [{ "check": "text-exact", "ranges": [{ "at": [5, 18], "put": "PAN_1" }, { "at": [28, 55], "put": "EMAIL_1" }, { "at": [63, 82], "put": "EMAIL_2" }] }, { "check": "text-absent", "values": ["ABCPS1234F", "rajeshsharma@example.com", "meera@example.org"] }] }
+  },
+  {
+    "id": "text-auto-invisible-after",
+    "spec": "docs/designs/text-documents.md, section 3",
+    "howItLeaks": "Auto does not find a value that only an invisible character sets apart from the next word",
+    "rule": "rewrite",
+    "kind": null,
+    "fixture": "fixtures/text-auto-invisible-after.txt",
+    "value": "ABCPS1234F",
+    "mark": null,
+    "markType": null,
+    "auto": true,
+    "expect": "clean",
+    "checks": [{ "check": "text-exact", "ranges": [{ "at": [5, 15], "put": "[REDACTED]" }] }, { "check": "text-absent", "values": ["ABCPS1234F"] }],
+    "pseudonymise": { "expect": "clean", "checks": [{ "check": "text-exact", "ranges": [{ "at": [5, 15], "put": "PAN_1" }] }, { "check": "text-absent", "values": ["ABCPS1234F"] }] }
   },
   {
     "id": "ocr-scan-name-on-page-2",

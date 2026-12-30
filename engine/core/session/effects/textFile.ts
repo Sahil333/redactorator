@@ -22,7 +22,7 @@ import type { ReadingSource } from "./readings";
 import { textsOf } from "./standIns";
 
 const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } };
-const markLost: Result<never> = { ok: false, error: { code: "mark-lost", data: { page: sheetPage } } };
+const markLost: Result<never> = { ok: false, error: { code: "mark-lost" } };
 const busyUpdating: Result<never> = { ok: false, error: { code: "busy-updating" } };
 
 const encoder = new TextEncoder();
@@ -73,5 +73,6 @@ export async function writeTextFile(
   const shown = await shownText(document.id, bytes, written, ruler);
   if (shown === undefined) return applyFailed;
   const warnings = withFindings(noFindings, checkText(read.source, cuts, bytes));
-  return { ok: true, value: { bytes, pages: shown.handle.pages, written: shown.standIns, warnings } };
+  const { pages, sheet: cleaned } = shown.handle;
+  return { ok: true, value: { bytes, pages, ...(cleaned && { sheet: cleaned }), written: shown.standIns, warnings } };
 }
