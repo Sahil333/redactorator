@@ -68,5 +68,7 @@ rule there, AGENTS.md wins.
 ## Checks
 
 - The typecheck must pass. Its command is a package.json script.
-- `pnpm exec fallow audit` reports unused code, duplication, cycles and boundary
-  breaks in your change. Fix what it finds; the fallow skill has the details.
+- `pnpm exec fallow audit --base origin/main` reports unused code, duplication,
+  cycles and boundary breaks in your change. Without the base it compares a
+  pushed branch with its own copy on GitHub and finds nothing. Fix what it
+  finds; the fallow skill has the details.

@@ -243,7 +243,8 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 
 - Run: `pnpm test`, which runs the typecheck, fallow boundaries, vitest, the
   Python tools tests, the Playwright browser tests with coverage, and
-  `fallow audit`.
+  `fallow audit --base origin/main`, which looks at what the branch changed
+  since it left main. Fetch first, so `origin/main` is up to date.
 - Report: `pnpm report:review-cost` counts the cost of a findings review on
   each pack's generated PDF, on the production build, and writes
   `test-results/review-cost.json` (`tests/e2e/review-cost.spec.ts`).
