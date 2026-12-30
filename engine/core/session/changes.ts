@@ -277,8 +277,8 @@ export type SessionChange =
   | { readonly type: "reviewRedo"; readonly document: DocumentId }
   /** The user's changes in a document's findings reviews as an undo or redo brings them back, which history passes to the findings slice, or as a row removed with its marks, or that undone, leaves them. */
   | { readonly type: "reviewRestored"; readonly document: DocumentId; readonly edits: ReviewEdits }
-  /** The resolver's findings for a stage's open findings review. */
-  | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[] }
+  /** The resolver's findings for a stage's open findings review. `isRetyped`: one of them has another type than before. */
+  | { readonly type: "findingsResolved"; readonly document: DocumentId; readonly stage: Stage; readonly findings: readonly Finding[]; readonly isRetyped: boolean }
   /**
    * The document's findings settled as a new run starts, which ends every stage's review and the
    * document's undo: the marks and visible places they became, the lost marks the marks take the

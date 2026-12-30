@@ -43,9 +43,9 @@ function reasonText(evidence: Evidence, name: string): string | undefined {
   }
 }
 
-/** Why the finding has its type: the evidence for it, or, for a type no candidate has, the user's choice; nothing when no evidence is said. */
-function reasonsText({ candidates, type, reasons }: Finding): string | undefined {
-  if (!candidates.some(({ identifier }) => identifier === type)) return "Chosen by user";
+/** Why the finding has its type: the evidence for it, or, for a type no candidate has, the user's choice, here or in another document; nothing when no evidence is said. */
+function reasonsText({ candidates, type, typeFrom, reasons }: Finding): string | undefined {
+  if (!candidates.some(({ identifier }) => identifier === type)) return typeFrom === "project" ? "Type from another document" : "Chosen by user";
   const said = reasons.flatMap((reason) => reasonText(reason, markTypeLabel(type)) ?? []);
   return said.length === 0 ? undefined : said.join(", ");
 }

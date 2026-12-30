@@ -7,7 +7,7 @@ import { stages } from "../../model/detection";
 import type { PageText } from "../../model/document";
 import type { KeyPlaces } from "../../model/match";
 import { everyDocument, type DocumentId, type Project, type ProjectDocument } from "../../model/project";
-import { askedHere, settle, withSettled, type Settled } from "../../model/settle";
+import { askedHere, hiddenTypes, settle, withSettled, type Settled } from "../../model/settle";
 import type { SessionParts } from "./slices";
 import type { OpenReviews } from "./slices/findings";
 
@@ -37,7 +37,7 @@ export function settledOn(
   });
   const { marks, visible, shown, rejected } = document;
   const lost = new Set(parts.documents.get(document.id)?.lost);
-  const settled = settle({ texts, stages: open, marks, visible, shown, rejected, lost, asked: askedHere(project, document), ...(others && { others }), ...(only && { only }) });
+  const settled = settle({ texts, stages: open, marks, visible, shown, rejected, lost, asked: askedHere(project, document), elsewhere: hiddenTypes(project, document.id), ...(others && { others }), ...(only && { only }) });
   return { settled, document: withSettled(document, settled) };
 }
 
