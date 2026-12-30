@@ -17,6 +17,7 @@ import type { OcrClient } from "../../ocr-client/client";
 import { prepareOriginal, type Preparers } from "../../intake";
 import { layerWords, pagesWithPictures, readOcrPages, unplacedWrites } from "../../stored/ocr";
 import { findOriginal, readImages, readTexts, readUnlocked, readWorking, savePrepared, type PreparedFiles } from "../../stored/projects";
+import { readAgain } from "../../textDocument";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 
@@ -65,7 +66,7 @@ function placed(marks: readonly Mark[], texts: readonly PageText[]): { readonly 
 
 const sameKinds = (a: readonly RemovalKind[], b: readonly RemovalKind[]) => a.length === b.length && a.every((kind, index) => kind === b[index]);
 
-/** A document's prepared files in the tag folder, or undefined when one is missing or damaged. */
+/** A document's prepared files in the tag folder, or undefined when one is missing or damaged, or a text's page text is not what its working copy reads as. */
 export async function preparedFilesOf(store: Store, folder: string, document: ProjectDocument) {
   const [texts, images, working] = await Promise.all([
     readTexts(store, folder, READER_TAG, document),
@@ -73,6 +74,7 @@ export async function preparedFilesOf(store: Store, folder: string, document: Pr
     readWorking(store, folder, READER_TAG, document),
   ]);
   if (texts === undefined || typeof texts === "string" || texts.removed === undefined || !Array.isArray(images) || working === undefined) return undefined;
+  if (document.format === "text" && readAgain(working, texts.pages[0]) === undefined) return undefined;
   return { texts: texts.pages, removed: texts.removed, working, images, pictures: texts.pictures ?? [] };
 }
 

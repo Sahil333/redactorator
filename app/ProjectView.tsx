@@ -954,7 +954,10 @@ export function ProjectView(props: ProjectViewProps) {
             tabs={tabs.row}
             front={front}
             canSwitch={can.switchDocument}
-            onSelect={tabs.select}
+            onSelect={(tab) => {
+              adder.passwords.clear();
+              tabs.select(tab);
+            }}
             onClose={restoreView.close}
           />
           <DocumentPanel

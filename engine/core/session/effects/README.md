@@ -24,12 +24,13 @@ records that the [slices](../slices/README.md) reduce.
   - `staleHandle`: the `stale-handle` error result, shared with `apply.ts` and
     the facade.
 - `apply.ts`
-  - `writeFile(host, document, edits, appearance)`: has the PDF worker write
-    and check `document`'s file from `edits`, the document open in it, and for
-    an image document its file in its format, checked too (`WrittenFile`). The
-    approval and a version's pseudonymised file use it; it dispatches nothing.
-  - `pseudonymised(host, document, marks, table)`: the edits of `marks` in
-    Pseudonymise, read on the document's stored page text.
+  - `writeFile(host, document, { marks, table? }, appearance)`: has the PDF worker
+    write and check `document`'s file from `marks`, the document open in it, and for
+    an image document its file in its format, checked too (`WrittenFile`). With
+    `table` it is pseudonymised with the stand-ins the table gives, its edits read on
+    the document's stored page text. A text document's is written by
+    `textFile.ts:writeTextFile`. The preview, the approval and a version's
+    pseudonymised file use it; it dispatches nothing.
   - `applyOutput(view, host, dispatch)`: writes and checks the open
     document's cleaned file in the Session's mode through `PdfClient.apply`,
     passing a refusal's code and data through. `host` is the PDF client, the
@@ -49,6 +50,14 @@ records that the [slices](../slices/README.md) reduce.
     `image` when there is one, so the app
     sees the same file and raises no new "Checked" notice (decision 61); no
     `applyStarted`, so the operation stays idle, and no stand-ins are given.
+- `textFile.ts` (docs/designs/text-documents.md, sections 3 and 7)
+  - `writeTextFile({ source, ruler }, document, marks, table, appearance)`: a text
+    document's cleaned file, written with no worker (`engine/text`), read back,
+    checked and laid out. It writes nothing from a working copy that is not the
+    text the marks were made on (`busy-updating`), from a mark that no longer
+    reads there (`mark-lost`), or with a drawn box (`apply-failed`).
+  - `shownText(document, bytes, written, ruler)`: a cleaned text's sheet and where
+    its stand-ins stand, for the file just written and for a version's kept one.
 - `cleanedImage.ts` (docs/designs/ocr-and-images.md, T39)
   - `cleanedImage(format, client, codec)`: the open document's cleaned file,
     which `apply` wrote and checked as a PDF, as a file of `format`. A PNG or a
@@ -119,7 +128,9 @@ records that the [slices](../slices/README.md) reduce.
     pseudonymised file read again comes with the warnings its
     `pseudonymised.json` recorded, as a file made now comes with its check's. `show` opens a kept file in the PDF worker as
     the output (for an image document the PDF it was drawn from), and gives its
-    pages from `version.json` (`version-file-changed`, `stale-handle`); a
+    pages from `version.json` (`version-file-changed`, `stale-handle`). A text
+    document's kept file is laid out instead, which gives its size and where its
+    stand-ins stand; a
     pseudonymised file not made yet is made, kept and recorded first, as `file`
     does, and comes with its check's warnings. Making a file and showing one hold the worker between
     `versionWriting` and `versionWritten`, so no apply or approval writes in it
@@ -137,7 +148,7 @@ records that the [slices](../slices/README.md) reduce.
     `spreadFailed` while its marks stand.
 - `add.ts`
   - `adderOf(host)`: builds `documents.add` and `waiting.unlock` plus `settled()`.
-    `unlock` tries the password on each waiting file that needs one, in list
+    `unlock` tries the password on one waiting file, or on each that needs one, in list
     order; `addStarted`, sent first with no names, is sent again with those it
     opened, and they go through intake's second entry and the same steps after
     it (docs/designs/password-protected-pdfs.md, section 4). A refusal of the
@@ -250,7 +261,9 @@ records that the [slices](../slices/README.md) reduce.
     not be prepared again, are left out.
   - `imagesOf(source, document)`: a document's placed images.
   - `findPlaces(client, keys, documents)`: every place `PdfClient.match` finds
-    each key in each document's text.
+    each key in each document's text. A text with invisible characters is sent
+    twice, its second reading as a document of its own, and what only that finds
+    is placed on the page's own entries (docs/designs/text-documents.md, section 3).
   - `storedReading(source, document)`: a document's stored text file, its
     page texts and pictures, refused with `busy-updating` when it is missing
     or damaged (the caller starts the update), or with `original-missing`
@@ -278,7 +291,7 @@ records that the [slices](../slices/README.md) reduce.
     that a model stage ends starts again when that stage ends (T17).
   - `preparedFilesOf(store, folder, document)`: its text, removed kinds and
     working copy from the tag folder, or undefined when one is missing or
-    damaged.
+    damaged, or when a text's page text is not what its working copy reads as.
   - `anchorDocument(host, document, files, workingChanged, unread?)`: dispatches
     `documentPrepared`, and `reanchored` when its marks moved or its working
     copy changed, then calls `host.prepared(document, texts)`, which opens the
@@ -427,6 +440,11 @@ records that the [slices](../slices/README.md) reduce.
   apply (docs/designs/ocr-and-images.md, T23, T34). A document whose page texts
   cannot be read is not opened: the error `storedTexts` gives is returned
   (`open.ts:viewerOf`).
+- A text document opens from its stored page text, which `pageText` gives, and
+  `PdfClient.close` lets go of the PDF opened before, so a call that should not
+  reach the worker is refused, `render` among them. A page text that is not what
+  the working copy reads as starts the update, as a missing one does
+  (`open.ts:openText`).
 - Each page's text is fetched once per open document and cached as a promise
   (`open.ts:viewerOf`, `texts`, `pageText`).
 - `images` returns success with no value when reading the images throws, so
@@ -437,7 +455,7 @@ records that the [slices](../slices/README.md) reduce.
 - The cleaned file is tagged with the document, its edit count, the
   appearance and the mode at the time the apply started, so a change made
   during the write leaves the output out of date (`apply.ts:applyOutput`,
-  `OutputTag`). In Redact the edits written are `document.marks.flatMap(toEdits)`.
+  `OutputTag`). In Redact the edits written are `marks.flatMap(toEdits)` (`apply.ts:writeFile`).
 - **Pseudonymise (D13).** Inside the operation `applying`, in this order:
   `standIns.ts:giveStandIns` works out the stretches of the open document
   (its marks placed since the project opened and, if two of its marks partly
@@ -570,6 +588,7 @@ records that the [slices](../slices/README.md) reduce.
   `apply` (`apply.ts`), `encode` and `cutProfile` (`cleanedImage.ts`),
   `prepare` and `wrap` (`reprepare.ts`, `ocrQueue.ts`) and `match`
   (`readings.ts:findPlaces`, used by `plan.ts` and `proposals.ts`).
+- Host measure of text calls through `LoadRuler` (`reprepare.ts`, `textFile.ts`).
 - Host image codec calls through `ImageCodec`: `decode` (`reprepare.ts`,
   `ocrQueue.ts`, `cleanedImage.ts`) and `encodeWebp` (`cleanedImage.ts`).
 - Restore worker calls through `RestoreClient`: `restore`, `page` and `close`

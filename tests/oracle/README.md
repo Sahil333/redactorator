@@ -1,6 +1,6 @@
 # The outside checker
 
-Judges every file the app exports, PDFs and image files (PNG, JPEG and WebP), with tools that
+Judges every file the app exports, PDFs, image files (PNG, JPEG and WebP) and plain texts, with tools that
 share no code with the app or MuPDF: pdfminer.six for text and geometry, Pillow for image pixels, PDFium
 (pypdfium2) to draw pages and read their text, pypdf to read text in the order of the
 content stream, and our own raw scan (`oracle/raw.py`). The raw scan
@@ -50,9 +50,11 @@ something stayed, so it passes there.
 | `ink` | leak | `must`, `may`, `tolerance`? | A PDF's pictures, judged by their own pixels and stored samples: for each value, at most `tolerance` (0.05 unless the entry says less) of its ink in its `must` regions is left, in the pictures and in any stream of the file; every picture is unchanged within 8 levels a channel outside every region; nothing is asked of a `may` region (below) |
 | `image-ink` | leak | `must`, `may`, `outside`, `tolerance`? | `ink` for an image file's pixels, whose regions name no picture, with `outside` levels a channel in place of 8: 0 for PNG and WebP, and 21 for JPEG, the most the app's JPEG writer (MuPDF at quality 95), read back by the checker, moved a pixel outside every region of `picture-meta.jpg` and `picture-sideways.jpg` in slice S8 (`JPEG_OUTSIDE`); for a Display P3 file, what Chrome's conversion into sRGB differs from Little CMS's adds: 1 for PNG and WebP, 25 for JPEG (`P3_OUTSIDE`) |
 | `image-data` | leak | — | The image file holds only the pieces its format needs and its encoder's own, and nothing after its end marker (below) |
+| `text-exact` | leak | `ranges` | The output is the source with each of `ranges`, `{ "at": [from, to], "put": text }`, replaced, byte for byte. `at` is in UTF-8 bytes of the source, and the ranges are in order and apart. So nothing hidden stayed, and nothing else changed: a line end, a space, an accent written as two characters |
+| `text-absent` | leak | `values` | No value is in the text, once both are folded: compatibility forms as plain letters (NFKD), no case, no accents, no invisible characters, no white space and no `>` marks |
 
-A check judges either PDFs or image files (`judges` in `CHECKS`); given the other kind as input or
-output, it fails with a reason. `oracle/images.py` reads an image file: its pixels through Pillow,
+A check judges PDFs, image files or plain texts (`judges` in `CHECKS`); given another kind as input or
+output, it fails with a reason. A plain text is UTF-8 with no NUL, and none of the others. `oracle/images.py` reads an image file: its pixels through Pillow,
 turned upright by its orientation tag where Chrome turns it, in a JPEG and a PNG but not a WebP
 (`TURNED_BY_TAG`, found in slice S8), so its regions are where the app reads the value; converted
 into sRGB by the file's ICC profile, as Chrome decodes it for the app, with Little CMS (`in_srgb`;
@@ -551,6 +553,18 @@ file it was locked from: the checker opens no password, so it reads `plain` as t
 An entry may also carry `more`: `{ page, box }[]`, further boxes of its mark's type, drawn in order
 after `mark`, for what several boxes over one drawing do (`docs/designs/pdf-leak-suite.md`,
 Appendix B).
+
+A plain text's entry (`docs/designs/text-documents.md`, section 8) has a `.txt` fixture and says where
+its marks are by their letters: `mark` is `{ "find": "Rajesh Sharma", "nth": 1 }`, the first place of
+those letters, and each of `more` is the same with a `markType` of its own, since the marks that
+overlap differ in type. Its checks, and its `pseudonymise` field's, are one `text-exact` and one
+`text-absent`; `tests/test_manifest.py` also holds that each mark lies in a range Redact replaces, and
+that Pseudonymise replaces nothing outside those. `text_leaks.py` holds the texts, with what goes in
+each mode and what stands there written by hand, and `make_fixtures.py` writes the files and the
+entries from it. `tests/e2e/leakVectors.ts` gives them apart from the others, so the leak suite and
+`redact-unchanged.spec.ts` leave them out: no `.txt` can be added yet, and
+`tests/e2e/text-documents.spec.ts` runs them on stored texts. A value that only Auto finds has no
+form of entry yet.
 
 For an entry with `words` on a phase 7 scan, the meta-test's negative control judges the fixture
 with those words added as an invisible text layer, which the app's working copy holds once the

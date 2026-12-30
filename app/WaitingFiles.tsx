@@ -50,20 +50,41 @@ interface WaitingFilesProps {
   readonly onRemove: (file: WaitingFile) => void;
 }
 
+/** What a password came to: how many files it added, and the warnings but those shown under the field of `open`. */
+function Outcome({ outcome, open }: { readonly outcome: Passwords["outcome"]; readonly open?: DocumentId | undefined }) {
+  if (outcome === undefined) return null;
+  const isUnderField = open !== undefined && open === outcome.file;
+  return (
+    <>
+      {outcome.added > 0 && <Notice tone="success">{addedText(outcome.added)}</Notice>}
+      {!isUnderField &&
+        outcome.warnings.map((warning) => (
+          <Notice key={warning} tone="warning">
+            {warning}
+          </Notice>
+        ))}
+    </>
+  );
+}
+
 /** The files that need a password, each with its field in its row, one open at a time: the first, or the one the user chose. */
-function LockedFiles({ files, passwords, waits, onRemove, children }: WaitingFilesProps & { readonly children: ReactNode }) {
-  const [chosen, setChosen] = useState<DocumentId | undefined>(undefined);
-  const [every, setEvery] = useState(false);
+function LockedFiles({ files, passwords, waits, onRemove }: WaitingFilesProps) {
   const { outcome, limit } = passwords;
+  // Shown again after the list was hidden, it opens the row the last password's message is about.
+  const [chosen, setChosen] = useState(outcome?.file);
+  const [every, setEvery] = useState(false);
   const open = files.find((file) => file.id === chosen && passwords.isOpen(file)) ?? files.find(passwords.isOpen);
   // Past the free limit a password is typed for one file at a time, as only one added before can join.
   const hasTick = files.length > 1 && !limit;
+  // Off again for the next files.
+  if (every && !hasTick) setEvery(false);
+  const noteId = useId();
   return (
     <Section title={`${files.length === 1 ? "Needs" : "Need"} a password (${files.length})`}>
       <div className="flex flex-col px-3 pb-2">
-        {open !== undefined && <p className="text-xs text-ink-muted">{`This project keeps a non-encrypted copy of the original ${files.length === 1 ? "file" : "files"}.`}</p>}
+        {open !== undefined && <p id={noteId} className="text-xs text-ink-muted">{`This project keeps a non-encrypted copy of the original ${files.length === 1 ? "file" : "files"}.`}</p>}
         {limit && <PlanNotice className="text-xs text-ink-muted" />}
-        {children}
+        <Outcome outcome={outcome} open={open?.id} />
       </div>
       <ul>
         {files.map((waiting) => (
@@ -72,6 +93,7 @@ function LockedFiles({ files, passwords, waits, onRemove, children }: WaitingFil
               <>
                 <PasswordField
                   file={waiting.file}
+                  noteId={noteId}
                   waits={waits}
                   trying={passwords.trying}
                   warnings={outcome?.file === waiting.id ? outcome.warnings : []}
@@ -79,7 +101,7 @@ function LockedFiles({ files, passwords, waits, onRemove, children }: WaitingFil
                   onPassword={(password) => {
                     // From here the next field takes the focus as this one goes with its file.
                     setChosen(waiting.id);
-                    return passwords.tryPassword(password, waiting.id, hasTick && every);
+                    return passwords.tryPassword(password, waiting.id, every);
                   }}
                 />
                 {hasTick && (
@@ -93,6 +115,7 @@ function LockedFiles({ files, passwords, waits, onRemove, children }: WaitingFil
               passwords.isOpen(waiting) && (
                 <button
                   type="button"
+                  disabled={passwords.trying}
                   onClick={() => {
                     passwords.clear();
                     setChosen(waiting.id);
@@ -115,32 +138,21 @@ export function WaitingFiles(props: WaitingFilesProps) {
   const { files, passwords, onRemove } = props;
   const locked = files.filter(({ state }) => state === "needs-password");
   const unusable = files.filter(({ state }) => state !== "needs-password");
-  const { added = 0, warnings = [], file } = passwords.outcome ?? {};
-  // A warning about the file a password was typed for is under its field, while that shows.
-  const isUnderField = locked.some((waiting) => waiting.id === file && passwords.isOpen(waiting));
-  const notices = (
-    <>
-      {added > 0 && <Notice tone="success">{addedText(added)}</Notice>}
-      {!isUnderField &&
-        warnings.map((warning) => (
-          <Notice key={warning} tone="warning">
-            {warning}
-          </Notice>
-        ))}
-    </>
-  );
+  const { outcome } = passwords;
   return (
     <>
       {/* Mounted before any password, so that what each comes to is read out. */}
       <p aria-live="polite" className="sr-only">
-        {[...(added > 0 ? [addedText(added)] : []), ...warnings].join(" ")}
+        {outcome && [...(outcome.added > 0 ? [addedText(outcome.added)] : []), ...outcome.warnings].join(" ")}
       </p>
       {locked.length > 0 ? (
-        <LockedFiles {...props} files={locked}>
-          {notices}
-        </LockedFiles>
+        <LockedFiles {...props} files={locked} />
       ) : (
-        passwords.outcome !== undefined && <div className="border-b border-rule px-3 pt-1 pb-2">{notices}</div>
+        outcome !== undefined && (
+          <div className="border-b border-rule px-3 pt-1 pb-2">
+            <Outcome outcome={outcome} />
+          </div>
+        )
       )}
       {unusable.length > 0 && (
         <Section title={`Can't be used (${unusable.length})`}>

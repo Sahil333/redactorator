@@ -1,0 +1,2 @@
+# The plain texts keep their own line ends: some are CRLF on purpose.
+fixtures/text-*.txt -text

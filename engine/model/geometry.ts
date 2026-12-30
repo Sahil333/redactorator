@@ -15,6 +15,9 @@ export const isPageIndex = (value: unknown): value is PageIndex =>
 
 export const isPoints = (value: unknown): value is Points => typeof value === "number" && Number.isFinite(value);
 
+/** `n` to a hundredth, as a page text's boxes are stored. */
+export const hundredths = (n: number): number => Math.round(n * 100) / 100;
+
 /** A box from four coordinates, or undefined when one is not a finite number. */
 export const pointBox = (x0: number, y0: number, x1: number, y1: number): Box | undefined =>
   isPoints(x0) && isPoints(y0) && isPoints(x1) && isPoints(y1) ? { x0, y0, x1, y1 } : undefined;

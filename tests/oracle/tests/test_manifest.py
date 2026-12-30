@@ -5,7 +5,8 @@ if the app removed nothing. For a scan whose entry has `words`, the output is th
 words added as an invisible text layer, which the app's working copy holds once the scan is read
 (docs/designs/ocr-and-images.md, "A leak entry's new fields"). Every leak check must then fail, as its negative control, except
 `structure`, which may pass where the fixture holds only kept keys, as a guard on what the app writes
-(owner, 25 Nov 2026). That each entry passes on the app's output is `tests/e2e/leak-suite.spec.ts`'s job.
+(owner, 25 Nov 2026). That each entry passes on the app's output is `tests/e2e/leak-suite.spec.ts`'s job,
+and for a plain text's `tests/e2e/text-documents.spec.ts`'s.
 
 An entry whose mark is text of a type other than Redacted, with a letter or digit in its value, also
 says what the file written in Pseudonymise must be: `pseudonymise: { expect, checks }`, under the same
@@ -22,6 +23,8 @@ from pathlib import Path
 import pytest
 
 import make_fixtures as fx
+import text_leaks
+from oracle import text
 from oracle.__main__ import CHECKS, run
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -72,15 +75,17 @@ def malformed(entry: dict) -> list[str]:
     # Whether a kind is one the app records is leak-suite.spec.ts's check, against the app's own list.
     if entry["kind"] is not None and not isinstance(entry["kind"], str):
         problems.append("kind must be text or null")
-    if not (isinstance(entry["fixture"], str) and re.fullmatch(r"fixtures/[a-z0-9-]+\.(pdf|png|jpg|webp)", entry["fixture"])):
-        problems.append("fixture is not a PDF, PNG, JPEG or WebP file under fixtures/")
+    if not (isinstance(entry["fixture"], str) and re.fullmatch(r"fixtures/[a-z0-9-]+\.(pdf|png|jpg|webp|txt)", entry["fixture"])):
+        problems.append("fixture is not a PDF, PNG, JPEG, WebP or text file under fixtures/")
     elif not (ROOT / entry["fixture"]).is_file():
         problems.append(f"{entry['fixture']} does not exist")
     else:
         problems += kind_problems(entry)
     if entry["value"] is not None and not isinstance(entry["value"], str):
         problems.append("value must be text or null")
-    if mark is not None and not (isinstance(mark, dict) and isinstance(mark.get("page"), int) and mark["page"] >= 1
+    if is_plain_text(entry):
+        problems += text_problems(entry)
+    elif mark is not None and not (isinstance(mark, dict) and isinstance(mark.get("page"), int) and mark["page"] >= 1
                                  and len(mark) == 2 and any(is_box(mark.get(form)) for form in ("select", "drag", "box"))):
         problems.append("mark must be null or { page, select }, { page, drag } or { page, box }, with a 1-based page and four numbers")
     if (mark is None) != (entry["markType"] is None) or (entry["markType"] is not None and entry["markType"] not in MARK_TYPES):
@@ -106,7 +111,7 @@ def malformed(entry: dict) -> list[str]:
         problems += words_problems(entry["words"])
     if "since" in entry:
         problems += since_problems(entry["since"])
-    if "more" in entry:
+    if "more" in entry and not is_plain_text(entry):
         problems += more_problems(entry["more"], mark)
     if "password" in entry or "plain" in entry:
         problems += password_problems(entry)
@@ -115,6 +120,78 @@ def malformed(entry: dict) -> list[str]:
     elif takes_stand_in(entry):
         problems.append("an entry with a typed text mark says what Pseudonymise writes, in 'pseudonymise'")
     return problems
+
+
+def is_plain_text(entry: dict) -> bool:
+    return isinstance(entry["fixture"], str) and entry["fixture"].endswith(".txt")
+
+
+def place_of(source: str, mark: object) -> tuple[int, int] | None:
+    """The UTF-8 bytes of `source` a text entry's mark `{ find, nth }` is over; None when it is not there, or not so written."""
+    if not (isinstance(mark, dict) and isinstance(mark.get("find"), str) and mark["find"] and isinstance(mark.get("nth"), int) and mark["nth"] >= 1):
+        return None
+    at = -1
+    for _ in range(mark["nth"]):
+        at = source.find(mark["find"], at + 1)
+        if at == -1:
+            return None
+    start = len(source[:at].encode())
+    return start, start + len(mark["find"].encode())
+
+
+def text_problems(entry: dict) -> list[str]:
+    """A plain text's entry says where a mark is by the letters it is over, as no point is on it
+    (docs/designs/text-documents.md, section 8), and its checks what each hidden range becomes."""
+    path = ROOT / entry["fixture"]
+    if not path.is_file():
+        return []
+    source, mark, more = path.read_bytes().decode("utf-8"), entry["mark"], entry.get("more", [])
+    problems = []
+    if not (isinstance(mark, dict) and set(mark) == {"find", "nth"} and place_of(source, mark)):
+        problems.append("a text's mark must be { find, nth }, a place that is in the text")
+    if not (isinstance(more, list) and all(isinstance(each, dict) and set(each) == {"find", "nth", "markType"} and place_of(source, each)
+                                           and each["markType"] in MARK_TYPES for each in more)) or more == [] and "more" in entry:
+        problems.append("a text's more must be a list of { find, nth, markType }, each a place that is in the text")
+    if entry["expect"] != "clean":
+        problems.append("a text entry expects 'clean'")
+    if problems:
+        return problems
+    marks = [place_of(source, each) for each in [mark, *more]]
+    redacted = exact_ranges(entry["checks"], path)
+    if redacted is None:
+        return ["a text's checks are one text-exact, with ranges in the text's bytes, in order and apart, and one text-absent"]
+    if not all(any(start <= at[0] and at[1] <= end for start, end in redacted) for at in marks):
+        problems.append("a mark of the entry is in no range that Redact writes")
+    if "pseudonymise" in entry and isinstance(entry["pseudonymise"], dict):
+        given = exact_ranges(entry["pseudonymise"].get("checks"), path)
+        if given is None:
+            problems.append("pseudonymise's checks of a text are those of checks, with its own ranges")
+        elif not all(any(start <= at[0] and at[1] <= end for start, end in redacted) for at in given):
+            problems.append("Pseudonymise hides something that Redact does not")
+    return problems
+
+
+def exact_ranges(listed: object, path: Path) -> list[tuple[int, int]] | None:
+    """The ranges of the one `text-exact` among a text's checks, which has one `text-absent` beside it; None when they are not so."""
+    if not (isinstance(listed, list) and all(isinstance(each, dict) for each in listed)
+            and sorted(str(each.get("check")) for each in listed) == ["text-absent", "text-exact"]):
+        return None
+    absent, exact = sorted(listed, key=lambda each: each["check"])
+    ranges, values = exact.get("ranges"), absent.get("values")
+    if not (isinstance(ranges, list) and ranges and all(isinstance(each, dict) and set(each) == {"at", "put"} and isinstance(each["put"], str)
+                                                        and isinstance(each["at"], list) and len(each["at"]) == 2 and all(isinstance(n, int) for n in each["at"])
+                                                        for each in ranges)):
+        return None
+    if not (isinstance(values, list) and values and all(isinstance(value, str) and value for value in values)):
+        return None
+    source = path.read_bytes()
+    try:
+        text.expected(source, ranges)
+        for each in ranges:
+            source[each["at"][0] : each["at"][1]].decode("utf-8")
+    except ValueError:
+        return None
+    return [(each["at"][0], each["at"][1]) for each in ranges]
 
 
 def refusal_problems(expect: dict, checks: object) -> list[str]:
@@ -142,8 +219,8 @@ def checks_problems(checks: object) -> list[str]:
 
 
 def kind_problems(entry: dict) -> list[str]:
-    """A PDF fixture is judged by checks of PDFs, and an image file by checks of image files."""
-    judges = "pdf" if entry["fixture"].endswith(".pdf") else "image"
+    """A PDF fixture is judged by checks of PDFs, an image file by checks of image files, and a plain text by checks of texts."""
+    judges = "pdf" if entry["fixture"].endswith(".pdf") else "text" if is_plain_text(entry) else "image"
     field = entry.get("pseudonymise")
     listed = [*(entry["checks"] if isinstance(entry["checks"], list) else []),
               *(field["checks"] if isinstance(field, dict) and isinstance(field.get("checks"), list) else [])]
@@ -216,7 +293,7 @@ def takes_stand_in(entry: dict) -> bool:
     """A text mark of a type other than Redacted on a value with a letter or a digit, in any script:
     Pseudonymise writes a stand-in for it; every other mark is removed in both modes."""
     mark = entry["mark"]
-    return (isinstance(mark, dict) and ("select" in mark or "drag" in mark) and entry["markType"] != "Redacted"
+    return (isinstance(mark, dict) and ("select" in mark or "drag" in mark or "find" in mark) and entry["markType"] != "Redacted"
             and isinstance(entry["value"], str) and re.search(r"[^\W_]", entry["value"]) is not None)
 
 
@@ -314,6 +391,13 @@ def test_phase_7s_entries_and_fixtures_are_what_make_fixtures_writes():
         assert build() == (ROOT / "fixtures" / name).read_bytes(), name
 
 
+def test_the_plain_texts_and_their_entries_are_what_text_leaks_writes():
+    ours = {entry["id"] for entry in text_leaks.entries()}
+    assert [entry for entry in VECTORS if entry["id"] in ours or is_plain_text(entry)] == text_leaks.entries()
+    for name, data in text_leaks.fixtures().items():
+        assert data == (ROOT / "fixtures" / name).read_bytes(), name
+
+
 def test_a_scans_control_is_judged_on_the_text_layer_the_app_adds(tmp_path: Path):
     # A scan arrives with no text, so `absent` passes on the fixture itself; with the words the app
     # reads added as its invisible layer, every name is found again.
@@ -371,3 +455,44 @@ def test_pseudonymise_checks_have_the_negative_control_of_checks():
         judged(TYPED["fixture"], "clean", [absent, holds])
     with pytest.raises(AssertionError, match="checks not in CHECKS"):
         judged(TYPED["fixture"], "clean", [{"check": "stand-ins"}])
+
+
+TEXT = next(entry for entry in VECTORS if entry["id"] == "text-overlap-redacted-part")
+EXACT, ABSENT = TEXT["checks"]
+
+
+def with_ranges(ranges: object) -> dict:
+    return {"checks": [EXACT | {"ranges": ranges}, ABSENT]}
+
+
+@pytest.mark.parametrize(("change", "problem"), [
+    ({"mark": {"page": 1, "box": [0, 0, 1, 1]}}, "a text's mark must be { find, nth }, a place that is in the text"),
+    ({"mark": {"find": "Rajesh Sharma", "nth": 2}}, "a text's mark must be { find, nth }, a place that is in the text"),
+    ({"mark": {"find": "", "nth": 1}}, "a text's mark must be { find, nth }, a place that is in the text"),
+    ({"mark": None, "markType": None}, "a text's mark must be { find, nth }, a place that is in the text"),
+    ({"more": [{"page": 1, "box": [0, 0, 1, 1]}]}, "a text's more must be a list of { find, nth, markType }"),
+    ({"more": [{"find": "Meera", "nth": 1, "markType": "Person"}]}, "a text's more must be a list of { find, nth, markType }"),
+    ({"more": [{"find": "Delhi", "nth": 1, "markType": "Town"}]}, "a text's more must be a list of { find, nth, markType }"),
+    ({"more": []}, "a text's more must be a list of { find, nth, markType }"),
+    ({"expect": "kept", "rule": "keep"}, "a text entry expects 'clean'"),
+    ({"checks": [ABSENT]}, "a text's checks are one text-exact"),
+    ({"checks": [EXACT]}, "a text's checks are one text-exact"),
+    ({"checks": [EXACT, {"check": "absent", "values": ["Rajesh"]}]}, "do not judge a text file"),
+    (with_ranges([]), "a text's checks are one text-exact"),
+    (with_ranges([{"at": [3, 99], "put": ""}]), "a text's checks are one text-exact"),
+    (with_ranges([{"at": [9, 16], "put": ""}, {"at": [3, 10], "put": ""}]), "a text's checks are one text-exact"),
+    (with_ranges([{"at": [3, 9], "put": "[REDACTED]"}]), "a mark of the entry is in no range that Redact writes"),
+    ({"pseudonymise": {"expect": "clean", "checks": [EXACT | {"ranges": [{"at": [0, 16], "put": "PERSON_1"}]}, ABSENT]}}, "Pseudonymise hides something that Redact does not"),
+    ({"pseudonymise": {"expect": "clean", "checks": [EXACT]}}, "pseudonymise's checks of a text are those of checks"),
+])
+def test_a_text_entry_has_a_shape_of_its_own(change: dict, problem: str):
+    assert malformed(TEXT) == []
+    assert any(problem in each for each in malformed(TEXT | change)), malformed(TEXT | change)
+
+
+def test_a_text_entrys_ranges_never_cut_a_character():
+    accents = next(entry for entry in VECTORS if entry["id"] == "text-accents")
+    exact, absent = accents["checks"]
+    [first, *rest] = exact["ranges"]
+    cut = exact | {"ranges": [first | {"at": [first["at"][0], first["at"][0] + 4]}, *rest]}
+    assert any("a text's checks are one text-exact" in each for each in malformed(accents | {"checks": [cut, absent]}))

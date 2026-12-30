@@ -19,7 +19,7 @@ import type { ModelClient } from "../detect-client/modelClient";
 import type { Intake, OpenedFile, OpenedIntake } from "../intake";
 import type { PdfClient } from "../pdf-client/client";
 import type { OcrClient } from "../ocr-client/client";
-import type { ImageCodec, LockHold } from "../ports";
+import type { ImageCodec, LoadRuler, LockHold } from "../ports";
 import type { RestoreClient } from "../restore-client/client";
 import type { SessionChange } from "./changes";
 import { adderOf } from "./effects/add";
@@ -77,6 +77,8 @@ export interface SessionHost {
   readonly client: PdfClient;
   /** The host's image decoder and WebP writer, for image files (docs/designs/ocr-and-images.md, T38, T39). */
   readonly codec: ImageCodec;
+  /** The host's measure of text, for a text document's sheet (docs/designs/text-documents.md, section 4). */
+  readonly ruler: LoadRuler;
   readonly detection: DetectionClient;
   readonly model: ModelClient;
   /** Has the stored model's pieces checked against their hashes. */
@@ -111,7 +113,8 @@ function fits(texts: Texts, { page, start, end }: TextPieceRange): boolean {
 function targetOf(texts: Texts, handle: DocumentHandle, input: TargetInput, asText = selectedTarget): MarkTarget | "page-text-missing" | "empty-target" | "empty-box" {
   if (input.kind === "text") return input.pieces.every((piece) => fits(texts, piece)) ? asText(texts, input.pieces) : "empty-target";
   const { page, box } = input;
-  const onPage = handle.pages.some(({ index }) => index === page);
+  // A box on a text's sheet would hide nothing: its writer hides ranges of the text.
+  const onPage = handle.pages.some(({ index }) => index === page) && texts.get(page)?.size === undefined;
   return onPage && box.x1 > box.x0 && box.y1 > box.y0 ? { kind: "box", page, box } : "empty-box";
 }
 
@@ -195,7 +198,7 @@ export function openSession(
   const updater = updaterOf({
     store,
     folder,
-    preparers: { client: host.client, codec: host.codec },
+    preparers: host,
     view,
     dispatch,
     change,
@@ -240,6 +243,7 @@ export function openSession(
     ocr: host.ocr,
     pdf: host.client,
     codec: host.codec,
+    ruler: host.ruler,
     view,
     dispatch,
     change,
@@ -268,10 +272,11 @@ export function openSession(
     },
   };
   const proposals = searcherOf({ source, view, allowed, dispatch, change, onKept: (document, keys) => findings.keptVisible(document, keys) });
-  const approval = approvalOf({ source, codec: host.codec, view, allowed, dispatch, change, searched: proposals.record, unreadable: (document, stages) => findings.unreadable(document, stages), commit: saving.commit, file: saving.file, build: host.build });
+  const approval = approvalOf({ source, codec: host.codec, ruler: host.ruler, view, allowed, dispatch, change, searched: proposals.record, unreadable: (document, stages) => findings.unreadable(document, stages), commit: saving.commit, file: saving.file, build: host.build });
   const versions = versionsOf({
     source,
     codec: host.codec,
+    ruler: host.ruler,
     allowed,
     dispatch,
     change,
@@ -468,7 +473,7 @@ export function openSession(
         const at = allowed("apply");
         const latest = () => view()?.parts.standIns;
         if (!at.ok) return Promise.resolve(at);
-        const applied = applyOutput(at.value, { source, latest, client: host.client, codec: host.codec, file: saving.file, flush: saving.flush, unreadable: findings.unreadable }, dispatch);
+        const applied = applyOutput(at.value, { source, latest, client: host.client, codec: host.codec, ruler: host.ruler, file: saving.file, flush: saving.flush, unreadable: findings.unreadable }, dispatch);
         // A mark just made may still be spreading: once it has, this file is out of date, and a download makes it again.
         return applied.then((result) => spreader.settled().then(() => result));
       },

@@ -1,0 +1,17 @@
+// The sheet a text document is laid out on (docs/designs/text-documents.md, sections 3 and 4).
+import { isPageIndex, type PageIndex } from "./geometry";
+
+/** The sheet's measures, in points: its width, the margin around it, the height of a line, the size of its letters, and the distance between tab stops. */
+export const textSheet = { width: 720, margin: 24, line: 18, fontSize: 13, tab: 40 } as const;
+
+/** The width in points of a piece of text, in the app's font at `textSheet.fontSize`. */
+export type TextRuler = (text: string) => number;
+
+function firstPage(): PageIndex {
+  const index: unknown = 0;
+  if (!isPageIndex(index)) throw new Error("Not a page");
+  return index;
+}
+
+/** The page the sheet is: a text document has no other. */
+export const sheetPage: PageIndex = firstPage();

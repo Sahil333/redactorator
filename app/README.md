@@ -246,8 +246,7 @@ The step in view is the player's own state.
   so a long list does not crowd the area. A fault
   is a failure; a reason of a free account's allowance (`free-limit`,
   `count-unreachable`) is a notice, after the faults, and `free-limit` has
-  "Upgrade". A refusal with an `id`, of a file a password opened, has the
-  sentences of `errors.ts:notAddedText`. Each stays until dismissed or until the next add replaces it,
+  "Upgrade". Each stays until dismissed or until the next add replaces it,
   also while another document is opened.
 - `ScreenFrame` (ScreenFrame.tsx): the header with the logo over a screen with
   no project open, the projects page or a page of the gate, on the projects
@@ -626,18 +625,23 @@ The step in view is the player's own state.
 - `LabelExport`: the ground-truth label form.
 - `WaitingFiles` (WaitingFiles.tsx): the project's files that are not documents,
   in two groups above the documents, "Need a password (7)" and "Can't be used
-  (1)", each file with Remove (docs/designs/password-protected-pdfs.md, section
+  (1)", each file with Remove (docs/designs/password-protected-pdfs.md, sections 9 and
   10). It uses the list's own `FileName` and `RemoveButton` (Explorer.tsx). In
-  the first group is the password field, the limit notice (`PlanNotice`), or
-  both, and above the groups a polite live region says what the last password
-  came to (`errors.ts:passwordText`).
-- `PasswordField` (PasswordField.tsx): the password of the files that need one,
+  the first group one row at a time has its `PasswordField`, with a tick box that
+  uses the password for all the files; the others have "Enter password". What the
+  last password came to is said in the group (`SectionNotice.tsx:Notice`), under
+  the field or under the title, and by a polite live region above the groups.
+- `PasswordField` (PasswordField.tsx): one locked file's password,
   tried with Enter: a text field that CSS masks, outside any form, since Chrome
-  offers to save a real password field's text. What is typed stays in the DOM
+  offers to save a real password field's text, with an eye icon that shows it.
+  What is typed stays in the DOM
   field, in no state and no attribute, and leaves it only as `onPassword`'s
   argument. It is read-only, not disabled, while a password is tried or no
-  document can be added, and then says why. `usePasswordPlace` says whether the
-  field, the limit notice or both show (section 9).
+  document can be added, and then says why.
+- `usePasswords` (usePasswords.ts): which locked files can be given a password
+  (all, or past the free limit those removed before), `tryPassword`, for one file
+  or for every one, what the last came to, and `clear`, which the next thing the
+  user does calls.
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `explorerWidth`,
   `useTabs`, `Tab`, `tabKey`: the tab row and the document list, which a
   `Splitter` resizes and whose names show in full on hover; each PDF being

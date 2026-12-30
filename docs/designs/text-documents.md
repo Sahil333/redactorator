@@ -1,7 +1,7 @@
 # Text as a document: paste an email, or add a `.txt` file
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slice 1 is built. Section 11 says
+*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slices 1 and 2 are built. Section 11 says
     which points the owner decided and which are proposed here.
 *   **Date:** 2026-12-30
 
@@ -115,7 +115,11 @@ last one's end, so an invisible character inside a value is deleted with it.
 **Two readings.** Leaving out an invisible character finds `rajeshsharma@example.com` whole, but it also glues "Sharma" to
 "Director" where only such a character stands between them, and then the name is not found. Today's search finds that one. So
 a text with invisible characters is searched twice, by Auto and for known values: once without them, and once with each read
-as a space. What either finds counts. The page text notes where they stood.
+as a space. What either finds counts. The page text notes where they stood, but only between two characters that are
+no space, since elsewhere a word ends there anyway. A place that is found because such a character was read as a space
+reads as the value it was found as: "Rajesh", a zero-width space and "Sharma" is a place of "Rajesh Sharma", and gets its
+stand-in. A name with one such character inside a word of it and another that glues it to the next word is found by neither
+reading.
 
 **Write** (`writeText`) builds the output only from the source between the hidden ranges, so what is hidden is never
 copied. A line break inside a hidden value goes with it. Where hidden ranges overlap:
@@ -132,7 +136,8 @@ copied. A line break inside a hidden value goes with it. Where hidden ranges ove
 
 **A stand-in keeps apart from its neighbours.** "Rajesh" hidden in `Rajesh2` would be written `PERSON_12`, and Restore would
 put in another person. So where a digit or an underscore follows a stand-in, or a letter, a digit or an underscore stands
-before it, one space is written between: `PERSON_1 2`. A letter after it needs none, since Restore reads `PERSON_1ji`. The space stays after a restore.
+before it, one space is written between: `PERSON_1 2`. An accent counts as its letter, and so does the character that picks
+an emoji's look, as in ❤️: Restore reads past neither. A letter after it needs none, since Restore reads `PERSON_1ji`. The space stays after a restore.
 
 **Lay out** (`layOut`) gives each entry a box in lines 720 points wide. It adds nothing to the text: where a line
 wraps, the entries stay side by side and the page text notes the wrap. This matters because the app doesn't match a
@@ -154,7 +159,7 @@ typecheck script. The PDF worker still does the matching of known values, which 
     `lines` (`engine/model/selection.ts`) start a new line there too, or a mark over a wrap is drawn as one block over both.
 *   `quotes`: the `>` marks at a line's start and their box, so the view can draw them. They can't be marked. The
     trial's view left them out, though its output kept them.
-*   `gaps`: the entries that had an invisible character before them, for the second reading.
+*   `gaps`: the entries that only an invisible character sets apart from the entry before, for the second reading.
 *   `size`: the sheet's width and height, which a PDF gets from the worker.
 
 **One branch by kind.** `ProjectDocument.format` is absent for a PDF and names an image's format. It gains `"text"`. Much of the
@@ -259,7 +264,7 @@ missing file is.
     spaces and `>` marks.
 
 **A text entry** in `leak-vectors.json` can't say where a mark is in points, as a PDF's does. Its mark is
-`{ "find": "Rajesh Sharma", "nth": 1 }`, and `more` takes the same form. The ranges of `text-exact` are in UTF-8 bytes of the
+`{ "find": "Rajesh Sharma", "nth": 1 }`, and `more` takes the same form, each with its own `markType`. The ranges of `text-exact` are in UTF-8 bytes of the
 source, given apart for Redact and for Pseudonymise, which drops signs at a value's ends. Text entries are left out of
 `redact-unchanged.spec.ts`, as `text-exact` covers every byte.
 
@@ -300,7 +305,12 @@ Each slice is a pull request of its own, and leaves the app usable.
 
 *   `engine/text`, the new fields of `PageText`, the branch by kind, and the checker's text kind with its entries. `.txt` is
     still refused.
-*   **Tests:** the unit tests of read and layout, the checker's own tests, and every PDF and image test as it is.
+*   **Tests:** the unit tests of read, layout, write and check, the checker's own tests, and every PDF and image test as it is.
+    The entries marked by hand and those only spread finds run on texts stored as a later build would leave them
+    (`tests/e2e/text-documents.spec.ts`).
+*   **Left for slice 3,** as nothing reaches them until a `.txt` can be added: intake's own checks and refusals, the folder rule,
+    `viewer.pageText` for the preview and for a version, the `.txt` in the names of downloads, and the form of an entry whose
+    value only Auto finds.
 
 ### Slice 3. `.txt` files from end to end
 

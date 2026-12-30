@@ -5,7 +5,7 @@ import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import type { ApprovalPlan } from "../../../api/state";
 import type { Appearance, Reading, RemovalKind } from "../../../model/document";
-import { toEdits, type Mark } from "../../../model/marks";
+import type { Mark } from "../../../model/marks";
 import { holdsApproval, proposalsOf, standingOf, valuesAsked, type Proposal } from "../../../model/proposals";
 import { emptyStart, everyDocument, joined, type DocumentId, type Project, type ProjectDocument, type Version, type VersionFile } from "../../../model/project";
 import type { Stage } from "../../../model/detection";
@@ -14,7 +14,7 @@ import { changesSince, namesVersion, nextNumber, withVersion, type VersionFacts 
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import { versionJson } from "../../formats/versions";
 import type { PdfClient } from "../../pdf-client/client";
-import type { ImageCodec } from "../../ports";
+import type { ImageCodec, LoadRuler } from "../../ports";
 import { everyFindingsFile } from "../../stored/findings";
 import { recordsIn, storedRecord } from "../../stored/projects";
 import { drawnName, factsPath, keep, keptName, readFacts, versionFolder } from "../../stored/versions";
@@ -28,6 +28,7 @@ import { documentReadings, findPlaces, type ReadingSource } from "./readings";
 interface ApprovalHost {
   readonly source: ReadingSource & { readonly client: Pick<PdfClient, "match" | "apply" | "encode" | "cutProfile"> };
   readonly codec: ImageCodec;
+  readonly ruler: LoadRuler;
   view(): SessionView | undefined;
   allowed(command: "approve" | "confirm", document?: DocumentId): Result<SessionView>;
   dispatch(change: SessionChange, ...effects: (() => void)[]): void;
@@ -131,7 +132,7 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
   /** Writes the plan's redacted file behind the dialog; an answer that comes once the plan is gone is dropped. */
   async function write(planId: number, at: Open) {
     dispatch({ type: "outputDropped" });
-    const file = await writeFile({ source, client: source.client, codec: host.codec }, at.planned, at.planned.marks.flatMap(toEdits), at.appearance).catch(
+    const file = await writeFile({ source, client: source.client, codec: host.codec, ruler: host.ruler }, at.planned, { marks: at.planned.marks }, at.appearance).catch(
       (): Result<never> => ({ ok: false, error: { code: "apply-failed" } }),
     );
     if (view()?.parts.approval?.plan.planId !== planId) return;

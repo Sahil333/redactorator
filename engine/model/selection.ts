@@ -4,7 +4,7 @@ import { cutAt } from "./match";
 import type { PageText } from "./document";
 import { isPageIndex, type Box, type PageIndex } from "./geometry";
 import type { TextPiece, TextTarget } from "./marks";
-import { bounds, rangeBoxes, rangeText } from "./pageText";
+import { bounds, rangeBoxes, rangeText, rangeTextAs } from "./pageText";
 
 /** Before character `offset` of a page's text; from 0 to the text's length. */
 export interface Position {
@@ -38,16 +38,21 @@ export interface Run {
   readonly box: Box;
 }
 
-/** A page's lines: each from its first character up to its line end. */
+/** A page's lines: each from its first character up to its line end, or in a text document to where it wraps or the text ends. */
 export function lines(text: PageText): Run[] {
   const found: Run[] = [];
+  const wraps = new Set(text.wraps);
   let start = 0;
+  const close = (end: number, next: number) => {
+    const [first, ...rest] = text.chars.slice(start, end).flatMap((each) => (each.box ? [each.box] : []));
+    if (first) found.push({ start, end, box: bounds([first, ...rest]) });
+    start = next;
+  };
   text.chars.forEach((char, offset) => {
-    if (char.box !== undefined) return;
-    const [first, ...rest] = text.chars.slice(start, offset).flatMap((each) => (each.box ? [each.box] : []));
-    if (first) found.push({ start, end: offset, box: bounds([first, ...rest]) });
-    start = offset + 1;
+    if (wraps.has(offset)) close(offset, offset);
+    if (char.box === undefined) close(offset, offset + 1);
   });
+  close(text.chars.length, text.chars.length);
   return found;
 }
 
@@ -57,7 +62,7 @@ function blocks(text: PageText): Run[] {
   let open: Run | undefined;
   for (const line of lines(text)) {
     open = open === undefined ? line : { start: open.start, end: line.end, box: bounds([open.box, line.box]) };
-    if (text.chars[line.end + 1]?.box === undefined && line.end + 1 < text.chars.length) {
+    if (!shown(text, line.end) && !shown(text, line.end + 1) && line.end + 1 < text.chars.length) {
       found.push({ ...open, end: line.end + 2 });
       open = undefined;
     }
@@ -161,16 +166,19 @@ export function selectedTarget(texts: Texts, pieces: readonly TextPieceRange[]):
   return cut === undefined ? target : { ...target, cut };
 }
 
-/** A text mark's target over `pieces`: each piece's boxes, one per line, and the text, joined by a space. */
-export function textTarget(texts: Texts, pieces: readonly TextPieceRange[]): TextTarget | "page-text-missing" | "empty-target" {
+/**
+ * A text mark's target over `pieces`: each piece's boxes, one per line, and the text, joined by a space. A piece found as
+ * the value `key` reads as it where its page can be read two ways (`rangeTextAs`).
+ */
+export function textTarget(texts: Texts, pieces: readonly (TextPieceRange & { readonly key?: string })[]): TextTarget | "page-text-missing" | "empty-target" {
   const boxed: TextPiece[] = [];
   const parts: string[] = [];
-  for (const { page, start, end } of pieces) {
+  for (const { page, start, end, key } of pieces) {
     const text = texts.get(page);
     if (text === undefined) return "page-text-missing";
     const boxes = rangeBoxes(text, start, end);
     if (boxes.length === 0) continue;
-    const letters = rangeText(text, start, end);
+    const letters = key === undefined ? rangeText(text, start, end) : rangeTextAs(text, start, end, key);
     boxed.push({ page, start, end, boxes, text: letters });
     parts.push(letters);
   }

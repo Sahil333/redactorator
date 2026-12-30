@@ -3,7 +3,7 @@
 // exactly as downloaded (for an image document also the PDF it was drawn from, which the app
 // shows), and once asked for the pseudonymised file with `pseudonymised.json`. They sit beside the
 // reader tags' folders, as OCR words do, since a build may make everything in those again.
-import { imageFiles, type ImageFormat } from "../../model/document";
+import { formatFiles, type DocumentFormat } from "../../model/document";
 import { everyDocument, RECORDS_FOLDER, type DocumentId, type Project, type Version, type VersionFile } from "../../model/project";
 import type { VersionFacts } from "../../model/versions";
 import type { Store } from "../../storage/store";
@@ -21,8 +21,8 @@ export const versionsPath = (folder: string, document: DocumentId) => `${folder}
 /** The folder of one version of `document`, named `name`. */
 export const versionFolder = (folder: string, document: DocumentId, name: string) => `${versionsPath(folder, document)}/${name}`;
 
-/** A version's file of `kind`, by its name in the folder: a PDF, or for an image document its format's file. */
-export const keptName = (kind: VersionFile["kind"], format: ImageFormat | undefined) => `${kind}${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`;
+/** A version's file of `kind`, by its name in the folder: a PDF, or for an image or a text document its format's file. */
+export const keptName = (kind: VersionFile["kind"], format: DocumentFormat | undefined) => `${kind}${format === undefined ? ".pdf" : formatFiles[format].endings[0]}`;
 
 /** The PDF an image document's kept file was drawn from, which the app shows in its place. */
 export const drawnName = (kind: VersionFile["kind"]) => `${kind}-drawn.pdf`;

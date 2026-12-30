@@ -3,6 +3,8 @@ import { Notice } from "./SectionNotice";
 
 interface PasswordFieldProps {
   readonly file: string;
+  /** The id of the sentence that says a copy is kept. */
+  readonly noteId: string;
   /** Why no password can be tried now. */
   readonly waits: string | undefined;
   readonly trying: boolean;
@@ -22,7 +24,7 @@ const eye = "M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z M10 7.5a2.5 2
  * What is typed stays in the field itself: it is in no state and no attribute. While a password
  * can't be tried the field is read-only and not disabled, so it keeps the focus.
  */
-export function PasswordField({ file, waits, trying, warnings, takesFocus, onPassword }: PasswordFieldProps) {
+export function PasswordField({ file, noteId, waits, trying, warnings, takesFocus, onPassword }: PasswordFieldProps) {
   const field = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
   const messagesId = useId();
@@ -56,7 +58,7 @@ export function PasswordField({ file, waits, trying, warnings, takesFocus, onPas
           enterKeyHint="go"
           readOnly={trying || waits !== undefined}
           aria-invalid={warnings.length > 0}
-          aria-describedby={messagesId}
+          aria-describedby={`${noteId} ${messagesId}`}
           onKeyDown={(event) => void onKeyDown(event)}
           className={`w-full rounded border border-field bg-field-fill py-1 pr-8 pl-2 read-only:bg-paper-sunk ${shown ? "" : "[-webkit-text-security:disc]"}`}
         />

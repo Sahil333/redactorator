@@ -6,7 +6,7 @@
 import { cutOf } from "./match";
 import type { PageText, Reading, RemovalKind } from "./document";
 import type { Box, PageIndex } from "./geometry";
-import { rangeBoxes, rangeText } from "./pageText";
+import { rangeBoxes, rangeTextAs } from "./pageText";
 import { anchorOf, placesOnCopies, type ImageAnchor } from "./images";
 import { coveredBox, itemKey, markedText, markKey, markName, mergedText, rowKey, type Mark, type MarkTarget, type TextTarget } from "./marks";
 import { isPickedAt, joinUnticked, nextPlaceId, reachesHere, type Places } from "./places";
@@ -42,7 +42,7 @@ type Place = TextPlace | ImagePlace;
 export function textTargetAt(text: PageText, { page, start, end, key }: Pick<TextPlace, "page" | "start" | "end" | "key">): TextTarget | undefined {
   const [first, ...rest] = rangeBoxes(text, start, end);
   if (first === undefined) return undefined;
-  const letters = rangeText(text, start, end);
+  const letters = rangeTextAs(text, start, end, key);
   const cut = cutOf(key);
   return { kind: "text", text: letters, pieces: [{ page, start, end, boxes: [first, ...rest], text: letters }], ...(cut && { cut }) };
 }

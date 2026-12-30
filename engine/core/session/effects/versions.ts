@@ -6,7 +6,7 @@
 import type { Result } from "../../../api/errors";
 import type { Session, VersionShown } from "../../../api/facade";
 import type { DocumentHandle } from "../../../api/state";
-import type { Mode, PageModel } from "../../../model/document";
+import type { Mode, PageModel, WrittenStandIn } from "../../../model/document";
 import { isPageIndex } from "../../../model/geometry";
 import type { Mark } from "../../../model/marks";
 import { everyDocument, fileKindOf, type DocumentId, type Project, type ProjectDocument, type Version } from "../../../model/project";
@@ -15,20 +15,22 @@ import { reanchor } from "../../../model/textAnchor";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import { pseudonymisedJson } from "../../formats/versions";
 import type { PdfClient } from "../../pdf-client/client";
-import type { ImageCodec } from "../../ports";
+import type { ImageCodec, LoadRuler } from "../../ports";
 import { everyFindingsFile } from "../../stored/findings";
 import { recordsIn } from "../../stored/projects";
 import { drawnName, keep, keptName, pseudonymisedFactsPath, readFacts, readKept, readPseudonymisedFacts, readUnlisted, versionFolder } from "../../stored/versions";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
-import { pseudonymised, writeFile } from "./apply";
+import { writeFile } from "./apply";
 import type { ReadingSource } from "./readings";
 import { giveStandIns, textsOf, type Giving } from "./standIns";
+import { shownText } from "./textFile";
 
 /** What versions use: where the project is kept and the PDF worker, the gate, how changes and files land, and the build's name. */
 interface VersionsHost {
   readonly source: ReadingSource & { readonly client: Pick<PdfClient, "apply" | "show" | "encode" | "cutProfile"> };
   readonly codec: ImageCodec;
+  readonly ruler: LoadRuler;
   allowed(command: "version" | "discard" | "query" | "versionMade" | "versionShow", document: DocumentId): Result<SessionView>;
   dispatch(change: SessionChange): void;
   /** Dispatches a change to the project record, which saves it. */
@@ -84,9 +86,7 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     const approved = { ...record, oneValues: facts.oneValues };
     const given = await giveStandIns(view, { ...host.giving, source, dispatch }, approved, marks.value);
     if (!given.ok) return given;
-    const edits = await pseudonymised({ source }, approved, marks.value, given.value.table);
-    if (!edits.ok) return edits;
-    const written = await writeFile({ source, client: source.client, codec: host.codec }, record, edits.value, facts.appearance);
+    const written = await writeFile({ source, client: source.client, codec: host.codec, ruler: host.ruler }, approved, { marks: marks.value, table: given.value.table }, facts.appearance);
     if (!written.ok) return written;
     const { bytes, image, warnings, written: standIns } = written.value;
     const at = versionFolder(folder, record.id, version.folder);
@@ -114,8 +114,12 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     }
   }
 
-  /** Shows `version`'s kept file in `mode` in the PDF worker, as the output to draw: `drawn`, the bytes of one made just now, else those kept. */
-  async function showing(record: ProjectDocument, version: Version, mode: Mode, drawn?: Uint8Array<ArrayBuffer>): Promise<Result<DocumentHandle>> {
+  /**
+   * Shows `version`'s kept file in `mode` in the PDF worker, as the output to draw: `drawn`, the bytes of one made just
+   * now, else those kept; with the stand-ins `written` in it, which explain it on its pages.
+   */
+  async function showing(record: ProjectDocument, version: Version, mode: Mode, written?: readonly WrittenStandIn[], drawn?: Uint8Array<ArrayBuffer>): Promise<Result<VersionShown>> {
+    if (record.format === "text") return showingText(record, version, mode, written, drawn);
     const [bytes, facts] = await Promise.all([drawn === undefined ? shownBytes(record, version, mode) : ({ ok: true, value: drawn } as const), readFacts(store, folder, record.id, version)]);
     if (!bytes.ok) return bytes;
     const [first, ...rest] = (facts?.pages ?? []).flatMap(({ width, height }, index): PageModel[] => (isPageIndex(index) ? [{ index, width, height }] : []));
@@ -124,7 +128,20 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     if (refused !== undefined) return { ok: false, error: refused };
     const handle: DocumentHandle = { document: record.id, pages: [first, ...rest] };
     dispatch({ type: "versionShown", shown: handle });
-    return { ok: true, value: handle };
+    return { ok: true, value: { pages: handle, ...(written && { standIns: written }) } };
+  }
+
+  /**
+   * Shows a text document's file of `version`, which no worker holds: `bytes`, one made just now, else the kept one. Its
+   * size, and where its stand-ins stand, come from laying it out, as this build does.
+   */
+  async function showingText(record: ProjectDocument, version: Version, mode: Mode, written: readonly WrittenStandIn[] = [], bytes?: Uint8Array<ArrayBuffer>): Promise<Result<VersionShown>> {
+    const kept = bytes === undefined ? await shownBytes(record, version, mode) : ({ ok: true, value: bytes } as const);
+    if (!kept.ok) return kept;
+    const shown = await shownText(record.id, kept.value, written.map(({ standIn }) => standIn), host.ruler).catch(() => undefined);
+    if (shown === undefined) return { ok: false, error: { code: "apply-failed" } };
+    dispatch({ type: "versionShown", shown: shown.handle });
+    return { ok: true, value: { pages: shown.handle, standIns: shown.standIns } };
   }
 
   /** The bytes to show of `version`'s file in `mode`: the file itself, or for an image document the PDF it was drawn from. */
@@ -134,7 +151,7 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     if (file === undefined) return changed;
     const kept = await readKept(store, folder, record.id, version, file);
     if (kept === "changed") return changed;
-    if (record.format === undefined) return { ok: true, value: kept };
+    if (record.format === undefined || record.format === "text") return { ok: true, value: kept };
     const drawn = await readUnlisted(store, folder, record.id, version, drawnName(kind));
     return drawn === undefined ? changed : { ok: true, value: drawn };
   }
@@ -192,19 +209,20 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
       const found = versionOf(at.value, document, number);
       if (!found.ok) return found;
       const { record, version } = found.value;
-      const shown = (result: Result<DocumentHandle>, more: Omit<VersionShown, "pages">): Result<VersionShown> => (result.ok ? { ok: true, value: { pages: result.value, ...more } } : result);
-      if (mode === "redact") return shown(await holdingWorker(() => showing(record, version, mode)), {});
+      if (mode === "redact") return holdingWorker(() => showing(record, version, mode));
       if (version.files.some(({ kind }) => kind === "pseudonymised")) {
-        // The stand-ins the kept file writes, from its `pseudonymised.json`, explain it on its pages.
+        // The stand-ins the kept file writes are in its `pseudonymised.json`.
         const facts = await readPseudonymisedFacts(store, folder, record.id, version);
-        return shown(await holdingWorker(() => showing(record, version, mode)), facts === undefined ? {} : { standIns: facts.standIns });
+        return holdingWorker(() => showing(record, version, mode, facts?.standIns));
       }
       // The pseudonymised file not made yet is made now, kept and recorded, then shown: a later download gives back the same file.
       const making = allowed("versionMade", document);
       if (!making.ok) return making;
       return holdingWorker(async () => {
         const file = await made(making.value, record, version);
-        return file.ok ? shown(await showing(record, version, mode, file.value.drawn), { warnings: file.value.warnings, standIns: file.value.standIns }) : file;
+        if (!file.ok) return file;
+        const shown = await showing(record, version, mode, file.value.standIns, file.value.drawn);
+        return shown.ok ? { ok: true, value: { ...shown.value, warnings: file.value.warnings } } : shown;
       });
     },
   };

@@ -10,7 +10,7 @@ import { kept, keptSpan, keyOf } from "./match";
 import { mainSpelling, type OneValue } from "./oneValues";
 import { keptText } from "./merges";
 import { typeOrder, type MarkType } from "./markTypes";
-import { rangeText } from "./pageText";
+import { rangeText, rangeTextAs } from "./pageText";
 import type { Texts } from "./selection";
 import { readsAt } from "./textAnchor";
 
@@ -44,7 +44,8 @@ export interface DocumentStretches {
   readonly stretches: readonly Stretch[];
 }
 
-const REDACTED: MarkType = "other";
+/** The type of a mark that is removed in both modes, and has no stand-in. */
+export const REDACTED: MarkType = "other";
 
 type TextMark = Mark & { readonly target: TextTarget };
 
@@ -133,11 +134,11 @@ function trimmed(ranges: readonly PageRange[], chars: (page: PageIndex) => reado
   });
 }
 
-const overlap = (piece: TextPiece, range: PageRange) => (piece.page === range.page ? Math.max(0, Math.min(piece.end, range.end) - Math.max(piece.start, range.start)) : 0);
+const overlap = (piece: PageRange, range: PageRange) => (piece.page === range.page ? Math.max(0, Math.min(piece.end, range.end) - Math.max(piece.start, range.start)) : 0);
 
 /** The type of the mark with the most characters in `ranges`; on a tie, the type that comes first (rule 4, D4). */
-function typeIn(marks: readonly TextMark[], ranges: readonly PageRange[]): MarkType {
-  const counted = marks.map((mark) => ({ type: mark.type, count: mark.target.pieces.reduce((sum, piece) => sum + ranges.reduce((inside, range) => inside + overlap(piece, range), 0), 0) }));
+export function typeIn(marks: readonly { readonly type: MarkType; readonly pieces: readonly PageRange[] }[], ranges: readonly PageRange[]): MarkType {
+  const counted = marks.map((mark) => ({ type: mark.type, count: mark.pieces.reduce((sum, piece) => sum + ranges.reduce((inside, range) => inside + overlap(piece, range), 0), 0) }));
   counted.sort((a, b) => b.count - a.count || typeOrder(a.type, b.type));
   return counted[0]?.type ?? REDACTED;
 }
@@ -173,8 +174,15 @@ function onPage(group: readonly TextMark[], texts: Texts): Stretch | "page-text-
   const [first, ...rest] = trimmed(joined(pieces), chars);
   if (first === undefined) return "mark-lost";
   const ranges: [PageRange, ...PageRange[]] = [first, ...rest];
-  const text = ranges.map(({ page, start, end }) => rangeText({ chars: chars(page) }, start, end)).join(" ");
-  return { ranges, type: typeIn(group, ranges), key: keyOf(text), text };
+  // Where the page can be read two ways, the stretch reads as the mark that covers it does, whose value has the stand-in.
+  const cover = coverOf(group);
+  const text = ranges
+    .map(({ page, start, end }) => {
+      const on = texts.get(page) ?? { chars: [] };
+      return cover === undefined ? rangeText(on, start, end) : rangeTextAs(on, start, end, keyOf(cover.target.text));
+    })
+    .join(" ");
+  return { ranges, type: typeIn(group.map(({ type, target }) => ({ type, pieces: target.pieces })), ranges), key: keyOf(text), text };
 }
 
 /**

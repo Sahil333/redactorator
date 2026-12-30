@@ -59,7 +59,7 @@ const xfaReason = "This PDF is an XFA form, which can't be cleaned here. Save it
 const damaged = "The project's copy of this file is damaged or missing. Remove it here, then add the file again.";
 const saveFailed = "This file could not be saved in the project. Check that the disk has space, then type its password again.";
 const openedNone = "That password opened no files.";
-const wrongHere = "Wrong password for this file.";
+const wrongHere = "Wrong password";
 
 /** The row of a locked file. */
 const rowOf = (page: Page, file: string) => lockedSection(page).getByRole("listitem").filter({ hasText: file });
@@ -156,13 +156,25 @@ test("a password is typed for one file in its row, and opens that file alone; th
   await expect(passwordField(page)).toBeFocused();
   await expect(passwordField(page)).toHaveValue("");
 
+  // The list hidden and shown again, the message of a file is still in its row.
+  await rowOf(page, "c.pdf").getByRole("button", { name: "Enter password for c.pdf" }).click();
+  await page.keyboard.type("wrong");
+  await page.keyboard.press("Enter");
+  await expect(rowOf(page, "c.pdf")).toContainText(wrongHere);
+  const list = page.getByRole("button", { name: "Documents", exact: true });
+  await list.click();
+  await list.click();
+  await expect(rowOf(page, "c.pdf")).toContainText(wrongHere);
+
   // The next thing the user does takes the message away.
   await documentButtons(page).first().click();
   await expect(passwordResult(page)).toHaveText("");
-  await expect(lockedSection(page)).not.toContainText("1 file added.");
+  await expect(lockedSection(page)).not.toContainText(wrongHere);
   await typePassword(page, lockedPassword);
   await expect(explorer(page)).toContainText("2 files added.");
   await expect(lockedSection(page)).toHaveCount(0);
+  await page.getByRole("tablist", { name: "Open tabs" }).getByRole("tab", { name: "one-word.pdf" }).click();
+  await expect(explorer(page)).not.toContainText("2 files added.");
 });
 
 test("CUJ 3: a file that waited over a reload opens, and files join in the order they are listed, not by name", async ({ page }) => {
@@ -329,7 +341,9 @@ test("files that can't be saved all go on waiting, with what to do, and the same
   await failWrites(page, 6);
   await typePassword(page, lockedPassword);
   await expect(passwordResult(page)).toHaveText(saveFailed);
-  await expect(rowOf(page, "a.pdf")).toContainText(saveFailed);
+  // It is about both files, so it is under the section's title and not in the row the password was typed in.
+  await expect(lockedSection(page)).toContainText(saveFailed);
+  await expect(rowOf(page, "a.pdf")).not.toContainText(saveFailed);
   await expect(lockedRows(page)).toHaveText(["a.pdf", "b.pdf"]);
   await expect(documentButtons(page)).toHaveCount(0);
   expect((await hiddenFiles(page)).filter((path) => path.startsWith("unlocked/"))).toEqual([]);
@@ -347,8 +361,8 @@ test("an engine that stops as the password is tried leaves every file waiting, a
   await stopWorkerOnPassword(page, "tryPassword", 1);
   await page.reload();
   await typePassword(page, lockedPassword);
-  await expect(explorer(page)).toContainText(stopped);
-  await expect(passwordResult(page)).toHaveText("");
+  await expect(rowOf(page, "a.pdf")).toContainText(stopped);
+  await expect(passwordResult(page)).toHaveText(stopped);
   await expect(passwordField(page)).toHaveValue(lockedPassword);
   await expect(passwordField(page)).not.toBeEditable();
   await expect(lockedRows(page)).toHaveText(["a.pdf", "b.pdf"]);

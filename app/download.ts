@@ -1,5 +1,5 @@
 import { writeWhole } from "../engine/host-browser/stores";
-import { imageEnding, imageFiles, type ImageFormat } from "../engine/model/document";
+import { formatFiles, imageEnding, type DocumentFormat } from "../engine/model/document";
 
 // Chrome's save dialog, which TypeScript's DOM types leave out.
 declare global {
@@ -50,16 +50,16 @@ export const savePdf = (pdf: Blob, name: string) => saveAs(pdf, name, { descript
  * Saves a cleaned file where the user picks, named `<picked file>-<ending>`: a PDF, or for a
  * document made from an image file an image in its format (docs/designs/ocr-and-images.md, G23).
  */
-export function saveCleaned(bytes: Uint8Array<ArrayBuffer>, picked: string, ending: string, format: ImageFormat | undefined): Promise<void> {
+export function saveCleaned(bytes: Uint8Array<ArrayBuffer>, picked: string, ending: string, format: DocumentFormat | undefined): Promise<void> {
   const name = `${baseName(picked)}-${ending}`;
   if (format === undefined) return savePdf(new Blob([bytes], { type: "application/pdf" }), `${name}.pdf`);
-  const { name: description, type, endings: [extension] } = imageFiles[format];
+  const { name: description, type, endings: [extension] } = formatFiles[format];
   return saveAs(new Blob([bytes], { type }), `${name}${extension}`, { description, ending: extension });
 }
 
 /** The name a cleaned file of `document` is saved under, `<picked file>-<ending>` with its own file ending. */
-export function keptFileName({ file, format }: { readonly file: string; readonly format?: ImageFormat }, ending: string): string {
-  return `${baseName(file)}-${ending}${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`;
+export function keptFileName({ file, format }: { readonly file: string; readonly format?: DocumentFormat }, ending: string): string {
+  return `${baseName(file)}-${ending}${format === undefined ? ".pdf" : formatFiles[format].endings[0]}`;
 }
 
 /** Saves a ZIP archive where the user picks, named `<picked file>-<ending>.zip`. */

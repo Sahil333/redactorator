@@ -3,7 +3,7 @@
 ## Overview
 
 The engine root. `createEngine` builds one engine over a function that starts
-the PDF worker, one that starts detection workers, one that starts model workers, one that starts restore workers, one that starts the download worker, a project lock, the host's image codecs and the first store. It holds all engine state in one dispatcher
+the PDF worker, one that starts detection workers, one that starts model workers, one that starts restore workers, one that starts the download worker, a project lock, the host's image codecs and its measure of text, and the first store. It holds all engine state in one dispatcher
 and publishes it to the app as `EngineState`. The state holds a `revision`
 counter and five parts: the worker's status, the problems still shown, the
 Library (the project list, settings and the store), the model's state, and at
@@ -13,7 +13,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
 
 ## Interface
 
-- `createEngine.ts:createEngine(start: FirstStore & { startPdfWorker: () => WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; startOcrWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort; codec: ImageCodec }): Engine`
+- `createEngine.ts:createEngine(start: FirstStore & { startPdfWorker: () => WorkerChannel; startDetectionWorker: () => WorkerChannel; startModelWorker: () => WorkerChannel; startRestoreWorker: () => WorkerChannel; startFetchWorker: () => WorkerChannel; startOcrWorker: () => WorkerChannel; lock: LockPort; allowance: AllowancePort; codec: ImageCodec; ruler: LoadRuler; build: string }): Engine`
   returns `{ getState, subscribe, library, session, model }` (the `Engine` facade from
   `engine/api/facade.ts`). `startModelWorker` starts the model stage's worker
   (`engine/detect-model`), which the model client starts for each model stage
@@ -22,7 +22,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
 - `intake.ts:intake(files, preparers, budget, ocr, held, onDocument?): Promise<Intake>` returns
   `{ added: NewDocument[]; waiting: NewWaiting[]; refused: Refusal[] }`; `preparers` (`Preparers`) is
-  the PDF worker's client and the host's image codec; `budget` is the number of
+  the PDF worker's client, the host's image codec and its measure of text; `budget` is the number of
   documents the account may still add, or `"unlimited"`; `onDocument` is told the
   number of each chosen document, from 1, as intake starts on it, up to the total
   `chosenDocuments` gives. `chosenDocuments(files, budget)`: the names of the chosen
@@ -45,8 +45,16 @@ through `AllowancePort` in `engine/api/facade.ts`.
   are wrapped as a one-page PDF by the worker's `wrap` (docs/designs/ocr-and-images.md,
   T38). An image the host can't decode is refused with `unsupported-file`, one
   of more than one frame with `image-frames`, and one of more than 40 million
-  pixels (`MOST_IMAGE_PIXELS`) with `image-too-large`. Intake, the reading queue
+  pixels (`MOST_IMAGE_PIXELS`) with `image-too-large`. A text (`format` "text")
+  is laid out with no worker (`textDocument.ts:prepareText`); intake takes none
+  yet, so only a stored one is prepared. Intake, the reading queue
   and preparing again for a new build all prepare an original through it.
+- `textDocument.ts`: a text document's prepared files
+  (docs/designs/text-documents.md). `prepareText(bytes, ruler)`: the working
+  copy, which is the text itself, and its one page text; `sheetOf`: a text read
+  and laid out; `readAgain(bytes, text)`: the working copy read again, undefined
+  when the stored page text is not what it reads as; `sheetHandle`: the handle
+  of a sheet.
 - `claim.ts`: the two ways a new document is claimed from the allowance.
   `keepClaimed(allowance)` is the write step's `keep`, for adding files and for
   a new project from files: it claims the written ids and keeps those granted,
@@ -63,7 +71,9 @@ through `AllowancePort` in `engine/api/facade.ts`.
   upright by the file's orientation, in sRGB, opaque on white, eight bits a
   channel, while the file has one frame and at most `mostPixels` pixels), or
   undefined when the host can't decode it; `encodeWebp(image)` writes opaque
-  pixels as a WebP file without loss, and rejects when the host can't. The account's allowance, `AllowancePort`, is a port too, but
+  pixels as a WebP file without loss, and rejects when the host can't;
+  and `LoadRuler`, which gives a `TextRuler` once the host has loaded the app's
+  font for the text's own characters. The account's allowance, `AllowancePort`, is a port too, but
   the app implements it, so it is in the public contract,
   [engine/api](../api/README.md) (`facade.ts`).
 - `problems.ts:problems(current, change, revision)` and
@@ -136,7 +146,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
   `newDocumentId()`, its SHA-256 (`storage/hash.ts:sha256`), what preparation
   made of it, and for an image file its `format`; intake stores nothing. A file is to be read (`toRead`) when the setting `ocr` is on and
   preparation listed pictures to read (docs/designs/ocr-and-images.md, T5).
-- `.fallowrc.json`: the `core` zone may import only `model`, `storage`, `api`,
+- `.fallowrc.json`: the `core` zone may import only `model`, `text`, `storage`, `api`,
   `pdf-protocol`, `detect-protocol`, `model-protocol`, `fetch-protocol` and
   `ocr-protocol`.
 - The model's download starts by itself, with no question, once the stored

@@ -3,12 +3,12 @@ import type { Session } from "../engine/api/facade";
 import type { SessionState, WaitingFile } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
 import { useSignedIn } from "./account/AccountGate";
-import { errorText, passwordWarnings } from "./errors";
+import { passwordProblem, passwordWarnings } from "./errors";
 
 /** What the last password came to, until the user does the next thing. */
 interface Outcome {
-  /** The file it was typed for. */
-  readonly file: DocumentId;
+  /** The file the warnings are about; absent for those about others of the files a password was tried on. */
+  readonly file?: DocumentId;
   /** How many files it added. */
   readonly added: number;
   /** What to say of the others, a sentence each. */
@@ -43,14 +43,14 @@ export function usePasswords(session: Session, { project }: Pick<SessionState, "
     const tried = await session.waiting.unlock(password, every ? undefined : file);
     setTrying(false);
     if (!tried.ok) {
-      // For work under way and a stopped engine the field says itself why it waits.
-      const problem = tried.error.code === "change-failed" ? errorText(tried.error) : undefined;
+      // For work under way the field says itself why it waits.
+      const problem = passwordProblem(tried.error);
       if (problem !== undefined) setOutcome({ file, added: 0, warnings: [problem] });
       return false;
     }
     const { added, refused } = tried.value;
     const isWrong = added.length === 0 && refused.length === 0;
-    setOutcome({ file, added: added.length, warnings: isWrong ? [every ? "That password opened no files." : "Wrong password for this file."] : passwordWarnings(refused) });
+    setOutcome({ ...((isWrong || !every) && { file }), added: added.length, warnings: isWrong ? [every ? "That password opened no files." : "Wrong password"] : passwordWarnings(refused) });
     // A damaged copy is refused before any password is tried on it.
     return added.length > 0 || refused.some(({ error }) => error.code !== "unreadable-file");
   }

@@ -1,7 +1,7 @@
 import type { Brand } from "./brand";
 import type { Profile, RunRecord, Stage } from "./detection";
 import type { PageIndex } from "./geometry";
-import type { Appearance, ImageFormat, Mode, RemovalKind } from "./document";
+import type { Appearance, DocumentFormat, Mode, RemovalKind } from "./document";
 import type { ImageAnchor } from "./images";
 import type { Mark } from "./marks";
 import type { MarkType } from "./markTypes";
@@ -156,10 +156,11 @@ export interface ProjectDocument {
    */
   readonly ocr?: "pending";
   /**
-   * The format of an image file the document was made from; absent for a PDF. The image is wrapped
-   * as a one-page PDF, and its cleaned file is written in this format (docs/designs/ocr-and-images.md, T38, T39).
+   * What the document was made from; absent for a PDF. An image is wrapped as a one-page PDF, and
+   * its cleaned file is written in this format (docs/designs/ocr-and-images.md, T38, T39). A text
+   * stays a text, and never becomes a PDF (docs/designs/text-documents.md, section 3).
    */
-  readonly format?: ImageFormat;
+  readonly format?: DocumentFormat;
 }
 
 /**

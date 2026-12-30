@@ -26,6 +26,8 @@ status (`unstarted`, `starting`, `ready`, `applying` or `stopped`).
     - `match(keys, documents)`
     - `open(bytes, ocr)`: `ocr` gives each page's ranges of our OCR layer's
       words, as the stored page text has them.
+    - `close()`: lets go of the document opened last, as a text document opens,
+      which the worker has no part in (docs/designs/text-documents.md, section 4).
     - `render(source, page, scale)`, `text(page)` and `apply(edits,
       appearance, hadLayer)`: these act on the document opened last. `apply` resolves to
       the file's bytes, its model, the stand-ins it holds (`written`) and what the
@@ -75,7 +77,9 @@ status (`unstarted`, `starting`, `ready`, `applying` or `stopped`).
   with `stale-handle` (`client.ts:isStale`, `answerAboutFile`,
   `failAboutFile`).
 - `render`, `text`, `apply`, `show`, `encode` and `cutProfile` resolve at once to `stale-handle` when no
-  document has been opened (`client.ts:aboutOpenFile`).
+  document has been opened, or the last one was closed: nothing is sent, and an
+  answer on its way is dropped (`client.ts:aboutOpenFile`, `isStale`). The worker
+  keeps the closed file until the next `open`.
 - `apply` sets the status to `applying` as it posts (`client.ts:apply`).
 - An error about a file settles the oldest request that is waiting on that
   file. Among replies, only an `apply` request's own answer or error ends the

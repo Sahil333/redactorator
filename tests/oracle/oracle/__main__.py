@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from . import checks, images
+from . import checks, images, text
 
 
 class Check(NamedTuple):
@@ -18,8 +18,8 @@ class Check(NamedTuple):
     # A leak check proves something is gone, so it fails on the uncleaned file; a keep check proves
     # something visible stayed, so it passes there (docs/designs/pdf-leak-suite.md, part 9).
     sort: Literal["leak", "keep"]
-    # The kind of file it judges: a PDF, or an image file (PNG, JPEG or WebP).
-    judges: Literal["pdf", "image"] = "pdf"
+    # The kind of file it judges: a PDF, an image file (PNG, JPEG or WebP), or plain text.
+    judges: Literal["pdf", "image", "text"] = "pdf"
 
 
 def box(values: list[float] | None) -> checks.Box | None:
@@ -56,13 +56,16 @@ CHECKS: dict[str, Check] = {
     "image-ink": Check(lambda source, output, check: checks.image_ink(
         source, output, check["must"], check["may"], check["outside"], check.get("tolerance", checks.INK_TOLERANCE)), "leak", "image"),
     "image-data": Check(lambda source, output, check: checks.image_data(output), "leak", "image"),
+    # Plain text (docs/designs/text-documents.md, section 8).
+    "text-exact": Check(lambda source, output, check: text.exact(source, output, check["ranges"]), "leak", "text"),
+    "text-absent": Check(lambda source, output, check: text.absent(output, check["values"]), "leak", "text"),
 }
 
 
 def kind(data: bytes) -> str:
     """An image file, by its signature at its start; a PDF, as a reader finds its header in the first
-    kilobyte; or neither."""
-    return "image" if images.kind(data) else "pdf" if b"%PDF-" in data[:1024] else "unknown"
+    kilobyte; plain text, as the app takes it; or none of these."""
+    return "image" if images.kind(data) else "pdf" if b"%PDF-" in data[:1024] else "text" if text.is_text(data) else "unknown"
 
 
 def run(spec: dict) -> list[str]:

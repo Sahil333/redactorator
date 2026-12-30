@@ -37,7 +37,7 @@ interface Applied {
   readonly warnings: CheckReport;
 }
 
-/** The PDF worker's requests. `render`, `text` and `apply` act on the document opened last. */
+/** The PDF worker's requests. `render`, `text` and `apply` act on the document opened last, and are refused once it is closed. */
 export interface PdfClient {
   /** Calls `listener` now with the current status, then on each change, until the returned function is called. */
   onStatus(listener: (status: WorkerStatus) => void): () => void;
@@ -52,6 +52,8 @@ export interface PdfClient {
   /** Every place each key is in each document's text. */
   match(keys: readonly string[], documents: readonly { readonly texts: readonly PageText[] }[]): Promise<readonly DocumentFound[] | ClientError>;
   open(bytes: Uint8Array, ocr: readonly (readonly OcrRange[])[]): Promise<DocumentModel | ClientError>;
+  /** Lets go of the document opened last, as one that is no PDF opens: nothing draws or writes it from then on. */
+  close(): void;
   render(source: Source, page: PageIndex, scale: number): Promise<Pixels | ClientError>;
   text(page: PageIndex): Promise<PageText | ClientError>;
   /** Writes the output, checks it and keeps it open, so `render` can draw it. */
@@ -97,6 +99,7 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
   // The worker listens only once MuPDF has loaded; anything sent before it says so would be lost.
   let held: [PdfRequest, ArrayBuffer[]][] | undefined = [];
   let latestFile = 0;
+  let isClosed = false;
   const preparations = new Waiting<PreparationNumber, PreparedFiles>(isPreparationNumber);
   const attempts = new Waiting<AttemptNumber, TriedAnswer>(isAttemptNumber);
   const unlocks = new Waiting<AttemptNumber, Uint8Array<ArrayBuffer>>(isAttemptNumber);
@@ -148,7 +151,7 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
   function aboutOpenFile<T>(ask: (file: FileNumber, settle: (answer: T | ClientError) => void) => void): Promise<T | ClientError> {
     const file = latestFile;
     if (status.state === "stopped") return Promise.resolve(notRunning);
-    if (!isFileNumber(file)) return Promise.resolve(staleHandle);
+    if (isClosed || !isFileNumber(file)) return Promise.resolve(staleHandle);
     return new Promise((settle) => ask(file, settle));
   }
 
@@ -158,8 +161,8 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
     held = undefined;
   }
 
-  // An answer about a document opened before the last one is of no use to whoever asked.
-  const isStale = (file: FileNumber) => file !== latestFile;
+  // An answer about a document closed, or opened before the last one, is of no use to whoever asked.
+  const isStale = (file: FileNumber) => isClosed || file !== latestFile;
 
   function answerAboutFile(reply: Extract<PdfReply, { readonly type: "opened" | "rendered" | "text" | "applied" | "shown" | "encoded" | "cut" }>) {
     const stale = isStale(reply.file);
@@ -296,6 +299,7 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
       const file = latestFile + 1;
       if (status.state === "stopped" || !isFileNumber(file)) return Promise.resolve(notRunning);
       latestFile = file;
+      isClosed = false;
       // An apply still under way was for the document being left: its answer will be stale.
       doneApplying();
       const copy = bytes.slice().buffer;
@@ -303,6 +307,10 @@ export function pdfClient(startWorker: () => WorkerChannel): PdfClient {
         asked.push({ kind: "open", file, about: "", settle });
         post({ type: "open", file, bytes: copy, ocr }, [copy]);
       });
+    },
+    close() {
+      isClosed = true;
+      doneApplying();
     },
     render(source, page, scale) {
       return aboutOpenFile<Pixels>((file, settle) => {

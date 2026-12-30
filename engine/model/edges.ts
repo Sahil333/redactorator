@@ -7,7 +7,7 @@ import type { PageText } from "./document";
 import type { EdgeMove, FindingPlace } from "./findings";
 import { isPageIndex, type PageIndex } from "./geometry";
 import { isJoiner, kept, letterOrDigit, normalise } from "./match";
-import { workerChars } from "./pageText";
+import { secondReading, workerChars, type SecondReading } from "./pageText";
 import type { TextView } from "./textView";
 
 /** The page's characters, as the detection worker read them, their normalised view, and where each character's part of the view starts. */
@@ -131,9 +131,12 @@ export function startReading(page: EdgePage, end: number, key: string): number |
   return position >= 0 && page.view.text.slice(position, to) === key ? charStarting(page, position) : undefined;
 }
 
-/** A document's pages as the detection worker read them, one page each. */
-export const searchedPages = (texts: readonly PageText[]): { readonly index: PageIndex; readonly chars: readonly string[] }[] =>
-  texts.flatMap((text, index) => (isPageIndex(index) ? [{ index, chars: workerChars(text) }] : []));
+/** A document's pages as the detection worker read them, one page each, and the second reading of each that has one. */
+export const searchedPages = (texts: readonly PageText[]): { readonly index: PageIndex; readonly chars: readonly string[]; readonly second?: SecondReading }[] =>
+  texts.flatMap((text, index) => {
+    const second = secondReading(text);
+    return isPageIndex(index) ? [{ index, chars: workerChars(text), ...(second && { second }) }] : [];
+  });
 
 /** The characters of a document's pages, by page, where moved edges and merges are worked out. */
 export type PageChars = Pick<ReadonlyMap<PageIndex, readonly string[]>, "get">;
