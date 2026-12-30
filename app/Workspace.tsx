@@ -1,5 +1,6 @@
-import { useState } from "react";
-import type { PageModel, PlacedImage } from "../engine/model/document";
+import { useMemo, useState } from "react";
+import type { PageModel, PageText, PlacedImage } from "../engine/model/document";
+import { sheetPage } from "../engine/model/textSheet";
 import type { PageIndex } from "../engine/model/geometry";
 import { DropZone } from "./DropZone";
 import type { ChosenFile } from "./incomingFiles";
@@ -122,6 +123,17 @@ function focusOn({ output, phase, values: { marking, review, merging } }: Pick<W
 /** The marks the cleaned pages show: none. */
 const noMarks: Pick<OpenValues["marking"], "marks" | "places"> = { marks: [], places: [] };
 
+/**
+ * The find bar's search, and the text it reads and the pages draw over: the pages' own, with what is marked in it; or
+ * `cleaned`, the cleaned text that shows, whose letters stand elsewhere than the original's, with nothing marked in it.
+ */
+function useSearched(find: FindBar, pages: readonly PageModel[], viewer: ReturnType<typeof usePageImages>, marks: readonly Mark[], cleaned: PageText | undefined) {
+  const sheet = useMemo(() => cleaned && new Map([[sheetPage, cleaned]]), [cleaned]);
+  const texts = sheet ?? viewer.texts;
+  const search = useSearch(find, pages, { ...viewer, texts }, sheet === undefined ? marks : noMarks.marks);
+  return { texts, search };
+}
+
 /** An open document: page list, pages, and values, or its checked cleaned pages. */
 export function Workspace(props: WorkspaceProps) {
   const { session, handle, output, values, widths, onWidths } = props;
@@ -135,7 +147,7 @@ export function Workspace(props: WorkspaceProps) {
   const shown = output === undefined ? { marks: marks.marks, places: marks.places.filter(({ id }) => !values.review.covered.has(id)) } : noMarks;
   const zoom = useZoom(pages);
   const checked = [...(output === undefined ? refusedBoxes(props.error) : []), ...props.warned];
-  const search = useSearch(props.find, handle.pages, viewer, marks.marks);
+  const { texts, search } = useSearched(props.find, handle.pages, viewer, marks.marks, output?.sheet);
   const { proposed, step } = useProposed(props.gate?.proposals, output === undefined);
   return (
     <LiveEdgeContext value={liveEdge}>
@@ -178,7 +190,7 @@ export function Workspace(props: WorkspaceProps) {
                     pages={pages}
                     images={viewer.images[source]}
                     round={viewer.round}
-                    texts={viewer.texts}
+                    texts={texts}
                     sheet={sheet}
                     marks={shown.places}
                     review={output === undefined ? values.findings.review : undefined}

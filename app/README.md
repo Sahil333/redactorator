@@ -542,7 +542,7 @@ The step in view is the player's own state.
   visible either way, selects none. `useUndoKeys` takes the keys from any
   input that takes no text, such as a row's tick, and none while a modal
   dialog is open.
-- `runLine`, `reviewLine`, `PanelNotice`, `droppedSentences` (RunNotices.tsx):
+- `runLine`, `reviewLine`, `PanelNotice`, `droppedText` (RunNotices.tsx):
   the lines about each stage's run from the designs' wording tables, in the
   notification area and in the list's sections. The pattern stage's: "Stopped." or, for
   a failure, "The run ended early because of an error.", with the pages not
@@ -810,7 +810,8 @@ The step in view is the player's own state.
   `DocumentHandle.sheet` in place of a page's picture: each word at its stored box,
   on canvases no higher than 1,000 CSS pixels, of which only those near the pane are
   there. `IsText` tells the parts of the workspace that name a page that there is
-  none to name. A text has no Pages button, page list or tools: text is always
+  none to name. While the cleaned text shows, the find bar searches it in place of the
+  original, whose letters stand elsewhere (`Workspace.tsx:useSearched`). A text has no Pages button, page list or tools: text is always
   selected (`Workspace.tsx:toolOn`).
 - `targetUnder`, `foundOn`, `PageTargets`, `PageTarget`, `Under`, `CrossId`
   (pageTargets.ts): what lies under a point of a page, in the order of
@@ -862,7 +863,7 @@ The step in view is the player's own state.
 - `usePageImages`, `RenderDetail`, `useImages`, `useWhenVisible`: request page
   renders and text when pages come into view, and the document's placed images.
 - `CSS_PIXELS_PER_POINT`, `PageScale`, `fittingScale`, `pointOnPage`,
-  `pageFrameId`, `markElementId`, `showMark`, `showPlace`, `showIfOutOfView`, `boxStyle`, `quadStyle`, `drawingScale` (pageGeometry.ts): page coordinates
+  `pageFrameId`, `markElementId`, `showMark`, `showPlace`, `showIfOutOfView`, `frameToShow`, `boxStyle`, `quadStyle`, `drawingScale` (pageGeometry.ts): page coordinates
   and DOM ids; `quadStyle` places a leaning box by its upper start, turned with its line;
   `drawingScale` is the pixels a point a page is drawn at for a detail.
 - `newBox`, `boxStep` (keyboardMarking.ts), `useKeyboardMarking`,

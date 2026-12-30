@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { use, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import type { PlacedImage } from "../engine/model/document";
 import type { Mark } from "../engine/model/marks";
 import type { MarkType } from "../engine/model/markTypes";
@@ -12,6 +12,7 @@ import { PanelNotice } from "./RunNotices";
 import { ReviewRow, type PageTexts, type RowShared } from "./ReviewRow";
 import { groupName, newFirst, ReviewSection } from "./ReviewSection";
 import type { PanelWidth } from "./Splitter";
+import { IsText } from "./TextSheet";
 import { TickBox } from "./TickBox";
 import { Chevron, TypeGroups, useFolded, type Folded } from "./TypeGroups";
 import { useGateInView, type OpenValues, type Review, type ValueRow } from "./useReview";
@@ -217,7 +218,8 @@ const HINDI = /\p{Script=Devanagari}/u;
 
 /** That Hindi is not searched, over the list of a text that has some, while it is in review. A PDF says nothing: its letters are often not what they look like. */
 function HindiNotice({ phase, texts }: Pick<ReviewPanelProps, "phase" | "texts">) {
-  const has = useMemo(() => [...texts.values()].some(({ size, chars }) => size !== undefined && chars.some(({ c }) => HINDI.test(c))), [texts]);
+  const isText = use(IsText);
+  const has = useMemo(() => isText && [...texts.values()].some(({ chars }) => chars.some(({ c }) => HINDI.test(c))), [texts, isText]);
   return has && phase === "review" ? (
     <div className="pt-2">
       <PanelNotice line={{ text: hindiNotSearched, tone: "info" }} />

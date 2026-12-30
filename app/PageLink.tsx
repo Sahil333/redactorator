@@ -1,6 +1,6 @@
 import type { AnchorHTMLAttributes } from "react";
 import type { PageIndex } from "../engine/model/geometry";
-import { pageFrameId, showMark } from "./pageGeometry";
+import { frameToShow, pageFrameId, showMark } from "./pageGeometry";
 
 type PageLinkProps = {
   readonly page: PageIndex;
@@ -15,14 +15,13 @@ type PageLinkProps = {
  * follow it.
  */
 export function PageLink({ page, mark, onFollow, ...link }: PageLinkProps) {
-  const id = pageFrameId(page);
   return (
     <a
       {...link}
-      href={`#${id}`}
+      href={`#${pageFrameId(page)}`}
       onClick={(event) => {
         event.preventDefault();
-        if (mark === undefined) document.getElementById(id)?.scrollIntoView();
+        if (mark === undefined) frameToShow(page)?.scrollIntoView();
         else showMark(mark);
         onFollow?.();
       }}

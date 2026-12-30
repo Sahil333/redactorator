@@ -452,6 +452,6 @@ export interface IncomingFile {
   readonly type: string;
   /** Its size in bytes, when known, so that a text too large to be taken is not read. */
   readonly size?: number;
-  /** Called only for PDFs, one at a time, in order. */
+  /** Called only for a file that may be a document, one at a time, in order. */
   read(): Promise<Uint8Array<ArrayBuffer>>;
 }

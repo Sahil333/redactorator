@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { PageModel, PageText } from "../engine/model/document";
+import { appFont, hasFontFor, loadFontFor } from "../engine/host-browser/textRuler";
 import type { Box } from "../engine/model/geometry";
 import { textSheet } from "../engine/model/textSheet";
 import { PageScale } from "./pageGeometry";
@@ -81,8 +82,22 @@ function useTilesInView(frameRef: RefObject<HTMLElement | null>, height: number)
   return tiles;
 }
 
-/** One stretch of the sheet, `height` CSS pixels high from `top`, drawn on a canvas of its own. */
-function Tile({ lines, top, height, width, scale }: { readonly lines: ReadonlyMap<number, readonly Piece[]>; readonly top: number; readonly height: number; readonly width: number; readonly scale: number }) {
+/**
+ * Changes once the app's font has loaded for `text`, when it had not: a sheet stored earlier is drawn with nothing
+ * measured first, and a canvas is not drawn again by itself as a font arrives.
+ */
+function useFontLoaded(text: PageText): PageText | undefined {
+  const [loaded, setLoaded] = useState<PageText>();
+  useEffect(() => {
+    const letters = text.chars.map(({ c }) => c).join("");
+    // A font that can't be loaded leaves the computer's own.
+    if (!hasFontFor(letters)) void loadFontFor(letters).then(() => setLoaded(text), () => undefined);
+  }, [text]);
+  return loaded;
+}
+
+/** One stretch of the sheet, `height` CSS pixels high from `top`, drawn on a canvas of its own, and again as `font` changes. */
+function Tile({ lines, font, top, height, width, scale }: { readonly font: PageText | undefined; readonly lines: ReadonlyMap<number, readonly Piece[]>; readonly top: number; readonly height: number; readonly width: number; readonly scale: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -91,17 +106,16 @@ function Tile({ lines, top, height, width, scale }: { readonly lines: ReadonlyMa
     const pixels = scale * devicePixelRatio;
     canvas.width = Math.round(width * devicePixelRatio);
     canvas.height = Math.round(height * devicePixelRatio);
-    const { color, fontFamily } = getComputedStyle(canvas);
     context.setTransform(pixels, 0, 0, pixels, 0, (-top / scale) * pixels);
-    context.font = `${textSheet.fontSize}px ${fontFamily}`;
-    context.fillStyle = color;
+    context.font = appFont();
+    context.fillStyle = getComputedStyle(canvas).color;
     for (let line = lineAt(top / scale) - 1; line <= lineAt((top + height) / scale) + 1; line++) {
       for (const { text, at, isQuote } of lines.get(line) ?? []) {
         context.globalAlpha = isQuote ? 0.5 : 1;
         context.fillText(text, at.x0, at.y0 + textSheet.fontSize * BASELINE);
       }
     }
-  }, [lines, top, height, width, scale]);
+  }, [lines, font, top, height, width, scale]);
   return <canvas ref={canvasRef} className="absolute left-0" style={{ top: `${top}px`, width: `${width}px`, height: `${height}px` }} />;
 }
 
@@ -112,11 +126,12 @@ export function TextSheet({ page, text }: { readonly page: PageModel; readonly t
   const lines = useMemo(() => linesOf(text), [text]);
   const [width, height] = [page.width * scale, page.height * scale];
   const [first, last] = useTilesInView(frameRef, height);
+  const font = useFontLoaded(text);
   const tops = Array.from({ length: last - first + 1 }, (_, index) => (first + index) * TILE).filter((top) => top < height);
   return (
-    <div ref={frameRef} role="img" aria-label="Text" className="absolute inset-0 overflow-hidden">
+    <div ref={frameRef} data-sheet="" role="img" aria-label="Text" className="absolute inset-0 overflow-hidden">
       {tops.map((top) => (
-        <Tile key={top} lines={lines} top={top} height={Math.min(TILE, height - top)} width={width} scale={scale} />
+        <Tile key={top} lines={lines} font={font} top={top} height={Math.min(TILE, height - top)} width={width} scale={scale} />
       ))}
     </div>
   );

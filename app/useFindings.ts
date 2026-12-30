@@ -2,12 +2,12 @@ import { useState } from "react";
 import type { Session } from "../engine/api/facade";
 import type { DocumentDetection, RunNotice, SessionState } from "../engine/api/state";
 import type { EngineError, ErrorCode } from "../engine/api/errors";
-import { foundNothing, stages, type Stage } from "../engine/model/detection";
+import { foundNothing, stages, type PartsRead, type Stage } from "../engine/model/detection";
 import type { DroppedReason, Finding, FindingPlace } from "../engine/model/findings";
 import type { AutoChoices, DocumentId, ProjectDocument } from "../engine/model/project";
 import { numberedPlaces } from "./foundPlaces";
 import { errorText, runAnnouncements, type Lock } from "./errors";
-import { readingText, reviewLine, runLine, type Line } from "./RunNotices";
+import { droppedText, readingText, reviewLine, runLine, type Line } from "./RunNotices";
 import type { SelectedFinding, Selecting } from "./useSelected";
 
 /**
@@ -53,6 +53,8 @@ export interface StageStatus {
 export interface DroppedNotice {
   readonly stage: Stage;
   readonly reason: DroppedReason | "unreadable";
+  /** What it says. */
+  readonly text: string;
   readonly canRun: boolean;
   readonly canDismiss: boolean;
   readonly onRun: () => void;
@@ -69,6 +71,8 @@ interface Running {
   readonly document: DocumentId;
   readonly page: number;
   readonly pages: number;
+  /** Of a text: how much of its one page the model has read. */
+  readonly parts?: PartsRead;
 }
 
 /** Auto mode as the app shows it: the open document's run and findings reviews, and the project's run in progress. */
@@ -101,7 +105,7 @@ export interface Findings {
 }
 
 function runningIn(detection: SessionState["detection"]): Running | undefined {
-  for (const [document, { run }] of detection) if (run.state === "running") return { document, page: run.page, pages: run.pages };
+  for (const [document, { run }] of detection) if (run.state === "running") return { document, page: run.page, pages: run.pages, ...(run.parts && { parts: run.parts }) };
   return undefined;
 }
 
@@ -350,6 +354,7 @@ export function useFindings(session: Session, detection: SessionState["detection
       {
         stage,
         reason: notice.reason,
+        text: droppedText(notice.reason, isText),
         canRun: here?.can.run === true,
         canDismiss: here?.can.dismiss[stage] === true,
         onRun: () => void run(),

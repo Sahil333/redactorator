@@ -6,6 +6,7 @@ import { basename, join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { parseTexts } from "../../engine/core/formats/project";
 import type { PageText } from "../../engine/model/document";
+import { textSheet } from "../../engine/model/textSheet";
 import { readSource } from "../../engine/text/source";
 import { documentId, firstProject, literally, frontTab, pickType, projectFolder, READER, saved, storedJson, toScreen } from "./app";
 
@@ -43,7 +44,7 @@ export async function storedSheet(page: Page, file: string): Promise<PageText> {
 }
 
 /** Drags over the letters `letters` of the text at `path`, which is in front, from the middle of the first to that of the last. */
-export async function dragOver(page: Page, path: string, source: string, { find, nth }: Letters): Promise<void> {
+async function dragOver(page: Page, path: string, source: string, { find, nth }: Letters): Promise<void> {
   const { chars } = await storedSheet(page, basename(path));
   const { entries } = readSource(source);
   let from = -1;
@@ -57,13 +58,17 @@ export async function dragOver(page: Page, path: string, source: string, { find,
   await page.mouse.down();
   const [endX, endY] = middle(last);
   const [startX, startY] = middle(first);
-  const k = await page.locator("#page-1").evaluate((frame) => frame.getBoundingClientRect().width / 720);
+  const k = await page.locator("#page-1").evaluate((frame, wide) => frame.getBoundingClientRect().width / wide, textSheet.width);
   await page.mouse.move(start[0] + (endX - startX) * k, start[1] + (endY - startY) * k, { steps: 5 });
   await page.mouse.up();
 }
 
 /** Marks the letters `letters` of the text at `path`, which is in front, as `type`. */
 export async function markLetters(page: Page, path: string, source: string, letters: Letters, type: string): Promise<void> {
-  await dragOver(page, path, source, letters);
+  // A drag selects nothing until the text has reached the page, so drag until the picker opens.
+  await expect(async () => {
+    await dragOver(page, path, source, letters);
+    await expect(page.getByRole("combobox", { name: /^Type for / })).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await pickType(page, type);
 }

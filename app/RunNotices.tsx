@@ -12,14 +12,19 @@ interface RunEnd extends Pick<StageReview, "notSearched" | "parts"> {
 /** A line about a stage's run: what it says, and whether it reports success. */
 export type Line = { readonly text: string; readonly tone: "success" | "info" | "failure" };
 
-/** Why a review was dropped, and the model stage's notice that it was cut off before it read a page (docs/designs/model-stage.md, P4). */
-export const droppedSentences: Readonly<Record<DroppedReason | "unreadable", string>> = {
+/** Why a review was dropped (docs/designs/model-stage.md, P4). */
+const droppedSentences: Readonly<Record<Exclude<DroppedReason, "interrupted"> | "unreadable", string>> = {
   "reader-changed":
     "The findings of this document were dropped, because an update changed how the app reads documents. Your unticks and edits were not kept. Run Auto mode to find them again.",
   "text-changed": "The findings of this document were dropped, because its text changed. Run Auto mode to find them again.",
   unreadable: "The findings of this document were dropped, because they can't be read. Run Auto mode to find them again.",
-  interrupted: `The model stopped before it read a page. If this happens each time, this computer may not have enough free memory for it. ${withoutTheModel}`,
 };
+
+/** Why a review was dropped, or that the model stage was cut off before it read a page, or any of a text when `isText`. */
+export function droppedText(reason: DroppedReason | "unreadable", isText: boolean): string {
+  if (reason !== "interrupted") return droppedSentences[reason];
+  return `The model stopped before it read ${isText ? "any of the text" : "a page"}. If this happens each time, this computer may not have enough free memory for it. ${withoutTheModel}`;
+}
 
 /** The model stage's sentence for a stage that read no page because of `code`. */
 function modelFailedText(code: ErrorCode): string {
@@ -70,7 +75,7 @@ function noticeLine(stage: Stage, notice: RunNotice, isText: boolean): Line | un
       return text === undefined ? undefined : { text, tone: "failure" };
     }
     case "dropped":
-      return { text: droppedSentences[notice.reason], tone: "info" };
+      return { text: droppedText(notice.reason, isText), tone: "info" };
   }
 }
 

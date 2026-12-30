@@ -81,9 +81,12 @@ export const rowId = (key: string) => `row-${key}`;
 /** Scrolls a panel's row to the top of its list, or as near as the list's end allows. */
 export const showRowAtTop = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start", inline: "nearest" });
 
+/** The frame of a page, to go to while a place on it is not drawn; none for a text, whose one sheet is no nearer to the place. */
+export const frameToShow = (page: PageIndex) => document.querySelector(`#${pageFrameId(page)}:not(:has([data-sheet]))`);
+
 /** Brings a found value's place to the middle of the pages pane, or its page's top while the page's text is not drawn. */
 export const showFindingPlace = (key: string, place: number, page: PageIndex) =>
-  (document.getElementById(findingPlaceId(key, place)) ?? document.getElementById(pageFrameId(page)))?.scrollIntoView({ block: "center", inline: "nearest" });
+  (document.getElementById(findingPlaceId(key, place)) ?? frameToShow(page))?.scrollIntoView({ block: "center", inline: "nearest" });
 
 /** Brings a mark to the middle of the pages pane, so it is seen however long its page is. */
 export const showMark = (mark: number) =>
@@ -93,7 +96,7 @@ export const showMark = (mark: number) =>
 const PILL_ROOM = 120;
 
 /** Brings the place drawn as `id` into view as `showIfOutOfView` does, or its page while it is not drawn. */
-export const showPlace = (id: string, page: PageIndex) => showIfOutOfView(document.getElementById(id) ?? document.getElementById(pageFrameId(page)));
+export const showPlace = (id: string, page: PageIndex) => showIfOutOfView(document.getElementById(id) ?? frameToShow(page));
 
 /** Brings a place to the middle of the pages pane; one that is all in view already stays where it is. */
 export function showIfOutOfView(place: Element | null) {

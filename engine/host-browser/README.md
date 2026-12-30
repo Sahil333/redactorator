@@ -56,7 +56,8 @@ with the DOM libraries.
 - `browserRuler: LoadRuler` (`textRuler.ts`, docs/designs/text-documents.md,
   section 4): loads the app's font for the text's own characters, then measures
   with a canvas. The font files are the app's own; what the font lacks is
-  measured in the computer's.
+  measured in the computer's. `appFont`, `hasFontFor` and `loadFontFor` are that font, and
+  its loading, for the app's drawing of the sheet.
 - `folderStore(root)` and `writeWhole(file, data)`
   (`stores.ts`): exported again from
   [engine/browser-store](../browser-store/README.md), where they moved so the

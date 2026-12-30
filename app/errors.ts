@@ -18,12 +18,12 @@ export const textMarkLost = "A hidden value no longer matches the text. Mark it 
 /** What a text with Hindi in it says while it is in review (docs/designs/text-documents.md, section 2). */
 export const hindiNotSearched = "Hindi is not searched. Hide names in it by hand.";
 
-const count = new Intl.NumberFormat("en-US");
+export const thousands = new Intl.NumberFormat("en-US");
 
 /** Why a text of more than `most` characters is not added; `characters` are counted only once it is read. */
 function tooLongText(characters: string, most: string): string {
-  const has = characters === "" ? "is too long" : `has ${count.format(Number(characters))} characters`;
-  return `Not added: this text ${has}, and the most is ${count.format(Number(most))}${characters === "" ? " characters" : ""}. Remove some, or add it in parts.`;
+  const has = characters === "" ? "is too long" : `has ${thousands.format(Number(characters))} characters`;
+  return `Not added: this text ${has}, and the most is ${thousands.format(Number(most))}${characters === "" ? " characters" : ""}. Remove some, or add it in parts.`;
 }
 
 const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => string>> = {
@@ -81,7 +81,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "image-frames": () => "Not added: this picture has more than one frame.",
   "unsupported-form": () => "This PDF is an XFA form, which can't be cleaned here. Save it as an ordinary PDF in the app that made it, then add it again.",
   "unlock-failed": () => "The password was right, but this PDF can't be opened here. Save a copy without its password in another app, then add that copy.",
-  "prepare-failed": () => "This PDF can't be prepared for cleaning here.",
+  "prepare-failed": () => "This file can't be prepared for cleaning here.",
   "unreadable-file": () => "This file could not be read. Choose it again.",
   "add-save-failed": () => "This file could not be saved in the project. Check that the disk has space, then add it again.",
   "add-while-approving": () => "This file wasn't added while a document was being approved. Add it again once the approval is done.",

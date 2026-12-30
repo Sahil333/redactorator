@@ -1,4 +1,4 @@
-import { isRunNumber, type RunNumber } from "../model/detection";
+import { isRunNumber, parsePartsRead, type RunNumber } from "../model/detection";
 import { modelStageErrorCodes } from "../model/errors";
 import { parseHit } from "../model/findings";
 import { isPageIndex } from "../model/geometry";
@@ -48,9 +48,9 @@ export function parseModelReply(data: unknown): ModelReply | undefined {
     case "ready":
       return isName(data.specId) && isThreads(data.threads) ? { type: "ready", run, specId: data.specId, threads: data.threads } : undefined;
     case "part": {
-      const { read, of } = data;
+      const parts = parsePartsRead(data);
       const found = parseFound(data);
-      return found && isOffset(read) && isOffset(of) && read < of ? { type: "part", run, read, of, ...found } : undefined;
+      return parts && found && { type: "part", run, ...parts, ...found };
     }
     case "hits": {
       const found = parseFound(data);

@@ -15,6 +15,7 @@ import {
   expectNotAdded,
   eyeButton,
   hideAll,
+  inPoints,
   letterA,
   marks,
   markText,
@@ -34,7 +35,7 @@ import {
   valuesPanel,
 } from "./app";
 import { accountIdOf, newIdentity, signedOut, signInAs } from "./account";
-import { openWithModel, runButton, sectionRows, section, stageText, stopButton } from "./auto";
+import { openWithModel, runButton, runProgress, sectionRows, section, stageText, stopButton } from "./auto";
 import { test } from "./coverage";
 import type { FakeModelHit } from "./fakes";
 import { judge } from "./oracle";
@@ -42,6 +43,9 @@ import { markLetters, sheet, textFile, textShows } from "./textFiles";
 
 const NAME = "Rajesh Sharma";
 const notice = `Dear ${NAME},\n\nPAN: ABCPS1234F\n\n> On Monday ${NAME} wrote\n> to us.\n`;
+
+/** The places the find bar outlines on the sheet. */
+const searchMatches = (page: Page) => page.locator("#page-1 [data-search-match]");
 
 /** Opens the app with one text, `notice.txt`, in front. */
 async function openNotice(page: Page, text: string = notice): Promise<string> {
@@ -151,6 +155,27 @@ test("the preview shows the cleaned text in each mode, and says how many values 
   await expect(page.locator("#mark-1")).toBeVisible();
 });
 
+test("the find bar over the cleaned text finds and outlines its words where they stand there, and a step to a hidden place stays where it is", async ({ page }) => {
+  const text = `${NAME} and ${NAME} sent the ledger.\n${"No reply was received.\n".repeat(120)}`;
+  const path = await openNotice(page, text);
+  await markLetters(page, path, text, { find: NAME, nth: 1 }, "Person");
+  await page.keyboard.press("ControlOrMeta+f");
+  const find = page.getByRole("search", { name: "Find in this document" });
+  await find.getByRole("searchbox", { name: "Find" }).fill("ledger");
+  await expect(searchMatches(page)).toHaveCount(1);
+  const [original] = await inPoints(page, 1, searchMatches(page));
+
+  await showCleaned(page);
+
+  // Two stand-ins, each shorter than the name, moved the word to the left.
+  await expect.poll(async () => (await inPoints(page, 1, searchMatches(page)))[0]).toBeLessThan(original - 5);
+  await find.getByRole("searchbox", { name: "Find" }).fill(NAME);
+  await expect(find).toContainText("No matches");
+  await valueRows(page).getByRole("button", { name: /2 places/ }).click();
+  await valuesPanel(page).getByRole("list", { name: `Places of ${NAME}` }).getByRole("button").first().click();
+  await expect.poll(() => page.getByRole("main").evaluate((pane) => pane.scrollTop)).toBe(0);
+});
+
 test("a second version of a text hides what was marked since, and the first stays as it was", async ({ page }) => {
   const path = await openNotice(page);
   await markLetters(page, path, notice, { find: NAME, nth: 1 }, "Person");
@@ -219,6 +244,20 @@ test("an emoji is drawn as its invisible characters make it: a red heart is red"
   expect(red).toBeGreaterThan(20);
 });
 
+test("a stored text is drawn after a reload as it was when it was added, ₹ in the app's font too", async ({ page }) => {
+  await openNotice(page, "Paid ₹18,45,000 to José.\n");
+  const drawn = () => sheet(page).locator("canvas").first().evaluate((canvas) => (canvas instanceof HTMLCanvasElement ? canvas.toDataURL() : ""));
+  const added = await drawn();
+  await saved(page);
+
+  await page.reload();
+  await show(page, "notice.txt");
+  await textShows(page, "notice.txt");
+
+  // The font's second file, which has ₹, may arrive after the sheet is first drawn.
+  await expect.poll(drawn).toBe(added);
+});
+
 test.describe("the model reads a text in parts", () => {
   const found = (text: string): FakeModelHit => ({ text, identifier: "person", label: "person", strong: true });
   const hits = { 0: [found("Asha Rao"), found("Vikram Iyer"), found("Meera Nair")] };
@@ -241,6 +280,7 @@ test.describe("the model reads a text in parts", () => {
 
     await model.release();
     await expect(stageText(page, "Model")).toHaveText("1 · reading part 2 of 3");
+    expect(await runProgress(page)).toBeCloseTo(1 / 3, 1);
     await expect(sectionRows(page, "Model")).toHaveText([/^Asha Rao/]);
     // A row can be worked on while the rest is read.
     await valueRows(page).first().getByRole("checkbox").first().uncheck();
@@ -269,6 +309,16 @@ test.describe("the model reads a text in parts", () => {
     await page.reload();
     await show(page, "letter.txt");
     await kept();
+  });
+
+  test("a reload before the first part is read says the model read none of the text", async ({ page }) => {
+    await reading(page);
+    await saved(page);
+
+    await page.reload();
+    await show(page, "letter.txt");
+
+    await expect(messageWith(page, "The model stopped before it read any of the text.")).toBeVisible();
   });
 
   test("a reload while the model reads keeps the parts read", async ({ page }) => {

@@ -31,13 +31,16 @@ export const documentFormats: readonly DocumentFormat[] = [...imageFormats, "tex
 /** Each format's name, media type and endings, plain text's beside the images'. */
 export const formatFiles: Readonly<Record<DocumentFormat, (typeof imageFiles)[ImageFormat]>> = { ...imageFiles, text: { name: "Text", type: "text/plain", endings: [".txt"] } };
 
-const textEnding = /\.txt$/i;
+/** What matches a file name with one of `endings`. */
+const endingIn = (endings: readonly string[]) => new RegExp(`(${endings.map((ending) => `\\${ending}`).join("|")})$`, "i");
+
+const textEnding = endingIn(formatFiles.text.endings);
 
 /** Whether a chosen file is a text document: by its name alone, as browsers call many other files plain text. */
 export const isTextFile = (file: { readonly name: string }): boolean => textEnding.test(file.name);
 
 /** The endings an image file's name may have. */
-const imageEnding = new RegExp(`(${imageFormats.flatMap((format) => imageFiles[format].endings.map((ending) => `\\${ending}`)).join("|")})$`, "i");
+const imageEnding = endingIn(imageFormats.flatMap((format) => imageFiles[format].endings));
 
 /** A document's file name without the ending of a PDF, an image or a text. */
 export const withoutEnding = (name: string) => name.replace(/\.pdf$/i, "").replace(imageEnding, "").replace(textEnding, "");

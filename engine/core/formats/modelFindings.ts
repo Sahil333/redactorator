@@ -2,7 +2,7 @@
 // the record of its run (docs/designs/model-stage.md, Technical Plan, section 8, and Detailed
 // Implementation Plan, P3). Its review's state uses the pattern stage's format. Each carries its
 // own format name and version, and is checked whole when read.
-import { runEndings, type ModelRunRecord, type PartsRead } from "../../model/detection";
+import { parsePartsRead, runEndings, type ModelRunRecord, type PartsRead } from "../../model/detection";
 import { detectionErrorCodes, type DetectionErrorCode } from "../../model/errors";
 import { parseHit, type FindingPlace, type Hit } from "../../model/findings";
 import { isPageIndex, type PageIndex } from "../../model/geometry";
@@ -45,12 +45,6 @@ const parseCode = (value: unknown) => oneOf(detectionErrorCodes, value);
 const parseEnded = (value: unknown) => oneOf(runEndings, value);
 const parseThreads = (value: unknown) => (isOffset(value) && value > 0 ? value : undefined);
 
-function parseParts(value: unknown): PartsRead | undefined {
-  if (!isRecord(value)) return undefined;
-  const { read, of } = value;
-  return isOffset(read) && isOffset(of) && read < of ? { read, of } : undefined;
-}
-
 function parseOwned(value: unknown): Owned | undefined {
   if (!isRecord(value)) return undefined;
   const keys = parseAll(value.keys, (key) => (isName(key) ? key : undefined));
@@ -71,7 +65,7 @@ export function parseModelHits(text: string): ModelHits | undefined {
   const threads = parseThreads(data.threads);
   const ended = parseEnded(data.ended);
   const code = parseCode(data.code);
-  const parts = parseParts(data.parts);
+  const parts = parsePartsRead(data.parts);
   // A code says why the stage ended, so it comes only with an ending.
   const optionals = absentOrRead(data.threads, threads) && absentOrRead(data.ended, ended) && absentOrRead(data.code, code) && absentOrRead(data.parts, parts) && (code === undefined || ended !== undefined);
   if (!isName(run) || !isName(specId) || !isOffset(pages) || !isOffset(dropped) || !owned || !read || !hits || !optionals) return undefined;
@@ -102,7 +96,7 @@ export function parseModelRun(text: string): ModelRunRecord | undefined {
   const threads = parseThreads(data.threads);
   const notRead = parsePages(data.notRead);
   const hitsPerLabel = parseCounts(data.hitsPerLabel);
-  const parts = parseParts(data.parts);
+  const parts = parsePartsRead(data.parts);
   const optionals = absentOrRead(data.code, code) && absentOrRead(data.threads, threads) && absentOrRead(data.parts, parts);
   if (!isName(run) || !ended || !isName(specId) || !isOffset(pages) || !notRead || !hitsPerLabel || !isOffset(dropped) || !optionals) return undefined;
   return { run, ended, ...(code !== undefined && { code }), specId, ...(threads !== undefined && { threads }), pages, notRead, ...(parts !== undefined && { parts }), hitsPerLabel, dropped };

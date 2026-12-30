@@ -3,6 +3,7 @@
 import type { Brand } from "./brand";
 import type { DetectionErrorCode } from "./errors";
 import type { PageIndex } from "./geometry";
+import { isOffset, isRecord } from "./guards";
 
 /** Numbers each run the core starts, starting at 1. Every message names its run, so a reply of an earlier run is ignored. */
 export type RunNumber = Brand<number, "RunNumber">;
@@ -75,6 +76,12 @@ export type Stage = (typeof stages)[number];
 export interface PartsRead {
   readonly read: number;
   readonly of: number;
+}
+
+export function parsePartsRead(value: unknown): PartsRead | undefined {
+  if (!isRecord(value)) return undefined;
+  const { read, of } = value;
+  return isOffset(read) && isOffset(of) && read < of ? { read, of } : undefined;
 }
 
 /** A stage's notice that it found nothing of its own: how it ended, the pages it did not search, and how much of a text the model read. One kind of `RunNotice` (engine/api/state.ts). */

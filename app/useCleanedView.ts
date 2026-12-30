@@ -7,7 +7,7 @@ import type { Mode, WrittenStandIn } from "../engine/model/document";
 import { fileKindOf, phaseOf, type DocumentId, type ProjectDocument } from "../engine/model/project";
 import { keptFileName, saveCleaned, saveZip } from "./download";
 import { zipStored } from "./zip";
-import { outputFile } from "./errors";
+import { outputFile, thousands } from "./errors";
 import type { useEngineError } from "./useEngineError";
 
 const notApproved = "This document isn't approved yet, so this is a preview.";
@@ -18,9 +18,8 @@ export const makingText = (mode: Mode) => `Making and checking the ${outputFile[
 /** What the checked file was written from: in Redact its marks; in Pseudonymise its values replaced by stand-ins, and its boxes; of a text its hidden values, and their places. */
 export type Checked = { readonly mode: "text"; readonly values: number; readonly places: number } | { readonly mode: "redact"; readonly marks: number } | { readonly mode: "pseudonymise"; readonly replaced: number; readonly boxes: number };
 
-const numbers = new Intl.NumberFormat("en-US");
 /** "1 value", "2,892 places". */
-const countOf = (count: number, one: string) => `${numbers.format(count)} ${one}${count === 1 ? "" : "s"}`;
+const countOf = (count: number, one: string) => `${thousands.format(count)} ${one}${count === 1 ? "" : "s"}`;
 
 const underBoxes = (count: number, one: string, many: string) => `no text is left under the ${count === 1 ? one : `${count} ${many}`}`;
 
