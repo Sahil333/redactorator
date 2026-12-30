@@ -217,13 +217,11 @@ export function settle(input: SettleInput): Settled {
   const reaching = new Set([...every, ...[...ticked, ...shown].flatMap(({ key, finding }) => (finding.reach === "here" ? [] : (key ?? [])))]);
   const isHere = (key: string | undefined) => key !== undefined && !reaching.has(key);
 
-  // A row has one type: that of the places it has already.
-  const typeHere = rowTypes({ marks, visible });
-
   let id = nextPlaceId({ marks, visible });
   const [made, left] = [byValue(), byValue()];
   const [hiding, leaving] = [byValue(standing.marks), byValue(standing.visible)];
-  const markOf = ({ target, key, finding, source, merged }: Settling): Mark => ({ id: id++, type: (key === undefined ? undefined : typeHere.get(key)) ?? finding.type, linkId: "", target, isNew: false, source, ...(isHere(key) && { reach: "here" as const }), ...(merged && { merged }) });
+  // A row has one type: that of the places it has already.
+  const markOf = ({ target, key, finding, source, merged }: Settling): Mark => ({ id: id++, type: (key === undefined ? undefined : standing.types.get(key)) ?? finding.type, linkId: "", target, isNew: false, source, ...(isHere(key) && { reach: "here" as const }), ...(merged && { merged }) });
   for (const each of hidden) if (!hiding.holds(each.target) && !made.holds(each.target)) made.add(markOf(each));
 
   // The values an approval hides at every place: those marked here before in a row that reaches every place, and those just made.
