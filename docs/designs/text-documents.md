@@ -201,7 +201,8 @@ own fonts, so each piece is drawn at its stored box, whatever its width on this 
 
 **Drawing.** `app/TextSheet.tsx` draws the text on canvases of at most 1,000 pixels' height, under today's marks, and only
 those in or near the pane are there, so that scrolling meets no blank. A page picture can't be used: the app caps one at 50 million pixels (`app/pageGeometry.ts:11`), which would
-blur a sheet of 60,000 points. The preview is the same view of the cleaned text, laid out in its turn.
+blur a sheet of 60,000 points. The preview is the same view of the cleaned text, laid out in its turn. The find bar
+searches the text that shows, since the original's words stand elsewhere.
 
 **The model reads a text in parts.** The model worker reads any page in windows of up to 2,048 tokens
 ([model-stage.md](./model-stage.md)), some 5,000 characters. Before each it now tells how far it is and all it has found on the page,
@@ -283,7 +284,8 @@ missing file is.
 
 **A text entry** in `leak-vectors.json` can't say where a mark is in points, as a PDF's does. Its mark is
 `{ "find": "Rajesh Sharma", "nth": 1 }`, and `more` takes the same form, each with its own `markType`. The ranges of `text-exact` are in UTF-8 bytes of the
-source, given apart for Redact and for Pseudonymise, which drops signs at a value's ends. Text entries are left out of
+source, given apart for Redact and for Pseudonymise, which drops signs at a value's ends. An entry with `"auto": true` marks nothing,
+as Auto alone must find its values, and `labelled` gives Redact's file with labels on. Text entries are left out of
 `redact-unchanged.spec.ts`, as `text-exact` covers every byte.
 
 **Three sorts of fixture,** since one marked by hand passes even if the app would never have found the value:
@@ -333,7 +335,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 *   **First a prototype** of the text sheet, to try by hand.
 *   The picker, dropping, the folder rule, the refusals, the sheet, Auto, the model's parts, marking, the preview, Approve,
     Download, the line about Hindi.
-*   **Tests:** the whole leak suite; the size limit; a value of an approved PDF is asked about in the text; a second version;
+*   **Tests:** the whole leak suite, each text chosen in the picker; the size limit; a value of an approved PDF is asked about in the text; a second version;
     an update of the app that changes a width; each refusal; the line about Hindi; opening a text after a PDF, with no page or byte of the PDF
     in it; a folder with a PDF and a `notes.txt` adds the PDF only and counts one free document; and the model's names, listed
     part by part, and kept by Stop and by a reload.
