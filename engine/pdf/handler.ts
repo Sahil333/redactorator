@@ -10,6 +10,7 @@ import { encodeOutput, render, renderRestored } from "./render";
 import { restoreFile } from "./restoreFile";
 import { closeRestored, open } from "./state";
 import { text } from "./text";
+import { tryPassword } from "./tryPassword";
 import { wrap } from "./wrap";
 
 /** Answers one request from the engine. Synchronous, so replies leave in the order requests came. */
@@ -29,6 +30,9 @@ export function handle(data: unknown): void {
       break;
     case "wrap":
       wrapImage(request.preparation, request.image);
+      break;
+    case "tryPassword":
+      post({ type: "tried", attempt: request.attempt, answer: tryPassword(request.bytes) });
       break;
     case "match":
       match(request.match, request.keys, request.documents);

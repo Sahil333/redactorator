@@ -846,7 +846,8 @@ Found while building slice 5, on 25 Nov 2026, on synthetic PDFs only.
        `"kept"`, whose `kept` check shows the value is still in the working
        copy.
     3. The leak-vector list has one refusal entry per refusal a synthetic
-       file reaches: `unsupported-form`, `encrypted`, `open-failed`,
+       file reaches: `unsupported-form`, `open-failed` (`encrypted` too, until
+       a protected PDF was listed when added, password-protected-pdfs.md),
        `extra-text-removed`, `partly-covered-drawing`, and one
        `prepare-failed` entry per refusal rule. `text-moved`,
        `check-failed` and `apply-failed`, reached only through the fake
@@ -1349,7 +1350,7 @@ of a file with no pages still refuse (warn-never-refuse.md).
 | --- | --- | --- | --- | --- | --- |
 | `unsupported-form` | when added | an `/XFA` entry in the catalog's `/AcroForm`, and no widget on any page | none | "This PDF is an XFA form, which can't be cleaned here." | Save it as an ordinary PDF in the app that made it |
 | `prepare-failed` | when added, or while updating | preparation's own check fails; an annotation left after flattening (step 4); an object with no role, or another refusal of Appendix A.1; a `/VE` layer rule (step 2, or before step 5); a refusal of Appendix A.2 (a filter chain, data that can't be walked, image data outside an image); any exception during preparation (`inspect.ts:20` today) | page, if known | "This PDF can't be prepared for cleaning here." | None; the other documents carry on |
-| `encrypted`, `open-failed` | when added | unchanged | none | unchanged | unchanged |
+| `encrypted`, `open-failed` | when added; `encrypted` only while updating, reading or restoring, since a PDF that needs a password is listed when it is added, not refused ([password-protected-pdfs.md](./password-protected-pdfs.md)) | unchanged | none | unchanged | unchanged |
 | `mark-lost` | Preview | `redact.ts:22` | page | "A mark on page N no longer matches the page. Mark it again." | Mark the text again |
 | `extra-text-removed` | Preview | `check.ts:141` (missing letters) | page, boxes of the missing letters | "Cleaning would also remove unmarked text next to a mark on page N. The extra letters are highlighted." | Change or remove the mark |
 | `text-moved` | Preview | `check.ts:141` (moved letters) | page | "Other text on page N would move in the cleaned file. This PDF can't be cleaned here yet." | None |

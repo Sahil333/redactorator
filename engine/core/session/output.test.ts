@@ -22,7 +22,7 @@ const approval = (project: Project, approved: ProjectDocument): SessionChange =>
 
 /** The Session's published state after `changes`, with the PDF worker ready. */
 function after(project: Project, changes: readonly SessionChange[]) {
-  const parts = changes.reduce(session, firstParts(project, emptyTable));
+  const parts = changes.reduce(session, firstParts(project, emptyTable, []));
   return sessionState({ worker: { status: "ready" }, settings: { ...defaultSettings, auto: "patterns" }, model: { is: "absent", agreed: false }, parts }, "folder");
 }
 

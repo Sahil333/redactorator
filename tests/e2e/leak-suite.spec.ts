@@ -41,10 +41,9 @@ import { test } from "./coverage";
 import { makeMark, openFixture, runs, vectors, type Mode } from "./leakVectors";
 import { judgeListed } from "./oracle";
 
-// The reader's own sentences, which it sends with these refusals (engine/pdf/read.ts); `open-failed`
+// The reader's own sentence, which it sends with this refusal (engine/pdf/read.ts); `open-failed`
 // here is its no-pages sentence, the one refused-no-pages reaches.
 const readerSentences: Partial<Record<ErrorCode, string>> = {
-  encrypted: "This PDF is encrypted. Remove its password in the app that made it, then open it again.",
   "open-failed": "This PDF has no pages. Choose another file.",
 };
 

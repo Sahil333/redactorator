@@ -2299,19 +2299,6 @@
     "checks": []
   },
   {
-    "id": "refused-encrypted",
-    "spec": "7.6 Encryption",
-    "howItLeaks": "A file that needs a password to open can't be read, so nothing of it can be cleaned",
-    "rule": "refuse",
-    "kind": null,
-    "fixture": "fixtures/encrypted.pdf",
-    "value": null,
-    "mark": null,
-    "markType": null,
-    "expect": { "refusal": "encrypted", "at": "add" },
-    "checks": []
-  },
-  {
     "id": "refused-no-pages",
     "spec": "7.7.3 Page tree",
     "howItLeaks": "A file with no pages can't be opened as a document",

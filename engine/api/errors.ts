@@ -103,6 +103,7 @@ export type ErrorCode =
   | "session-closed"
   | "unknown-project"
   | "unknown-document"
+  | "unknown-waiting-file"
   | "unknown-mark"
   | "unknown-row"
   | "unknown-proposal"

@@ -19,9 +19,9 @@ and the facade do that.
     `approval: ApprovalPart | undefined`, `documents: DocumentsPart`,
     `detection: DetectionPart`, `findings: HistoryPart<FindingsPart, ReviewEdits, ReviewStep>`,
     `autoQueue: AutoQueuePart`, `undoOrder: UndoOrderPart`, `standIns: StandInsPart`, `ocr: OcrPart`,
-    `proposals: ProposalsPart`.
-  - `firstParts(project, table)`: the parts of a freshly opened Session, with
-    the project's table of stand-ins as read, or `"unreadable"`.
+    `proposals: ProposalsPart`, `waiting: WaitingPart`.
+  - `firstParts(project, table, waiting)`: the parts of a freshly opened Session, with
+    the project's table of stand-ins as read, or `"unreadable"`, and its waiting files.
   - `session(parts, change)`: the combined reducer; returns `parts` itself when
     every slice returns its part unchanged. It gives both histories the
     counter of `undoOrder`, and has a new step in one clear the redo of the
@@ -182,6 +182,10 @@ and the facade do that.
     by one. Neither is undoable: undo and redo change marks only.
     `documentRemoved` drops the document from `found` only: the table keeps
     every record (docs/designs/ocr-and-images.md, T40).
+- `waiting.ts` (docs/designs/password-protected-pdfs.md)
+  - `WaitingPart`: the project's files that are not documents, in order;
+    `waiting(part, change)`: `waitingListed` adds at the end, `waitingRemoved`
+    takes one out.
 - `maps.ts`: `without(part, document)`, a per-document map with no entry for
   the document, which the slices use on `documentRemoved`.
 

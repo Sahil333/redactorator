@@ -33,7 +33,7 @@ const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-
 // marks.add needs neither: it works from the page texts the Session already holds.
 // A paid account's allowance, which these tests never draw on.
 const unlimited: AllowancePort = { budget: () => "unlimited", claim: (ids) => Promise.resolve(ids) };
-const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
+const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, tryPassword: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
 const codec: ImageCodec = { decode: () => Promise.resolve(undefined), encodeWebp: () => Promise.reject(new Error("No image codec here")) };
 const store: Store = { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), folders: () => Promise.resolve([]), files: () => Promise.resolve([]), remove: () => Promise.resolve() };
 
@@ -120,17 +120,17 @@ function sessionOver(
       throw new Error("No OCR worker in this test");
     }),
     restore: restoreClient(startNoRestoreWorker),
-    intake: () => Promise.resolve({ added: [], refused: [] }),
+    intake: () => Promise.resolve({ added: [], waiting: [], refused: [] }),
     allowance: unlimited,
     codec,
     addCustomType: () => undefined,
     build: "test",
   };
-  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns, newer: false }, { release: () => undefined }, () => undefined);
+  open = openSession(host, { store: stored, folder: "Letters", project, migrated: false, standIns, newer: false, waiting: [] }, { release: () => undefined }, () => undefined);
   const { session } = open;
   // Each document's prepared files read, with nothing removed, as `begin` finds them.
   for (const { id } of project.documents) host.dispatch(session, { type: "documentPrepared", document: id, removed: [], lost: [] });
-  const parts = () => open?.parts ?? firstParts(project, emptyTable);
+  const parts = () => open?.parts ?? firstParts(project, emptyTable, []);
   return { session, land: (change: SessionChange) => host.dispatch(session, change), parts };
 }
 

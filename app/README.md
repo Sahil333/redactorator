@@ -205,7 +205,7 @@ The step in view is the player's own state.
   folder card (choose, reopen or missing), the projects as tiles with rename,
   duplicate, archive and delete, after a dashed "New project" tile that
   chooses PDFs and images, and the tile of a project being made, with its
-  count; the first screen's drop and pick area ("Choose files" and "Choose a
+  count; a tile says how many of its files need a password; the first screen's drop and pick area ("Choose files" and "Choose a
   folder"), import, and the delete confirmation dialog. The steps of the work
   (`Steps`: "Add documents", "Review what to hide", "Approve and download",
   each with a picture and one line, the words in one array) stand above the
@@ -215,7 +215,7 @@ The step in view is the player's own state.
   `ApproveDialog`, the download warning, `Explorer`, `DocumentTabs` and
   `Workspace`, and wires adding files, applying, approving, answering
   proposals and searching a document again, undo and redo, label export,
-  saving what Auto looks for (`useAuto`), and removing a document: `RemoveDocumentDialog` asks
+  saving what Auto looks for (`useAuto`), and removing a document or a waiting file: `RemoveDocumentDialog` asks
   first, the document's tab closes once it is removed, and a refusal shows
   its sentence in the notification area, as a rename's does.
 - `useProjectsFolder`, `Waiting` (useProjectsFolder.ts): find the remembered
@@ -460,7 +460,8 @@ The step in view is the player's own state.
   not read. Draw boxes on them by hand.", or "scan.pdf could not be read. Draw
   boxes by hand, or remove it and add it again."), and why the queue stopped,
   with "Try again" (`errors.ts:unreadText`, `errors.ts:stoppedText`; section
-  16), and the waiting documents whose run could not start (`errors.ts:notRunText`). A new occurrence comes with a new id.
+  16), and the waiting documents whose run could not start (`errors.ts:notRunText`),
+  and how many files need a password (`errors.ts:needPasswordText`), again only as more join. A new occurrence comes with a new id.
 - `useFindings`, `Findings`, `OpenReview`, `StageStatus` (useFindings.ts): reads `detection` from
   the state for the open document and the project's run in progress, and wraps `detection.run` and `detection.stop`.
   It gives where each stage is and its notice, for the list's sections; the open review's findings, with
@@ -521,7 +522,8 @@ The step in view is the player's own state.
   of the buttons' row when it has one.
   `RemoveDocumentDialog` (RemoveDocumentDialog.tsx) asks "Remove scan.pdf from
   this project?" with "Its marks go with it. This cannot be undone." and
-  Remove (docs/designs/ocr-and-images.md, section 16).
+  Remove (docs/designs/ocr-and-images.md, section 16); of a waiting file it says
+  "The project's copy is deleted. Your own file stays where it is."
 - `stepText`, `steppedText`, `showStepped`
   (undoSteps.ts): the words of undo and redo, for steps on marks
   (docs/designs/mark-during-review.md, section 3), for answers to proposals
@@ -621,6 +623,10 @@ The step in view is the player's own state.
   then downloads or asks, unless another document came in front or the
   document stopped being approved meanwhile.
 - `LabelExport`: the ground-truth label form.
+- `WaitingFiles` (WaitingFiles.tsx): the project's files that are not documents,
+  in two groups above the documents, "Need a password (7)" and "Can't be used
+  (1)", each file with Remove (docs/designs/password-protected-pdfs.md, section
+  10). It uses the list's own `FileName` and `RemoveButton` (Explorer.tsx).
 - `DocumentTabs`, `tabId`, `DOCUMENT_PANEL_ID`, `Explorer`, `explorerWidth`,
   `useTabs`, `Tab`, `tabKey`: the tab row and the document list, which a
   `Splitter` resizes and whose names show in full on hover; each PDF being

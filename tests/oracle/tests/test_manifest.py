@@ -35,7 +35,7 @@ RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "warn", "keep"}
 # The refusals a synthetic file reaches, and when (owner, 25 Nov 2026): since every rule of the check
 # on a written file warns (owner, 16 Dec 2026), only those when it is added. apply-failed is reached
 # through the fake worker, and mark-lost through edited stored text.
-REFUSALS = {"unsupported-form": "add", "prepare-failed": "add", "encrypted": "add", "open-failed": "add",
+REFUSALS = {"unsupported-form": "add", "prepare-failed": "add", "open-failed": "add",
             # A chosen file that is not a PDF or an image file, an image over the size limit, and one of
             # more than one frame (docs/designs/ocr-and-images.md, T38).
             "unsupported-file": "add", "image-too-large": "add", "image-frames": "add"}
@@ -323,7 +323,7 @@ def test_a_warning_has_a_shape_of_its_own():
     ({"pseudonymise": None}, "pseudonymise must be { expect, checks }"),
     ({"pseudonymise": {"expect": "clean"}}, "pseudonymise must be { expect, checks }"),
     ({"pseudonymise": {"expect": "kept", "checks": []}}, "pseudonymise's expect must be 'clean', a refusal or a warning"),
-    ({"pseudonymise": {"expect": {"refusal": "encrypted", "at": "preview"}, "checks": []}}, "is not a refusal a file reaches, at its stage"),
+    ({"pseudonymise": {"expect": {"refusal": "open-failed", "at": "preview"}, "checks": []}}, "is not a refusal a file reaches, at its stage"),
     ({"pseudonymise": {"expect": {"refusal": "extra-text-removed", "at": "preview"}, "checks": []}}, "is not a refusal a file reaches, at its stage"),
     ({"pseudonymise": {"expect": {"warning": "extra-text-removed"}, "checks": [{"check": "absent"}]}}, "a warning has no checks"),
     ({"pseudonymise": {"expect": {"warning": "apply-failed"}, "checks": []}}, "is not a warning a file reaches on Preview"),

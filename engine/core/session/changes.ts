@@ -1,5 +1,5 @@
 import type { ErrorCode } from "../../api/errors";
-import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice, ShapeStep } from "../../api/state";
+import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice, ShapeStep, WaitingFile } from "../../api/state";
 import type { CheckReport } from "../../model/check";
 import type { ModelRunRecord, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
@@ -147,6 +147,10 @@ export type SessionChange =
    * T40 and T43; docs/designs/phased-workbench.md, section 1).
    */
   | { readonly type: "documentRemoved"; readonly document: DocumentId; readonly held: HeldFile }
+  /** Chosen files that need a password are saved with the project, which lists them; they are not documents. */
+  | { readonly type: "waitingListed"; readonly files: readonly WaitingFile[] }
+  /** A waiting file was deleted from the project. */
+  | { readonly type: "waitingRemoved"; readonly id: DocumentId }
   /** The PDF worker is asked to open `document`: what was open, and its output, are gone. */
   | { readonly type: "opening"; readonly document: DocumentId }
   | { readonly type: "opened"; readonly handle: DocumentHandle }

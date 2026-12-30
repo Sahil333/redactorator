@@ -5,6 +5,7 @@ import { useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { DropZone } from "./DropZone";
+import { needPasswordText } from "./errors";
 import type { ChosenFile } from "./incomingFiles";
 import { Menu, MenuItem } from "./Menu";
 import { notAddedMessages } from "./NotAdded";
@@ -332,6 +333,7 @@ function ProjectTile({ listed, actions, can }: { readonly listed: Listed; readon
       </span>
       <span className="text-ink-muted">
         {listed.approved} of {listed.documents} approved
+        {listed.needPassword > 0 && ` · ${needPasswordText(listed.needPassword)}`}
       </span>
     </li>
   );

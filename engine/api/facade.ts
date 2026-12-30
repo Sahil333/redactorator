@@ -62,6 +62,7 @@ export interface Library {
     refresh(): Promise<Result<void>>;
     /**
      * Makes a project "Unnamed (n)" of the files that can be added, and opens it; no Session when none could be.
+     * A PDF that needs a password is listed in it, as `documents.add` does.
      * `demo`, for the tour alone, is what the model finds in the Session this opens, in place of the
      * downloaded one (docs/designs/walkthrough.md, section 8). It is not stored, and no other Session has it.
      */
@@ -190,7 +191,9 @@ export interface Session {
     /**
      * Adds the files that can be added, or, when they have pictures to read and the setting `ocr` is
      * on, still to be read: those are in `reading` too. The rest are refused. Each joins with no
-     * marks, and is searched for the project's hidden values, which it is asked about.
+     * marks, and is searched for the project's hidden values, which it is asked about. A PDF that
+     * needs a password is neither: it is saved with the project, uses none of the free limit, and
+     * is listed in `SessionState.waiting`.
      */
     add(files: readonly IncomingFile[]): Promise<Result<{ readonly added: readonly DocumentId[]; readonly reading: readonly DocumentId[]; readonly refused: readonly Refusal[] }>>;
     /** Moves a document still being read to the front of the queue: it is read next, after the page in hand. */
@@ -205,6 +208,15 @@ export interface Session {
      * id (docs/designs/ocr-and-images.md, T40 and T43).
      */
     remove(document: DocumentId): Promise<Result<void>>;
+  };
+  /** The project's files that are not documents (docs/designs/password-protected-pdfs.md). */
+  readonly waiting: {
+    /**
+     * Deletes the project's copy of a waiting file; it cannot be undone. Refused with
+     * `remove-while-busy` while an operation runs, `newer-release` while a newer release keeps a
+     * record of the project, and `change-failed` when it can't be deleted.
+     */
+    remove(id: DocumentId): Promise<Result<void>>;
   };
   /** The open document. Results never enter the state. */
   readonly viewer: {

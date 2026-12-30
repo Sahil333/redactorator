@@ -21,6 +21,7 @@ import { firstReviewed, kept, mode, output, reviewed, shownVersion, warnings, ty
 import { firstStandIns, standIns, type StandInsPart } from "./standIns";
 import { firstUndoOrder, undoOrder, type UndoOrderPart } from "./undoOrder";
 import { firstViewer, viewer, type ViewerPart } from "./viewer";
+import { waiting, type WaitingPart } from "./waiting";
 
 export interface SessionParts {
   /** The project record and its edit counters, with each document's undo and redo. */
@@ -45,9 +46,10 @@ export interface SessionParts {
   readonly standIns: StandInsPart;
   readonly ocr: OcrPart;
   readonly proposals: ProposalsPart;
+  readonly waiting: WaitingPart;
 }
 
-export const firstParts = (project: Project, table: StandInTable | "unreadable"): SessionParts => ({
+export const firstParts = (project: Project, table: StandInTable | "unreadable", waiting: WaitingPart): SessionParts => ({
   record: withNoHistory(firstMarks(project)),
   operation: firstOperation,
   viewer: firstViewer,
@@ -66,6 +68,7 @@ export const firstParts = (project: Project, table: StandInTable | "unreadable")
   standIns: firstStandIns(table),
   ocr: firstOcr,
   proposals: firstProposals,
+  waiting,
 });
 
 /** What a step of a document's marks undoes: a change of them by the user, or an answer to its proposals. */
@@ -207,6 +210,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     standIns: standIns(parts.standIns, change),
     ocr: ocr(parts.ocr, change),
     proposals: proposals(parts.proposals, change),
+    waiting: waiting(parts.waiting, change),
   };
   const same =
     next.record === parts.record &&
@@ -226,6 +230,7 @@ export function session(parts: SessionParts, change: SessionChange): SessionPart
     next.undoOrder === parts.undoOrder &&
     next.standIns === parts.standIns &&
     next.ocr === parts.ocr &&
-    next.proposals === parts.proposals;
+    next.proposals === parts.proposals &&
+    next.waiting === parts.waiting;
   return same ? parts : next;
 }

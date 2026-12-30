@@ -14,7 +14,7 @@ import {
   drawBox,
   dropFiles,
   fixturePath,
-  encryptedPdf,
+  noPagesPdf,
   expectNotAdded,
   firstProject,
   storedJson,
@@ -741,14 +741,14 @@ test("a file dropped while an approval is worked out isn't added, and says why",
   await openApp(page);
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
-  await addDocuments(page, encryptedPdf);
-  await expect(page.getByText(/This PDF is encrypted/)).toBeVisible();
+  await addDocuments(page, noPagesPdf);
+  await expect(page.getByText(/This PDF has no pages/)).toBeVisible();
   await approveButton(page).click();
 
   await dropFiles(page, page.locator("#page-1"), [letterB]);
   await expect(page.getByText("This file wasn't added while a document was being approved. Add it again once the approval is done.")).toBeVisible();
   // The earlier refusal is still listed with it.
-  await expect(page.getByText(/This PDF is encrypted/)).toBeVisible();
+  await expect(page.getByText(/This PDF has no pages/)).toBeVisible();
   await release();
   await approvalLands(page, undefined);
   await expect(inExplorer(page, "letter-b.pdf")).toHaveCount(0);

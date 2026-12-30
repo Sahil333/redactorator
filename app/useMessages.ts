@@ -1,7 +1,8 @@
+import { useState } from "react";
 import type { EngineError } from "../engine/api/errors";
-import type { DocumentHandle, EditStep, SessionState } from "../engine/api/state";
+import type { DocumentHandle, EditStep, SessionState, WaitingFile } from "../engine/api/state";
 import type { DocumentId } from "../engine/model/project";
-import { downloadProgress, errorText, nothingNewText, notRunText, stoppedText, unreadText } from "./errors";
+import { downloadProgress, errorText, needPasswordText, nothingNewText, notRunText, stoppedText, unreadText } from "./errors";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { plural } from "./marks";
 import { droppedSentences } from "./RunNotices";
@@ -99,6 +100,8 @@ interface Sources {
   readonly restore: { readonly notice: RestoredNotice | undefined; readonly problem: SaveProblem | undefined };
   /** A new object each time the model's download ends with the model stored. */
   readonly modelReady: object | undefined;
+  /** The project's files that are not documents. */
+  readonly waiting: SessionState["waiting"];
   /** The documents whose turn in the Auto queue came and whose run could not start. */
   readonly notRun: SessionState["notRun"];
   /** Documents with pages not read, and the reading queue, with each document's file and the queue's "Try again". */
@@ -113,10 +116,10 @@ interface Sources {
 /**
  * The reading's messages (docs/designs/ocr-and-images.md, section 16): each joined document's
  * pages not read, as it joined and again as each run of Auto on it ends, so Auto's result is never
- * shown bare for it; and why the queue stopped, with "Try again". `stops` counts the stops, so each
- * shows again.
+ * shown bare for it; and why the queue stopped, with "Try again", at each stop.
  */
-function readingMessages({ unread, ocr, files, onRetry }: Sources["reading"], stops: number): Message[] {
+function useReadingMessages({ unread, ocr, files, onRetry }: Sources["reading"]): readonly Message[] {
+  const stops = useOccurrence(ocr.stopped);
   const pagesNotRead = unread.map(
     (entry): Message => ({ id: occurrenceOf(entry), tone: entry.all ? "failure" : "info", text: unreadText(files.get(entry.document) ?? "", entry.pages, entry.all), staysOnOpening: true }),
   );
@@ -208,16 +211,39 @@ function reviewMessages(newMarks: Sources["newMarks"], openings: number, approve
   ];
 }
 
+/** That the last save failed, a new message for each `occurrence`. */
+function saveFailedMessage(occurrence: number): Message | undefined {
+  const text = errorText({ code: "save-failed" });
+  return text === undefined ? undefined : { id: `save-failed-${occurrence}`, tone: "failure", text, staysOnOpening: false };
+}
+
+/** Counts the times files joined `waiting`: a file that leaves it is no news, so a notice put away stays away. */
+function useJoined(waiting: readonly WaitingFile[]): number {
+  const [seen, setSeen] = useState({ waiting, count: 0 });
+  if (seen.waiting === waiting) return seen.count;
+  const known = new Set(seen.waiting.map(({ id }) => id));
+  const next = { waiting, count: seen.count + (waiting.some(({ id }) => !known.has(id)) ? 1 : 0) };
+  setSeen(next);
+  return next.count;
+}
+
+/** "12 files need a password.": as the project opens and again each time more are added, until dismissed. */
+function useNeedPassword(waiting: readonly WaitingFile[]): readonly Message[] {
+  const joined = useJoined(waiting);
+  const count = waiting.filter(({ state }) => state === "needs-password").length;
+  return count === 0 ? [] : [{ id: `need-password-${joined}`, tone: "info", text: `${needPasswordText(count)}.`, staysOnOpening: true }];
+}
+
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, removal, approved, restore, modelReady, notRun, reading }: Sources): Message[] {
-  const stops = useOccurrence(reading.ocr.stopped);
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, removal, approved, restore, modelReady, waiting, notRun, reading }: Sources): Message[] {
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
   const saveFailures = useOccurrence(saveFailed);
   // The new marks' sentence shows each time their document is opened.
   const openings = useOccurrence(newMarks?.document);
   const problems = useOccurrence(problem);
-  const saveText = errorText({ code: "save-failed" });
+  const needPassword = useNeedPassword(waiting);
+  const readingMessages = useReadingMessages(reading);
   const messages: (Message | undefined)[] = [
     ...runMessages(findings),
     ...droppedMessages(findings),
@@ -228,7 +254,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from), staysOnOpening: false },
     saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
-    saveFailed && saveText !== undefined ? { id: `save-failed-${saveFailures}`, tone: "failure", text: saveText, staysOnOpening: false } : undefined,
+    saveFailed ? saveFailedMessage(saveFailures) : undefined,
     // Each refusal the problem explains shows it again.
     problemMessage(problem, `${problems}-${problemAgain}`),
     refusal && { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: false },
@@ -236,8 +262,9 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     removal && removalMessage(removal),
     ...restoreMessages(restore),
     modelReady && { id: occurrenceOf(modelReady), tone: "success", text: downloadProgress.ready, staysOnOpening: false },
+    ...needPassword,
     ...notRunMessages(notRun, reading.files),
-    ...readingMessages(reading, stops),
+    ...readingMessages,
   ];
   return messages.filter((message) => message !== undefined);
 }

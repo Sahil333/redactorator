@@ -12,11 +12,13 @@ import {
   asTodaysBuild,
   currentStep,
   documentId,
+  encryptedPdf,
   firstProject,
   inAccount,
   inExplorer,
   letterA,
   letterB,
+  lockedRows,
   markText,
   marks,
   newVersion,
@@ -28,6 +30,7 @@ import {
   setMode,
   show,
   standInForFolderPicker,
+  storedFiles,
   storedJson,
   storedNamesIn,
   storedText,
@@ -257,4 +260,26 @@ test("the choices and a skipped Auto that this build stores are fields of their 
   const { profile, ...rest } = settingsFile;
   expect(profile.countries).toContain("ca");
   expect(Object.keys(rest).filter((name) => !releasedSettingsFields.has(name))).toEqual([]);
+});
+
+test("files that need a password stay as they are while an earlier build, which does not know them, saves the project, and are listed again here", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, letterA, encryptedPdf);
+  await expect(lockedRows(page)).toHaveText(["encrypted.pdf"]);
+  await saved(page);
+  const locked = `${await projectFolder(page, firstProject)}/.localguard/locked/`;
+  const lockedFiles = async () => [...(await storedFiles(page))].filter(([path]) => path.startsWith(locked)).toSorted(([a], [b]) => a.localeCompare(b));
+  const before = await lockedFiles();
+  expect(before).toHaveLength(2);
+
+  // It keeps the fields it knows, and these files are in none.
+  const record = Object(await storedJson(page, await recordPath(page)));
+  const known = Object.fromEntries(Object.entries(record).filter(([name]) => releasedProjectFields.has(name)));
+  expect(JSON.stringify(record)).not.toContain("encrypted.pdf");
+  await writeStored(page, await recordPath(page), JSON.stringify({ ...known, name: "Renamed there" }));
+  await page.reload();
+
+  await expect(lockedRows(page)).toHaveText(["encrypted.pdf"]);
+  await expect(page.getByRole("button", { name: "Rename Renamed there" })).toBeVisible();
+  expect(await lockedFiles()).toEqual(before);
 });

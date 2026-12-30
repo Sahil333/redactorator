@@ -14,7 +14,7 @@ document: its files in this build's tag folder, its stored words and its
 original are deleted; older builds' tag folders keep theirs
 (docs/designs/ocr-and-images.md, T40; `../session/effects/remove.ts`). While
 the folder holds a later release's record, below, no file of a removed
-document is deleted.
+document, and no waiting file, is deleted.
 
 - `<folder>/.localguard/project-4.json`: the project's record, whose text
   pieces carry their letters. Format 4 is written only once a project is taken
@@ -71,6 +71,12 @@ drawn from, and once asked for the pseudonymised file with
 build may make everything in those again. Every copy of a project takes them
 with it.
 
+`<folder>/.localguard/locked/<documentId>/` holds a file that needs a password
+(docs/designs/password-protected-pdfs.md, section 2): `file.pdf`, as it was
+chosen, and `entry.json`, written last and deleted first, so a folder without
+one is an add or a removal that did not finish. The project's record does not
+mention these files. A project without `locked/` has none.
+
 `<folder>/.localguard/project-5.json` and later would be a later release's
 record, in a format this one does not read. It looks only for one, for the
 notice that a newer release has worked on the project (`hasNewerRecord`).
@@ -126,10 +132,11 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   - Making and saving projects:
     - `saveProject(store, stored, tag)`: writes `project-4.json`, naming
       `tag`; no `project.json` is written again.
-    - `createProject(store, name, added, tag, keep)`: in a new folder named by
-      the project's id, of the documents `keep` keeps, saved once. Returns the
-      project, absent when none was kept, and the files refused for not being
-      kept.
+    - `createProject(store, name, added, tag, keep, writeWaiting)`: in a new
+      folder named by the project's id, of the waiting files `writeWaiting`
+      writes there first and the documents `keep` keeps, saved once. Returns the
+      project, absent when there is none of either, and the files refused by
+      both. The writer is passed in, as `waiting.ts` imports this file.
     - `duplicateProject(store, read, tag)`: in a new folder named by the
       copy's id, with everything, versions included; taken over, written as
       `project-4.json` with its new id and no record of where it came from, and
@@ -216,6 +223,17 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
     `pseudonymised.json`, or undefined.
   - `removeUnnamed(store, folder, project)`: removes each version folder the
     record does not name, as a tab that closed during an approval leaves one.
+- `waiting.ts` (docs/designs/password-protected-pdfs.md, section 2)
+  - `writeWaiting(store, folder, files)`: writes each `NewWaiting`, read again
+    and checked against its hash; one that can't be written is refused alone
+    with `add-save-failed`.
+  - `listWaiting(store, folder)`: the project's `WaitingFile`s by the time they
+    were added, then by path. One whose entry can't be read or is newer, has
+    another folder's id, or has no `file.pdf` is `unusable`; it never fails the
+    list. `countNeedPassword`: how many need a password, 0 when they can't be
+    listed.
+  - `removeWaiting(store, folder, id)`, and `clearUnfinished(store, folder)`,
+    which deletes each folder with no entry as a project opens.
 - `findings.ts`
   - `findingsFiles(readerFolder, document)`: the paths of a document's three
     findings files.

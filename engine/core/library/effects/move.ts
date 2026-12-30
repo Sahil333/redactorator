@@ -5,7 +5,7 @@ import type { Store } from "../../../storage/store";
 import type { StoredFileProblem } from "../../formats/project";
 import { listProjects, loadSettings, moveProjects } from "../../stored/projects";
 import type { LibraryHost } from "../host";
-import { readFailed, summaries } from "./refresh";
+import { projectSummaries, readFailed } from "./refresh";
 
 const settingsProblems = (settings: Settings | StoredFileProblem): EngineError[] =>
   typeof settings === "string" ? [{ code: settings === "damaged" ? "settings-damaged" : "settings-newer" }] : [];
@@ -28,8 +28,8 @@ async function moveIn(host: LibraryHost, from: Store, into: Store, name: string)
 export async function loadStore(host: LibraryHost, store: Store, adoptFrom: Store | undefined, name: string): Promise<Result<{ readonly leftBehind: readonly string[] }>> {
   const moved = adoptFrom === undefined ? { leftBehind: [], problems: [] } : await moveIn(host, adoptFrom, store, name);
   try {
-    const [entries, settings] = await Promise.all([listProjects(store, READER_TAG), loadSettings(store)]);
-    host.dispatch({ type: "storeLoaded", projects: summaries(entries), settings, problems: [...settingsProblems(settings), ...moved.problems] });
+    const [projects, settings] = await Promise.all([projectSummaries(store), loadSettings(store)]);
+    host.dispatch({ type: "storeLoaded", projects, settings, problems: [...settingsProblems(settings), ...moved.problems] });
     return { ok: true, value: { leftBehind: moved.leftBehind } };
   } catch {
     host.dispatch({ type: "storeLoadFailed" });

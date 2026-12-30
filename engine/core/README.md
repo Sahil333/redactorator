@@ -21,7 +21,7 @@ through `AllowancePort` in `engine/api/facade.ts`.
 - `dispatcher.ts:createDispatcher(initial, reduce): Dispatcher<S, R>` with
   `getState`, `dispatch(record, ...effects)` and `subscribe(listener)`.
 - `intake.ts:intake(files, preparers, budget, ocr, held, onDocument?): Promise<Intake>` returns
-  `{ added: NewDocument[]; refused: Refusal[] }`; `preparers` (`Preparers`) is
+  `{ added: NewDocument[]; waiting: NewWaiting[]; refused: Refusal[] }`; `preparers` (`Preparers`) is
   the PDF worker's client and the host's image codec; `budget` is the number of
   documents the account may still add, or `"unlimited"`; `onDocument` is told the
   number of each chosen document, from 1, as intake starts on it, up to the total
@@ -110,8 +110,11 @@ through `AllowancePort` in `engine/api/facade.ts`.
   is taken with none left; each held id goes to the first such file, and a
   second copy is a new document (docs/designs/ocr-and-images.md, T43). While
   `held` has an id no file has taken, each chosen document is read and fingerprinted
-  before the budget is applied; with `held` empty, a document past the budget is
-  neither read nor prepared. A file may be a document by its type or name: a
+  before the budget is applied. A PDF that needs a password goes to `waiting`,
+  under a held id or a new one, with its hash and size and without its bytes,
+  and uses none of the budget; past the budget each PDF is read, and the worker
+  asked only that (`tryPassword`), so a file's name does not decide whether it
+  is listed (docs/designs/password-protected-pdfs.md, section 3). A file may be a document by its type or name: a
   PDF by `application/pdf` or a `.pdf` name (`model/document.ts:isPdfFile`), an
   image file by `image/png`, `image/jpeg` or `image/webp` or a `.png`, `.jpg`,
   `.jpeg` or `.webp` name (`model/document.ts:isImageFile`). Once read, its

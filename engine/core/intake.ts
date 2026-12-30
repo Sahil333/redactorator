@@ -1,15 +1,17 @@
 import type { EngineError, Refusal } from "../api/errors";
 import type { AllowancePort, IncomingFile } from "../api/facade";
 import { imageFormatOf, isImageFile, isPdfFile, type ImageFormat } from "../model/document";
-import { newDocumentId, type HeldFile, type OcrSetting } from "../model/project";
+import { newDocumentId, type DocumentId, type HeldFile, type OcrSetting } from "../model/project";
 import { sha256 } from "./hash";
 import type { PdfClient } from "./pdf-client/client";
 import type { ImageCodec } from "./ports";
 import type { NewDocument, PreparedFiles } from "./stored/projects";
+import type { NewWaiting } from "./stored/waiting";
 
-/** The chosen files that can join a project, and those that can't, with why. */
+/** The chosen files that can join a project, those that wait for a password, and those that can't be taken, with why. */
 export interface Intake {
   readonly added: readonly NewDocument[];
+  readonly waiting: readonly NewWaiting[];
   readonly refused: readonly Refusal[];
 }
 
@@ -76,10 +78,8 @@ async function readChosen(file: IncomingFile): Promise<Read> {
 const heldIndex = (untaken: readonly HeldFile[], read: Read | undefined): number =>
   read === undefined || read === "unreadable" ? -1 : untaken.findIndex((each) => each.sha256 === read.sha256);
 
-/** A chosen file read, unless it was read already, and prepared, as a PDF or by its first bytes as an image file; or why it is refused. */
-async function prepareChosen(file: IncomingFile, early: Read | undefined, preparers: Preparers): Promise<Omit<NewDocument, "id" | "file" | "toRead"> | Refusal["error"]> {
-  const read = early ?? (await readChosen(file));
-  if (read === "unreadable") return { code: "unreadable-file" };
+/** A chosen file, as it was `read`, prepared, as a PDF or by its first bytes as an image file; or why it is refused. */
+async function prepareChosen(file: IncomingFile, read: Exclude<Read, "unreadable">, preparers: Preparers): Promise<Omit<NewDocument, "id" | "file" | "toRead"> | Refusal["error"]> {
   const format = imageFormatOf(read.bytes);
   if (format === undefined && !isPdfFile(file)) return { code: "unsupported-file" };
   const prepared = await prepareOriginal(read.bytes, format, preparers);
@@ -87,20 +87,28 @@ async function prepareChosen(file: IncomingFile, early: Read | undefined, prepar
   return { ...prepared, bytes: read.bytes, sha256: read.sha256, ...(format !== undefined && { format }) };
 }
 
+/** A chosen file that needs a password, to be listed under `id`. */
+function waits(file: IncomingFile, { bytes, sha256 }: Exclude<Read, "unreadable">, id: DocumentId): { readonly waiting: NewWaiting } {
+  const from = file.path.slice(0, Math.max(0, file.path.lastIndexOf("/")));
+  return { waiting: { id, file: file.name, ...(from !== "" && { from }), sha256, size: bytes.length, chosen: file } };
+}
+
 /**
  * Reads each chosen file and has the PDF worker prepare it, in the order a folder lists them,
- * until as many are accepted as `budget` allows; the documents after that are not read, and are
- * refused with `free-limit`. A file is a PDF, or a PNG, JPEG or WebP file by its first bytes; any
- * other is refused with `unsupported-file`. A file whose SHA-256 is in `held`, the files removed
- * from the project, takes its old id and uses none of the budget, so it is taken even when none is
- * left; each held id goes to the first such file only (docs/designs/ocr-and-images.md, T43). While
- * `held` has an id no file has taken, every chosen document is read and fingerprinted before the
- * budget is applied; with none, no more files are read than the budget allows. A file is to be read
- * when `ocr` is on and preparation listed pictures to read (T5). It stores nothing.
+ * until as many are accepted as `budget` allows; the documents after that are refused with
+ * `free-limit`. A PDF that needs a password goes to `waiting`, and uses none of the budget: past it,
+ * each PDF is read only to ask that, so that a file's name does not decide whether it is listed
+ * (docs/designs/password-protected-pdfs.md, section 3). A file is a PDF, or a PNG, JPEG or WebP
+ * file by its first bytes; any other is refused with `unsupported-file`. A file whose SHA-256 is in
+ * `held`, the files removed from the project, takes its old id and uses none of the budget, so it is
+ * taken even when none is left; each held id goes to the first such file only
+ * (docs/designs/ocr-and-images.md, T43). While `held` has an id no file has taken, every chosen
+ * document is read and fingerprinted before the budget is applied. A file is to be read when `ocr`
+ * is on and preparation listed pictures to read (T5). It stores nothing.
  */
 export async function intake(
   files: readonly IncomingFile[],
-  preparers: Preparers,
+  preparers: Preparers & { readonly client: Pick<PdfClient, "tryPassword"> },
   budget: Budget,
   ocr: OcrSetting,
   held: readonly HeldFile[],
@@ -111,28 +119,41 @@ export async function intake(
   let counted = 0;
   let documents = 0;
 
-  /** One chosen file added, under a held id or a new one, or why it is refused. */
-  async function take(file: IncomingFile): Promise<NewDocument | Refusal["error"]> {
+  /** The id of the held file at `heldAt`, which no later file takes; a new one when there is none. */
+  const takeId = (heldAt: number): DocumentId => (heldAt < 0 ? undefined : untaken.splice(heldAt, 1)[0]?.id) ?? newDocumentId();
+
+  /** A document past the budget: listed when it needs a password, and refused otherwise. */
+  async function pastBudget(file: IncomingFile, early: Read | undefined): Promise<{ readonly waiting: NewWaiting } | Refusal["error"]> {
+    const read = isPdfFile(file) ? (early ?? (await readChosen(file))) : "unreadable";
+    if (read === "unreadable" || (await preparers.client.tryPassword(read.bytes)) !== "needs-password") return { code: "free-limit" };
+    return waits(file, read, newDocumentId());
+  }
+
+  /** One chosen file added or listed, under a held id or a new one, or why it is refused. */
+  async function take(file: IncomingFile): Promise<NewDocument | { readonly waiting: NewWaiting } | Refusal["error"]> {
     if (!mayBeDocument(file)) return { code: "unsupported-file" };
     const early = untaken.length > 0 ? await readChosen(file) : undefined;
     const heldAt = heldIndex(untaken, early);
-    if (heldAt < 0 && counted === budget) return { code: "free-limit" };
+    if (heldAt < 0 && counted === budget) return pastBudget(file, early);
     // A document refused within the budget brings in one more, so the count stops at the total shown.
     onDocument?.(Math.min(++documents, total));
-    const prepared = await prepareChosen(file, early, preparers);
-    if ("code" in prepared) return prepared;
-    const [again] = heldAt < 0 ? [] : untaken.splice(heldAt, 1);
-    if (again === undefined) counted++;
+    const read = early ?? (await readChosen(file));
+    if (read === "unreadable") return { code: "unreadable-file" };
+    const prepared = await prepareChosen(file, read, preparers);
+    if ("code" in prepared) return prepared.code === "encrypted" ? waits(file, read, takeId(heldAt)) : prepared;
+    if (heldAt < 0) counted++;
     const toRead = ocr === "on" && (prepared.reading.pictures ?? []).some((pictures) => pictures.length > 0);
-    return { ...prepared, id: again?.id ?? newDocumentId(), file: file.name, toRead };
+    return { ...prepared, id: takeId(heldAt), file: file.name, toRead };
   }
 
   const added: NewDocument[] = [];
+  const waiting: NewWaiting[] = [];
   const refused: Refusal[] = [];
   for (const file of chosen(files)) {
     const taken = await take(file);
     if ("code" in taken) refused.push({ file: file.name, error: taken });
+    else if ("waiting" in taken) waiting.push(taken.waiting);
     else added.push(taken);
   }
-  return { added, refused };
+  return { added, waiting, refused };
 }

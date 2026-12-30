@@ -57,7 +57,7 @@ async function storeWith(files: Readonly<Record<string, string>>, failing: reado
 const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-running" });
 // A paid account's allowance, which these tests never draw on.
 const unlimited: AllowancePort = { budget: () => "unlimited", claim: (ids) => Promise.resolve(ids) };
-const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
+const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, tryPassword: nothing, match: nothing, open: nothing, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
 const codec: ImageCodec = { decode: () => Promise.resolve(undefined), encodeWebp: () => Promise.reject(new Error("No image codec here")) };
 
 /**
@@ -88,7 +88,7 @@ async function opened(store: Store) {
     restore: restoreClient(() => {
       throw new Error("No restore worker in this test");
     }),
-    intake: () => Promise.resolve({ added: [], refused: [] }),
+    intake: () => Promise.resolve({ added: [], waiting: [], refused: [] }),
     allowance: unlimited,
     codec,
     addCustomType: () => undefined,
@@ -105,7 +105,7 @@ async function opened(store: Store) {
     dispatch,
     lock: { acquire: () => Promise.resolve({ release: () => undefined }) },
     allowance: unlimited,
-    intake: () => Promise.resolve({ added: [], refused: [] }),
+    intake: () => Promise.resolve({ added: [], waiting: [], refused: [] }),
     session,
   };
   const result = await openProject(host, { folder, id: project.id, name: project.name }, store);

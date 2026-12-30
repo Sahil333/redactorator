@@ -7,9 +7,11 @@ import { isStandIn } from "../model/standIns";
 import { optionalOcrWords, parseAppearance, parseDocumentModel, parseEdit, parsePageText, parseReading, parseRemovalKind, parseWrittenStandIn } from "../model/parse";
 import {
   engineErrorCodes,
+  isAttemptNumber,
   isFileNumber,
   isMatchNumber,
   isPreparationNumber,
+  triedAnswers,
   type DocumentFound,
   type FileNumber,
   type PdfError,
@@ -36,10 +38,15 @@ function parseMatchRequest({ match, keys, documents }: Record<string, unknown>):
     : undefined;
 }
 
-/** A request that names no file: a preparation, a wrap or a match. */
+function parseTryRequest({ attempt, bytes }: Record<string, unknown>): PdfRequest | undefined {
+  return isAttemptNumber(attempt) && bytes instanceof ArrayBuffer ? { type: "tryPassword", attempt, bytes } : undefined;
+}
+
+/** A request that names no file: a preparation, a wrap, a try or a match. */
 const fileless: ReadonlyMap<unknown, (data: Record<string, unknown>) => PdfRequest | undefined> = new Map([
   ["prepare", parsePrepareRequest],
   ["wrap", parseWrapRequest],
+  ["tryPassword", parseTryRequest],
   ["match", parseMatchRequest],
 ]);
 
@@ -199,12 +206,20 @@ function parsePreparationMessage(data: Record<string, unknown>): PdfReply | unde
   return error && { type: "refused", preparation, error };
 }
 
-/** A reply that names no file it is about: `ready`, `matched`, or an `error`, which may name one. */
+/** The answer to a try: whether the file needs a password. */
+function parseTried(data: Record<string, unknown>): PdfReply | undefined {
+  const answer = triedAnswers.find((each) => each === data.answer);
+  return isAttemptNumber(data.attempt) && answer !== undefined ? { type: "tried", attempt: data.attempt, answer } : undefined;
+}
+
+/** A reply that names no file it is about: `ready`, `tried`, `matched`, or an `error`, which may name one. */
 function parseEngineMessage(data: Record<string, unknown>): PdfReply | undefined {
   const { file } = data;
   switch (data.type) {
     case "ready":
       return isReaderTag(data.readerTag) ? { type: "ready", readerTag: data.readerTag } : undefined;
+    case "tried":
+      return parseTried(data);
     case "matched": {
       const found = parseAll(data.found, parseFound);
       return found && isMatchNumber(data.match) ? { type: "matched", match: data.match, found } : undefined;
@@ -218,7 +233,7 @@ function parseEngineMessage(data: Record<string, unknown>): PdfReply | undefined
 
 export function parsePdfReply(data: unknown): PdfReply | undefined {
   if (!isRecord(data)) return undefined;
-  if (data.type === "ready" || data.type === "matched" || data.type === "error") return parseEngineMessage(data);
+  if (data.type === "ready" || data.type === "tried" || data.type === "matched" || data.type === "error") return parseEngineMessage(data);
   if (data.type === "prepared" || data.type === "refused") return parsePreparationMessage(data);
   return isFileNumber(data.file) ? parseFileMessage(data, data.file) : undefined;
 }

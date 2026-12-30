@@ -15,6 +15,7 @@ browser or folder across app versions:
 - each page's stored words, what OCR read there, and the mark that an engine
   is being loaded;
 - a project's table of stand-ins, `stand-ins.json`;
+- a waiting file's `entry.json`;
 - the app's `settings.json`.
 
 Each file carries a `format` name and a `version`, and is checked as a whole
@@ -127,6 +128,10 @@ write project folders.
   - `parseStandIns(text)` and `standInsJson(table)`: format
     `redactorator-stand-ins`, version 1, `{ given, links }` (`StandInTable`
     in `engine/model/standIns.ts`). It holds the marked values' text.
+- `waiting.ts` (docs/designs/password-protected-pdfs.md, section 2)
+  - `parseWaitingEntry(text)` and `waitingEntryJson(entry)`: format
+    `redactorator-waiting-file`, version 1 (`WaitingEntry`), always with the
+    state `needs-password`. One it can't use is `"damaged"` or `"newer"`.
 
 ## Invariants
 

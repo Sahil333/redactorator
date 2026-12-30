@@ -29,7 +29,7 @@ import { TopBar, type Editing, type History, type Restoring, type Versions } fro
 import { AskDialog } from "./AskDialog";
 import { autoRan, isAtAuto, PhaseBand, TabLine, type BandFacts } from "./PhaseBand";
 import { BandActions, type Band } from "./BandActions";
-import { RemoveDocumentDialog } from "./RemoveDocumentDialog";
+import { RemoveDocumentDialog, type Removing } from "./RemoveDocumentDialog";
 import { Splitter } from "./Splitter";
 import { useModelReady } from "./ModelDownload";
 import { RestoreDialog } from "./RestoreDialog";
@@ -42,7 +42,7 @@ import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } f
 import { useImages } from "./useImages";
 import { incomingFiles, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
-import { earlierStepsText, errorText, valuesOnOriginal } from "./errors";
+import { earlierStepsText, errorText, valuesOnOriginal, waitingRefusalText } from "./errors";
 import { useDownloadRules } from "./DownloadWarning";
 import { focusGate } from "./ProposalGate";
 import { useFindBar } from "./useFindBar";
@@ -62,6 +62,7 @@ import type { StandInsShown } from "./PageList";
 import { useSaid } from "./useSaid";
 import { useUndoKeys } from "./useUndoKeys";
 import { focusSidePanel } from "./pageGeometry";
+import { WaitingFiles } from "./WaitingFiles";
 import { initialWidths, Workspace, type Gate, type PanelWidths } from "./Workspace";
 
 interface ProjectViewProps {
@@ -444,6 +445,8 @@ interface DocumentPanelProps extends Omit<Parameters<typeof Workspace>[0], "hand
   readonly shown: DocumentHandle | undefined;
   readonly pageInView: PageInView | undefined;
   readonly onPageInView: (pageInView: PageInView) => void;
+  /** What the panel says while no document is in front. */
+  readonly emptyText: string;
   /** The notification area, over the pages. */
   readonly children: ReactNode;
 }
@@ -460,7 +463,7 @@ const pageOf = (pageInView: PageInView | undefined, active: DocumentId | undefin
  * The content of the tab in front: the Stand-ins tab; a restore result; a document's pages and
  * marks once the engine has it, or why it can't be shown.
  */
-function TabContent({ front, result, onCopy, active, standInRows, shown, pageInView, onPageInView, ...workspace }: Omit<DocumentPanelProps, "children">) {
+function TabContent({ front, result, onCopy, active, standInRows, shown, pageInView, onPageInView, emptyText, ...workspace }: Omit<DocumentPanelProps, "children">) {
   if (front?.kind === "stand-ins") return <StandInsTab rows={standInRows} session={workspace.session} />;
   if (front?.kind === "restore") return result === undefined ? null : <RestoreTab key={result.id} session={workspace.session} result={result} onCopy={onCopy} />;
   if (shown !== undefined && active !== undefined) {
@@ -476,10 +479,14 @@ function TabContent({ front, result, onCopy, active, standInRows, shown, pageInV
   }
   return (
     <DropZone onFiles={workspace.onFiles}>
-      {active === undefined && <p className="m-auto p-8 text-ink-muted">Open a document from the list, or drop PDFs or images here to add them.</p>}
+      {active === undefined && <p className="m-auto p-8 text-ink-muted">{emptyText}</p>}
     </DropZone>
   );
 }
+
+/** What to do with no document in front; a project of waiting files alone has none to open. */
+const emptyTextOf = ({ project, waiting }: SessionState) =>
+  waiting.length > 0 && everyDocument(project).length === 0 ? "Drop PDFs or images here to add them." : "Open a document from the list, or drop PDFs or images here to add them.";
 
 /** The panel of the tab in front, with the notification area over it. */
 function DocumentPanel({ children, ...content }: DocumentPanelProps) {
@@ -531,18 +538,22 @@ function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: r
 }
 
 /**
- * Removing a document, which asks first: its dialog while it asks, and what asks. Once removed, its
- * tab closes; a refusal shows through `refuse` (docs/designs/ocr-and-images.md, T40).
+ * Removing a document or a waiting file, which asks first: its dialog while it asks, and what asks.
+ * Once removed, a document's tab closes; a refusal shows through `refuse` (docs/designs/ocr-and-images.md, T40).
  */
-function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refuse: (error: EngineError) => void) {
-  const [asking, setAsking] = useState<ProjectDocument | undefined>(undefined);
+function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refuse: (text: string | undefined) => void) {
+  const [asking, setAsking] = useState<Removing | undefined>(undefined);
+  async function remove(removing: Removing) {
+    const removed = await ("waiting" in removing ? session.waiting.remove(removing.waiting.id) : session.documents.remove(removing.document.id));
+    if (!removed.ok) refuse("waiting" in removing ? waitingRefusalText(removed.error) : errorText(removed.error));
+    else if ("document" in removing) closeTab({ kind: "document", document: removing.document });
+  }
   const dialog = asking && (
     <RemoveDocumentDialog
-      file={asking.file}
-      versions={asking.versions.length}
+      removing={asking}
       onRemove={() => {
         setAsking(undefined);
-        void session.documents.remove(asking.id).then((removed) => (removed.ok ? closeTab({ kind: "document", document: asking }) : refuse(removed.error)));
+        void remove(asking);
       }}
       onCancel={() => setAsking(undefined)}
     />
@@ -598,6 +609,7 @@ function useProjectMessages(
     approved,
     restore,
     modelReady,
+    waiting: opened.waiting,
     notRun: opened.notRun,
     reading: {
       unread: opened.unread,
@@ -606,13 +618,10 @@ function useProjectMessages(
       onRetry: () => void session.documents.retryReading(),
     },
   });
-  function refuse(error: EngineError | undefined) {
-    const text = errorText(error);
-    setRefusal(text === undefined ? undefined : { text });
-  }
+  const refuse = (text: string | undefined) => setRefusal(text === undefined ? undefined : { text });
   function rename(name: string) {
     const renamed = session.project.rename(name);
-    refuse(renamed.ok ? undefined : renamed.error);
+    refuse(renamed.ok ? undefined : errorText(renamed.error));
   }
   const removal = useRemoveDocument(session, closeTab, refuse);
   return { messages: [...paymentMessages, ...messages], warned: warnings.places, rename, removal };
@@ -787,15 +796,16 @@ const phaseIn = (band: Band | undefined): Phase => band?.phase ?? "auto";
 /** The appearance is changed on the original pages only. */
 const appearanceSwitch = ({ onAppearance }: Pick<ProjectViewProps, "onAppearance">, { shown }: { readonly shown: boolean }) => (shown ? {} : { onAppearance });
 
-interface DocumentsPaneProps extends Pick<ExplorerProps, "active" | "onOpen" | "onRemove"> {
+interface DocumentsPaneProps extends Pick<ExplorerProps, "active" | "onOpen"> {
   readonly session: Session;
   readonly opened: SessionState;
+  readonly onRemove: (removing: Removing) => void;
   readonly width: number;
   readonly onWidth: (width: number) => void;
 }
 
 /** The document list at the left, and the splitter that resizes it. */
-function DocumentsPane({ session, opened, width, onWidth, ...explorer }: DocumentsPaneProps) {
+function DocumentsPane({ session, opened, onRemove, width, onWidth, ...explorer }: DocumentsPaneProps) {
   return (
     <>
       <Explorer
@@ -809,6 +819,8 @@ function DocumentsPane({ session, opened, width, onWidth, ...explorer }: Documen
         proposals={opened.proposals}
         onCheckAgain={(id) => void session.proposals.search(id)}
         adding={opened.adding}
+        waiting={<WaitingFiles files={opened.waiting} onRemove={(waiting) => onRemove({ waiting })} />}
+        onRemove={(document) => onRemove({ document })}
         canOpen={opened.can.switchDocument}
         {...explorer}
       >
@@ -937,6 +949,7 @@ export function ProjectView(props: ProjectViewProps) {
             shown={shown}
             pageInView={pageInView}
             onPageInView={setPageInView}
+            emptyText={emptyTextOf(props.opened)}
             session={session}
             output={cleaned.pages}
             outdated={cleaned.outdated}

@@ -146,7 +146,10 @@ records that the [slices](../slices/README.md) reduce.
     removal under way, before anything is written (T43), unless a newer
     release keeps a record of the project (`host.newer`); the change that
     writes the documents takes their ids out of `held` and off every hidden
-    value's list. Every document joins with no marks; the proposals' search
+    value's list. A file that needs a password is written first, after any
+    removal under way, and listed by `waitingListed`; an id a waiting file has
+    is taken out of `held` before intake, so it is not given twice
+    (docs/designs/password-protected-pdfs.md, section 3). Every document joins with no marks; the proposals' search
     takes it up from `documentsAdded`.
 - `remove.ts` (docs/designs/ocr-and-images.md, T40)
   - `removerOf(host)`: builds `documents.remove` plus `settled()`. With
@@ -159,6 +162,8 @@ records that the [slices](../slices/README.md) reduce.
     findings and prepared files in this build's tag folder, and every file in
     the project's folder that no document lists and whose bytes are a held
     file's. A failure waits for the next opening.
+- `waiting.ts` (docs/designs/password-protected-pdfs.md, section 7)
+  - `waitingRemoverOf(host)`: builds `waiting.remove` plus `settled()`.
 - `ocrQueue.ts` (docs/designs/ocr-and-images.md, T12 to T17)
   - `ocrQueueOf(host)`: the reading queue: `wake()`, `landed(change)`,
     `readNext(document)`, `retry()`, `halt()`, which ends a reading in order
