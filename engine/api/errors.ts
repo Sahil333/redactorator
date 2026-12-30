@@ -36,8 +36,13 @@ export type ErrorCode =
   | "import-failed"
   // An import a free account's allowance can't cover; its data holds `needed`, the documents the account has not added before, and `left`.
   | "import-over-limit"
-  // Why a chosen file was not added: it is not a PDF, PNG, JPEG or WebP file.
+  // Why a chosen file was not added: it is not a PDF, PNG, JPEG, WebP or text file.
   | "unsupported-file"
+  // A text: over the most characters, its data holding `characters` when they were counted, and `most`; not UTF-8, or with a NUL; with nothing to read in it; or inside a chosen folder.
+  | "text-too-long"
+  | "text-not-plain"
+  | "text-empty"
+  | "text-in-folder"
   | "unreadable-file"
   | "add-save-failed"
   | "add-while-approving"

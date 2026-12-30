@@ -143,7 +143,8 @@ and the facade do that.
     running its stage on page 1, with the run's stages, and clears every
     stage's notice; each `pageSearched` of that stage moves it to the next
     page; `runEnded` sets it idle, unless it names the model stage as `next`,
-    which then runs, on page 0 until `modelLoaded` moves it to page 1;
+    which then runs, on page 0 until `modelLoaded` moves it to page 1, and in a text
+    each `partRead` says how much of it is read (`parts`);
     `noticeSet` sets a stage's notice, which the next `runStarted` or
     that stage's `noticeDismissed` clears. `findingsSettled`, `approved` and
     `findingsClosed` clear every notice of the document that says only that a

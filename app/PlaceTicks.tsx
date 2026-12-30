@@ -104,6 +104,7 @@ interface PlaceArrowsProps {
  * in the tab order.
  */
 export function PlaceArrows({ name, count, at, page, onStep }: PlaceArrowsProps) {
+  const isText = use(IsText);
   if (count < 2) return null;
   const [previous, next] = arrows.map((arrow) => (
     <button
@@ -128,7 +129,7 @@ export function PlaceArrows({ name, count, at, page, onStep }: PlaceArrowsProps)
       </span>
       {next}
       <span aria-live="polite" className="sr-only">
-        {at === undefined || page === undefined ? "" : `Place ${at + 1} of ${count}, page ${page + 1}`}
+        {at === undefined || page === undefined ? "" : `Place ${at + 1} of ${count}${isText ? "" : `, page ${page + 1}`}`}
       </span>
     </span>
   );

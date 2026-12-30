@@ -15,13 +15,17 @@ const notApproved = "This document isn't approved yet, so this is a preview.";
 export const makingText = (mode: Mode) => `Making and checking the ${outputFile[mode]}…`;
 
 
-/** What the checked file was written from: in Redact its marks; in Pseudonymise its values replaced by stand-ins, and its boxes. */
-export type Checked = { readonly mode: "redact"; readonly marks: number } | { readonly mode: "pseudonymise"; readonly replaced: number; readonly boxes: number };
+/** What the checked file was written from: in Redact its marks; in Pseudonymise its values replaced by stand-ins, and its boxes; of a text its hidden values, and their places. */
+export type Checked = { readonly mode: "text"; readonly values: number; readonly places: number } | { readonly mode: "redact"; readonly marks: number } | { readonly mode: "pseudonymise"; readonly replaced: number; readonly boxes: number };
+
+const numbers = new Intl.NumberFormat("en-US");
+/** "1 value", "2,892 places". */
+const countOf = (count: number, one: string) => `${numbers.format(count)} ${one}${count === 1 ? "" : "s"}`;
 
 const underBoxes = (count: number, one: string, many: string) => `no text is left under the ${count === 1 ? one : `${count} ${many}`}`;
 
 /** What the check found, without the file's metadata. */
-function checkedParts(checked: Checked): string[] {
+function checkedParts(checked: Exclude<Checked, { readonly mode: "text" }>): string[] {
   if (checked.mode === "redact") return [checked.marks === 0 ? "nothing is marked" : underBoxes(checked.marks, "mark", "marks")];
   const { replaced, boxes } = checked;
   const parts = [
@@ -33,6 +37,11 @@ function checkedParts(checked: Checked): string[] {
 
 /** REV-6's line once every check passed, for the notification area: what was checked, and what the file is. */
 export function checkedText(checked: Checked): string {
+  if (checked.mode === "text") {
+    const { values, places } = checked;
+    const hidden = values === 0 ? "nothing is hidden" : `${countOf(values, "value")} ${values === 1 ? "is" : "are"} hidden, at ${countOf(places, "place")}`;
+    return `Checked: ${hidden}. This is a preview until you approve.`;
+  }
   return `Checked: ${[...checkedParts(checked), "and the file's metadata is gone"].join(", ")}. ${notApproved}`;
 }
 

@@ -49,6 +49,8 @@ available are the ones declared in `engine/globals.ts`.
 - `DocumentFormat`, `documentFormats` and `formatFiles`: what a document that is
   no PDF is made from, an image file or plain text (`"text"`,
   docs/designs/text-documents.md), with each one's name, media type and endings.
+  `isTextFile(file)`: whether a chosen file is a text, by a `.txt` name alone.
+  `withoutEnding(name)`: a document's file name without its ending.
 - `PageModel` and `DocumentModel` (at least one page).
 - `PageChar` and `PageText`. A character's index in `PageText.chars` is its offset.
   `PageText.ocrWords`, absent on a page with none, holds one `OcrRange` (`start`,
@@ -56,7 +58,7 @@ available are the ones declared in `engine/globals.ts`.
   `chars`, its four corners, and the edges between its letters as OCR found
   them (docs/designs/ocr-and-images.md, T23, T47). The space the layer
   writes after a word is in no word's range.
-  `wraps`, `quotes` (`QuoteMarks`), `gaps` and `size` (`SheetSize`) are how a text
+  `wraps`, `quotes` (`QuoteMarks`), `gaps`, `looks` (`EntryLook`) and `size` (`SheetSize`) are how a text
   document's one sheet is laid out and read; a PDF's page has none of them
   (docs/designs/text-documents.md, section 4).
 - `PlacedImage` (page, placement `matrix`, `aspect`, 64-bit difference-hash `fingerprint`).

@@ -5,8 +5,8 @@ import type { MergeKind } from "../model/merges";
 import type { RowReach } from "../model/places";
 import type { Proposal, ProposalAnswer } from "../model/proposals";
 import type { DocumentId, Project, Settings } from "../model/project";
-import type { Mode, PageModel, RemovalKind, WrittenStandIn } from "../model/document";
-import type { NothingFound, RunRecord, Stage } from "../model/detection";
+import type { Mode, PageModel, PageText, RemovalKind, WrittenStandIn } from "../model/document";
+import type { NothingFound, PartsRead, RunRecord, Stage } from "../model/detection";
 import type { DownloadErrorCode, OcrStopCode, ReaderErrorCode } from "../model/errors";
 import type { DroppedReason, Finding, FindingPlace } from "../model/findings";
 import type { Mark } from "../model/marks";
@@ -212,6 +212,8 @@ export interface StageReview {
   readonly findings: readonly Finding[];
   readonly ended?: RunRecord["ended"];
   readonly notSearched: readonly PageIndex[];
+  /** Of a text the model has not read to its end: how much it has read. */
+  readonly parts?: PartsRead;
 }
 
 /**
@@ -308,7 +310,7 @@ export interface DocumentDetection {
    */
   readonly run:
     | { readonly state: "idle" }
-    | { readonly state: "running"; readonly stage: Stage; readonly page: number; readonly pages: number; readonly stages: readonly Stage[] };
+    | { readonly state: "running"; readonly stage: Stage; readonly page: number; readonly pages: number; readonly stages: readonly Stage[]; readonly parts?: PartsRead };
   /** While it waits in the Auto queue: its place there, counted from 1. */
   readonly waiting?: number;
   /** Each stage's open findings review. */
@@ -343,10 +345,12 @@ export interface DocumentStatus {
   readonly failed?: ReaderErrorCode;
 }
 
-/** The document open in the PDF worker, and its pages' sizes. */
+/** The document open in the PDF worker, or a text, which none holds; and its pages' sizes. */
 export interface DocumentHandle {
   readonly document: DocumentId;
   readonly pages: readonly [PageModel, ...PageModel[]];
+  /** A text document's one page as laid out, or its cleaned text's, which the app draws; absent for any other, whose pages are drawn as pictures. */
+  readonly sheet?: PageText;
 }
 
 /**

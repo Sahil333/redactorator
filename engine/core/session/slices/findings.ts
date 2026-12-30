@@ -1,4 +1,4 @@
-import { stages, type RunRecord, type Stage } from "../../../model/detection";
+import { stages, type PartsRead, type RunRecord, type Stage } from "../../../model/detection";
 import type { DocumentId } from "../../../model/project";
 import type { FoundRow } from "../../../model/rowEdges";
 import { stageSources } from "../../../model/settle";
@@ -31,6 +31,8 @@ export interface OpenFindings {
   /** Absent while the model stage still reads. */
   readonly ended?: RunRecord["ended"];
   readonly notSearched: readonly PageIndex[];
+  /** The model stage's, in a text it has not read to its end: how much it has read. */
+  readonly parts?: PartsRead;
   readonly changes: ReadonlyMap<string, FindingChange>;
   readonly findings: readonly Finding[];
   /** The model stage's: the values the pattern stage of its run owns, which it leaves out. */
@@ -106,8 +108,8 @@ function withChange(was: FindingChange | undefined, { reach, ...made }: FindingE
 export function findings(part: FindingsPart, change: SessionChange): FindingsPart {
   switch (change.type) {
     case "findingsOpened": {
-      const { run, hits, text, ended, notSearched, changes, findings: resolved, owned } = change;
-      const open = { run, hits, text, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }) };
+      const { run, hits, text, ended, notSearched, parts, changes, findings: resolved, owned } = change;
+      const open = { run, hits, text, notSearched, changes, findings: resolved, ...(ended !== undefined && { ended }), ...(owned !== undefined && { owned }), ...(parts !== undefined && { parts }) };
       return withReview(part, change.document, change.stage, open);
     }
     case "findingChanged":

@@ -35,6 +35,8 @@ type OracleCheck =
   | { readonly check: "unchanged"; readonly at: UserBox }
   | { readonly check: "image-metadata" }
   | { readonly check: "structure" }
+  | { readonly check: "text-exact"; readonly ranges: readonly { readonly at: readonly [number, number]; readonly put: string }[] }
+  | { readonly check: "text-absent"; readonly values: readonly string[] }
   | { readonly check: "rendered"; readonly exceptions?: readonly Region[] };
 
 const oracleProject = new URL("../oracle", import.meta.url).pathname;

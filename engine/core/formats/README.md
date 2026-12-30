@@ -59,7 +59,7 @@ write project folders.
     pages, pictures? }`, each page `{ chars, boxes, ocrWords? }`, the quads of
     `ocrWords` kept to a hundredth of a point as boxes are, and a word's letter
     `edges` (T47) as read; and a text document's page also `{ wraps, quotes,
-    gaps, size }`, all four or none (docs/designs/text-documents.md, section 4).
+    gaps, looks, size }`, all five or none (docs/designs/text-documents.md, section 4).
     `parseTexts`
     returns `StoredTexts`, `{ pages, readerTag?, removed?, pictures? }`;
     version 1, with neither tag nor kinds, is still read, to migrate marks
@@ -117,7 +117,8 @@ write project folders.
   - `parseModelHits(text)` and `modelHitsJson(stored)`: format
     `redactorator-model-hits`, version 1, `ModelHits`: the model stage's run
     id, spec id, threads, the pattern stage's keys and places (`owned`), the
-    pages read so far and their hits, the spans dropped, and how it ended once
+    pages read so far and their hits, how much of a text not read to its end they
+    are from (`parts`), the spans dropped, and how it ended once
     it has (docs/designs/model-stage.md, Detailed Implementation Plan, P3). It
     holds the found values' text. `modelRunOf(stored)`: the run record of a
     stage that has ended, worked out from its hits file.

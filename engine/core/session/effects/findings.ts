@@ -159,6 +159,10 @@ function readIn(text: SearchedText, hits: readonly Hit[]): boolean {
   return hits.every((hit) => readsAt(pages, hit));
 }
 
+/** Whether two lists of hits are of the same values at the same places. */
+const sameHits = (a: readonly Hit[], b: readonly Hit[]): boolean =>
+  a.length === b.length && a.every((hit, index) => hit.start === b[index]?.start && hit.end === b[index].end && hit.identifier === b[index].identifier);
+
 const samePlace = (a: FindingPlace, b: FindingPlace): boolean => a.page === b.page && a.start === b.start && a.end === b.end;
 
 /**
@@ -379,8 +383,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
   }
 
   /**
-   * Opens the model stage's findings review on the pages read so far, or gives it the findings of
-   * the page just read, keeping the user's changes; its state file is written as it first opens.
+   * Opens the model stage's findings review on what is read so far, or gives it the findings of
+   * the page, or the part of a text, just read, keeping the user's changes; its state file is written as it first opens.
    */
   function showRead(document: DocumentId, stored: ModelHits) {
     offerRemoved(document, stored.hits);
@@ -388,16 +392,16 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const text = texts.get(document);
     if (now === undefined || text === undefined || now.parts.operation.closing) return;
     const open = now.parts.findings.present.get(document)?.model;
-    // A page with no hits adds no finding.
-    if (open !== undefined && open.hits.length === stored.hits.length) return;
-    const { run } = stored;
+    const { run, parts } = stored;
+    // A page, or a part of a text, with no hits adds no finding.
+    if (open !== undefined && sameHits(open.hits, stored.hits)) return;
     const changes = open?.run === run ? open.changes : firstChanges(document, text);
     const review = { hits: stored.hits, changes, text, owned: stored.owned };
     if (open === undefined) {
       if (!foundOwn(review)) return;
       file(filesOf(document, "model").state, stateJson({ kind: "open", run, changes }));
     }
-    dispatch({ type: "findingsOpened", document, stage: "model", run, ...review, notSearched: [], findings: findingsIn(now, document, review) });
+    dispatch({ type: "findingsOpened", document, stage: "model", run, ...review, notSearched: [], ...(parts && { parts }), findings: findingsIn(now, document, review) });
   }
 
   /** Says that a stage's stored review can't be read. Its files stay, as a read that failed may work the next time, until the notice is dismissed or the next run. */
@@ -417,11 +421,12 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     document: DocumentId,
     stage: Stage,
     text: SearchedText,
-    stored: Pick<OpenFindings, "run" | "hits" | "notSearched" | "owned"> & { readonly ended: RunRecord["ended"]; readonly state: FindingsState | undefined },
+    stored: Pick<OpenFindings, "run" | "hits" | "notSearched" | "owned" | "parts"> & { readonly ended: RunRecord["ended"]; readonly state: FindingsState | undefined },
   ) {
     const now = view();
     if (now === undefined) return;
-    const { run, hits, state, owned } = stored;
+    const { run, hits, state, owned, ended, notSearched, parts } = stored;
+    const reach = { ended, notSearched, ...(parts && { parts }) };
     if (!readIn(text, hits)) {
       drop(document, stage, "text-changed");
       return;
@@ -431,10 +436,10 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const review = { hits, changes, text, ...(owned !== undefined && { owned }) };
     if (!foundOwn(review)) {
       forget(document, stage);
-      dispatch({ type: "noticeSet", document, stage, notice: { kind: "nothing-found", ended: stored.ended, notSearched: stored.notSearched } });
+      dispatch({ type: "noticeSet", document, stage, notice: { kind: "nothing-found", ...reach } });
       return;
     }
-    dispatch({ type: "findingsOpened", document, stage, run, ...review, ended: stored.ended, notSearched: stored.notSearched, findings: findingsIn(now, document, review) });
+    dispatch({ type: "findingsOpened", document, stage, run, ...review, ...reach, findings: findingsIn(now, document, review) });
   }
 
   /** Opens the pattern stage's findings review `stored` holds, or shows its stored notice, or that it can't be read. */
@@ -457,7 +462,7 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const stopped: EndedModel = { ...hits, ended: "stopped" };
     const files = filesOf(document, "model");
     file(files.run, modelRunJson(modelRunOf(stopped)));
-    if (stopped.read.length === 0) {
+    if (stopped.read.length === 0 && stopped.parts === undefined) {
       drop(document, "model", "interrupted");
       return undefined;
     }
@@ -478,8 +483,8 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     }
     const hits = endedModel(document, stored.hits);
     if (hits === undefined) return;
-    const { notRead } = modelRunOf(hits);
-    reopenFrom(document, "model", text, { run: hits.run, hits: hits.hits, state, ended: hits.ended, notSearched: notRead, owned: hits.owned });
+    const { notRead, parts } = modelRunOf(hits);
+    reopenFrom(document, "model", text, { run: hits.run, hits: hits.hits, state, ended: hits.ended, notSearched: notRead, owned: hits.owned, ...(parts && { parts }) });
   }
 
   /** Gives a document whose first run's draft an earlier build did not save that draft, with what the run did (docs/designs/phased-workbench.md, slice 5). */
@@ -736,20 +741,21 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       // A stage the Session's closing stopped keeps its hits file, with no ending: the project's next opening ends it.
       if (now === undefined || text === undefined || now.parts.operation.closing) return;
       file(files.run, modelRunJson(record));
-      const { run, ended, code, notRead } = record;
+      const { run, ended, code, notRead, parts } = record;
+      const reach = { ended, notSearched: notRead, ...(parts && { parts }) };
       const open = now.parts.findings.present.get(document)?.[stage];
       const changes = open?.run === run ? open.changes : firstChanges(document, text);
       const review = { hits: stored.hits, changes, text, owned: stored.owned };
       if (!foundOwn(review)) {
         forget(document, stage);
         const failed = stored.read.length === 0 && code !== undefined && unloaded.has(code);
-        const notice: RunNotice = failed ? { kind: "run-failed", code } : { kind: "nothing-found", ended, notSearched: notRead };
+        const notice: RunNotice = failed ? { kind: "run-failed", code } : { kind: "nothing-found", ...reach };
         dispatch({ type: "noticeSet", document, stage, notice });
         return;
       }
       file(files.hits, modelHitsJson(stored));
       file(files.state, stateJson({ kind: "open", run, changes }));
-      dispatch({ type: "findingsOpened", document, stage, run, ...review, ended, notSearched: notRead, findings: findingsIn(now, document, review) });
+      dispatch({ type: "findingsOpened", document, stage, run, ...review, ...reach, findings: findingsIn(now, document, review) });
     },
     landed(change) {
       const now = view();

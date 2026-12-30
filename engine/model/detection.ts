@@ -68,11 +68,21 @@ export interface RunRecord {
 export const stages = ["patterns", "model"] as const;
 export type Stage = (typeof stages)[number];
 
-/** A stage's notice that it found nothing of its own: how it ended, and the pages it did not search. One kind of `RunNotice` (engine/api/state.ts). */
+/**
+ * How far the model has come in a text, whose one page it reads in parts, each as long as it can read at once: `read` of
+ * `of` (docs/designs/text-documents.md, section 4, "The model reads a text in parts").
+ */
+export interface PartsRead {
+  readonly read: number;
+  readonly of: number;
+}
+
+/** A stage's notice that it found nothing of its own: how it ended, the pages it did not search, and how much of a text the model read. One kind of `RunNotice` (engine/api/state.ts). */
 export interface NothingFound {
   readonly kind: "nothing-found";
   readonly ended: RunRecord["ended"];
   readonly notSearched: readonly PageIndex[];
+  readonly parts?: PartsRead;
 }
 
 /**
@@ -102,6 +112,8 @@ export interface ModelRunRecord {
   readonly threads?: number;
   readonly pages: number;
   readonly notRead: readonly PageIndex[];
+  /** Of a text the model did not read to its end: how much it read. */
+  readonly parts?: PartsRead;
   readonly hitsPerLabel: Readonly<Record<string, number>>;
   /** How many spans the worker's guards dropped. */
   readonly dropped: number;

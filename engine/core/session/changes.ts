@@ -1,7 +1,7 @@
 import type { ErrorCode } from "../../api/errors";
 import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice, ShapeStep, WaitingFile, WaitingState } from "../../api/state";
 import type { CheckReport } from "../../model/check";
-import type { ModelRunRecord, RunRecord, Stage } from "../../model/detection";
+import type { ModelRunRecord, PartsRead, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
 import type { OcrPageErrorCode, OcrStopCode, ReaderErrorCode } from "../../model/errors";
 import type { Finding, FindingChange, Hit } from "../../model/findings";
@@ -233,6 +233,8 @@ export type SessionChange =
   | { readonly type: "runStarted"; readonly document: DocumentId; readonly stage: Stage; readonly run: string; readonly pages: number; readonly stages: readonly Stage[] }
   /** The model stage's worker loaded the model: it reads the first page now. */
   | { readonly type: "modelLoaded"; readonly document: DocumentId }
+  /** The model stage goes on in a text, `parts.read` of whose parts it has read. */
+  | { readonly type: "partRead"; readonly document: DocumentId; readonly parts: PartsRead }
   /** One page of the stage running answered. */
   | { readonly type: "pageSearched"; readonly document: DocumentId; readonly stage: Stage; readonly page: PageIndex; readonly hits: readonly Hit[]; readonly errors: number }
   /**
@@ -259,6 +261,8 @@ export type SessionChange =
       /** Absent while the model stage still reads: its review opens on the pages read so far, and grows. */
       readonly ended?: RunRecord["ended"];
       readonly notSearched: readonly PageIndex[];
+      /** The model stage's, in a text it has not read to its end. */
+      readonly parts?: PartsRead;
       readonly changes: ReadonlyMap<string, FindingChange>;
       readonly findings: readonly Finding[];
       /** The model stage's: what the pattern stage of its run owns. */

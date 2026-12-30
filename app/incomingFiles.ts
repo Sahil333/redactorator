@@ -17,6 +17,7 @@ export const incomingFiles = (files: readonly ChosenFile[]): IncomingFile[] =>
       name: file.name,
       path: path ?? (file.webkitRelativePath || file.name),
       type: file.type,
+      size: file.size,
       read: async () => new Uint8Array(await file.arrayBuffer()),
     };
   });

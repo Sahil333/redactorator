@@ -98,9 +98,9 @@ function worker(found: readonly Found[], given: { readonly spec?: ModelSpec; rea
     windowTokens,
     load: (kinds: readonly KindId[] = allKinds) => handle(request({ type: "load", run: 1, kinds })),
     /** Sends a page whose characters are each code point of `text`: "\n" ends a line, "\n\n" a block. */
-    page(text: string, index = 0): Promise<ModelReply> {
+    page(text: string, index = 0, onPart?: (part: ModelReply) => void): Promise<ModelReply> {
       windowTokens.length = 0;
-      return handle(request({ type: "page", run: 1, page: index, chars: [...text] }));
+      return handle(request({ type: "page", run: 1, page: index, chars: [...text] }), onPart);
     },
     answerFromNowOn(how: Answer) {
       answer = how;
@@ -200,6 +200,21 @@ describe("windows", () => {
     // Every character of this page is one UTF-16 unit, so its indexes are the string's.
     const start = text.indexOf("Priya Raman");
     expect(reply).toMatchObject({ type: "hits", hits: [{ start, end: start + "Priya Raman".length, text: "Priya Raman" }] });
+  });
+
+  test("a page of several windows tells what is found so far before each, and its answer holds all of it", async () => {
+    const text = ["Read by Asha Rao.", ...lines(300), "Written by Meera Nair."].join("\n");
+    const parts: ModelReply[] = [];
+    const model = worker([{ label: "full_name", text: "Asha Rao", score: 0.95 }, { label: "full_name", text: "Meera Nair", score: 0.95 }]);
+    await model.load();
+
+    const answer = await model.page(text, 0, (part) => parts.push(part));
+
+    const found = (reply: ModelReply) => ("hits" in reply ? reply.hits.map((hit) => hit.text) : []);
+    expect(parts.length).toBe(model.windowTokens.length);
+    expect(parts.map((part) => part.type === "part" && [part.read, part.of])).toEqual(parts.map((_, read) => [read, parts.length]));
+    expect(parts.map(found)).toEqual(parts.map((_, read) => (read === 0 ? [] : ["Asha Rao"])));
+    expect(found(answer)).toEqual(["Asha Rao", "Meera Nair"]);
   });
 });
 

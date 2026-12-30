@@ -2,16 +2,17 @@
 // adapter the spec names, made from the model's files.
 import { isRecord } from "../model/guards";
 import type { ModelFile, ModelSpec } from "../model/modelSpec";
-import type { GraphOutputs, Span } from "./adapters/gliner2/decode";
+import type { GraphOutputs, ReadSoFar, Span } from "./adapters/gliner2/decode";
 import { readPage } from "./adapters/gliner2/gliner2";
 import type { GraphInputs, Int64Tensor } from "./adapters/gliner2/tensors";
 import { tokenizer } from "./adapters/gliner2/tokens";
 
 /**
  * A page's string in; spans out, each with its label, its score, and its start and end in that
- * string. Every span scores at least the floor, 0.5. Throws when a window's answer cannot be used.
+ * string. Every span scores at least the floor, 0.5. Throws when a window's answer cannot be used. A page of several
+ * windows tells `onPart` how far it is: as it starts, and after each window but the last.
  */
-export type Adapter = (text: string) => Promise<Span[]>;
+export type Adapter = (text: string, onPart?: (soFar: ReadSoFar) => void) => Promise<Span[]>;
 
 /** Runs the model's graph once: its inputs by name in; its outputs' values by name out. */
 export type Graph = (inputs: Readonly<Record<string, Int64Tensor>>) => Promise<Readonly<Record<string, unknown>>>;
@@ -42,7 +43,7 @@ function gliner2(spec: ModelSpec, files: Files): (graph: Graph) => Adapter {
         return { span_logits: float32(spans), count_logits: float32(count) };
       },
     };
-    return (text) => readPage(model, text, spec.windowTokens);
+    return (text, onPart) => readPage(model, text, spec.windowTokens, onPart);
   };
 }
 

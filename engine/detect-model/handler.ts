@@ -7,6 +7,7 @@ import type { KindId, ModelSpec } from "../model/modelSpec";
 import { textView } from "../model/textView";
 import type { ModelReply, ModelRequest } from "../model-protocol/messages";
 import type { Adapter } from "./adapter";
+import type { Span } from "./adapters/gliner2/decode";
 import { guarded } from "./guards";
 import { hitsOf } from "./hits";
 import { shown } from "./rules";
@@ -23,20 +24,27 @@ interface Ready {
   readonly threads: number;
 }
 
-async function readPage(spec: ModelSpec, { run, kinds, adapter, threads }: Ready, page: Extract<ModelRequest, { type: "page" }>): Promise<ModelReply> {
-  const view = textView(page.chars);
-  const spans = await adapter(view.text).catch(() => undefined);
+type PageRequest = Extract<ModelRequest, { type: "page" }>;
+
+/** Reads a page, telling `onPart` what is found in it so far where it takes several windows. */
+async function readPage(spec: ModelSpec, { run, kinds, adapter, threads }: Ready, { page, chars }: PageRequest, onPart: (reply: ModelReply) => void): Promise<ModelReply> {
+  const view = textView(chars);
+  const foundIn = (spans: readonly Span[]) => {
+    const { kept, dropped } = guarded(view, chars, spans);
+    return { run, page, hits: hitsOf(spec, page, chars, shown(spec, kinds, chars, kept)), dropped };
+  };
+  const spans = await adapter(view.text, ({ read, of, spans: soFar }) => onPart({ type: "part", read, of, ...foundIn(soFar) })).catch(() => undefined);
   // The stage fails at this page; the pages before keep their hits.
   if (spans === undefined) return { type: "failed", run, code: "inference-failed", threads };
-  const { kept, dropped } = guarded(view, page.chars, spans);
-  return { type: "hits", run, page: page.page, hits: hitsOf(spec, page.page, page.chars, shown(spec, kinds, page.chars, kept)), dropped };
+  return { type: "hits", ...foundIn(spans) };
 }
 
 /**
  * The model worker's answers for `spec`, with `load` loading the model. A `page` for a run whose
- * model is not loaded is a fault: it throws at once, before it answers anything.
+ * model is not loaded is a fault: it throws at once, before it answers anything. `onPart` is told
+ * how far a page of several windows has been read, before its answer.
  */
-export function modelHandler(spec: ModelSpec, load: () => Promise<Loaded>): (request: ModelRequest) => Promise<ModelReply> {
+export function modelHandler(spec: ModelSpec, load: () => Promise<Loaded>): (request: ModelRequest, onPart?: (reply: ModelReply) => void) => Promise<ModelReply> {
   let ready: Ready | undefined;
 
   async function loadFor(run: RunNumber, kinds: readonly KindId[]): Promise<ModelReply> {
@@ -49,9 +57,9 @@ export function modelHandler(spec: ModelSpec, load: () => Promise<Loaded>): (req
     return { type: "ready", run, specId: spec.id, threads };
   }
 
-  return (request) => {
+  return (request, onPart = () => undefined) => {
     if (request.type === "load") return loadFor(request.run, request.kinds);
     if (ready?.run !== request.run) throw new Error("The model worker was sent a page for a run whose model it has not loaded");
-    return readPage(spec, ready, request);
+    return readPage(spec, ready, request, onPart);
   };
 }

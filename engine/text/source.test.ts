@@ -93,7 +93,7 @@ describe("readSource", () => {
   });
 
   test("an empty text has no entries", () => {
-    expect(readSource("")).toEqual({ source: "", entries: [], quotes: [], gaps: [] });
+    expect(readSource("")).toEqual({ source: "", entries: [], quotes: [], gaps: [], looks: [] });
   });
 });
 
@@ -107,5 +107,9 @@ describe("decodeSource", () => {
   test("takes no text that is not UTF-8, or that holds a NUL, as one in UTF-16 does", () => {
     expect(decodeSource(Uint8Array.from([0x52, 0xe9]))).toBeUndefined();
     expect(decodeSource(encoder.encode("R\0a\0"))).toBeUndefined();
+  });
+
+  test("notes what is drawn for an emoji, and leaves a character that turns the text's direction out", () => {
+    expect(readSource("1\ufe0f\u20e3 a\u202eb\u200bc").looks).toEqual([{ at: 0, text: "1\ufe0f\u20e3" }]);
   });
 });

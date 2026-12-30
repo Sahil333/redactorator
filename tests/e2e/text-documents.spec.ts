@@ -1,55 +1,72 @@
-// The files the engine writes of plain texts, judged by the outside checker on every text entry of
-// tests/oracle/leak-vectors.json (docs/designs/text-documents.md, slice 2). No `.txt` can be added
-// yet, so each entry's text is stored as a project of its own with its marks, as a later build
-// would leave it, with no prepared files: the app prepares it as it opens, approves it, which hides
-// the values at every other place, and writes both files.
+// The files the app writes of plain texts, judged by the outside checker on every text entry of
+// tests/oracle/leak-vectors.json (docs/designs/text-documents.md, section 8): each is chosen in the
+// picker, marked over its letters, or searched by Auto, and approved, which hides the values at every
+// other place; and both files are downloaded.
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { parseTexts, project4Json } from "../../engine/core/formats/project";
+import { project4Json } from "../../engine/core/formats/project";
 import { builtInMarkTypes } from "../../engine/model/markTypes";
 import type { Mark } from "../../engine/model/marks";
+import { rangeBoxes } from "../../engine/model/pageText";
 import { newDocumentId, type Project, type ProjectDocument } from "../../engine/model/project";
 import { selectedTarget } from "../../engine/model/selection";
-import { sheetPage, textSheet } from "../../engine/model/textSheet";
+import { sheetPage } from "../../engine/model/textSheet";
 import { READER_TAG } from "../../engine/pdf-protocol/messages";
 import { layOut } from "../../engine/text/layout";
 import { readSource } from "../../engine/text/source";
-import { approve, downloadVersionFile, fixturePath, loadStorage, openApp, saved, setMode, show, storedFiles } from "./app";
+import { approve, downloadVersionFile, fixturePath, inPoints, loadStorage, openApp, openPdf, printTypes, saved, setMode, show } from "./app";
+import { runAuto } from "./auto";
 import { test } from "./coverage";
 import { textVectors } from "./leakVectors";
 import { judgeListed } from "./oracle";
+import { markLetters, textFile, textShows } from "./textFiles";
 
-/** What a user would mark: the `nth` place of the letters `find`, and its type's label. */
-interface Marked {
-  readonly find: string;
-  readonly nth: number;
-  readonly markType: string;
+type TextVector = (typeof textVectors)[number];
+
+/** Chooses the entry's text in the picker, then marks what a user would, or has Auto find what nobody marks. */
+async function markedText(page: Page, vector: TextVector): Promise<string> {
+  const path = fixturePath(vector.fixture);
+  const source = await readFile(path, "utf8");
+  await openPdf(page, path);
+  await textShows(page, basename(path));
+  if (vector.mark === null) await runAuto(page);
+  else {
+    await markLetters(page, path, source, vector.mark, vector.markType);
+    for (const { markType, ...letters } of "more" in vector ? vector.more : []) await markLetters(page, path, source, letters, markType);
+  }
+  return path;
 }
 
-/** The marks over each of `places` in `source`, on a sheet of another font than the app's, whose boxes it works out again. */
-function marksOn(source: string, places: readonly Marked[]): Mark[] {
-  const read = readSource(source);
-  const texts = new Map([[sheetPage, layOut(read, (text) => text.length * 5)]]);
-  return places.map(({ find, nth, markType }, index) => {
-    let from = -1;
-    for (let n = 0; n < nth; n++) from = source.indexOf(find, from + 1);
-    const start = read.entries.findIndex((entry) => entry.from >= from);
-    const end = read.entries.findLastIndex((entry) => entry.from < from + find.length) + 1;
-    const target = selectedTarget(texts, [{ page: sheetPage, start, end }]);
-    const type = builtInMarkTypes.find(({ label }) => label === markType)?.id;
-    if (from === -1 || typeof target === "string" || type === undefined) throw new Error(`${markType} ${find} can't be marked`);
-    return { id: index + 1, type, linkId: "", isNew: false, target, source: "manual" };
+for (const vector of textVectors) {
+  test(`${vector.id}: ${vector.howItLeaks}`, async ({ page }) => {
+    await openApp(page);
+    const path = await markedText(page, vector);
+    await approve(page, undefined);
+    await setMode(page, "Redact");
+    await judgeListed(path, await downloadVersionFile(page), vector.checks);
+    await setMode(page, "Pseudonymise");
+    await judgeListed(path, await downloadVersionFile(page), vector.pseudonymise.checks);
   });
 }
 
-/** Stores the text at `path` as the one document of a project, marked at `places`, and opens it. */
-async function openText(page: Page, path: string, places: readonly Marked[]): Promise<string> {
+for (const vector of textVectors.filter((each) => "labelled" in each)) {
+  test(`${vector.id}, with labels on`, async ({ page }) => {
+    await openApp(page);
+    const path = await markedText(page, vector);
+    await printTypes(page);
+    await approve(page, undefined);
+    await setMode(page, "Redact");
+    await judgeListed(path, await downloadVersionFile(page), "labelled" in vector ? vector.labelled : []);
+  });
+}
+
+/** Stores the text at `path` as the one document of a project, with `marks` and no prepared files, as an earlier build with another reader leaves it, and opens it. */
+async function openStored(page: Page, path: string, marks: readonly Mark[]): Promise<void> {
   const bytes = await readFile(path);
   const file = basename(path);
-  const marks = marksOn(bytes.toString("utf8"), places);
   const document: ProjectDocument = {
     id: newDocumentId(), file, format: "text", sha256: createHash("sha256").update(bytes).digest("hex"), pages: 1,
     marks, visible: [], oneValues: [], versions: [], shown: [], removedSeen: [], rejected: [], draft: { start: { marks: [], visible: [], shown: [], oneValues: [] }, runs: [], skipped: true },
@@ -63,39 +80,29 @@ async function openText(page: Page, path: string, places: readonly Marked[]): Pr
   await loadStorage(page, storage);
   await page.getByRole("button", { name: "Texts", exact: true }).click();
   await show(page, file);
-  return document.id;
 }
 
-for (const vector of textVectors) {
-  test(`${vector.id}: ${vector.howItLeaks}`, async ({ page }) => {
-    const path = fixturePath(vector.fixture);
-    const more = "more" in vector ? vector.more : [];
-    await openText(page, path, [{ ...vector.mark, markType: vector.markType }, ...more]);
-    await approve(page, undefined);
-    await setMode(page, "Redact");
-    await judgeListed(path, await downloadVersionFile(page), vector.checks);
-    await setMode(page, "Pseudonymise");
-    await judgeListed(path, await downloadVersionFile(page), vector.pseudonymise.checks);
-  });
-}
+test("after an update that sets the letters at other widths, a text's marks stand over their letters again, and what they hide is written", async ({ page }) => {
+  const source = "Dear Rajesh Sharma,\n> your ledger is late.\n";
+  const path = await textFile("late.txt", source);
+  const read = readSource(source);
+  // The sheet of a build whose letters are all five points wide.
+  const earlier = new Map([[sheetPage, layOut(read, (text) => text.length * 5)]]);
+  const target = selectedTarget(earlier, [{ page: sheetPage, start: 5, end: 18 }]);
+  const person = builtInMarkTypes.find(({ label }) => label === "Person")?.id;
+  if (typeof target === "string" || person === undefined) throw new Error("The name can't be marked");
 
-test("a text is laid out in the app's own font, inside the margins of its sheet, and kept with its page text", async ({ page }) => {
-  const id = await openText(page, fixturePath("fixtures/text-over-a-wrap.txt"), []);
-  await saved(page);
-  const stored = await storedFiles(page);
-  const at = (path: string) => new TextDecoder().decode(stored.get(`texts/.localguard/${READER_TAG}/${path}`));
-  expect(at(`working/${id}.not-redacted.txt`)).toBe(await readFile(fixturePath("fixtures/text-over-a-wrap.txt"), "utf8"));
-  const texts = parseTexts(at(`text/${id}.json`), 1);
-  if (typeof texts === "string") throw new Error(`The page text is ${texts}`);
-  const [sheet] = texts.pages;
-  expect(sheet?.wraps?.length).toBeGreaterThan(0);
-  expect(sheet?.size?.width).toBe(textSheet.width);
-  const boxes = sheet?.chars.flatMap(({ box }) => box ?? []) ?? [];
-  expect(Math.max(...boxes.map(({ x1 }) => x1))).toBeLessThanOrEqual(textSheet.width - textSheet.margin);
-  // The letters of a proportional font: an "m" is wider than an "i".
-  const widthOf = (letter: string) => {
-    const box = sheet?.chars.find(({ c }) => c === letter)?.box;
-    return box === undefined ? 0 : box.x1 - box.x0;
-  };
-  expect(widthOf("m")).toBeGreaterThan(2 * widthOf("i"));
+  await openStored(page, path, [{ id: 1, type: person, linkId: "", isNew: false, target, source: "manual" }]);
+
+  await textShows(page, "late.txt");
+  await expect(page.locator("#mark-1")).toBeVisible();
+  const [x0, , x1] = await inPoints(page, 1, page.locator("#mark-1"));
+  const [was] = rangeBoxes(earlier.get(sheetPage) ?? { chars: [] }, 5, 18);
+  expect(was?.x0).toBe(24 + 5 * 5);
+  // "Dear " is wider in the app's font than five narrow letters, and so is the name.
+  expect(x0).toBeGreaterThan(52);
+  expect(x1 - x0).toBeGreaterThan(75);
+  await approve(page, undefined);
+  const start = source.indexOf("Rajesh");
+  await judgeListed(path, await downloadVersionFile(page, "redacted"), [{ check: "text-exact", ranges: [{ at: [start, start + 13], put: "[REDACTED]" }] }]);
 });

@@ -202,8 +202,8 @@ function reviewsOf({ parts }: SessionView, { id, marks }: ProjectDocument): Docu
   for (const stage of stages) {
     const review = shown[stage];
     if (review === undefined) continue;
-    const { run, findings, ended, notSearched } = review;
-    reviews[stage] = { run, findings: findings.flatMap(({ key }) => listed.get(key) ?? []), notSearched, ...(ended !== undefined && { ended }) };
+    const { run, findings, ended, notSearched, parts } = review;
+    reviews[stage] = { run, findings: findings.flatMap(({ key }) => listed.get(key) ?? []), notSearched, ...(ended !== undefined && { ended }), ...(parts !== undefined && { parts }) };
   }
   listedOnce.set(open, { marks, lost, reviews });
   return reviews;

@@ -242,8 +242,6 @@ export interface Session {
     render(handle: DocumentHandle, source: Source, page: PageIndex, scale: number): Promise<Result<Pixels>>;
     /** Fetched once per page; `marks.add` needs the text of each page a mark is on. */
     pageText(handle: DocumentHandle, page: PageIndex): Promise<Result<PageText>>;
-    /** The text of a cleaned text document's sheet; undefined for any other. */
-    cleanedSheet(output: DocumentHandle): PageText | undefined;
     /** The document's images a box can spread over; undefined when they can't be known. */
     images(document: DocumentId): Promise<Result<readonly PlacedImage[] | undefined>>;
   };
@@ -452,6 +450,8 @@ export interface IncomingFile {
   readonly path: string;
   /** Its media type, which may be empty. */
   readonly type: string;
+  /** Its size in bytes, when known, so that a text too large to be taken is not read. */
+  readonly size?: number;
   /** Called only for PDFs, one at a time, in order. */
   read(): Promise<Uint8Array<ArrayBuffer>>;
 }

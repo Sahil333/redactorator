@@ -1,7 +1,7 @@
 # Text as a document: paste an email, or add a `.txt` file
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slices 1 and 2 are built. Section 11 says
+*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slices 1 to 3 are built. Section 11 says
     which points the owner decided and which are proposed here.
 *   **Date:** 2026-12-30
 
@@ -53,9 +53,16 @@ are in this text. To hide names in it, use Paste text."
 **A `.txt` file** is added with "Add documents", or by dropping it. One inside a chosen or dropped folder is not
 added, so stray notes don't use up free documents.
 
-**The text** shows as one long sheet, however long it is. There are no page numbers and no page pictures. Draw box is not
-shown, and Select text is the tool, whatever was chosen on a PDF. Everything else is as for a PDF: Run Auto, the list,
+**The text** shows as one long sheet, however long it is, in the app's own font. There are no page numbers and no page
+pictures. A quoted line that wraps goes on under its own text, beside its `>` marks. Text is always selected, whatever was
+chosen on a PDF, so neither Draw box nor Select text is shown. Everything else is as for a PDF: Run Auto, the list,
 marking a word or part of one, merging, the gate, undo, search, the preview, Approve and its dialog.
+
+**What the model finds** comes part by part. The model reads a long text in parts, and the names of each are listed as it is
+read, with "Reading part 12 of 59". Stop keeps the parts read, and the list says "The model read 12 of 59 parts of the text."
+
+**The preview's message** counts what a reader counts: "Checked: 180 values are hidden, at 2,892 places. This is a preview until
+you approve."
 
 **Hindi.** While a text with Hindi letters is in review, a line says "Hindi is not searched. Hide names in it by hand."
 
@@ -160,6 +167,8 @@ typecheck script. The PDF worker still does the matching of known values, which 
 *   `quotes`: the `>` marks at a line's start and their box, so the view can draw them. They can't be marked. The
     trial's view left them out, though its output kept them.
 *   `gaps`: the entries that only an invisible character sets apart from the entry before, for the second reading.
+*   `looks`: what is drawn for an entry that an invisible character changes, as the one that makes ❤️ red. A character that
+    turns the text's direction is never drawn, since letters would then stand away from their boxes.
 *   `size`: the sheet's width and height, which a PDF gets from the worker.
 
 **One branch by kind.** `ProjectDocument.format` is absent for a PDF and names an image's format. It gains `"text"`. Much of the
@@ -172,7 +181,7 @@ text, writing and showing a kept file each go through one branch on the kind.
 | `engine/core/intake.ts` | Decodes, checks and lays out, with no worker. The folder rule is applied to the names shown while adding too |
 | `engine/core/formats/project.ts` | Takes `"text"`; stores the new fields with the page text |
 | `engine/core/stored/projects.ts`, `effects/remove.ts` | The working copy is `<id>.not-redacted.txt`. Removing deletes both names, since a removed file's entry keeps no format |
-| `effects/open.ts`, `engine/api/facade.ts` | Opens from the stored page text. `viewer.pageText` gives the preview's or a version's text too, which today only comes as a picture |
+| `effects/open.ts`, `engine/api/state.ts` | Opens from the stored page text. The handle of a text, of its preview and of a version holds the sheet as laid out (`DocumentHandle.sheet`), which the app draws |
 | `effects/apply.ts`, `effects/versions.ts` | `writeFile` calls `writeText`. `showKept` and `showing` lay the kept text out |
 | `engine/core/stored/versions.ts` | Keeps `redacted.txt` and `pseudonymised.txt`. A shown version's size and stand-in boxes come from laying its text out, not from its records |
 | `effects/reprepare.ts`, `effects/ocrQueue.ts` | Lays out again after an update; never waits for OCR |
@@ -190,9 +199,16 @@ and font sizes live in `model`, is given by `host-browser` as the image codec is
 characters first: the app's font comes in two files, and ₹ is only in the second. Emoji and other scripts use the computer's
 own fonts, so each piece is drawn at its stored box, whatever its width on this computer.
 
-**Drawing.** `app/TextSheet.tsx` draws the part of the text in view on a canvas the size of the pane, under today's
-marks. A page picture can't be used: the app caps one at 50 million pixels (`app/pageGeometry.ts:11`), which would
+**Drawing.** `app/TextSheet.tsx` draws the text on canvases of at most 1,000 pixels' height, under today's marks, and only
+those in or near the pane are there, so that scrolling meets no blank. A page picture can't be used: the app caps one at 50 million pixels (`app/pageGeometry.ts:11`), which would
 blur a sheet of 60,000 points. The preview is the same view of the cleaned text, laid out in its turn.
+
+**The model reads a text in parts.** The model worker reads any page in windows of up to 2,048 tokens
+([model-stage.md](./model-stage.md)), some 5,000 characters. Before each it now tells how far it is and all it has found on the page,
+by the same rules as its answer, which then takes the place of what was told. So the parts change nothing in what a run
+finds. A text's review takes them as a PDF's takes its pages; a PDF's page is still taken whole. How much of a text was read
+is kept with its hits (`parts`), for a run that was stopped or cut off. A text that is searched twice counts the parts of both
+readings.
 
 **Small additions to the core:** `TextEncoder`, and `ignoreBOM` for `TextDecoder`, in `engine/globals.ts`, so that a byte-order
 mark is kept; and an optional `size` on `IncomingFile`, so that a large file is refused before it is read.
@@ -208,7 +224,9 @@ mark is kept; and an optional `size` on `IncomingFile`, so that a large file is 
 | Empty, or only spaces | "Not added: there is no text in it." |
 | A `.txt` inside a folder | "Not added: text files in a folder are left out. Choose them by name." |
 
-*   A file larger than 1.2 MB, the most that 300,000 characters can take, is refused before it is read whole.
+*   A file larger than 1.2 MB, the most that 300,000 characters can take, is refused before it is read whole. Its characters
+    are not counted, so it says "this text is too long, and the most is 300,000 characters".
+*   A file is a text by its `.txt` name alone, since browsers call many other files plain text.
 *   NUL is refused because a UTF-16 file without its byte-order mark reads as valid UTF-8 with a NUL after each letter. Nothing in
     it would be found, and it would look clean.
 *   Nothing refused uses a free document.
@@ -283,7 +301,8 @@ the raw email on the clipboard first.
 
 **The size limit.** Two texts of exactly 300,000 characters, made by a script: one of many lines with planted values, and one
 with no line end. Every planted value must be found and the output is judged by `text-exact`. Adding, searching, and approving
-with Copy each have a time limit, set from the first run and written here. One character more, in a text with emoji, is refused.
+with Copy each have a time limit, set from the first run and written here: five seconds each, where the first run took 0.6, 0.4 and 0.8 on an
+Apple M3 Pro, with Download until Copy is there. One character more, in a text with emoji, is refused.
 
 **Browser tests, by slice,** are in section 9. One of them holds G4, and `network.spec.ts` gains a paste, to show that
 no request carries it.
@@ -308,18 +327,16 @@ Each slice is a pull request of its own, and leaves the app usable.
 *   **Tests:** the unit tests of read, layout, write and check, the checker's own tests, and every PDF and image test as it is.
     The entries marked by hand and those only spread finds run on texts stored as a later build would leave them
     (`tests/e2e/text-documents.spec.ts`).
-*   **Left for slice 3,** as nothing reaches them until a `.txt` can be added: intake's own checks and refusals, the folder rule,
-    `viewer.pageText` for the preview and for a version, the `.txt` in the names of downloads, and the form of an entry whose
-    value only Auto finds.
 
 ### Slice 3. `.txt` files from end to end
 
 *   **First a prototype** of the text sheet, to try by hand.
-*   The picker, dropping, the folder rule, the refusals, the sheet, Auto, marking, the preview, Approve, Download,
-    the line about Hindi.
+*   The picker, dropping, the folder rule, the refusals, the sheet, Auto, the model's parts, marking, the preview, Approve,
+    Download, the line about Hindi.
 *   **Tests:** the whole leak suite; the size limit; a value of an approved PDF is asked about in the text; a second version;
     an update of the app that changes a width; each refusal; the line about Hindi; opening a text after a PDF, with no page or byte of the PDF
-    in it; a folder with a PDF and a `notes.txt` adds the PDF only and counts one free document.
+    in it; a folder with a PDF and a `notes.txt` adds the PDF only and counts one free document; and the model's names, listed
+    part by part, and kept by Stop and by a reload.
 
 ### Slice 4. Paste and Copy
 
@@ -343,7 +360,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 | The clipboard holds the raw email until Copy succeeds | Copy's failure says so. The app can't clear the system's clipboard history |
 | Chrome allows a copy only shortly after a press, and the pseudonymised file is made at its first request. It may also refuse once the user has gone to another window | Copy hands the browser a promise of the text within the press. Slice 4's prototype tries this first. If it fails, the pseudonymised text is made at approval |
 | A number split over two lines is not found | Accepted (owner). The same as in a PDF; it can be marked by hand |
-| A long text shows no progress in the model stage, and Stop loses what it read, since a page counts once it is read whole | Proposed, for now. An email takes seconds; 300,000 characters could take minutes. Cutting the text into parts for the model is the later answer |
+| The model takes minutes on a long text: some 4 seconds a part on an Apple M3 Pro, and 59 parts for a made-up text of 300,000 characters | It shows each part's names as it goes, and Stop keeps them (owner, 31 December 2026) |
 | Hindi left in a mixed email is not searched | The line of section 2. The text is kept as it came |
 | A PDF that writes "é" as two characters doesn't match a text that writes it as one, so the name isn't asked about | Accepted here: it is so between two PDFs today, and closing it changes stored values |
 | A project with text in it is called damaged by an earlier release, or in a tab left open since before the update | Accepted (owner) |
@@ -368,11 +385,21 @@ Each slice is a pull request of its own, and leaves the app usable.
 | Numbers are not joined over a line break |
 | A value hidden as Redacted in one document is Redacted in the others too |
 
+**The owner's, on 31 December 2026, after trying the prototype of slice 3**
+
+| Decision |
+| --- |
+| The text shows in the app's own font. Pasted text is plain text only, with none of the font or format it was copied with |
+| The model's names are listed part by part as it reads, with its progress |
+| A quoted line that wraps goes on under its own text |
+| Select text is not shown on a text, as it is the only tool |
+| The preview may open some lines away from where the original stood |
+| The preview's message counts values and places |
+
 **Proposed here, for the owner to object to**
 
 | Proposal | Instead of |
 | --- | --- |
-| The text shows in the app's own font, as in the trial | A fixed-width font: columns made with spaces line up, and the core could work out boxes with no `TextRuler`, but an email reads less well |
 | Copy opens a menu of "Pseudonymised" and "Redacted" | One press that copies with stand-ins: quicker, but the redacted copy needs a place elsewhere |
 | One space is written between a stand-in and a digit, or a letter before it | Leaving them touching: nothing is added, but Restore can put in the wrong person |
 | The paste dialog has a name field | The date and time alone: one field less, but emails can't be told apart |

@@ -8,7 +8,7 @@ import { foundPlaceId, markPlaceId } from "./foundPlaces";
 import { FoundValues, pressFound, useFound } from "./FoundValues";
 import type { OpenReview } from "./useFindings";
 import { PlaceBadges, useLinger } from "./PlaceCross";
-import { TextSheet } from "./TextSheet";
+import { IsText, TextSheet } from "./TextSheet";
 import { TypeTag } from "./TypeTag";
 import { boxStyle, CSS_PIXELS_PER_POINT, drawingScale, markElementId, pageFrameId, PageScale, quadStyle } from "./pageGeometry";
 import type { CrossId, PageTarget, Under } from "./pageTargets";
@@ -121,6 +121,12 @@ export function PageImage({ image, label }: { readonly image: ImageData; readonl
   return <canvas ref={canvasRef} role="img" aria-label={label} className="absolute inset-0 size-full" />;
 }
 
+/** What a page looks like: its image, once drawn, or a text's sheet. */
+function PageFace({ page, image: { drawn }, sheet }: Pick<PageViewProps, "page" | "image" | "sheet">) {
+  if (sheet !== undefined) return <TextSheet page={page} text={sheet} />;
+  return drawn === undefined ? null : <PageImage image={drawn} label={`Page ${page.index + 1}`} />;
+}
+
 /** Keeps `box` in view: where a keyboard selection or box is moving. */
 function InView({ page, box }: { readonly page: PageModel; readonly box: Box }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -218,6 +224,7 @@ interface MarkCrossesProps {
  * by Tab.
  */
 function MarkCrosses({ page, marks, visible, shown, onSelect, onPress }: MarkCrossesProps) {
+  const isText = use(IsText);
   return marks.flatMap((mark) => {
     const [first] = boxesOn(mark.target, page.index);
     if (first === undefined) return [];
@@ -229,7 +236,7 @@ function MarkCrosses({ page, marks, visible, shown, onSelect, onPress }: MarkCro
         box={first}
         name={markName(mark)}
         ticked={look !== "visible"}
-        where={`page ${page.index + 1}`}
+        where={isText ? "in the text" : `page ${page.index + 1}`}
         colour={solidOf(look)}
         shown={shown.has(mark.id)}
         onPress={(badge) => onPress(markPlaceId(mark.id), badge)}
@@ -249,15 +256,15 @@ interface MarkingSurfaceProps extends MarkCrossesProps {
 /** The page's surface that takes marks with the pointer and the keyboard, what it says to a screen reader, and the crosses of its marks after it; with "read", one that takes the pointer alone. */
 function MarkingSurface({ tool, pointer, keys, ...crosses }: MarkingSurfaceProps) {
   const hintId = useId();
+  const isText = use(IsText);
   if (tool === undefined) return null;
   // The list of values is the keyboard's way to the marks here.
   if (tool === "read") return <div data-read-surface="" {...pointer.handlers} className="absolute inset-0" />;
-  const pageNumber = crosses.page.index + 1;
   return (
     <>
       <div
         role="application"
-        aria-label={`Page ${pageNumber}, ${tools[tool].label}`}
+        aria-label={`${isText ? "Text" : `Page ${crosses.page.index + 1}`}, ${tools[tool].label}`}
         aria-describedby={hintId}
         tabIndex={0}
         {...keys.handlers}
@@ -353,7 +360,6 @@ export function PageView({
 }: PageViewProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const scale = use(PageScale);
-  const pageNumber = page.index + 1;
   const { highlighted, selected } = focus;
   const { found, crosses, pointer, shown } = useTargets({ page, pageText, marks, focus, review, tool, text, onMark });
   const keys = useKeyboardMarking({ page, tool: markingTool(tool), frameRef, onMark, text });
@@ -368,8 +374,7 @@ export function PageView({
       className="page-sheet relative shrink-0 shadow-[0_1px_3px_rgb(31_27_22/0.18)]"
       style={{ width: `${page.width * scale}px`, height: `${page.height * scale}px` }}
     >
-      {sheet !== undefined && <TextSheet page={page} text={sheet} />}
-      {image.drawn !== undefined && <PageImage image={image.drawn} label={`Page ${pageNumber}`} />}
+      <PageFace page={page} image={image} sheet={sheet} />
       <MarkLayer
         page={page}
         text={pageText}

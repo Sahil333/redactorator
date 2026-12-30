@@ -152,7 +152,7 @@ async function lockedLetters(...names: readonly string[]): Promise<string[]> {
   return names.map((name) => join(folder, name));
 }
 
-const typeInList = "Type a password in the list to open a file, or drop PDFs or images here to add them.";
+const typeInList = "Type a password in the list to open a file, or drop PDFs, images or text files here to add them.";
 
 test("with 2 free documents left, a password that opens five files adds and counts the first two in the list, and the limit notice takes the place of the field", async ({ page }) => {
   const person = await signedIn(page, 8);

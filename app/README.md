@@ -235,9 +235,9 @@ The step in view is the player's own state.
   dropped `DroppedFile`s (`{ file, path }`), into the engine's `IncomingFile`.
   A file in a picked or a dropped folder keeps its path inside the folder, so
   both sort alike. The bytes are read lazily, in `read()`.
-- `PickFiles`, `DropZone`: pick PDFs and PNG, JPEG and WebP files, or
+- `PickFiles`, `DropZone`: pick PDFs, PNG, JPEG and WebP files and `.txt` files, or
   folders, and take dropped files and folders. `PickFiles` accepts the types
-  `engine/model/document.ts:imageFiles` names besides `application/pdf`. Nothing shows as a block at the top of a page: every message goes
+  `engine/model/document.ts:formatFiles` names for images besides `application/pdf`, and a text by its ending. Nothing shows as a block at the top of a page: every message goes
   to the notification area.
 - `notAddedMessages` (NotAdded.tsx): the notification area's messages for the
   files that were refused, on the projects page and in a project: one for
@@ -380,7 +380,8 @@ The step in view is the player's own state.
   (`download.ts:saveCleaned`). `checkedText` is the "Checked…"
   line for the notification area: in Redact it counts the marks; in
   Pseudonymise the values replaced by stand-ins (the stand-ins the file
-  holds) and the boxes (the document's marks that are removals). It shows
+  holds) and the boxes (the document's marks that are removals); of a text its
+  hidden values, as the band counts them, and the places they stand at. It shows
   once for each file made; a kept file shown again brings no new one
   (decision 61). It is not said of a file the check found anything in.
 - `RunButton`, `useAutoStarting`, `Auto`, `ModelControls` (AutoControls.tsx): Run Auto, which
@@ -550,7 +551,9 @@ The step in view is the player's own state.
   "The model stopped at page 12 and did not read pages 12 to 30.", "The model
   found nothing more.", and the sentences for a model that could not be used,
   a stored model that was incomplete or damaged, and a stage cut off before it
-  read a page.
+  read a page. A text has no pages to name: "The model read 12 of 59 parts of the
+  text." `readingText`: what a stage does in a text, "reading part 12 of 59", for the
+  band and the list.
 - `Menu`, `MenuItem`, `MenuSwitch` (Menu.tsx): a ⋯ button and its menu of items, for
   projects on Home and a row of the list (`boxed`, with a faint outline). `MenuSwitch` is a switch with an "i"
   (`InfoHint`), and leaves the menu open. `SwitchTrack` (SwitchTrack.tsx) draws it, and the settings' switches. An item may have lines
@@ -760,10 +763,9 @@ The step in view is the player's own state.
   it, "Person · 3". `useFolded` keeps which are folded by name, a section's among them.
 - `stepFrom`, `StepArrow`, `stepArrows` (PlaceSteps.tsx): which place a step goes to, and the up and
   down arrows of the search bar.
-- `baseName`, `download`, `savePdf`, `saveCleaned`, `keptFileName`, `saveZip`, `restoredFile`, `saveRestored`
+- `download`, `savePdf`, `saveCleaned`, `keptFileName`, `saveZip`, `restoredFile`, `saveRestored`
   (download.ts): `keptFileName` names a cleaned file as `saveCleaned` saves it,
-  for a .zip's entries, and `saveZip` saves the .zip; strip `.pdf`, `.png`, `.jpg`, `.jpeg` or `.webp` from a name,
-  download a Blob through a local object URL, save a PDF through
+  for a .zip's entries, and `saveZip` saves the .zip; download a Blob through a local object URL, save a PDF through
   `showSaveFilePicker` and `writeWhole`, save a cleaned file as
   `<base>-<ending>` in its format, a PDF or for a document made from an image
   file a PNG, JPEG or WebP image (docs/designs/ocr-and-images.md, G23), name a
@@ -803,6 +805,13 @@ The step in view is the player's own state.
   `useReview.ts:reviewOf`). The
   surface presses a cross on a click, and a drag that starts on it draws or
   selects as anywhere else.
+- `TextSheet`, `IsText` (TextSheet.tsx, docs/designs/text-documents.md, section 4):
+  a text document's one sheet, or its cleaned text's, drawn from
+  `DocumentHandle.sheet` in place of a page's picture: each word at its stored box,
+  on canvases no higher than 1,000 CSS pixels, of which only those near the pane are
+  there. `IsText` tells the parts of the workspace that name a page that there is
+  none to name. A text has no Pages button, page list or tools: text is always
+  selected (`Workspace.tsx:toolOn`).
 - `targetUnder`, `foundOn`, `PageTargets`, `PageTarget`, `Under`, `CrossId`
   (pageTargets.ts): what lies under a point of a page, in the order of
   docs/designs/mark-during-review.md, section 4: a mark's cross, a found
@@ -1074,6 +1083,7 @@ The step in view is the player's own state.
 
 ### Page images
 
+- A text document has none: `usePageImages.ts:show` asks for its text alone.
 - Pages are drawn from engine RGBA pixels as `ImageData`. `PageView.tsx` puts
   them straight onto its `<canvas>` with `putImageData`. `Thumbnails.tsx` puts
   them onto an `OffscreenCanvas`, then scales that onto its `<canvas>` with

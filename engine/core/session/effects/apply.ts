@@ -1,6 +1,6 @@
 import type { Result } from "../../../api/errors";
 import { checkRules, withFindings } from "../../../model/check";
-import { hadForeignLayer, type Appearance, type Edit, type WrittenStandIn } from "../../../model/document";
+import { hadForeignLayer, type Appearance, type Edit, type PageText, type WrittenStandIn } from "../../../model/document";
 import type { CheckReport } from "../../../model/check";
 import type { DocumentHandle } from "../../../api/state";
 import { firstPage, toEdits, type Mark } from "../../../model/marks";
@@ -66,6 +66,8 @@ async function showKept(kept: OutputPart, format: ProjectDocument["format"], cli
 export interface WrittenFile {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly pages: DocumentHandle["pages"];
+  /** A text document's cleaned text as laid out. */
+  readonly sheet?: PageText;
   readonly written: readonly WrittenStandIn[];
   readonly warnings: CheckReport;
   readonly image?: Uint8Array<ArrayBuffer>;
@@ -122,7 +124,7 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
   // A lost mark's offsets point at other letters, so the worker is not asked; its guard would refuse too.
   const lost = view.parts.documents.get(recorded.id)?.lost ?? [];
   const lostMark = settledDocument(view.parts, recorded).marks.find((mark) => lost.includes(mark.id));
-  if (lostMark !== undefined) return Promise.resolve({ ok: false, error: { code: "mark-lost", data: { page: firstPage(lostMark.target) } } });
+  if (lostMark !== undefined) return Promise.resolve({ ok: false, error: { code: "mark-lost", ...(recorded.format !== "text" && { data: { page: firstPage(lostMark.target) } }) } });
   const kept = keptFile(view);
   if (kept !== undefined) return showKept(kept, recorded.format, host.client, dispatch);
   const { mode } = view.parts;
@@ -163,8 +165,8 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
       dispatch({ type: "applyFailed" });
       return file;
     }
-    const { bytes, pages, written: standIns, warnings, image } = file.value;
-    dispatch({ type: "applied", tag, bytes, shown: { document: tag.document, pages }, marks, written: standIns, warnings, ...(image !== undefined && { image }) });
+    const { bytes, pages, sheet, written: standIns, warnings, image } = file.value;
+    dispatch({ type: "applied", tag, bytes, shown: { document: tag.document, pages, ...(sheet && { sheet }) }, marks, written: standIns, warnings, ...(image !== undefined && { image }) });
     return { ok: true, value: undefined };
   }
   return new Promise((resolve) => dispatch({ type: "applyStarted" }, () => resolve(run())));

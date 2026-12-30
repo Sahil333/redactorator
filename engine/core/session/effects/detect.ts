@@ -1,6 +1,6 @@
 import type { ErrorCode, Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
-import { profilePacks, stages, type ModelRunRecord, type Profile, type RunRecord, type Stage } from "../../../model/detection";
+import { profilePacks, stages, type ModelRunRecord, type PartsRead, type Profile, type RunRecord, type Stage } from "../../../model/detection";
 import { searchedPages } from "../../../model/edges";
 import type { DetectionErrorCode } from "../../../model/errors";
 import type { Hit } from "../../../model/findings";
@@ -161,13 +161,23 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
   /**
    * The model stage, after a pattern stage that finished: its hits file is written with what the
    * pattern stage owns, and its worker starts only once every queued write has landed (T24). Each
-   * page's answer is saved as it arrives.
+   * page's answer is saved as it arrives, and with `isText` what is found so far in a text's one page after each of its parts.
    */
-  async function readModel(run: Going, kinds: readonly KindId[], pages: Pages, owned: ModelHits["owned"]): Promise<void> {
+  async function readModel(run: Going, kinds: readonly KindId[], pages: Pages, owned: ModelHits["owned"], isText: boolean): Promise<void> {
     const { document } = run;
     let stored: ModelHits = { run: run.run, specId: modelSpec.id, owned, pages: pages.length, read: [], hits: [], dropped: 0 };
+    /** `stored` with what is found so far in a page not read to its end. */
+    let soFar = stored;
     const written = await findings.modelStarting(document, stored);
     let answering = true;
+    function onPart(hits: readonly Hit[], dropped: number, parts: PartsRead) {
+      if (!answering) return;
+      if (parts.read > 0) {
+        soFar = { ...stored, hits: [...stored.hits, ...hits], dropped: stored.dropped + dropped, parts };
+        findings.modelRead(document, soFar);
+      }
+      dispatch({ type: "partRead", document, parts });
+    }
     const read = () =>
       model
         .run({
@@ -176,20 +186,23 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
           onReady(specId, threads) {
             if (!answering) return;
             stored = { ...stored, specId, threads };
+            soFar = stored;
             dispatch({ type: "modelLoaded", document });
           },
           onPage(page, hits, dropped) {
             if (!answering) return;
             stored = { ...stored, read: [...stored.read, page], hits: [...stored.hits, ...hits], dropped: stored.dropped + dropped };
+            soFar = stored;
             findings.modelRead(document, stored);
             dispatch({ type: "pageSearched", document, stage: "model", page, hits, errors: 0 });
           },
+          ...(isText && { onPart }),
         })
         .catch(() => modelFailed);
     const result = written && !run.stopped ? await withoutOcr(run, read) : modelNotStarted;
     answering = false;
     const ending = endingOf(result.ended);
-    const ended: EndedModel = { ...stored, ...(result.threads !== undefined && { threads: result.threads }), ...ending };
+    const ended: EndedModel = { ...soFar, ...(result.threads !== undefined && { threads: result.threads }), ...ending };
     const record = modelRunOf(ended);
     // The review opens before the run ends, so the app sees it as the run gives way to it; the run
     // ends however that goes, so no fault leaves the document locked.
@@ -231,7 +244,7 @@ export function detectionOf({ source, allowed, dispatch, change, client, model, 
     } finally {
       if (kinds !== undefined && next !== undefined) {
         run.stage = "model";
-        await readModel(run, kinds, pages, ownedBy(hits));
+        await readModel(run, kinds, pages, ownedBy(hits), texts[0]?.size !== undefined);
       }
     }
   }

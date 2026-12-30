@@ -1,5 +1,5 @@
 import { writeWhole } from "../engine/host-browser/stores";
-import { formatFiles, imageEnding, type DocumentFormat } from "../engine/model/document";
+import { formatFiles, withoutEnding, type DocumentFormat } from "../engine/model/document";
 
 // Chrome's save dialog, which TypeScript's DOM types leave out.
 declare global {
@@ -10,9 +10,6 @@ declare global {
     }): Promise<FileSystemFileHandle>;
   }
 }
-
-/** The picked file's name without its ending as a PDF or an image file, to name what the app saves. */
-export const baseName = (name: string) => name.replace(/\.pdf$/i, "").replace(imageEnding, "").replace(/\.txt$/i, "");
 
 /** Saves `blob` as a download made in this browser: nothing is uploaded. */
 export function download(blob: Blob, name: string) {
@@ -51,7 +48,7 @@ export const savePdf = (pdf: Blob, name: string) => saveAs(pdf, name, { descript
  * document made from an image file an image in its format (docs/designs/ocr-and-images.md, G23).
  */
 export function saveCleaned(bytes: Uint8Array<ArrayBuffer>, picked: string, ending: string, format: DocumentFormat | undefined): Promise<void> {
-  const name = `${baseName(picked)}-${ending}`;
+  const name = `${withoutEnding(picked)}-${ending}`;
   if (format === undefined) return savePdf(new Blob([bytes], { type: "application/pdf" }), `${name}.pdf`);
   const { name: description, type, endings: [extension] } = formatFiles[format];
   return saveAs(new Blob([bytes], { type }), `${name}${extension}`, { description, ending: extension });
@@ -59,12 +56,12 @@ export function saveCleaned(bytes: Uint8Array<ArrayBuffer>, picked: string, endi
 
 /** The name a cleaned file of `document` is saved under, `<picked file>-<ending>` with its own file ending. */
 export function keptFileName({ file, format }: { readonly file: string; readonly format?: DocumentFormat }, ending: string): string {
-  return `${baseName(file)}-${ending}${format === undefined ? ".pdf" : formatFiles[format].endings[0]}`;
+  return `${withoutEnding(file)}-${ending}${format === undefined ? ".pdf" : formatFiles[format].endings[0]}`;
 }
 
 /** Saves a ZIP archive where the user picks, named `<picked file>-<ending>.zip`. */
 export const saveZip = (bytes: Uint8Array<ArrayBuffer>, picked: string, ending: string) =>
-  saveAs(new Blob([bytes], { type: "application/zip" }), `${baseName(picked)}-${ending}.zip`, { description: "ZIP archive", ending: ".zip" });
+  saveAs(new Blob([bytes], { type: "application/zip" }), `${withoutEnding(picked)}-${ending}.zip`, { description: "ZIP archive", ending: ".zip" });
 
 /** A restored reply's file: the chosen file's name with "-restored" before its ending, or "Restored reply.md" for a pasted one. */
 export function restoredFile(chosen: string | undefined): { readonly name: string; readonly markdown: boolean; readonly ending: string } {

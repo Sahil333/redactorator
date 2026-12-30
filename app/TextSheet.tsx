@@ -13,10 +13,8 @@ const TILE = 1000;
 const AHEAD = 1000;
 // Letters stand on the line this far down their box, as a share of the font's size.
 const BASELINE = 0.98;
-// A word is drawn in pieces as long as those it was measured in (engine/text/layout.ts).
-const PIECE = 32;
 
-/** A piece of text drawn from one spot: a word, or a quoted line's `>` marks. */
+/** A piece of text drawn from one spot: a word, or a part of a long one as it was measured, or a quoted line's `>` marks. */
 interface Piece {
   readonly text: string;
   readonly at: Box;
@@ -37,17 +35,16 @@ function linesOf(text: PageText): ReadonlyMap<number, readonly Piece[]> {
     if (word !== undefined) put({ text: word.text, at: word.at, isQuote: false });
     word = undefined;
   };
-  for (const { c, box } of text.chars) {
+  const lookAt = new Map(text.looks?.map((look) => [look.at, look.text]));
+  for (const [at, { c, box }] of text.chars.entries()) {
     if (box === undefined || c.trim() === "") {
       close();
       continue;
     }
-    if (word !== undefined && (word.letters === PIECE || word.at.y0 !== box.y0)) close();
-    if (word === undefined) word = { text: c, letters: 1, at: box };
-    else {
-      word.text += c;
-      word.letters++;
-    }
+    if (word !== undefined && (word.letters === textSheet.piece || word.at.y0 !== box.y0)) close();
+    word ??= { text: "", letters: 0, at: box };
+    word.text += lookAt.get(at) ?? c;
+    word.letters++;
   }
   close();
   for (const quote of text.quotes ?? []) put({ text: quote.text, at: quote.box, isQuote: true });
@@ -115,12 +112,12 @@ export function TextSheet({ page, text }: { readonly page: PageModel; readonly t
   const lines = useMemo(() => linesOf(text), [text]);
   const [width, height] = [page.width * scale, page.height * scale];
   const [first, last] = useTilesInView(frameRef, height);
+  const tops = Array.from({ length: last - first + 1 }, (_, index) => (first + index) * TILE).filter((top) => top < height);
   return (
     <div ref={frameRef} role="img" aria-label="Text" className="absolute inset-0 overflow-hidden">
-      {Array.from({ length: last - first + 1 }, (_, index) => {
-        const top = (first + index) * TILE;
-        return <Tile key={first + index} lines={lines} top={top} height={Math.min(TILE, height - top)} width={width} scale={scale} />;
-      })}
+      {tops.map((top) => (
+        <Tile key={top} lines={lines} top={top} height={Math.min(TILE, height - top)} width={width} scale={scale} />
+      ))}
     </div>
   );
 }

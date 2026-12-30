@@ -21,15 +21,18 @@ class Leak(NamedTuple):
     name: str
     how_it_leaks: str
     text: str
-    # What the user marks first, its type, and what they mark after it.
-    mark: Piece
-    kind: str
+    # What the user marks first, and its type; None where they mark nothing, and Auto alone finds the values.
+    mark: Piece | None
+    kind: str | None
     # What goes in each mode, in the text's order, and what stands there instead.
     redact: list[tuple[str, int, str]]
     pseudonymise: list[tuple[str, int, str]]
     # What must not be read in either file.
     values: list[str]
+    # What they mark after it, each with its type.
     more: list[tuple[str, int, str]] = []
+    # What stands in place of the values of `redact`, in their order, with labels on in Settings; not tried when empty.
+    labels: list[str] = []
 
 
 def everywhere(value: str, places: int, stand_in: str) -> dict:
@@ -44,7 +47,7 @@ LEAKS = [
     # Marked by hand: what must come out as it came in, around a hidden value.
     Leak("blank-lines", "Rebuilding a text from its lines loses its blank lines, tabs and trailing spaces",
          f"Dear Sir,\n\n\nNotice u/s 142(1) for {NAME}.   \n\tReply by 12/01/2027.\n\n\nRegards,\nWard 4(2)", (NAME, 1), "Person",
-         **everywhere(NAME, 1, "PERSON_1"), values=[NAME]),
+         **everywhere(NAME, 1, "PERSON_1"), values=[NAME], labels=["[PERSON]"]),
     Leak("crlf", "A Windows file's line ends and byte-order mark shift where a value is, or are lost",
          f"{BYTE_ORDER_MARK}Dear {NAME},\r\n\r\nPAN: ABCPS1234F\r\n\r\n\r\nRegards\r\n", (NAME, 1), "Person",
          **everywhere(NAME, 1, "PERSON_1"), values=[NAME]),
@@ -65,12 +68,12 @@ LEAKS = [
     # The rows of section 3's table of overlaps.
     Leak("overlap-address", "Two marks that overlap in part leave what only one of them covers",
          f"To {ADDRESS} today", (NAME, 1), "Person", [(ADDRESS, 1, REDACTED)], [(ADDRESS, 1, "PERSON_1")], ["Rajesh", "Sharma", "Delhi"],
-         [("Sharma, Delhi", 1, "Address")]),
+         [("Sharma, Delhi", 1, "Address")], ["[PERSON]"]),
     Leak("overlap-redacted-part", "A part marked Redacted comes back with the name around it",
          f"To {ADDRESS} today", (NAME, 1), "Person", [(NAME, 1, REDACTED)], [("Rajesh ", 1, "PERSON_1"), ("Sharma", 1, REDACTED)], ["Rajesh", "Sharma"],
-         [("Sharma", 1, "Redacted")]),
+         [("Sharma", 1, "Redacted")], ["[PERSON]"]),
     Leak("overlap-redacted-whole", "A name marked Redacted as a whole still gets a stand-in, which Restore would bring back",
-         f"To {ADDRESS} today", (NAME, 1), "Person", [(NAME, 1, REDACTED)], [(NAME, 1, REDACTED)], [NAME], [(NAME, 1, "Redacted")]),
+         f"To {ADDRESS} today", (NAME, 1), "Person", [(NAME, 1, REDACTED)], [(NAME, 1, REDACTED)], [NAME], [(NAME, 1, "Redacted")], [REDACTED]),
     # A stand-in keeps apart from its neighbours, or Restore would read another one.
     Leak("before-a-digit", "A stand-in before a digit reads as another one, PERSON_12",
          "User Rajesh2 signed in.\n", ("Rajesh", 1), "Person", [("Rajesh", 1, REDACTED)], [("Rajesh", 1, "PERSON_1 ")], ["Rajesh"]),
@@ -102,6 +105,14 @@ LEAKS = [
          [(NAME, 1, "PERSON_1"), ("Rajesh\n> Sharma", 1, "PERSON_1"), ("Rajesh\n>> Sharma", 1, "PERSON_1"), ("Rajesh\r\nSharma", 1, "PERSON_1")], [NAME]),
     Leak("quoted-first-line", "A name at the start of a quoted first line stands after marks that belong to no line end",
          f"> {NAME} wrote to us.\n> Regards, {NAME}\n", (NAME, 2), "Person", **everywhere(NAME, 2, "PERSON_1"), values=[NAME]),
+    # Marked by nobody: what only Auto finds, which an entry marked by hand would pass without.
+    Leak("auto-invisible-inside", "Auto does not find a value that an invisible character cuts in two",
+         f"PAN: ABC{ZERO_WIDTH_SPACE}PS1234F\nWrite to rajesh{ZERO_WIDTH_SPACE}sharma@example.com, or to meera@exam{SOFT_HYPHEN}ple.org.\n", None, None,
+         [(f"ABC{ZERO_WIDTH_SPACE}PS1234F", 1, REDACTED), (f"rajesh{ZERO_WIDTH_SPACE}sharma@example.com", 1, REDACTED), (f"meera@exam{SOFT_HYPHEN}ple.org", 1, REDACTED)],
+         [(f"ABC{ZERO_WIDTH_SPACE}PS1234F", 1, "PAN_1"), (f"rajesh{ZERO_WIDTH_SPACE}sharma@example.com", 1, "EMAIL_1"), (f"meera@exam{SOFT_HYPHEN}ple.org", 1, "EMAIL_2")],
+         ["ABCPS1234F", "rajeshsharma@example.com", "meera@example.org"]),
+    Leak("auto-invisible-after", "Auto does not find a value that only an invisible character sets apart from the next word",
+         f"PAN: ABCPS1234F{ZERO_WIDTH_SPACE}Director\n", None, None, **everywhere("ABCPS1234F", 1, "PAN_1"), values=["ABCPS1234F"]),
 ]
 
 
@@ -129,11 +140,16 @@ def checks(leak: Leak, cuts: list[tuple[str, int, str]]) -> list[dict]:
 
 
 def entry(leak: Leak) -> dict:
-    find, nth = leak.mark
+    marked = {"value": leak.values[0], "mark": None, "markType": None, "auto": True}
+    if leak.mark is not None:
+        find, nth = leak.mark
+        marked = {"value": find, "mark": {"find": find, "nth": nth}, "markType": leak.kind}
+    labels = [(piece, nth, put) for (piece, nth, _), put in zip(leak.redact, leak.labels, strict=False)]
+    labelled = {"labelled": checks(leak, labels)} if labels else {}
     more = {"more": [{"find": piece, "nth": n, "markType": kind} for piece, n, kind in leak.more]} if leak.more else {}
     return {"id": f"text-{leak.name}", "spec": "docs/designs/text-documents.md, section 3", "howItLeaks": leak.how_it_leaks, "rule": "rewrite", "kind": None,
-            "fixture": f"fixtures/{fixture(leak)}", "value": find, "mark": {"find": find, "nth": nth}, "markType": leak.kind, **more,
-            "expect": "clean", "checks": checks(leak, leak.redact), "pseudonymise": {"expect": "clean", "checks": checks(leak, leak.pseudonymise)}}
+            "fixture": f"fixtures/{fixture(leak)}", **marked, **more,
+            "expect": "clean", "checks": checks(leak, leak.redact), **labelled, "pseudonymise": {"expect": "clean", "checks": checks(leak, leak.pseudonymise)}}
 
 
 def entries() -> list[dict]:
