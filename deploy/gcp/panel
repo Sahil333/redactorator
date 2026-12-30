@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Makes the owners' stats panel, or brings it to what is written here (docs/designs/sales-funnel.md):
+# lets the host's service account write metrics, and makes the dashboard that shows the totals the
+# server writes each hour. Prints the dashboard's address.
+# The machine that runs it has macOS's bash 3.2, so this file uses nothing newer.
+set -euo pipefail
+
+names="$(dirname "$0")/../names.env"
+if [[ ! -f $names ]]; then
+  echo "Missing deploy/names.env: copy deploy/names.example.env and put the real names in it." >&2
+  exit 1
+fi
+# shellcheck source=../names.example.env
+source "$names"
+export CLOUDSDK_ACTIVE_CONFIG_NAME=$GCLOUD_CONFIG
+gc() { gcloud --project "$PROJECT" --quiet "$@"; }
+
+gc projects add-iam-policy-binding "$PROJECT" \
+  --member="serviceAccount:$SERVICE_ACCOUNT@$PROJECT.iam.gserviceaccount.com" \
+  --role=roles/monitoring.metricWriter --condition=None >/dev/null
+
+name="projects/$PROJECT/dashboards/sales-funnel"
+file=$(mktemp)
+trap 'rm -f "$file"' EXIT
+
+# The dashboard as JSON; `etag`, of the one that exists, is what an update must carry.
+dashboard() {
+  node -e '
+    const [name, etag] = process.argv.slice(1);
+    const steps = [
+      ["visited-site", "Visited the website"],
+      ["opened-app", "Opened the app from it"],
+      ["started-sign-in", "Started to sign in"],
+      ["signed-up", "Signed up"],
+      ["used-app", "Had the app open"],
+      ["came-back", "Had it open 24 h after signing up"],
+    ];
+    const series = (step, window) => ({
+      timeSeriesFilter: {
+        filter: `metric.type="custom.googleapis.com/funnel/total" AND resource.type="global" AND metric.label.step="${step}" AND metric.label.window="${window}"`,
+        aggregation: { alignmentPeriod: "3600s", perSeriesAligner: "ALIGN_MAX" },
+      },
+    });
+    const row = (window, yPos) => steps.map(([step, title], i) => ({
+      xPos: i * 8, yPos, width: 8, height: 8,
+      widget: { title: `${title}, ${window === "7d" ? "7" : "30"} days`, scorecard: { timeSeriesQuery: series(step, window), sparkChartView: { sparkChartType: "SPARK_LINE" } } },
+    }));
+    const note = "Totals for the last 7 and 30 days, today included, updated each hour. They do not follow one person, so a later step can be larger than an earlier one. What each step counts: docs/designs/sales-funnel.md.";
+    console.log(JSON.stringify({
+      name, ...(etag && { etag }),
+      displayName: "Sales funnel",
+      mosaicLayout: { columns: 48, tiles: [
+        { xPos: 0, yPos: 0, width: 48, height: 4, widget: { title: "Sales funnel", text: { content: note, format: "MARKDOWN" } } },
+        ...row("7d", 4),
+        ...row("30d", 12),
+        { xPos: 0, yPos: 20, width: 48, height: 18, widget: { title: "Each step over time, total of the 7 days before", xyChart: {
+          dataSets: steps.map(([step, title]) => ({ plotType: "LINE", legendTemplate: title, timeSeriesQuery: series(step, "7d") })),
+        } } },
+      ] },
+    }));
+  ' "$name" "$1" >"$file"
+}
+
+# A failed listing stops the script, so a dropped connection is not taken for "there is none".
+found=$(gc monitoring dashboards list --format="value(name.basename(),etag)")
+etag=$(awk '$1 == "sales-funnel" { print $2 }' <<<"$found")
+dashboard "$etag"
+if [[ -n $etag ]]; then
+  gc monitoring dashboards update "$name" --config-from-file="$file" >/dev/null
+  echo "Brought the panel up to date."
+else
+  gc monitoring dashboards create --config-from-file="$file" >/dev/null
+  echo "Made the panel."
+fi
+echo "https://console.cloud.google.com/monitoring/dashboards/builder/sales-funnel?project=$PROJECT"

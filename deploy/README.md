@@ -742,6 +742,32 @@ copied", at 21:26:14, closed at 21:30:24. While the model rule was off the
 marker answered 404. The owner's first switch back on, at
 about 21:00, did not take; the marker answered 200 again from 21:06.
 
+## The stats panel
+
+The sales funnel in one dashboard (`docs/designs/sales-funnel.md`). An owner
+does steps 1 and 2 in Cloudflare's dashboard; the rest is an owner, or Claude
+with an owner's yes.
+
+1. **Web analytics** → `localguardai.com` → **Manage site** → **Enable with JS
+   Snippet installation**. Never one of the two "Enable" choices above it: they
+   add the script to every page Cloudflare carries, which is the app's and not
+   the website's. The `token` in the script it shows goes in the website's
+   pages. The site's tag, in the address of its analytics page
+   (`siteTag~in=`), is `CLOUDFLARE_SITE_TAG`. Done on 2026-12-30.
+2. **My Profile** → **API Tokens** → **Create Token**, with the one permission
+   Account, Account Analytics, Read.
+3. `deploy/gcp/secrets` makes the new secret, then
+   `deploy/gcp/secrets --set cloudflare-analytics-token` stores the token.
+4. `STATS_PANEL`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_SITE_TAG` in
+   `deploy/settings.env`.
+5. `deploy/gcp/panel`, which lets the host write metrics, makes the dashboard
+   and prints its address. Running it again brings the dashboard to what the
+   script says, so a change made in the console is lost.
+6. A release, then `deploy/gcp/settings`, which restarts the server.
+
+See: numbers on the panel within a few minutes. If not, `journalctl -u
+redactorator | grep panel` says why.
+
 ## Once a month
 
 An owner, on a day of their choosing:

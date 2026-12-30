@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import type { Db } from "./db";
 import { recent, record } from "./events";
+import { funnelOf, windows } from "./funnel";
 import { accountByEmail, accountById } from "./identity";
 import { cancelAtOnce, findLostSubscriptions, inAccountQueue, liveSubscriptionsOf, messageOf, openSubscriptionIds, startsLater, storedSubscriptionIds, storedSubscriptions, syncAccount, type StoredSubscription } from "./paidTime";
 import { countedIds, grace, lockDate, paidUntil, remainingOf, stateOf } from "./plan";
@@ -26,6 +27,7 @@ const usage = [
   "  pnpm account delete <email> [--yes]",
   "  pnpm account sync <email>",
   "  pnpm account sync --all",
+  "  pnpm account stats",
 ].join("\n");
 
 const when = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
@@ -409,7 +411,15 @@ async function syncAll(db: Db, now: number, razorpay: () => RazorpayClient, plan
   return failed === 0 ? 0 : 1;
 }
 
-/** The command line's command, address and count, and its options, or `sync --all`; undefined when it is not one the usage allows. */
+/** The sales funnel's steps the server knows, a line each; the website's visits are on the panel only (docs/designs/sales-funnel.md). */
+function stats(db: Db, now: number, { say }: Terminal): number {
+  const [week, month] = windows.map((window) => funnelOf(db, window, now));
+  say("                   7 days   30 days");
+  for (const { step, total } of week ?? []) say(`${step.padEnd(17)}${String(total).padStart(8)}${String(month?.find((one) => one.step === step)?.total ?? 0).padStart(10)}`);
+  return 0;
+}
+
+/** The command line's command, address and count, and its options, or `sync --all` or `stats`; undefined when it is not one the usage allows. */
 function commandLine(args: readonly string[]) {
   let parsed;
   try {
@@ -420,6 +430,7 @@ function commandLine(args: readonly string[]) {
   const { all, ...options } = parsed.values;
   const [command, email, count, ...rest] = parsed.positionals;
   if (all === true) return command === "sync" && email === undefined && Object.keys(options).length === 0 ? ("sync --all" as const) : undefined;
+  if (command === "stats") return email === undefined && Object.keys(options).length === 0 ? command : undefined;
   return email === undefined || rest.length > 0 ? undefined : { command, email, count, options };
 }
 
@@ -436,6 +447,7 @@ export async function runAccount(args: readonly string[], db: Db, now: number, t
   const line = commandLine(args);
   if (line === undefined) return usageShown(terminal);
   if (line === "sync --all") return syncAll(db, now, razorpay, planId, terminal);
+  if (line === "stats") return stats(db, now, terminal);
   const { command, email, count, options } = line;
   if (count !== undefined) return command === "uncount" ? uncount(db, email, count, now, terminal) : usageShown(terminal);
   const commands = new Map<string | undefined, () => number | Promise<number>>([

@@ -36,7 +36,7 @@ fi
 set_names=$(cut -d= -f1 <<<"$lines")
 value() { sed -n "s/^$1=//p" <<<"$lines"; }
 
-refused=$(grep -xE 'SESSION_SECRET|OIDC_CLIENT_SECRET|TUNNEL_TOKEN|RAZORPAY_.*|BACKUP_BUCKET|MODEL_STORE_URL' <<<"$set_names" || true)
+refused=$(grep -xE 'SESSION_SECRET|OIDC_CLIENT_SECRET|TUNNEL_TOKEN|CLOUDFLARE_ANALYTICS_TOKEN|RAZORPAY_.*|BACKUP_BUCKET|MODEL_STORE_URL' <<<"$set_names" || true)
 if [[ -n $refused ]]; then
   echo "deploy/settings.env sets what it must not:" $refused \
     "(secrets go in Secret Manager; the bucket and the model store come from deploy/names.env)." >&2
@@ -53,6 +53,16 @@ if [[ $(value PAYMENT) != off ]]; then
   echo "deploy/settings.env must set PAYMENT=off: this host takes no payment." >&2
   exit 1
 fi
+if [[ ! $(value STATS_PANEL) =~ ^(on)?$ ]]; then
+  echo "STATS_PANEL in deploy/settings.env must be on, or left out." >&2
+  exit 1
+fi
+for name in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_SITE_TAG; do
+  if [[ ! $(value "$name") =~ ^([0-9a-f]{32})?$ ]]; then
+    echo "$name in deploy/settings.env must be 32 hexadecimal characters, or left out." >&2
+    exit 1
+  fi
+done
 if [[ $(value DATABASE_PATH) != /var/lib/redactorator/accounts/accounts.sqlite ]]; then
   echo "DATABASE_PATH must be /var/lib/redactorator/accounts/accounts.sqlite, the folder the services and the restore name." >&2
   exit 1

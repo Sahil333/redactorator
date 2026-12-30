@@ -9,6 +9,7 @@ import { billingRoutes } from "./billing";
 import { claimRoutes } from "./claim";
 import type { Config } from "./config";
 import type { Db } from "./db";
+import { countSteps } from "./funnel";
 import { securityHeaders } from "./headers";
 import { backupRoutes, type Heartbeat } from "./heartbeat";
 import { publishedFile } from "./models";
@@ -73,6 +74,7 @@ export function createApp(config: Config, services: Services): Hono {
     const ownPolicy = c.res.headers.has("Content-Security-Policy");
     for (const [name, value] of Object.entries(headers)) if (!(ownPolicy && name === "Content-Security-Policy")) c.res.headers.set(name, value);
   });
+  app.use(countSteps(services.db, services.now, log));
   app.route("/api", api(config, services));
   app.get("/models/*", (c) => {
     // A piece is fetched whole, by GET only; Hono would send a HEAD here too and open a stream nobody reads.

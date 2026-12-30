@@ -35,6 +35,19 @@ export interface RecordKey {
   readonly keyId: string;
 }
 
+/** Where the website's visits are read: Cloudflare Web Analytics, with a token that can only read analytics. */
+export interface WebsiteAnalytics {
+  readonly accountId: string;
+  readonly siteTag: string;
+  readonly token: string;
+}
+
+/** The owners' stats panel (docs/designs/sales-funnel.md). */
+export interface PanelSettings {
+  /** Undefined when a setting of Cloudflare's is missing or wrong: the panel then lacks the website's visits. */
+  readonly website: WebsiteAnalytics | undefined;
+}
+
 /** The server's settings, read from the environment once, at start. */
 export interface Config {
   readonly host: string;
@@ -63,6 +76,8 @@ export interface Config {
   readonly record: RecordKey;
   /** Undefined when payment is off (`PAYMENT=off`): no billing route, no webhook, no sweep, every account answered paid. */
   readonly razorpay: RazorpaySettings | undefined;
+  /** Undefined unless `STATS_PANEL=on`, which only a Google Cloud machine can use. */
+  readonly panel: PanelSettings | undefined;
 }
 
 /** The settings the server needs whether or not payment is off. */
@@ -177,7 +192,23 @@ function readServerConfig(env: Env): Omit<Config, "razorpay"> {
     clientIpHeader: readClientIpHeader(env.CLIENT_IP_HEADER ?? ""),
     sessionSecret,
     record: { privateKey: recordKeyAt(env.RECORD_PRIVATE_KEY ?? ""), keyId: env.RECORD_KEY_ID ?? "" },
+    panel: readPanel(env),
   };
+}
+
+/** The panel's settings. A wrong one leaves the panel, or the website's visits, out: statistics never stop the server. */
+function readPanel(env: Env): PanelSettings | undefined {
+  if (env.STATS_PANEL !== "on") return undefined;
+  const accountId = readCloudflareId(env, "CLOUDFLARE_ACCOUNT_ID");
+  const siteTag = readCloudflareId(env, "CLOUDFLARE_SITE_TAG");
+  const token = env.CLOUDFLARE_ANALYTICS_TOKEN ?? "";
+  return { website: accountId === "" || siteTag === "" || token === "" ? undefined : { accountId, siteTag, token } };
+}
+
+/** An id of Cloudflare's, which goes into a query as it is; "" for anything else. */
+function readCloudflareId(env: Env, setting: string): string {
+  const id = env[setting] ?? "";
+  return /^[0-9a-f]{32}$/.test(id) ? id : "";
 }
 
 function readPort(value: string, setting: string): number {

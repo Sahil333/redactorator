@@ -90,12 +90,22 @@ const tourTables = `
 alter table accounts add column tour text not null default 'new' check (tour in ('new', 'answered', 'hidden'));
 `;
 
+// Version 6, the sales funnel (docs/designs/sales-funnel.md): a day's total of each step the server counts.
+const funnelTables = `
+create table if not exists funnel_days (
+  day text not null,
+  step text not null,
+  count integer not null,
+  primary key (day, step)
+);
+`;
+
 /**
  * The file's versions: each entry brings a file from the version before it to its own, and the
  * file's `user_version` says which it has reached. A later change appends an entry that only adds
  * tables or columns, so the release before it still runs on the newer file.
  */
-const migrations: readonly string[] = [firstTables, razorpayTables, planTables, ownerTables, tourTables];
+const migrations: readonly string[] = [firstTables, razorpayTables, planTables, ownerTables, tourTables, funnelTables];
 
 /** Opens the SQLite file at `path` (`:memory:` in unit tests) and brings it to the latest version this server knows. */
 export function openDatabase(path: string): Db {

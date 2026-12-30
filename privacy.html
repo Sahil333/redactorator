@@ -20,7 +20,7 @@
   <main>
     <p class="kicker">Privacy Policy</p>
     <h1>How LocalGuard AI handles your data</h1>
-    <p class="dated">Effective 19 December 2026</p>
+    <p class="dated">Effective 30 December 2026</p>
 
     <p>
       LocalGuard AI is a browser app that removes or replaces personal data in documents. This policy
@@ -34,7 +34,7 @@
       <ul>
         <li><strong>Your documents never leave your device.</strong> They are read, checked and rewritten inside your browser. We never receive them.</li>
         <li><strong>We keep an account for you</strong>: your email address and a few facts about the account. Nothing about what is in your documents.</li>
-        <li><strong>We do not sell your data</strong>, show adverts, or use analytics or tracking cookies in the app.</li>
+        <li><strong>We do not sell your data</strong>, show adverts, or put analytics or tracking cookies in the app. We count visits to this website, and keep daily totals that say nothing about who.</li>
         <li><strong>You can ask us to delete your account</strong> at any time by writing to <a href="mailto:hello@localguardai.com">hello@localguardai.com</a>.</li>
       </ul>
     </section>
@@ -66,12 +66,17 @@
       <ul>
         <li><strong>your email address;</strong></li>
         <li><strong>an identifier for each way you sign in</strong>, issued by our sign-in provider, so that the same person reaches the same account;</li>
-        <li><strong>when the account was created</strong>, and a short history of changes to it;</li>
+        <li><strong>when the account was created</strong>, a short history of changes to it, and each time the app checked in with our server, which it does when you open it and each hour while it stays open;</li>
         <li><strong>for each document you add, a random identifier and the time.</strong> The identifier is made up in your browser. It is not worked out from the file and says nothing about it. It exists only so that documents can be counted.</li>
       </ul>
       <p>
         Our server's own log records the time, the kind of request, its path and its result. It does not
         record your network address, cookies, or anything you typed.
+      </p>
+      <p>
+        To see how many people find and use the service, our server also adds up totals: how often the
+        app was opened from this website, how often a sign-in was started, and how many accounts were
+        made and used. A total is a number for a period of days. It does not say who.
       </p>
     </section>
 
@@ -124,9 +129,15 @@
           sent to Formspree, which delivers it to us. We use it only to reply to you and to arrange access.
         </li>
         <li>
-          <strong>Styles and fonts.</strong> The home page loads its styling from Tailwind's content
-          network and its fonts from Google Fonts. Those services receive your network address when your
-          browser fetches the files, as any website you visit does.
+          <strong>Fonts.</strong> The home page loads its fonts from Google Fonts, which receives your
+          network address when your browser fetches the files, as any website you visit does.
+        </li>
+        <li>
+          <strong>Counting visits.</strong> The pages of this website load a script from Cloudflare Web
+          Analytics, which tells Cloudflare the page you opened, the site you came from, your kind of
+          browser and device, your country and how fast the page loaded. Cloudflare receives your network
+          address when your browser contacts it. The script sets no cookies. We see totals only. The app
+          does not load it.
         </li>
         <li><strong>The demo video</strong> is on YouTube. Nothing is sent to YouTube unless you open it.</li>
         <li><strong>Email.</strong> If you write to us, we keep the message so that we can answer.</li>
@@ -143,7 +154,7 @@
           </thead>
           <tbody>
             <tr><td>Google Cloud</td><td>Runs our server and stores the accounts and their backups, in the United States</td><td>The account data listed above</td></tr>
-            <tr><td>Cloudflare</td><td>Carries all traffic between your browser and our server, and serves the app's files and the detection model</td><td>Your network address and the account requests your browser makes, which include your email address when you sign in</td></tr>
+            <tr><td>Cloudflare</td><td>Carries all traffic between your browser and our server, and serves the app's files and the detection model; counts visits to this website</td><td>Your network address, the page views on this website, and the account requests your browser makes, which include your email address when you sign in</td></tr>
             <tr><td>Auth0 (Okta)</td><td>Signs you in</td><td>Your email address, your Google basic profile if you use Google, and a record of sign-ins</td></tr>
             <tr><td>Google Workspace</td><td>Sends the sign-in code emails and receives mail you send us</td><td>Your email address and the messages</td></tr>
             <tr><td>Formspree</td><td>Delivers the access request form on this website</td><td>What you enter in the form</td></tr>
@@ -227,5 +238,6 @@
     <a href="mailto:hello@localguardai.com">Contact</a>
     <span>&copy; 2026 LocalGuard AI</span>
   </footer>
+  <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "cd3de64833814a19a7d1a6952ebc283b"}'></script>
 </body>
 </html>
