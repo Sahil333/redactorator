@@ -1,7 +1,7 @@
 # Opening password-protected PDFs
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Reviewed on 2026-12-30, rewritten, and the new parts checked once more. Slice 1 is built; slice 2 is not
+*   **Status:** Reviewed on 2026-12-30, rewritten, and the new parts checked once more. Slices 1 and 2 are built
 *   **Date:** 2026-12-30
 
 --------------------------------------------------------------------------------
@@ -126,8 +126,9 @@ The scripts are not in the repo.
 | Type into a real password field, with `autocomplete` absent, `off` and `new-password` | Chrome's password manager log says it would offer to save it, each time |
 | Type into masked text | No offer, and the text was not among Chrome's network requests with enhanced spell check on. A plain text area's text was |
 | Read both fields from Chrome's accessibility tree | The real field gives dots. The masked one gives the real characters |
+| Slice 2's build: 12 synthetic protected files with four passwords, three files each, in Chrome on an Apple laptop with 11 cores. One file of each three is a scan of 6 pages, 4.9 MB; the others are typed, of 4 to 20 pages; 19 MB in all | From Enter to the result, 1.3 s for each password, 5.2 s in all. The tab, its workers included, peaked at 570 MB with reading scans turned off, from 210 MB before. With it on, as it is by default, the scans of the first password are read while the next is typed, and the tab peaked at 2.0 GB, which is reading's own need ([ocr-and-images.md](./ocr-and-images.md)) |
 
-**Not tried:** PDFs protected by banks or tax software, scans, memory and time for a real batch, a Chrome profile
+**Not tried:** PDFs protected by banks or tax software, real scans, memory and time for a real batch, a Chrome profile
 signed in to Google, and VoiceOver. "By hand before release" lists them.
 
 ## Critical User Journeys (CUJs)
@@ -299,8 +300,9 @@ told that the change could not be saved.
     not be tried.
 4.  Otherwise `addStarted` is sent again with the names of the opened files, which the list shows as "Preparing…".
 5.  Intake's second entry takes the opened files one by one, up to the free limit: `unlock`, then `prepare`.
-6.  The write step writes them, one claim is made, and one `documentsAdded` adds them all.
-7.  Files that can't be cleaned get that state in their `entry.json`.
+6.  Files that can't be cleaned get that state in their `entry.json`, while the hold still keeps them from being
+    removed.
+7.  The write step writes the others, one claim is made, and one `documentsAdded` adds them all.
 8.  Once the record has landed, the `locked/` folders of the added files are deleted.
 
 **Intake's second entry** shares the loop's body with the first and differs in four ways:
@@ -315,7 +317,7 @@ told that the change could not be saved.
 | `opens` | The file is one of those to add |
 | `wrong` | It goes on waiting |
 | `not-needed` | It is added as an ordinary file, with no unlocked copy |
-| `unreadable` | It is listed as unusable |
+| `unreadable` | It is listed as unusable, and refused with `unreadable-file`, whose sentence is then the one for a damaged copy. The same holds for a stored copy that can't be read or whose hash is wrong |
 | None: the worker stopped | Trying ends, and every file waits. The command answers with the worker's code |
 
 *   **What the hold refuses** is what it refuses today while files are added: opening another document, approving, undo
@@ -385,7 +387,7 @@ As a project opens, under the lock that keeps other tabs out, and in this order:
     folder that no document lists, and the next add then writes "name (2).pdf". The same happens with ordinary files
     today ([accounts-and-offline.md](./accounts-and-offline.md), section 8).
 *   **When a newer release has saved a record of the project,** nothing in `locked/` or `unlocked/` is deleted or changed,
-    as for removed documents today. That holds for steps 7 and 8 of section 4 too, and `waiting.remove` is refused with
+    as for removed documents today. That holds for steps 6 and 8 of section 4 too, and `waiting.remove` is refused with
     `newer-release`.
 
 **Removing a waiting file** asks first, then deletes `entry.json`, the folder, and what step 3 names. It is refused with
@@ -442,8 +444,8 @@ sentence, "To use this file, save a copy …".
 | A password added files | "5 files added. 7 files still need a password.", or "5 files added." |
 | It opened none | "That password opened no files." |
 | Passwords have to wait | "You can type a password once the current work is done." |
-| The PDF worker stopped | "The PDF engine stopped. Reload the page, then type the password again." |
-| It opened files that were not added | The existing notice for files not added, with their names and the sentence for each reason |
+| The PDF worker stopped, also half way through the files | "The PDF engine stopped. Reload the page, then type the password again." |
+| It opened files that were not added | The existing notice for files not added, with their names and the sentence for each reason. A password that opened none leaves that notice as it was |
 | `add-save-failed`, after a password | "This file could not be saved in the project. Check that the disk has space, then type its password again." |
 | `unlock-failed` | "The password was right, but this PDF can't be opened here. Save a copy without its password in another app, then add that copy." |
 | The stored copy is damaged | "The project's copy of this file is damaged or missing. Remove it here, then add the file again." |
@@ -653,7 +655,7 @@ felt, count these files too.
 | `engine/core/session/facade.ts` | Modify | Wires the command |
 | `app/PasswordField.tsx` | Create | Section 9 |
 | `app/WaitingFiles.tsx`, `app/ProjectView.tsx` | Modify | The field or the limit notice, by the rule in section 9; the result line. The answer's refusals go to the notice for files not added, in place of the last add's |
-| `app/NotAdded.tsx`, `app/errors.ts` | Modify | The two sentences that differ after a password: `add-save-failed` and `unlock-failed` |
+| `app/NotAdded.tsx`, `app/errors.ts` | Modify | The sentences that differ after a password, for a refusal with an `id`: `add-save-failed`, `unreadable-file` and a stopped worker's. And `unlock-failed` |
 
 `engine/core/session/gate.ts` and `slices/operation.ts` do not change: `waiting.unlock` is asked as `addDocuments`, and
 the hold is the one files have today.

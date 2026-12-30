@@ -30,8 +30,17 @@ through `AllowancePort` in `engine/api/facade.ts`.
   file of `held` before reading it, so the count stops at the files the budget
   takes. `createEngine` reads the budget from the allowance at each intake;
   the open project's Session gives its `held`, and making a project gives none.
-- `intake.ts:prepareOriginal(bytes, format, preparers)`: a document's original
-  prepared by the PDF worker. A PDF (`format` undefined) goes to `prepare`. An
+- `intake.ts:intakeOpened(files, password, preparers, budget, ocr, held)`: intake
+  of the waiting files a password opened (docs/designs/password-protected-pdfs.md,
+  section 4), in the order given: each unlocked and prepared, under its own id,
+  until `budget` are accepted. An id in `held` uses none of the budget. Each
+  refusal has the file's id, and each `NewDocument` reads its protected original
+  again as it is written (`bytes` is a function) and has its `unlocked` copy.
+- `intake.ts:prepareOriginal(bytes, format, preparers, unlocked)`: a document's original
+  prepared by the PDF worker. A PDF (`format` undefined) goes to `prepare`; only
+  when that is refused with `encrypted` is `unlocked` asked for the file without
+  its password, which is prepared instead, with `old-revisions` among its removed
+  kinds when the protected file had earlier versions. An
   image file of `format` is decoded by the host's `codec.decode` and its pixels
   are wrapped as a one-page PDF by the worker's `wrap` (docs/designs/ocr-and-images.md,
   T38). An image the host can't decode is refused with `unsupported-file`, one

@@ -29,7 +29,8 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   (`preparation`, `image`: an image file's pixels as the browser decoded them,
   wrapped as a one-page PDF, one point a pixel, and prepared as `prepare`
   prepares a file, with the same answer; docs/designs/ocr-and-images.md, T38), `tryPassword`
-  (`attempt`, `bytes`: whether the file needs a password), `match` (`match`,
+  (`attempt`, `bytes`, `password`?: whether the password opens the file, or with none whether it needs
+  one), `unlock` (`attempt`, `bytes`, `password`: the file without its password), `match` (`match`,
   `keys`, `documents` as each page's characters), `open` (`file`, `bytes`,
   `ocr`: each page's `OcrRange`s, as the stored page text has them, empty for
   a page with none),
@@ -47,7 +48,7 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `file` numbers each PDF restored.
 - `PdfReply`: one of `ready` (`readerTag`), `prepared` (`preparation`,
   `preparedBytes`, `reading`, with each page's pictures to read, `removed`), `tried` (`attempt`, `answer`,
-  one of `triedAnswers`), `matched`, `refused`, `opened`,
+  one of `triedAnswers`), `unlocked` (`attempt`, `bytes`) or `not-unlocked` (`attempt`, `error`), `matched`, `refused`, `opened`,
   `rendered`, `text`, `applied` (`bytes`, `output`, `written`, each stand-in
   the file holds with its page and box, and `warnings`, the `CheckReport` of what
   the check on the file found, `engine/model/check.ts`), `shown` (`file`), `encoded` (`file`,
@@ -62,7 +63,7 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `prepare-failed`, `image-too-large`, `image-frames`, `mark-lost`, `extra-text-removed`, `text-moved`,
   `drawing-under-value`, `stand-in-missing`,
   `partly-covered-drawing`, `restore-failed`, `bad-message`.
-- `PdfError { code, message?, data? }`, where `data` is a `CheckPlace`,
+- `PdfError { code, message?, data?, hadVersions? }` (`hadVersions` with `encrypted` only), where `data` is a `CheckPlace`,
   `{ page?, boxes? }`, from `engine/model/check.ts`. `DocumentFound` extends `Found` with `document` and
   `page`.
 
@@ -78,9 +79,9 @@ restore worker runs the PDF worker's script and speaks the same protocol.
   `parseAll`, which drops the whole message when one element fails
   (`parse.ts`).
 - **What each message must carry.**
-  - `prepare`, `wrap`, `tryPassword` and `match` carry no `file`. Every other request needs a valid
+  - `prepare`, `wrap`, `tryPassword`, `unlock` and `match` carry no `file`. Every other request needs a valid
     `FileNumber` (`parsePdfRequest`).
-  - The `bytes` of `prepare`, `tryPassword`, `open`, `show`, `cutProfile`, `applied`, `cut`,
+  - The `bytes` of `prepare`, `tryPassword`, `unlock`, `unlocked`, `open`, `show`, `cutProfile`, `applied`, `cut`,
     `restore` and `restored`, and `prepared`'s `preparedBytes`, must be an
     `ArrayBuffer`; `encoded.bytes` is absent or an `ArrayBuffer`.
   - `encode.format` must be one of `imageFormats` (`png`, `jpeg`, `webp`).

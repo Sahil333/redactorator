@@ -2,7 +2,7 @@
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import vectors from "../oracle/leak-vectors.json" with { type: "json" };
-import { dragText, drawBox, fixturePath, inExplorer, markText, openApp, openPdf, pickType, show, type PointBox } from "./app";
+import { dragText, drawBox, fixturePath, inExplorer, markText, openApp, openPdf, pickType, show, typePassword, type PointBox } from "./app";
 import { fakeOcrEngine, type FakeOcrPicture } from "./fakes";
 
 export { vectors };
@@ -45,6 +45,9 @@ export function wordsOf(fixture: string): FakeOcrPicture[] {
   return entry.words.map(({ page, picture, words }) => ({ page, picture, words }));
 }
 
+/** The file the outside checker, which opens no password, compares an output with: the entry's fixture, or for a protected one the file it was locked from. */
+export const sourcePath = (vector: Vector): string => fixturePath("plain" in vector ? vector.plain : vector.fixture);
+
 /** Makes the entry's mark, then draws each of its `more` boxes in order. */
 export async function makeMark(page: Page, vector: Vector): Promise<void> {
   const { mark, markType } = vector;
@@ -59,20 +62,20 @@ export async function makeMark(page: Page, vector: Vector): Promise<void> {
 }
 
 /**
- * Opens `fixture` as a new project. A scan whose leak entries give its words is read with OCR on,
+ * Opens `fixture` as a new project. One that needs a password is opened with the one its leak
+ * entry gives. A scan whose leak entries give its words is read with OCR on,
  * by the fake engine answering with those words, and shown once it has joined, so its marks are
  * made on our layer as a user's would be.
  */
 export async function openFixture(page: Page, fixture: string): Promise<void> {
   const scanned = vectors.some((vector) => vector.fixture === fixture && "words" in vector);
-  if (!scanned) {
-    await openApp(page);
-    await openPdf(page, fixturePath(fixture));
-    return;
-  }
-  await fakeOcrEngine(page, { pictures: wordsOf(fixture) });
-  await openApp(page, "/", { ocr: "on" });
+  const locked = vectors.find((vector) => vector.fixture === fixture && "password" in vector);
+  if (scanned) await fakeOcrEngine(page, { pictures: wordsOf(fixture) });
+  await openApp(page, "/", { ocr: scanned ? "on" : "off" });
   await openPdf(page, fixturePath(fixture));
+  if (locked !== undefined && "password" in locked) await typePassword(page, locked.password);
+  // Neither opens in a tab by itself.
+  if (!scanned && locked === undefined) return;
   const file = basename(fixture);
   await expect(inExplorer(page, file)).toContainText(/Not started|In review|Approved/, { timeout: 15000 });
   await show(page, file);

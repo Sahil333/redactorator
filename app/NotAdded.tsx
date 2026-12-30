@@ -1,7 +1,7 @@
 import type { ErrorCode, Refusal } from "../engine/api/errors";
 import { checkoutAddress } from "./account/client";
 import { TripLink } from "./account/TripLink";
-import { errorText } from "./errors";
+import { notAddedText } from "./errors";
 import { occurrenceOf, type Message } from "./Notifications";
 
 /** The reasons a free account's allowance gives for leaving a file out: not faults, so shown as notices. */
@@ -65,7 +65,7 @@ function NotAddedText({ code, reason, files }: Omit<LeftOut, "refusals">) {
 export function notAddedMessages(refused: readonly Refusal[], onDismiss: (refusals: readonly Refusal[]) => void): readonly Message[] {
   const byReason = new Map<string, LeftOut>();
   for (const each of refused) {
-    const reason = errorText(each.error);
+    const reason = notAddedText(each);
     // A code with no sentence is a reason of its own.
     const key = reason ?? each.error.code;
     const { files = [], refusals = [] } = byReason.get(key) ?? {};

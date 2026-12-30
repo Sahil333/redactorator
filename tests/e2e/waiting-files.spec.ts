@@ -1,5 +1,5 @@
-// Files that need a password (docs/designs/password-protected-pdfs.md, slice 1): they are saved with
-// the project and listed above its documents, never refused, counted or opened. fixtures/encrypted.pdf
+// Files that need a password (docs/designs/password-protected-pdfs.md): they are saved with
+// the project and listed above its documents, never refused or counted. unlock.spec.ts opens them. fixtures/encrypted.pdf
 // is the protected file, under several names where a test needs more than one.
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile } from "node:fs/promises";
@@ -15,6 +15,7 @@ import {
   explorer,
   firstProject,
   inAccount,
+  leaveBehind,
   letterA,
   lockedRows,
   messageWith,
@@ -33,6 +34,7 @@ import {
   twoPagePdf,
   unusableRows,
   writeStored,
+  READER,
   RECORD,
 } from "./app";
 import { failRemovesOf, failWrites, holdPreparation } from "./fakes";
@@ -94,7 +96,6 @@ test("CUJ 1: of a folder with protected files, the others join and the protected
   await expect(documentButtons(page)).toHaveText([/^a-letter\.pdf/, /^z-report\.pdf/]);
   await expect(explorer(page).getByRole("heading")).toHaveText(["Need a password (2)", "Documents 2"]);
   await expect(lockedRows(page)).toHaveText(["payroll.pdfHarper/2025", "b-statement.pdfHarper"]);
-  await expect(explorer(page)).toContainText("To use one of these files, save a copy without its password in another app and add that copy. Then remove the file here.");
   await expect(messageWith(page, "2 files need a password.")).toBeVisible();
   await expect(notifications(page)).not.toContainText("not added");
 
@@ -115,7 +116,6 @@ test("the notice stays away once dismissed, also as a file is removed, and comes
   await remove(page, "a.pdf");
   await expect(lockedRows(page)).toHaveText(["b.pdf"]);
   await expect(explorer(page).getByRole("heading", { name: "Needs a password (1)" })).toBeVisible();
-  await expect(explorer(page)).toContainText("To use this file, save a copy without its password in another app and add that copy. Then remove the file here.");
   await expect(messageWith(page, "a password.")).toHaveCount(0);
 
   // The same file twice is two files, after those added before.
@@ -133,7 +133,7 @@ test("CUJs 3 and 4: a drop of protected files alone makes a project that lists t
   await expect(breadcrumb(page)).toContainText(firstProject);
   await expect(lockedRows(page)).toHaveText(["1099.pdf", "w2.pdf"]);
   await expect(explorer(page).getByRole("heading", { name: "Documents 0" })).toBeVisible();
-  await expect(page.getByText("Drop PDFs or images here to add them.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Type a password in the list to open a file, or drop PDFs or images here to add them.", { exact: true })).toBeVisible();
 
   await goHome(page);
   await expect(tileOf(page, firstProject)).toContainText("0 of 0 approved · 2 files need a password");
@@ -154,11 +154,15 @@ test("CUJ 9: a removed file's copy is deleted, and it stays gone", async ({ page
   await openApp(page);
   await openPdf(page, oneWordPdf, encryptedPdf);
   await expect(lockedRows(page)).toHaveText(["encrypted.pdf"]);
+  // As a password's add that could not be undone leaves it.
+  const id = await idOf(page, "encrypted.pdf");
+  await leaveBehind(page, `.localguard/${READER}/working/${id}.not-redacted.pdf`, await readFile(oneWordPdf));
 
   await remove(page, "encrypted.pdf");
 
   await expect(explorer(page).getByRole("heading")).toHaveText(["Documents 1"]);
   expect(await storedNamesIn(page, inAccount(await lockedFolder(page)))).toEqual([]);
+  expect([...(await storedFiles(page)).keys()].filter((path) => path.includes(id))).toEqual([]);
   await page.reload();
   await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   await expect(lockedRows(page)).toHaveCount(0);

@@ -184,8 +184,9 @@ and the facade do that.
     every record (docs/designs/ocr-and-images.md, T40).
 - `waiting.ts` (docs/designs/password-protected-pdfs.md)
   - `WaitingPart`: the project's files that are not documents, in order;
-    `waiting(part, change)`: `waitingListed` adds at the end, `waitingRemoved`
-    takes one out.
+    `waiting(part, change)`: `waitingListed` adds at the end, `waitingChanged`
+    gives one a new state, and `waitingRemoved`, and `documentsAdded` with its id,
+    take one out.
 - `maps.ts`: `without(part, document)`, a per-document map with no entry for
   the document, which the slices use on `documentRemoved`.
 

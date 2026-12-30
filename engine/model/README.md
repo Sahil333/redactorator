@@ -101,7 +101,8 @@ docs/designs/warn-never-refuse.md.
 ### Error codes (`errors.ts`)
 
 - `ReaderErrorCode`: `open-failed`, `encrypted`, `text-failed`, `render-failed`,
-  `unsupported-form`, `prepare-failed`; and `image-too-large` and
+  `unsupported-form`, `prepare-failed`; `unlock-failed`, for a file whose
+  password was right and whose copy without it could not be used; and `image-too-large` and
   `image-frames`, an image file of more than 40 million pixels or more than
   one frame, refused once the browser decoded it (docs/designs/ocr-and-images.md, T38).
 - `WriterErrorCode`: `apply-failed`, `mark-lost`, and the check's codes

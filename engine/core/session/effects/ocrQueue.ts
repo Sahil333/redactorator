@@ -17,7 +17,7 @@ import { prepareOriginal } from "../../intake";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ImageCodec } from "../../ports";
 import { layerFailedWrites, layerWords, loadingContent, loadingFile, ocrPageFile, pageContent, pagesWithPictures, readLoading, readOcrPages, unplacedWrites, unreadOf, type PagesNotRead } from "../../stored/ocr";
-import { findOriginal, saveProject, savePrepared, type PreparedFiles } from "../../stored/projects";
+import { findOriginal, readUnlocked, saveProject, savePrepared, type PreparedFiles } from "../../stored/projects";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import { marks } from "../slices/marks";
@@ -218,7 +218,7 @@ export function ocrQueueOf(host: QueueHost) {
   async function baseFor(document: ProjectDocument, stored: Base, isPlain: boolean): Promise<Base | undefined> {
     if (isPlain) return stored;
     const original = await findOriginal(store, folder, document);
-    const prepared = original === undefined ? undefined : await prepareOriginal(original, document.format, { client: host.pdf, codec: host.codec });
+    const prepared = original === undefined ? undefined : await prepareOriginal(original, document.format, { client: host.pdf, codec: host.codec }, () => readUnlocked(store, folder, document.id));
     if (prepared === undefined || "code" in prepared) return undefined;
     const { preparedBytes, reading, removed } = prepared;
     return { working: preparedBytes, texts: reading.texts, images: reading.images, pictures: reading.pictures ?? [], removed };

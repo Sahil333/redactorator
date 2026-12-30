@@ -2,6 +2,7 @@
 import type * as mupdf from "mupdf";
 import type { Box } from "../model/geometry";
 import { around, bodyOf, quadCorners, type Point } from "./geometry";
+import { READING_OPTIONS } from "./readingOptions";
 
 /** A letter drawn on a page. */
 export interface PageGlyph {
@@ -33,6 +34,12 @@ export function glyphsOf(page: mupdf.Page, options: string): PageGlyph[] {
     text.destroy();
   }
   return found;
+}
+
+/** The page's letters that show inside its visible area, which preparation and unlocking must keep where they are. */
+export function shownGlyphs(page: mupdf.Page): PageGlyph[] {
+  const [x0, y0, x1, y1] = page.getBounds();
+  return glyphsOf(page, READING_OPTIONS).filter(({ box }) => box.x1 > x0 && box.x0 < x1 && box.y1 > y0 && box.y0 < y1);
 }
 
 export const centre = (box: Box): Point => [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];

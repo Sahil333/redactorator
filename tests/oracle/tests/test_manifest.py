@@ -30,7 +30,9 @@ FIELDS = {"id", "spec", "howItLeaks", "rule", "kind", "fixture", "value", "mark"
 # `words` is the fixed reading a test gives the fake OCR engine, and `since` the slice from which each
 # mode runs the entry (docs/designs/ocr-and-images.md, "A leak entry's new fields").
 # `more` holds further boxes drawn after `mark`, in order (docs/designs/pdf-leak-suite.md, Appendix B).
-OPTIONAL = {"pseudonymise", "words", "since", "more"}
+# `password` opens a protected fixture, and `plain` is the file it was locked from, which the checker,
+# which opens no password, reads in its place (docs/designs/password-protected-pdfs.md, slice 2).
+OPTIONAL = {"pseudonymise", "words", "since", "more", "password", "plain"}
 RULES = {"strip", "flatten", "keep-redact", "rewrite", "refuse", "warn", "keep"}
 # The refusals a synthetic file reaches, and when (owner, 25 Nov 2026): since every rule of the check
 # on a written file warns (owner, 16 Dec 2026), only those when it is added. apply-failed is reached
@@ -106,6 +108,8 @@ def malformed(entry: dict) -> list[str]:
         problems += since_problems(entry["since"])
     if "more" in entry:
         problems += more_problems(entry["more"], mark)
+    if "password" in entry or "plain" in entry:
+        problems += password_problems(entry)
     if "pseudonymise" in entry:
         problems += pseudonymise_problems(entry)
     elif takes_stand_in(entry):
@@ -194,6 +198,20 @@ def more_problems(more: object, mark: object) -> list[str]:
     return ["more must be a list of { page, box }, with a 1-based page and four numbers, after a mark"]
 
 
+def password_problems(entry: dict) -> list[str]:
+    """A protected fixture has both its password and the plain file, another PDF fixture."""
+    password, plain = entry.get("password"), entry.get("plain")
+    if not (isinstance(password, str) and password and isinstance(plain, str) and plain != entry["fixture"]
+            and re.fullmatch(r"fixtures/[a-z0-9-]+\.pdf", plain)):
+        return ["password and plain go together: the text that opens the fixture, and the PDF it was locked from"]
+    return [] if (ROOT / plain).is_file() else [f"{plain} does not exist"]
+
+
+def source_of(entry: dict) -> str:
+    """The file the checker reads as the entry's source: a protected fixture's plain one."""
+    return entry.get("plain", entry["fixture"])
+
+
 def takes_stand_in(entry: dict) -> bool:
     """A text mark of a type other than Redacted on a value with a letter or a digit, in any script:
     Pseudonymise writes a stand-in for it; every other mark is removed in both modes."""
@@ -231,9 +249,9 @@ def test_ids_are_unique():
 def test_entry(entry: dict, tmp_path: Path):
     assert malformed(entry) == []
     output = read_as_the_app_holds_it(entry, tmp_path)
-    judged(entry["fixture"], entry["expect"], entry["checks"], output)
+    judged(source_of(entry), entry["expect"], entry["checks"], output)
     if "pseudonymise" in entry:
-        judged(entry["fixture"], entry["pseudonymise"]["expect"], entry["pseudonymise"]["checks"], output)
+        judged(source_of(entry), entry["pseudonymise"]["expect"], entry["pseudonymise"]["checks"], output)
 
 
 def invisible_layer(words: list[dict]) -> str:
@@ -252,12 +270,12 @@ def read_as_the_app_holds_it(entry: dict, folder: Path) -> str:
     fixture with those words added as an invisible text layer, as the app's working copy holds them
     once the scan is read; otherwise, a phase 5 scan whose text is another program's layer included,
     the fixture itself."""
-    name = entry["fixture"].removeprefix("fixtures/")
+    name = source_of(entry).removeprefix("fixtures/")
     # A phase 5 scan arrives with its words as another program's text layer already.
     if "words" not in entry or name not in fx.SCANS:
-        return str(ROOT / entry["fixture"])
+        return str(ROOT / source_of(entry))
     pages = list(fx.SCANS[name])
-    assert fx.scan_pdf(pages) == (ROOT / entry["fixture"]).read_bytes(), "make_fixtures.py no longer makes the committed fixture"
+    assert fx.scan_pdf(pages) == (ROOT / source_of(entry)).read_bytes(), "make_fixtures.py no longer makes the committed fixture"
     for each in entry["words"]:
         page = pages[each["page"] - 1]
         pages[each["page"] - 1] = dataclasses.replace(page, after=page.after + invisible_layer(each["words"]))

@@ -1,5 +1,6 @@
 import type { Box } from "../model/geometry";
 import type { DetectionErrorCode, ReaderErrorCode, RestoreErrorCode, WriterErrorCode } from "../model/errors";
+import type { DocumentId } from "../model/project";
 import type { LinkRefusal } from "../model/standIns";
 
 /** Codes the PDF-worker client gives on its own; the worker never sends them. The first five are where the wire's `bad-message` arose. */
@@ -140,5 +141,7 @@ export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok
 /** A chosen file that was not added, and why. DOC-4: nothing is left out silently. */
 export interface Refusal {
   readonly file: string;
+  /** For a waiting file a password opened, which goes on waiting or can't be cleaned: its id, since two files can have one name. */
+  readonly id?: DocumentId;
   readonly error: EngineError;
 }

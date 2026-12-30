@@ -7,6 +7,7 @@ import type { Store } from "../../../storage/store";
 import { removeWaiting } from "../../stored/waiting";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
+import { clearFilesOf } from "./remove";
 
 /** What removing a waiting file uses: where the project is kept, whether a newer release keeps a record of it, when nothing of a waiting file is deleted, and the gate. */
 interface WaitingHost {
@@ -18,7 +19,7 @@ interface WaitingHost {
 }
 
 /** `waiting.remove`, and `settled`, which resolves once no such removal is under way. */
-export function waitingRemoverOf({ store, folder, newer, allowed, dispatch }: WaitingHost): Session["waiting"] & { settled(): Promise<unknown> } {
+export function waitingRemoverOf({ store, folder, newer, allowed, dispatch }: WaitingHost): Pick<Session["waiting"], "remove"> & { settled(): Promise<unknown> } {
   let underWay: Promise<unknown> = Promise.resolve();
 
   async function remove(id: DocumentId): Promise<Result<void>> {
@@ -31,6 +32,8 @@ export function waitingRemoverOf({ store, folder, newer, allowed, dispatch }: Wa
     } catch {
       return { ok: false, error: { code: "change-failed" } };
     }
+    // What a password's add that could not be undone may have left under its id.
+    await clearFilesOf(store, folder, id);
     dispatch({ type: "waitingRemoved", id });
     return { ok: true, value: undefined };
   }

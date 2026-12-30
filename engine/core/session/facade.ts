@@ -16,7 +16,7 @@ import { selectedTarget, textTarget, type TextPieceRange, type Texts } from "../
 import type { Store } from "../../storage/store";
 import type { DetectionClient } from "../detect-client/client";
 import type { ModelClient } from "../detect-client/modelClient";
-import type { Intake } from "../intake";
+import type { Intake, OpenedFile, OpenedIntake } from "../intake";
 import type { PdfClient } from "../pdf-client/client";
 import type { OcrClient } from "../ocr-client/client";
 import type { ImageCodec, LockHold } from "../ports";
@@ -86,6 +86,8 @@ export interface SessionHost {
   readonly ocr: OcrClient;
   /** Reads chosen files and has the PDF worker prepare them, within the allowance's budget; a file of `held`, removed from the project, takes its old id (T43). */
   intake(files: readonly IncomingFile[], held: readonly HeldFile[]): Promise<Intake>;
+  /** Has the PDF worker unlock and prepare the waiting files a password opens, within the allowance's budget; `held`, the ids of the documents removed from the project, use none of it (docs/designs/password-protected-pdfs.md, section 4). */
+  intakeOpened(files: readonly OpenedFile[], password: string, held: ReadonlySet<DocumentId>): Promise<OpenedIntake>;
   readonly allowance: AllowancePort;
   /** Adds a type the user typed to the settings, once. */
   addCustomType(name: string): void;
@@ -280,7 +282,7 @@ export function openSession(
   const remover = removerOf({ store, folder, newer, allowed, change, file: saving.file, flush: saving.flush, reading: { forget: queue.forget, resume: queue.resume } });
   const waitingRemover = waitingRemoverOf({ store, folder, newer, allowed, dispatch });
   const removals = () => Promise.all([remover.settled(), waitingRemover.settled()]);
-  const adder = adderOf({ store, folder, newer, intake: host.intake, allowance: host.allowance, allowed, dispatch, change, file: saving.file, flush: saving.flush, removals });
+  const adder = adderOf({ store, folder, newer, client: host.client, intake: host.intake, intakeOpened: host.intakeOpened, allowance: host.allowance, allowed, view, dispatch, change, file: saving.file, flush: saving.flush, removals });
   const viewer = viewerOf({ source, view, allowed, dispatch });
   const findings = findingsOf({ source, view, allowed, dispatch, change, file: saving.file, flush: saving.flush });
   const detection = detectionOf({ source, allowed, dispatch, change, client: host.detection, model: host.model, findings, checkModel: host.checkModel, heavy });
@@ -445,7 +447,7 @@ export function openSession(
       },
       remove: remover.remove,
     },
-    waiting: { remove: waitingRemover.remove },
+    waiting: { unlock: adder.unlock, remove: waitingRemover.remove },
     viewer,
     detection: { run: detection.run, stop: detection.stop },
     findings: {

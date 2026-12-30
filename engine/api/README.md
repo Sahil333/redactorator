@@ -73,7 +73,10 @@ limit this folder to importing [engine/model](../model/README.md) and
     version, Discard draft, a version's file in a mode (`VersionDownload`),
     and its kept file opened to draw.
   - `documents`: `add`, whose result names in `reading` the documents written still to be read, each joining with no marks and then searched for the project's hidden values; `readNext(document)`, which moves one to the front of the reading queue; `retryReading()`, which has a stopped queue read on; and `remove(document)`, which removes a document and its files and cannot be undone, refused with `remove-while-busy` while an operation runs or a run of Auto is on it; the hidden values keep its id in their lists (docs/designs/ocr-and-images.md, T40; docs/designs/phased-workbench.md, section 1)
-  - `waiting`: `remove(id)`, which deletes the project's copy of a file that is
+  - `waiting`: `unlock(password)`, which tries a password on every file that
+    needs one and adds those it opens as one add, with the answer of
+    `documents.add` (`Added`); nothing added and nothing refused means it opened
+    none, and each refusal has the file's `id` (section 4); and `remove(id)`, which deletes the project's copy of a file that is
     not a document, refused with `remove-while-busy` while an operation runs and
     `newer-release` while a newer release keeps a record of the project
     (docs/designs/password-protected-pdfs.md, section 7). `documents.add` and
@@ -140,8 +143,8 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `Problem` and `ProjectSummary` (readable, with `needPassword`, how many of its
   files wait for a password, or `unreadable: "damaged" | "newer"`).
 - `WaitingFile`: a file listed in the project that is not a document: its `id`,
-  its name, the folder it was chosen from, and its `state`, `needs-password` or
-  `unusable`.
+  its name, the folder it was chosen from, and its `state` (`WaitingState`),
+  `needs-password`, `cannot-clean` with the reader's `code`, or `unusable`.
 - `SessionState` holds `project`, `folder`, `waiting`, the `save` status, `operation`
   (including `"updating"`, while documents are prepared again for this
   build), `adding` (the names of the PDFs and image files being added), `approval`, the `open` and `output` handles, `mode`,
@@ -254,7 +257,8 @@ limit this folder to importing [engine/model](../model/README.md) and
 - `EngineError` has `code`, and optionally `data` (values its sentence names,
   and where a refusal applies: a 0-based `page` and `boxes`) and `message`.
 - `Result<T>` is `{ ok: true, value }` or `{ ok: false, error }`.
-- `Refusal` is a file that was not added, with the reason.
+- `Refusal` is a file that was not added, with the reason, and for a waiting file
+  its `id`.
 
 ## Invariants
 

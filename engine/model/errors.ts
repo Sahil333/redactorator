@@ -1,10 +1,12 @@
 import { checkCodes } from "./check";
 
 /**
- * Why the PDF reader could not open, prepare or read a document, or draw one of its pages; and why an
- * image file was refused once the browser decoded it (docs/designs/ocr-and-images.md, T38).
+ * Why the PDF reader could not open, prepare or read a document, or draw one of its pages; why an
+ * image file was refused once the browser decoded it (docs/designs/ocr-and-images.md, T38); and
+ * `unlock-failed`, that the password was right and the file without it could not be used
+ * (docs/designs/password-protected-pdfs.md, section 8).
  */
-export const readerErrorCodes = ["open-failed", "encrypted", "text-failed", "render-failed", "unsupported-form", "prepare-failed", "image-too-large", "image-frames"] as const;
+export const readerErrorCodes = ["open-failed", "encrypted", "text-failed", "render-failed", "unsupported-form", "prepare-failed", "image-too-large", "image-frames", "unlock-failed"] as const;
 
 export type ReaderErrorCode = (typeof readerErrorCodes)[number];
 

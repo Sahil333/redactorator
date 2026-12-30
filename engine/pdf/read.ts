@@ -23,10 +23,20 @@ export function documentModel(document: mupdf.Document): DocumentModel | undefin
   return first && { pages: [first, ...rest] };
 }
 
+/** Why a PDF can't be worked on. One that needs a password also says whether it has earlier versions, which unlocking it merges into one. */
+type NotLoaded = { readonly code: Extract<ReaderErrorCode, "open-failed">; readonly message: string } | { readonly code: Extract<ReaderErrorCode, "encrypted">; readonly message: string; readonly hadVersions: boolean };
+
+/** Whether a PDF not yet opened with its password has earlier versions. A count that fails says it has none, and never why the file is refused. */
+function hasVersions(locked: mupdf.PDFDocument): boolean {
+  try {
+    return locked.countVersions() > 1;
+  } catch {
+    return false;
+  }
+}
+
 /** Opens a PDF the engine can work on, or says why it can't. */
-export function load(
-  bytes: ArrayBuffer,
-): { readonly document: mupdf.PDFDocument; readonly model: DocumentModel } | { readonly code: Extract<ReaderErrorCode, "encrypted" | "open-failed">; readonly message: string } {
+export function load(bytes: ArrayBuffer): { readonly document: mupdf.PDFDocument; readonly model: DocumentModel } | NotLoaded {
   let document: mupdf.Document | undefined;
   try {
     document = mupdf.Document.openDocument(bytes, "application/pdf");
@@ -34,8 +44,9 @@ export function load(
     // DOC-4: a file that needs a password to open is refused, never processed in part. One with
     // an empty password, locked only against editing or copying, is read in full like any other.
     if (document.needsPassword()) {
+      const hadVersions = hasVersions(document);
       document.destroy();
-      return { code: "encrypted", message: "This PDF is encrypted. Remove its password in the app that made it, then open it again." };
+      return { code: "encrypted", message: "This PDF is encrypted. Remove its password in the app that made it, then open it again.", hadVersions };
     }
     const model = documentModel(document);
     if (model === undefined) {

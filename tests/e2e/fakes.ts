@@ -191,6 +191,34 @@ export async function stopWorkerAfter(page: Page): Promise<void> {
   await workerFake(page, "stopWorkerAfter", { prelude });
 }
 
+/** The PDF worker answers `passed` requests about a file's password of the kind `type`, then throws on the next instead of answering it. */
+export async function stopWorkerOnPassword(page: Page, type: "tryPassword" | "unlock", passed = 0): Promise<void> {
+  const prelude = sourceOf((scope: WorkerScope, acted, type: string, passed: number) => {
+    let seen = 0;
+    scope.addEventListener("message", (event) => {
+      if (event.data.type !== type || seen++ < passed) return;
+      event.stopImmediatePropagation();
+      acted("stopWorkerOnPassword");
+      throw new Error("The fake stopped the PDF worker");
+    });
+  }, type, passed);
+  await workerFake(page, "stopWorkerOnPassword", { prelude });
+}
+
+/** The PDF worker answers that it could not unlock a file, whichever it is asked to: no synthetic fixture brings that about. */
+export async function failUnlocks(page: Page): Promise<void> {
+  const prelude = sourceOf((scope: WorkerScope, acted) => {
+    scope.addEventListener("message", (event) => {
+      const { data } = event;
+      if (data.type !== "unlock") return;
+      event.stopImmediatePropagation();
+      acted("failUnlocks");
+      scope.postMessage({ type: "not-unlocked", attempt: data.attempt, error: { code: "unlock-failed" } });
+    });
+  });
+  await workerFake(page, "failUnlocks", { prelude });
+}
+
 /**
  * A restore worker throws on the second PDF it is asked to restore instead of answering. Only the
  * restore worker is asked to restore, so the project's PDF worker, which runs the same script, goes on.
@@ -523,6 +551,27 @@ export async function failReadFromStart(page: Page, file: string, nth: number): 
   await page.addInitScript(failRead, { file, nth });
 }
 
+/** Holds the browser's deletes of files and folders named `name`, from now on, until the returned function releases them. */
+export async function holdRemoves(page: Page, name: string): Promise<() => Promise<void>> {
+  const fakes = await fakesOf(page);
+  await page.evaluate((held) => {
+    const original = FileSystemDirectoryHandle.prototype.removeEntry;
+    const { promise: released, resolve } = Promise.withResolvers<void>();
+    Reflect.set(globalThis, "releaseRemoves", resolve);
+    FileSystemDirectoryHandle.prototype.removeEntry = async function (entry, options) {
+      if (entry === held) {
+        void Reflect.get(globalThis, "fakeActed")("holdRemoves");
+        await released;
+      }
+      return original.call(this, entry, options);
+    };
+  }, name);
+  return async () => {
+    await heldSomething(fakes, "holdRemoves");
+    await page.evaluate(() => Reflect.get(globalThis, "releaseRemoves")());
+  };
+}
+
 /** Makes every write to the browser's private storage fail from now on, or only the `nth` one (counting from 1). */
 export async function failWrites(page: Page, nth?: number): Promise<void> {
   (await fakesOf(page)).expected.add("failWrites");
@@ -562,17 +611,26 @@ export async function failWritesTo(page: Page, named: RegExp): Promise<void> {
 /** Lets writes through again after `failWrites`. */
 export const restoreWrites = (page: Page) => page.evaluate(() => Reflect.get(globalThis, "restoreWrites")());
 
-/** Makes every delete of a file or folder named `name` in the browser's private storage fail from now on. */
+/** Run in the page: makes each delete of a file or folder named `name` fail, as one another program holds open would. */
+function failRemoves(name: string) {
+  const original = FileSystemDirectoryHandle.prototype.removeEntry;
+  FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
+    if (args[0] !== name) return original.apply(this, args);
+    await Reflect.get(globalThis, "fakeActed")("failRemovesOf");
+    throw new DOMException("The file is in use", "NoModificationAllowedError");
+  };
+}
+
+/** Makes each delete of a file or folder named `name` fail until the page is loaded again. */
 export async function failRemovesOf(page: Page, name: string): Promise<void> {
   (await fakesOf(page)).expected.add("failRemovesOf");
-  await page.evaluate((name) => {
-    const original = FileSystemDirectoryHandle.prototype.removeEntry;
-    FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
-      if (args[0] !== name) return original.apply(this, args);
-      await Reflect.get(globalThis, "fakeActed")("failRemovesOf");
-      throw new DOMException("The file is in use", "NoModificationAllowedError");
-    };
-  }, name);
+  await page.evaluate(failRemoves, name);
+}
+
+/** As `failRemovesOf`, from the start of each later load of the page, so a delete made as the project opens fails too. */
+export async function failRemovesFromStart(page: Page, name: string): Promise<void> {
+  (await fakesOf(page)).expected.add("failRemovesOf");
+  await page.addInitScript(failRemoves, name);
 }
 
 /** How many writes `failWrites` has seen. */

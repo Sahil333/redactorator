@@ -7,7 +7,7 @@ import { nameAt, objectAt, valuesOf } from "../objects";
 import { drawnParts } from "../paths";
 import { withPage } from "../text";
 import { layersOf, type Layers } from "./layers";
-import { reopen } from "./reopen";
+import { reopen } from "../reopen";
 
 const STEP_5 = "clean,sanitize,drop-hidden-oc,drop-mc-properties,blank-unshown-pixels";
 

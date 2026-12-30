@@ -136,7 +136,15 @@ records that the [slices](../slices/README.md) reduce.
     dropped. One whose reading can't be had or searched dispatches
     `spreadFailed` while its marks stand.
 - `add.ts`
-  - `adderOf(host)`: builds `documents.add` plus `settled()`. `addStarted`
+  - `adderOf(host)`: builds `documents.add` and `waiting.unlock` plus `settled()`.
+    `unlock` tries the password on each waiting file that needs one, in list
+    order; `addStarted`, sent first with no names, is sent again with those it
+    opened, and they go through intake's second entry and the same steps after
+    it (docs/designs/password-protected-pdfs.md, section 4). A refusal of the
+    reader's own lists the file as `cannot-clean`; a worker that stopped never
+    does. Once the record has landed the `locked/` folders of the files that
+    joined are deleted, which `settled` waits for, and so does the next write of
+    a waiting file. The password is in no change. For `add`, `addStarted`
     names the chosen documents `../../intake.ts:chosenDocuments` gives. A file intake
     marks to be read is written still being read (`ocr: "pending"`) and
     queued (`ocrQueued`); `add` names it in `reading` as well as
@@ -157,9 +165,10 @@ records that the [slices](../slices/README.md) reduce.
   - `queuedFiles(folder, document)`: a document's stored words folder and its
     six findings files in this build's tag folder, removed through the save
     queue.
-  - `clearRemoved(store, folder, project)`: run as a project opens, before
-    its Session: removes again, for each id in `held`, its stored words,
-    findings and prepared files in this build's tag folder, and every file in
+  - `clearRemoved(store, folder, project, waiting)`: run as a project opens, before
+    its Session: removes again, for each id in `held` and in `waiting`, the ids
+    of waiting files and never a document's, its stored words, findings and
+    prepared files in this build's tag folder, versions and unlocked copy, and every file in
     the project's folder that no document lists and whose bytes are a held
     file's. A failure waits for the next opening.
 - `waiting.ts` (docs/designs/password-protected-pdfs.md, section 7)
@@ -192,7 +201,8 @@ records that the [slices](../slices/README.md) reduce.
   - A reading stopped after its last page starts again at the layer step, on
     the document prepared again from its original (T16) through
     `../../intake.ts:prepareOriginal`: an image file's original is decoded by
-    the host's codec and wrapped by the PDF worker first (T38).
+    the host's codec and wrapped by the PDF worker first (T38), and a PDF that
+    needs a password is prepared from its unlocked copy.
   - The worker is ended when the queue is empty or stops (T17).
   - `pause()` and `unpause()` keep the OCR worker apart from the model
     worker (T17): `pause` lets a page already asked for finish, its answer
@@ -255,7 +265,8 @@ records that the [slices](../slices/README.md) reduce.
     `settled()`. It prepares each original through
     `../../intake.ts:prepareOriginal` with the host's `preparers`, the PDF
     worker and the image codec, so an image file's original is decoded and
-    wrapped again first (T38). It is the only code that prepares a document again. It halts
+    wrapped again first (T38), and a PDF that needs a password is prepared from
+    its unlocked copy (`stored/projects.ts:readUnlocked`). It is the only code that prepares a document again. It halts
     the reading queue first, which drops an answer in flight, and lets it read
     again when it has finished (T13, T16). A joined document with stored words
     gets our layer again on its prepared copy from the OCR worker, with no
@@ -468,7 +479,7 @@ records that the [slices](../slices/README.md) reduce.
 - Removing a document saves the record first; its stored words and findings
   files are removed through the save queue, behind every write still
   waiting; only once the save queue has landed are its working copy, text,
-  images and original removed. Older builds' tag folders are left as they are
+  images, versions, unlocked copy, any folder in `locked/` and original removed. Older builds' tag folders are left as they are
   (`remove.ts:removerOf`). A delete that fails is tried again when the project
   next opens (`remove.ts:clearRemoved`, called from
   `library/effects/open.ts:openProject`). While a newer release keeps a

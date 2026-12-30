@@ -1,5 +1,5 @@
 import type { Pixels } from "../model/document";
-import type { FileNumber, PreparationNumber } from "../pdf-protocol/messages";
+import type { AttemptNumber, FileNumber, PreparationNumber } from "../pdf-protocol/messages";
 import { parsePdfRequest } from "../pdf-protocol/parse";
 import { apply, show } from "./apply";
 import { cutWebpProfile } from "./imageData";
@@ -11,6 +11,7 @@ import { restoreFile } from "./restoreFile";
 import { closeRestored, open } from "./state";
 import { text } from "./text";
 import { tryPassword } from "./tryPassword";
+import { unlock } from "./unlock";
 import { wrap } from "./wrap";
 
 /** Answers one request from the engine. Synchronous, so replies leave in the order requests came. */
@@ -32,7 +33,10 @@ export function handle(data: unknown): void {
       wrapImage(request.preparation, request.image);
       break;
     case "tryPassword":
-      post({ type: "tried", attempt: request.attempt, answer: tryPassword(request.bytes) });
+      post({ type: "tried", attempt: request.attempt, answer: tryPassword(request.bytes, request.password) });
+      break;
+    case "unlock":
+      unlockFile(request.attempt, request.bytes, request.password);
       break;
     case "match":
       match(request.match, request.keys, request.documents);
@@ -68,6 +72,13 @@ export function handle(data: unknown): void {
       closeRestored(request.file);
       break;
   }
+}
+
+/** Sends the file without its password, or that it could not be made. */
+function unlockFile(attempt: AttemptNumber, bytes: ArrayBuffer, password: string): void {
+  const unlocked = unlock(bytes, password);
+  if (unlocked === "unlock-failed") post({ type: "not-unlocked", attempt, error: { code: unlocked } });
+  else post({ type: "unlocked", attempt, bytes: unlocked.buffer }, [unlocked.buffer]);
 }
 
 /** Wraps an image file's pixels as a one-page PDF and prepares it; a picture MuPDF can't take is refused as one it can't prepare. */

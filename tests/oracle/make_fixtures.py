@@ -579,6 +579,79 @@ def encrypted() -> bytes:
     return out.getvalue()
 
 
+# The files a test opens with a password (docs/designs/password-protected-pdfs.md, slice 2). Each is
+# locked by pikepdf, so each comes out different on every run, as encrypted.pdf does; the plain file it
+# is made from is what the checker compares the app's output with.
+LOCKED_PASSWORD = "harbour ledger 42"
+SCAN_PASSWORD = "quay-side-7"
+# The accent is a letter of its own after the e (NFD). A test types it as one letter (NFC), which is another password.
+ACCENT_PASSWORD = "cle\u0301-de-voute"
+
+
+def locked(plain: bytes, password: str) -> bytes:
+    import pikepdf
+
+    out = io.BytesIO()
+    with pikepdf.open(io.BytesIO(plain)) as pdf:
+        # No object streams, so that a revision can be appended to it.
+        pdf.save(out, encryption=pikepdf.Encryption(user=password, owner=f"{password} owner", R=6), object_stream_mode=pikepdf.ObjectStreamMode.disable)
+    return out.getvalue()
+
+
+# revisions.pdf: an earlier saved version of the page drew another stream, which the file still holds.
+# Locking it as it is would merge the two versions, so locked-revisions.pdf is the first version
+# locked, with the revision appended after that.
+REVISIONS = {"now": "Balance 4400 9611", "before": "Balance 4400 9612"}
+
+
+def first_revision() -> bytes:
+    """The page draws the old stream; the catalog holds the new one too, since pikepdf leaves out what nothing refers to."""
+    objects = page_objects("/MediaBox [0 0 612 792]", stream("", line(72, 700, 12, REVISIONS["before"]).encode()))
+    objects[0] = b"<< /Type /Catalog /Pages 2 0 R /Kept 6 0 R >>"
+    return write_pdf([*objects, stream("", line(72, 700, 12, REVISIONS["now"]).encode())], "/Root 1 0 R")
+
+
+def revised_page(contents: int, parent: int = 2, font: int = 4) -> bytes:
+    return (f"<< /Type /Page /Parent {parent} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 {font} 0 R >> >> "
+            f"/Contents {contents} 0 R >>").encode()
+
+
+def revisions() -> bytes:
+    return append_revision(first_revision(), 3, revised_page(6), 7, "/Root 1 0 R")
+
+
+def locked_revisions() -> bytes:
+    import pikepdf
+
+    first = locked(first_revision(), LOCKED_PASSWORD)
+    with pikepdf.open(io.BytesIO(first), password=LOCKED_PASSWORD) as pdf:
+        page = pdf.pages[0].obj
+        numbers = [each.objgen[0] for each in (page, pdf.Root.Kept, page.Parent, page.Resources.Font.F1, pdf.Root)]
+        size = int(pdf.trailer.Size)
+    number, contents, parent, font, root = numbers
+    # The page object holds no string and no stream, so nothing in it is encrypted. The trailer names the
+    # same key as the first one, whose /Encrypt and /ID are taken as they are written there.
+    trailer = first.rsplit(b"trailer", 1)[1].split(b"startxref", 1)[0].decode("latin-1")
+    key = re.search(r"/Encrypt \d+ 0 R", trailer)
+    ids = re.search(r"/ID \[.*?\]", trailer, re.DOTALL)
+    assert key and ids, "pikepdf no longer writes the trailer this reads"
+    return append_revision(first, number, revised_page(contents, parent, font), size, f"/Root {root} 0 R {key[0]} {ids[0]}")
+
+
+# Read as it is committed: no builder makes it.
+two_pages = (FIXTURES / "two-pages.pdf").read_bytes
+
+LOCKED: dict[str, Callable[[], bytes]] = {
+    "locked-letter": lambda: locked(one_word(), LOCKED_PASSWORD),
+    "locked-letter-2": lambda: locked(two_pages(), LOCKED_PASSWORD),
+    "locked-accent": lambda: locked(letter(LETTER_A), ACCENT_PASSWORD),
+    "locked-xfa": lambda: locked(xfa_form(), LOCKED_PASSWORD),
+    "locked-scan": lambda: locked(scan_pdf(SCANS["ocr-scan.pdf"]), SCAN_PASSWORD),
+    "revisions": revisions,
+    "locked-revisions": locked_revisions,
+}
+
+
 def edit_locked() -> bytes:
     """one-word.pdf locked against editing and copying by an owner password, with an empty
     password to open it: any reader opens it, and only asks apps to respect the lock."""
@@ -3097,6 +3170,11 @@ def leak_entries() -> list[dict]:
     entries = [
         scan_entry("ocr-scan-name-on-page-2", "A name read by OCR on a scan: its pixels stay unless the padded region of its words is blanked, and our text layer carries every name read on every page",
                    "fixtures/ocr-scan.pdf", scan, names[1], 2, [ink_check(scan, {names[1]: 2}), {"check": "absent", "values": names}], OCR_SINCE),
+        # The same scan protected with a password, which preparation reads as unlocked: unlocking is checked
+        # letter by letter, and its pictures only here (docs/designs/password-protected-pdfs.md, section 8).
+        scan_entry("locked-scan-name-on-page-2", "A name read by OCR on a scan that needs a password: its pixels stay unless the padded region of its words is blanked in the unlocked copy",
+                   "fixtures/locked-scan.pdf", scan, names[1], 2, [ink_check(scan, {names[1]: 2}), {"check": "absent", "values": names}], OCR_SINCE)
+        | {"password": SCAN_PASSWORD, "plain": "fixtures/ocr-scan.pdf"},
         {"id": "ocr-scan-no-mark", "spec": "8.9 Images", "howItLeaks": "A scan downloaded with no mark: our text layer, which holds every name read, must not leave with it",
          "rule": "strip", "kind": None, "fixture": "fixtures/ocr-scan.pdf", "value": None, "mark": None, "markType": None, "expect": "clean",
          "checks": [{"check": "absent", "values": names}], "words": words_field(scan), "since": {"redact": "S2", "pseudonymise": "S2"}},
@@ -3537,7 +3615,7 @@ if __name__ == "__main__":
                         ("auto-card", auto_card), ("auto-offset", auto_offset), ("auto-shapes", auto_shapes), ("auto-pages", auto_pages), ("auto-edges", auto_edges), ("merge-names", merge_names), ("merge-statement", merge_statement), ("merge-letter", merge_letter), ("merge-form", merge_form), ("spelled-form", spelled_form), ("spelled-letter", spelled_letter), ("age-lease", age_lease), ("age-invoice", age_invoice), ("will-lease", will_lease), ("will-note", will_note),
                         *[(f"refused-{name}", build) for name, build in REFUSED.items()],
                         *[(f"pseudonym-{name}", build) for name, build in PSEUDONYM.items()],
-                        *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names)]:
+                        *[(f"ai-{name}", build) for name, build in AI.items()], ("scripts-names", scripts_names), *LOCKED.items()]:
         (FIXTURES / f"{name}.pdf").write_bytes(build())
         print(f"wrote fixtures/{name}.pdf")
     for name, build in PHASE_7.items():

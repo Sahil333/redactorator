@@ -30,6 +30,7 @@ import {
 import {
   defaultSettings,
   everyDocument,
+  isDocumentId,
   phaseOf,
   RECORDS_FOLDER,
   withDraft,
@@ -72,6 +73,20 @@ const imagesFile = (folder: string, source: ProjectSource, id: DocumentId) => `$
 /** The working copy holds every marked value until export, so its name says so. */
 const workingFile = (folder: string, tag: ReaderTag, id: DocumentId) => `${recordsIn(folder, tag)}/working/${id}.not-redacted.pdf`;
 
+/** The folder in `.localguard/` of the unlocked copies: a document's file without the password it needs to open (docs/designs/password-protected-pdfs.md, section 6). */
+export const UNLOCKED_FOLDER = "unlocked";
+const UNLOCKED_ENDING = ".not-redacted.pdf";
+export const unlockedPath = (folder: string, id: DocumentId) => `${recordsIn(folder, "root")}/${UNLOCKED_FOLDER}/${id}${UNLOCKED_ENDING}`;
+
+/** The id of the document whose unlocked copy is named `name`; undefined for any other file. */
+export function unlockedId(name: string): DocumentId | undefined {
+  const id = name.endsWith(UNLOCKED_ENDING) ? name.slice(0, -UNLOCKED_ENDING.length) : undefined;
+  return isDocumentId(id) ? id : undefined;
+}
+
+/** A document's unlocked copy, or undefined when it has none. It is asked for only once its original is refused as one that needs a password. */
+export const readUnlocked = (store: Store, folder: string, id: DocumentId): Promise<Uint8Array<ArrayBuffer> | undefined> => store.read(unlockedPath(folder, id));
+
 /** A project and the folder it lives in. */
 export interface StoredProject {
   readonly folder: string;
@@ -111,8 +126,10 @@ export interface PreparedFiles {
 export interface NewDocument extends PreparedFiles {
   readonly id: DocumentId;
   readonly file: string;
-  /** The file as the user picked it. */
-  readonly bytes: Uint8Array<ArrayBuffer>;
+  /** The file as the user picked it; for a waiting file, which is on disk already, what reads it as it is written. */
+  readonly bytes: Uint8Array<ArrayBuffer> | (() => Promise<Uint8Array<ArrayBuffer>>);
+  /** The file without the password it needs to open; absent for one that needs none. */
+  readonly unlocked?: Uint8Array<ArrayBuffer>;
   readonly sha256: string;
   /** Whether it is written still to be read: OCR is on and preparation listed pictures to read (T5). */
   readonly toRead: boolean;
@@ -376,18 +393,19 @@ type NotKept = "free-limit" | "count-unreachable";
 /** Of the documents just written, those to keep, and why the others are not kept. */
 export type Keep = (ids: readonly DocumentId[]) => Promise<{ readonly kept: readonly DocumentId[]; readonly reason: NotKept }>;
 
-/** The documents written and kept, and the chosen files that were written and then not kept, with why. */
+/** The documents written and kept, and those written and not kept, with why. */
 export interface Written {
   readonly documents: readonly ProjectDocument[];
-  readonly refused: readonly Refusal[];
+  readonly left: readonly NewDocument[];
+  readonly reason: NotKept;
 }
 
 /**
- * Writes each new original, and its prepared files into the tag folder, and returns the documents
- * to add to the project. If one fails, every file it started to write is removed again, the
+ * Writes each new original, its unlocked copy when it has one, and its prepared files into the tag
+ * folder, and returns the documents to add to the project. If one fails, every file it started to write is removed again, the
  * failed one included (the browser creates a file before writing it), so no file is left that
  * the project does not list. Once all are written, `keep` says which to keep; the files of the
- * others are removed, and their chosen files are refused with the reason `keep` gave.
+ * others are removed, for the reason `keep` gave.
  */
 export async function writeOriginals(store: Store, { folder, project }: StoredProject, added: readonly NewDocument[], tag: ReaderTag, keep: Keep): Promise<Written> {
   // A name is free only when no file in the folder has it, whether the record lists that file or
@@ -395,11 +413,11 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
   // folder is not there yet.
   const there = await store.files(folder).catch((): string[] => []);
   const taken = [...everyDocument(project).map((document) => document.file), ...there];
-  const started: { readonly document: ProjectDocument; readonly chosen: string; readonly paths: readonly string[] }[] = [];
+  const started: { readonly document: ProjectDocument; readonly paths: readonly string[] }[] = [];
   let decided: Awaited<ReturnType<Keep>>;
   try {
     for (const each of added) {
-      const { id, file, bytes, sha256, reading, toRead, format } = each;
+      const { id, file, bytes, unlocked, sha256, reading, toRead, format } = each;
       // The original keeps its own name, and so its type; one with no name left is named by its format.
       const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`), [...taken, RECORDS_FOLDER]);
       taken.push(name);
@@ -418,8 +436,9 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
         ...(toRead && { ocr: "pending" }),
         ...(format !== undefined && { format }),
       };
-      started.push({ document, chosen: file, paths: [`${folder}/${name}`, ...preparedPaths(folder, tag, id)] });
-      await store.write(`${folder}/${name}`, bytes);
+      started.push({ document, paths: [`${folder}/${name}`, ...(unlocked === undefined ? [] : [unlockedPath(folder, id)]), ...preparedPaths(folder, tag, id)] });
+      await store.write(`${folder}/${name}`, typeof bytes === "function" ? await bytes() : bytes);
+      if (unlocked !== undefined) await store.write(unlockedPath(folder, id), unlocked);
       await savePrepared(store, folder, tag, id, each);
     }
     decided = await keep(started.map(({ document }) => document.id));
@@ -431,11 +450,7 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
   const dropped = started.filter(({ document }) => !kept.has(document.id));
   // The claim is made, so a file that can't be removed is left behind, as one a closed tab leaves.
   await Promise.allSettled(dropped.flatMap(({ paths }) => paths).map((path) => store.remove(path)));
-  const { reason } = decided;
-  return {
-    documents: started.flatMap(({ document }) => (kept.has(document.id) ? [document] : [])),
-    refused: dropped.map(({ chosen }) => ({ file: chosen, error: { code: reason } })),
-  };
+  return { documents: started.flatMap(({ document }) => (kept.has(document.id) ? [document] : [])), left: added.filter(({ id }) => !kept.has(id)), reason: decided.reason };
 }
 
 /** A document's text as this build stored it, or why it can't be used; undefined when there is none. */
@@ -493,7 +508,7 @@ export function createProject(
     const waiting = await writeWaiting(folder);
     const written = await writeOriginals(store, { folder, project }, added, tag, keep);
     const { documents } = written;
-    const refused = [...waiting.refused, ...written.refused];
+    const refused = [...waiting.refused, ...written.left.map(({ file }): Refusal => ({ file, error: { code: written.reason } }))];
     if (documents.length === 0 && waiting.listed.length === 0) {
       await store.remove(folder);
       return { refused };

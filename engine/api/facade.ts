@@ -57,6 +57,13 @@ export interface DemoPage {
   readonly values: readonly { readonly label: string; readonly text: string; readonly kind: KindId }[];
 }
 
+/** What adding files came to: the documents that joined, those of them still to be read, and the files refused. */
+export interface Added {
+  readonly added: readonly DocumentId[];
+  readonly reading: readonly DocumentId[];
+  readonly refused: readonly Refusal[];
+}
+
 export interface Library {
   readonly projects: {
     refresh(): Promise<Result<void>>;
@@ -195,7 +202,7 @@ export interface Session {
      * needs a password is neither: it is saved with the project, uses none of the free limit, and
      * is listed in `SessionState.waiting`.
      */
-    add(files: readonly IncomingFile[]): Promise<Result<{ readonly added: readonly DocumentId[]; readonly reading: readonly DocumentId[]; readonly refused: readonly Refusal[] }>>;
+    add(files: readonly IncomingFile[]): Promise<Result<Added>>;
     /** Moves a document still being read to the front of the queue: it is read next, after the page in hand. */
     readNext(document: DocumentId): Promise<Result<void>>;
     /** Has a stopped queue read on: the engine is loaded again, and the pages with no final outcome are read. */
@@ -211,6 +218,15 @@ export interface Session {
   };
   /** The project's files that are not documents (docs/designs/password-protected-pdfs.md). */
   readonly waiting: {
+    /**
+     * Tries `password` on every file that needs one, and adds those it opens as `documents.add` adds
+     * files, in the order they are listed, with the same refusals and one claim. In `refused`, each
+     * file has its id: one not added goes on waiting, but one that can't be cleaned or whose stored
+     * copy is damaged is listed as that. Nothing added and nothing refused means that the password
+     * opened no file. A PDF worker that stops while the password is tried is an error, and every file
+     * waits. The password is never in the state, in an answer or in anything stored.
+     */
+    unlock(password: string): Promise<Result<Added>>;
     /**
      * Deletes the project's copy of a waiting file; it cannot be undone. Refused with
      * `remove-while-busy` while an operation runs, `newer-release` while a newer release keeps a

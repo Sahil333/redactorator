@@ -18,6 +18,8 @@ import {
   inExplorer,
   letterA,
   letterB,
+  lockedLetterPdf,
+  lockedPassword,
   lockedRows,
   markText,
   marks,
@@ -34,6 +36,7 @@ import {
   storedJson,
   storedNamesIn,
   storedText,
+  typePassword,
   writeStored,
   READER,
   RECORD,
@@ -262,15 +265,18 @@ test("the choices and a skipped Auto that this build stores are fields of their 
   expect(Object.keys(rest).filter((name) => !releasedSettingsFields.has(name))).toEqual([]);
 });
 
-test("files that need a password stay as they are while an earlier build, which does not know them, saves the project, and are listed again here", async ({ page }) => {
+test("files that need a password, and the unlocked copy of one that was opened, stay as they are while an earlier build, which does not know them, saves the project, and are listed again here", async ({ page }) => {
   await openApp(page);
-  await openPdf(page, letterA, encryptedPdf);
+  await openPdf(page, letterA, encryptedPdf, lockedLetterPdf);
+  await typePassword(page, lockedPassword);
   await expect(lockedRows(page)).toHaveText(["encrypted.pdf"]);
   await saved(page);
-  const locked = `${await projectFolder(page, firstProject)}/.localguard/locked/`;
-  const lockedFiles = async () => [...(await storedFiles(page))].filter(([path]) => path.startsWith(locked)).toSorted(([a], [b]) => a.localeCompare(b));
+  const records = `${await projectFolder(page, firstProject)}/.localguard/`;
+  const isOurs = (path: string) => path.startsWith(`${records}locked/`) || path.startsWith(`${records}unlocked/`);
+  const lockedFiles = async () => [...(await storedFiles(page))].filter(([path]) => isOurs(path)).toSorted(([a], [b]) => a.localeCompare(b));
+  // A waiting file's two, and the unlocked copy of the document.
+  await expect.poll(async () => (await lockedFiles()).length).toBe(3);
   const before = await lockedFiles();
-  expect(before).toHaveLength(2);
 
   // It keeps the fields it knows, and these files are in none.
   const record = Object(await storedJson(page, await recordPath(page)));
