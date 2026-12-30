@@ -101,8 +101,10 @@ export interface Finding {
   readonly reads: readonly string[];
   /** The default first. */
   readonly candidates: readonly Candidate[];
-  /** What its marks are typed as: the default candidate's identifier, or the type the user picked, which need not be a candidate. */
+  /** What its marks are typed as: the type the document has it in or the user picked, else the one another document hides it with, neither of which need be a candidate, else the default candidate's identifier. */
   readonly type: MarkType;
+  /** Set where `type` is the one another document hides the value with. */
+  readonly typeFrom?: "project";
   /** The evidence for `type`; empty when it is no candidate. */
   readonly reasons: readonly Evidence[];
   /** Set while its row reaches only here: once it settles its value is not spread. */

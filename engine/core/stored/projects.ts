@@ -11,7 +11,7 @@ import { modelsFolder } from "../../model/modelFiles";
 import type { Stage } from "../../model/detection";
 import type { DroppedReason, FindingChange } from "../../model/findings";
 import { textsByPage } from "../../model/pageText";
-import { askedHere, settle, withSettled, type StageFindings } from "../../model/settle";
+import { askedHere, hiddenTypes, settle, withSettled, type StageFindings } from "../../model/settle";
 import { lostPieces, migratePieces } from "../../model/textAnchor";
 import {
   imagesJson,
@@ -270,7 +270,7 @@ async function withFindingsSettled(
   const pages = textsByPage(texts);
   const isLost = ({ target }: Mark) => target.kind === "text" && lostPieces(target, pages).length > 0;
   const lost = new Set([...document.marks, ...document.visible].filter(isLost).map(({ id }) => id));
-  const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, shown: document.shown, rejected: document.rejected, lost, asked: askedHere(project, document) });
+  const settled = settle({ texts, stages: open, marks: document.marks, visible: document.visible, shown: document.shown, rejected: document.rejected, lost, asked: askedHere(project, document), elsewhere: hiddenTypes(project, document.id) });
   for (const stage of settled.unreadable) await dropped(stage, "text-changed");
   const settles = new Set(open.map(({ stage }) => stage));
   const isCutOff = typeof modelHits === "object" && modelHits.ended === undefined;

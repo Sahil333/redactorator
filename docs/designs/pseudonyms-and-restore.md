@@ -263,7 +263,9 @@ Each goal is a statement a test can show to be true or false.
     the same image pixels before and after this phase.
 *   **G4. One stand-in per value and type, across the project.** The same
     value with the same type is written with the same stand-in in every
-    document.
+    document. A value Auto finds takes the type another document hides it
+    with, unless its own document gives it one
+    ([text-documents.md](./text-documents.md), section 6).
 *   **G5. A reply as text restores exactly.** A pasted reply or a `.txt`
     or `.md` file restores when stand-ins come back with changed
     capitals, brackets, quotes, emphasis, a possessive, a backslash before
@@ -1411,7 +1413,8 @@ restore result.
     count, the appearance, the mode and, in Pseudonymise, the table's
     revision. A kept file whose tag no longer matches is never shown or
     downloaded; the file is made again. A mark added, removed or
-    retyped, an approval of another document that spreads into this one,
+    retyped, an approval of another document that changes the type of a
+    value found in this one,
     a new appearance, a change of mode, and a link or a split each change
     the tag. Preparing the documents again drops every kept file.
     The "Checked: …" notice shows once, when a file is made and checked;

@@ -56,7 +56,7 @@ function markOf(texts: readonly PageText[], id: number, text: string, nth = 0, m
 const stage = (hits: readonly Hit[], changes: Readonly<Record<string, FindingChange>> = {}): StageFindings => ({ stage: "model", hits, changes: new Map(Object.entries(changes)) });
 
 const settled = (texts: readonly PageText[], stages: readonly StageFindings[], more: Partial<SettleInput> = {}) =>
-  settle({ texts, stages, marks: [], visible: [], shown: [], rejected: [], lost: new Set(), asked: new Set(), ...more });
+  settle({ texts, stages, marks: [], visible: [], shown: [], rejected: [], lost: new Set(), asked: new Set(), elsewhere: new Map(), ...more });
 
 /** Each place as "page:start text". */
 const said = (marks: readonly Mark[]) => marks.map(({ target }) => (target.kind === "text" ? `${target.pieces[0].page}:${target.pieces[0].start} ${target.text}` : "box"));

@@ -276,7 +276,9 @@ hide it.
 *   **What Auto looks for** (slice 6) is `profile`, the patterns, and `model`, whether the model runs and each of
     its kinds, on or off. A project has both once its card was saved, one of them from before slice 6 at most
     `profile`, and most have none (section 2).
-*   **An entry's type** is the one it was last approved with.
+*   **An entry's type** is the one it was last approved with. A value Auto finds in another document takes it,
+    unless that document gives the value a type itself, or the user picks one there
+    ([text-documents.md](./text-documents.md), section 6; owner, 30 December 2026). Redacted is taken over too.
 *   **Approving never removes a mark,** here or in another document. Today's rule that stops hiding a value
     everywhere is removed.
 
@@ -462,7 +464,8 @@ marks, or takes at the gate, gets none, and a first draft shows none, where ever
 value Auto found. What the row's box, Spread, Change type and Remove do to it, and the box for every value,
 is one step of undo: a step on the marks and one in the findings review, of one number.
 
-**Why Auto found a value** ("strong match") shows on the selected row only.
+**Why Auto found a value** ("strong match") shows on the selected row only. Where the row's type comes from
+another document and Auto did not find it, the row says "Type from another document" instead.
 
 **The places Auto did not find.** Until slice 4 an approval hid them, and nothing listed them. A finding's row
 counts them in "11 places", and has one more line for them, "9 not found by Auto", with a tick of its own, ticked at first. The row's places open as
@@ -762,7 +765,7 @@ document's undo; one with none to settle ends nothing.
 
 **The preview** is written from the marks and what the ticked findings settle to, by the function the
 approval's plan uses. The findings have a count of their own for its being out of date: it rises with a tick,
-type, edge or merge, or the undo of one, and once as a stage of a run ends, not for each page read. So the
+type, edge or merge, or the undo of one, once another document's approval changes the type of one, and once as a stage of a run ends, not for each page read. So the
 preview can be used while Auto runs. The line after the check and the Stand-ins tab count what the file was
 made from. In Pseudonymise it gives lasting stand-ins, as today's does, so a value unticked later leaves
 a gap in the numbers.

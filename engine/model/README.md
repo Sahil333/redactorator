@@ -167,7 +167,7 @@ resolver.
   integer.
 - `identifiers.ts`: `identifierPacks`, each of the 65 identifier type ids and
   its pack.
-- `resolver.ts`: `resolve({ hits, marks, visible, rejected, changes, pages, owned, others })`, the
+- `resolver.ts`: `resolve({ hits, marks, visible, rejected, changes, types, elsewhere, pages, owned, others })`, the
   findings of one ended run. A row whose key is rejected starts unticked. `owned`
   (`Owned`: keys and places) is what the pattern stage found in the run, given
   when the model stage's hits are resolved: a hit whose key is owned, or that
@@ -181,7 +181,10 @@ resolver.
   no change of the user's and no mark moves a row. The user's changes apply by
   key: the tick, the type (`Finding.type`; its `reasons` are empty for a type
   no candidate has), and what only an earlier build stored, moved edges and merges, worked out from `pages`, the
-  characters of the document's pages. A place where a text mark of its own key, or of its span's key,
+  characters of the document's pages. A row takes the type the document has it in (`types`), else the one picked, else
+  the one another document hides it with (`elsewhere`; `Finding.typeFrom` says so), else its default candidate's
+  (docs/designs/text-documents.md, section 6). What covers a place is judged by the default candidate's
+  type, whichever the row shows. A place where a text mark of its own key, or of its span's key,
   overlaps it is left out, and one the user left visible for its value. The caller passes the marks
   and visible places without the lost ones.
   With `others` (`match.ts:placesFinder`), a row also has its more places: where its value stands in the text (`moreSpans`), but for a place a row has, a mark of it hides, or
@@ -197,7 +200,8 @@ resolver.
   is the stage's. An unticked value in `asked`, and hidden nowhere here, adds no visible place and is
   `rejected`. Every place of a value it hides ends in one of the two lists, also one inside a mark of
   another value, and an untick holds there too. A stage whose hits no longer read is `unreadable` and settles nothing. A lost mark or
-  place holds nothing. `askedHere(project, document)`: the values the document's gate asks about. `resolvedAgainst`: what a
+  place holds nothing. `askedHere(project, document)`: the values the document's gate asks about. `hiddenTypes(project, document)`:
+  the types of the values other documents hide. `resolvedAgainst`: what a
   document's findings are resolved against, in the review as when they settle. `withSettled`: the document with
   what they settled to.
 

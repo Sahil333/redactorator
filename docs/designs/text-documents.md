@@ -1,7 +1,7 @@
 # Text as a document: paste an email, or add a `.txt` file
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Nothing is built. Section 11 says
+*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slice 1 is built. Section 11 says
     which points the owner decided and which are proposed here.
 *   **Date:** 2026-12-30
 
@@ -222,7 +222,8 @@ second stand-in, and nobody is asked.
 
 **Redacted is a type like any other.** A name hidden as Redacted in a PDF is `[REDACTED]` in the email too, whether Auto found
 it or the gate asked, and Restore doesn't bring it back: someone who redacts a value doesn't want it restored (owner). The
-list shows the type, and it can be changed there.
+list shows the type, and it can be changed there. Where Auto did not find that type itself, the row says "Type from another
+document".
 
 The rule goes into the resolver, where a row gets its type (`engine/model/resolver.ts`), and both that call it are given the
 project's types: the open review and `settle`. Only the type shown changes; what decides whether a place is already

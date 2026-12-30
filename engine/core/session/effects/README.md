@@ -337,7 +337,10 @@ records that the [slices](../slices/README.md) reduce.
     marks are placed on its prepared page texts (see Invariants). `landed` runs
     the resolver again on an open findings review once its document's count of
     edits (`MarksPart.edits`) has changed, and after `documentPrepared` and
-    `reanchored`, which do not change the count; a review left with no finding
+    `reanchored`, which do not change the count; and on every open review once
+    `project.hidden` has changed, since found values take their types from it.
+    A finding whose type changed raises the count that puts the document's file
+    out of date (`slices/output.ts:reviewed`). A review left with no finding
     stays open. `started` and `reopened` keep the document's page texts with a
     finder of values in them (`SearchedText`), which each review holds: it gives
     the rows their more places, and settling its text. `prepared` puts new ones
