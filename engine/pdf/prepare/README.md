@@ -70,8 +70,6 @@ copy keeps what a reader sees on screen or in print, and nothing else.
 - `layers.ts`: `layersOf(document)`, whether optional content is off in the
   default configuration, by ISO 32000-2 8.11.2: an OCG by `/OFF`, `/ON` and
   `/BaseState`, an OCMD by its `/P` rule. A `/VE` expression throws.
-- `reopen.ts`: `reopen(document, options)` saves, frees and opens the result;
-  `open(bytes)` opens bytes as a PDF.
 - `refusal.ts`: where preparation refused a file (owner, 19 December 2026),
   for whoever reads the engine's answer, such as the engine on the command
   line: the step (`PrepareStep`) and, where one page refused it, the page. It

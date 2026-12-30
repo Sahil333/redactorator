@@ -1,13 +1,14 @@
-import * as mupdf from "mupdf";
+import type * as mupdf from "mupdf";
 import type { TriedAnswer } from "../pdf-protocol/messages";
+import { openLocked } from "./openLocked";
 
-/** Whether a PDF needs a password to open, without reading its pages. */
-export function tryPassword(bytes: ArrayBuffer): TriedAnswer {
-  let document: mupdf.Document | undefined;
+/** Whether `password` opens a PDF, or with none given whether it needs one, without reading its pages. */
+export function tryPassword(bytes: ArrayBuffer, password: string | undefined): TriedAnswer {
+  let document: mupdf.PDFDocument | undefined;
   try {
-    document = mupdf.Document.openDocument(bytes, "application/pdf");
-    if (!(document instanceof mupdf.PDFDocument)) return "unreadable";
-    return document.needsPassword() ? "needs-password" : "not-needed";
+    const opened = openLocked(bytes, password);
+    document = opened.document;
+    return opened.answer;
   } catch {
     return "unreadable";
   } finally {

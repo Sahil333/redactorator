@@ -33,7 +33,7 @@ const nothing = (): Promise<ClientError> => Promise.resolve({ code: "worker-not-
 // marks.add needs neither: it works from the page texts the Session already holds.
 // A paid account's allowance, which these tests never draw on.
 const unlimited: AllowancePort = { budget: () => "unlimited", claim: (ids) => Promise.resolve(ids) };
-const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, tryPassword: nothing, match: nothing, open: nothing, close: () => undefined, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
+const client: PdfClient = { onStatus: () => () => undefined, start: () => undefined, prepare: nothing, tryPassword: nothing, unlock: nothing, match: nothing, open: nothing, close: () => undefined, render: nothing, text: nothing, apply: nothing, show: nothing, wrap: nothing, encode: nothing, cutProfile: nothing };
 const codec: ImageCodec = { decode: () => Promise.resolve(undefined), encodeWebp: () => Promise.reject(new Error("No image codec here")) };
 const store: Store = { read: () => Promise.resolve(undefined), write: () => Promise.resolve(), folders: () => Promise.resolve([]), files: () => Promise.resolve([]), remove: () => Promise.resolve() };
 
@@ -121,6 +121,7 @@ function sessionOver(
     }),
     restore: restoreClient(startNoRestoreWorker),
     intake: () => Promise.resolve({ added: [], waiting: [], refused: [] }),
+    intakeOpened: () => Promise.resolve({ added: [], refused: [] }),
     allowance: unlimited,
     codec,
     ruler: () => Promise.resolve((text) => text.length * 7),

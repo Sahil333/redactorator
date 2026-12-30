@@ -13,7 +13,7 @@ import { checkPrepared } from "./check";
 import { deleteForeignLayers } from "./foreign";
 import { cleanContent, removeOutside } from "./page";
 import { PageFailed, type PrepareRefusal, type PrepareStep } from "./refusal";
-import { open } from "./reopen";
+import { open } from "../reopen";
 
 const STEP_8 = "garbage=4,compress,encrypt=none";
 
@@ -32,6 +32,8 @@ export interface NotPrepared {
   readonly code: ReaderErrorCode;
   readonly message?: string;
   readonly refused?: PrepareRefusal;
+  /** With `encrypted` only: whether the file has earlier versions (`read.ts`). */
+  readonly hadVersions?: boolean;
 }
 
 const failed = (refused: PrepareRefusal): NotPrepared => ({ code: "prepare-failed", refused });

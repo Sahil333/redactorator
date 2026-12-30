@@ -45,7 +45,8 @@ parts into the published `SessionState`.
     `ocrQueued`, `ocrStarted`, `ocrPageDone`, `ocrNext`, `ocrStopped`,
     `ocrPaused`, `ocrResumed`, `joinStarted` and `documentJoined`; and
     `documentRemoved`, which carries the removed file's `held` entry (T40);
-    and `waitingListed` and `waitingRemoved`, of the files that are not documents.
+    and `waitingListed`, `waitingChanged` and `waitingRemoved`, of the files that
+    are not documents.
   - `Edits`: a document's `marks`, its `visible` places and its kept-visible `shown` list.
   - `OutputTag`: what a cleaned file was written from (`document`, `edits`,
     `appearance`, `mode`, and `revision`: the table of stand-ins' revision in

@@ -18,7 +18,11 @@ import {
   fixturePath,
   inAccount,
   inExplorer,
+  leaveBehind,
   letterA,
+  lockedLetterPdf,
+  lockedPassword,
+  lockedRows,
   markText,
   marks,
   notifications,
@@ -37,13 +41,14 @@ import {
   standInRows,
   storedText,
   twoPagePdf,
+  typePassword,
   hideAll,
   type PointBox,
   asks,
   review,
 } from "./app";
 import { chooseProfile, findingRows, openWithModel, runButton, stageText, statement } from "./auto";
-import { fakeOcrEngine, holdPreparation, readAs } from "./fakes";
+import { failRemovesFromStart, failWritesTo, fakeOcrEngine, holdPreparation, holdRemoves, readAs, restoreWrites } from "./fakes";
 import { pointBox, vectors, wordsOf } from "./leakVectors";
 
 const scan = "ocr-scan.pdf";
@@ -96,22 +101,6 @@ async function projectFiles(page: Page): Promise<Map<string, Uint8Array>> {
 /** The paths of the first project's files that belong to document `id`, or are the original `file`. */
 async function filesOf(page: Page, id: string, file: string): Promise<string[]> {
   return [...(await projectFiles(page)).keys()].filter((path) => path.includes(id) || path === file);
-}
-
-/** Puts `bytes` at `path` inside the first project's folder, as a delete that did not land leaves a file. */
-async function leaveBehind(page: Page, path: string, bytes: Uint8Array): Promise<void> {
-  await page.evaluate(
-    async ({ path, bytes }) => {
-      const names = path.split("/");
-      const name = names.pop() ?? "";
-      let at = await navigator.storage.getDirectory();
-      for (const each of names) at = await at.getDirectoryHandle(each, { create: true });
-      const writable = await (await at.getFileHandle(name, { create: true })).createWritable();
-      await writable.write(Uint8Array.from(bytes));
-      await writable.close();
-    },
-    { path: inAccount(`${await projectFolder(page, firstProject)}/${path}`), bytes: [...bytes] },
-  );
 }
 
 /** Marks the name on page 2 of the scan open in front, read as "Jane Roe", as a person. */
@@ -398,4 +387,96 @@ test("a file added again under a removed document's id reads nothing of what sta
   await openStandIns(page);
   await expect.poll(() => standInRows(page)).toEqual([]);
   expect(await storedText(page, `${await projectFolder(page, firstProject)}/.localguard/stand-ins.json`)).toBe(table);
+});
+
+/** Opens a project of `locked-letter.pdf`, unlocked and saved; its id. */
+async function unlockedLetter(page: Page): Promise<string> {
+  await openApp(page);
+  await openPdf(page, lockedLetterPdf);
+  await typePassword(page, lockedPassword);
+  await expect(documentButtons(page)).toHaveText([/^locked-letter\.pdf/]);
+  await saved(page);
+  const id = await documentId(page, firstProject, "locked-letter.pdf");
+  await expect.poll(async () => (await filesOf(page, id, "locked-letter.pdf")).filter((path) => path.startsWith(".localguard/locked/"))).toEqual([]);
+  return id;
+}
+
+test("a folder of a waiting file left behind for an approved document costs it none of its versions, even when it can't be deleted as the project opens", async ({ page }) => {
+  const id = await unlockedLetter(page);
+  await show(page, "locked-letter.pdf");
+  await approve(page, undefined);
+  await saved(page);
+  const versions = async () => (await filesOf(page, id, "locked-letter.pdf")).filter((path) => path.includes("/versions/")).toSorted();
+  const kept = await versions();
+  expect(kept.length).toBeGreaterThan(0);
+  // As its add leaves it when the tab closes before its last deletes.
+  const entry = { format: "redactorator-waiting-file", version: 1, id, file: "locked-letter.pdf", sha256: "0", size: 1, added: "2026-12-30T00:00:00.000Z", state: "needs-password" };
+  await leaveBehind(page, `.localguard/locked/${id}/file.pdf`, await readFile(lockedLetterPdf));
+  await leaveBehind(page, `.localguard/locked/${id}/entry.json`, new TextEncoder().encode(JSON.stringify(entry)));
+  // So it is still there when what the waiting files' adds left is cleared, which would take its versions.
+  await failRemovesFromStart(page, "entry.json");
+
+  await page.reload();
+
+  await expect(inExplorer(page, "locked-letter.pdf")).toContainText("version 1");
+  await expect(lockedRows(page)).toHaveCount(0);
+  expect(await versions()).toEqual(kept);
+  expect((await filesOf(page, id, "")).filter((path) => path.startsWith(".localguard/unlocked/"))).toHaveLength(1);
+});
+
+test("a protected PDF the user put in the project's folder stays when the project opens with the same file waiting, and what a cut-short add left is cleared", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf, lockedLetterPdf);
+  await expect(lockedRows(page)).toHaveCount(1);
+  await saved(page);
+  const id = [...(await projectFiles(page)).keys()].map((path) => /^\.localguard\/locked\/([^/]+)\/entry\.json$/.exec(path)?.[1]).find((each) => each !== undefined) ?? "";
+  await leaveBehind(page, "by-hand.pdf", await readFile(lockedLetterPdf));
+  await leaveBehind(page, `.localguard/pdf-5/working/${id}.not-redacted.pdf`, await readFile(oneWordPdf));
+  await leaveBehind(page, `.localguard/unlocked/${id}.not-redacted.pdf`, await readFile(oneWordPdf));
+
+  await page.reload();
+
+  await expect(lockedRows(page)).toHaveText(["locked-letter.pdf"]);
+  expect([...(await projectFiles(page)).keys()]).toContain("by-hand.pdf");
+  expect((await filesOf(page, id, "")).toSorted()).toEqual([`.localguard/locked/${id}/entry.json`, `.localguard/locked/${id}/file.pdf`]);
+});
+
+test("removing an unlocked document deletes its unlocked copy, and one whose add could not be recorded is not listed again", async ({ page }) => {
+  const id = await unlockedLetter(page);
+  expect((await filesOf(page, id, "")).filter((path) => path.startsWith(".localguard/unlocked/"))).toHaveLength(1);
+  await remove(page, "locked-letter.pdf");
+  await expect.poll(() => filesOf(page, id, "locked-letter.pdf")).toEqual([]);
+
+  // Added again under its old id, with a record that can't be saved, so its folder in locked/ stays.
+  await addDocuments(page, lockedLetterPdf);
+  await expect(lockedRows(page)).toHaveCount(1);
+  await saved(page);
+  await failWritesTo(page, /^project-4\.json$/);
+  await typePassword(page, lockedPassword);
+  await expect(documentButtons(page)).toHaveCount(1);
+  await expect(notifications(page)).toContainText("Your latest changes could not be saved.");
+  expect((await filesOf(page, id, "")).filter((path) => path.startsWith(".localguard/locked/"))).toHaveLength(2);
+  await restoreWrites(page);
+  await remove(page, "locked-letter.pdf");
+  await expect.poll(() => filesOf(page, id, "locked-letter.pdf")).toEqual([]);
+  await page.reload();
+  await expect(explorer(page).getByRole("heading")).toHaveText(["Documents 0"]);
+});
+
+test("a protected file added again while its removal still deletes is kept, and its password opens it", async ({ page }) => {
+  const id = await unlockedLetter(page);
+  const release = await holdRemoves(page, `${id}.not-redacted.pdf`);
+  await remove(page, "locked-letter.pdf");
+  await addDocuments(page, lockedLetterPdf);
+  await expect(explorer(page).getByRole("heading").last()).toHaveText("Documents 0");
+  await expect(lockedRows(page)).toHaveCount(0);
+  await release();
+  await expect(lockedRows(page)).toHaveText(["locked-letter.pdf"]);
+  await typePassword(page, lockedPassword);
+  await expect(documentButtons(page)).toHaveText([/^locked-letter\.pdf/]);
+  await saved(page);
+  expect(await documentId(page, firstProject, "locked-letter.pdf")).toBe(id);
+  await page.reload();
+  await show(page, "locked-letter.pdf");
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
 });

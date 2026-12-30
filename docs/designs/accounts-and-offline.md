@@ -1127,7 +1127,11 @@ alternatives: A12 and A13).**
 
 *   A file refused in step 1 for any other reason (not a PDF or an image
     file, unreadable) uses none of the budget and reaches no claim. Nor does
-    a PDF that needs a password, which is listed and not refused.
+    a PDF that needs a password, which is listed and not refused. The files
+    a password opens later go through steps 1 and 3 to 5 like any other
+    added file, with one claim for the password, in the order they are
+    listed ([password-protected-pdfs.md](./password-protected-pdfs.md),
+    section 4).
 *   A failure in step 2, or in step 3 before the claim, ends the add with
     nothing counted.
 *   **The messages.** `free-limit`: "Not added: you have used your 10 free

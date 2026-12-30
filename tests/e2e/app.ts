@@ -22,6 +22,10 @@ export const unhashed = (name: string) => name.replace(/-[\w-]{8}(\.\w+)$/, "$1"
 export const imagePdf = new URL("../../fixtures/image.pdf", import.meta.url).pathname;
 export const rotatedCroppedPdf = new URL("../../fixtures/rotated-cropped.pdf", import.meta.url).pathname;
 export const encryptedPdf = new URL("../../fixtures/encrypted.pdf", import.meta.url).pathname;
+export const lockedLetterPdf = new URL("../../fixtures/locked-letter.pdf", import.meta.url).pathname;
+/** The password of `encrypted.pdf`; and of `locked-letter.pdf` and the other `locked-` files made with it (tests/oracle/make_fixtures.py). */
+export const encryptedPassword = "sealed-user";
+export const lockedPassword = "harbour ledger 42";
 export const editLockedPdf = new URL("../../fixtures/edit-locked.pdf", import.meta.url).pathname;
 export const crossPagePdf = new URL("../../fixtures/cross-page.pdf", import.meta.url).pathname;
 export const tablePdf = new URL("../../fixtures/table.pdf", import.meta.url).pathname;
@@ -94,12 +98,27 @@ export const firstProject = unnamed(1);
 
 export const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 
-/** The documents list's rows, each a button named by its file, leaving out each row's Remove. */
-export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove )/ });
+/** The documents list's rows, each a button named by its file, leaving out each row's Remove and the locked files' controls. */
+export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove |(Show|Hide|Enter) password)/ });
 
 /** The documents list's rows of files that need a password, and of files that can't be used; neither are documents. */
-export const lockedRows = (page: Page) => explorer(page).getByRole("region", { name: /^Needs? a password \(\d+\)$/ }).getByRole("listitem");
+export const lockedSection = (page: Page) => explorer(page).getByRole("region", { name: /^Needs? a password \(\d+\)$/ });
+/** Each such file's name and folder, without the rest of its row. */
+export const lockedRows = (page: Page) => lockedSection(page).getByRole("listitem").locator("> div:first-child");
 export const unusableRows = (page: Page) => explorer(page).getByRole("region", { name: /^Can't be used \(\d+\)$/ }).getByRole("listitem");
+
+/** The password field of the locked file whose row is open, and what a screen reader is told that the last password came to. */
+export const passwordField = (page: Page) => explorer(page).getByRole("textbox", { name: /^Password for / });
+export const passwordResult = (page: Page) => explorer(page).locator('p[aria-live="polite"]');
+
+/** Types a password over what the open field holds and tries it, on every locked file when there are more than one. */
+export async function typePassword(page: Page, password: string): Promise<void> {
+  await expect(passwordField(page)).toBeVisible();
+  const every = lockedSection(page).getByRole("checkbox", { name: /^Use for all \d+ files$/ });
+  if (await every.isVisible()) await every.check();
+  await passwordField(page).fill(password);
+  await passwordField(page).press("Enter");
+}
 
 /** A document's entry in the explorer, with its review state. */
 export const inExplorer = (page: Page, file: string) => explorer(page).getByRole("button", { name: new RegExp(`^${literally(file)}`) });
@@ -890,8 +909,8 @@ export async function projectFile(page: Page, project: string, within = inAccoun
 }
 
 /** The id of document `file` in the project named `project`. */
-export async function documentId(page: Page, project: string, file: string): Promise<string> {
-  const stored = await projectFile(page, project);
+export async function documentId(page: Page, project: string, file: string, within = inAccount("")): Promise<string> {
+  const stored = await projectFile(page, project, within);
   const documents: unknown = typeof stored === "object" && stored !== null ? Reflect.get(stored, "documents") : undefined;
   const document: unknown = Array.isArray(documents) ? documents.find((each: unknown) => typeof each === "object" && each !== null && Reflect.get(each, "file") === file) : undefined;
   const id: unknown = typeof document === "object" && document !== null ? Reflect.get(document, "id") : undefined;
@@ -962,19 +981,19 @@ export async function workingCopy(page: Page, project: string, file: string): Pr
   return path;
 }
 
-/** Writes `text` to the file at `path` in the shared account's subfolder of the browser's private storage, making its folders. */
-export async function writeStored(page: Page, path: string, text: string): Promise<void> {
+/** Writes `content` to the file at `path` in the shared account's subfolder of the browser's private storage, making its folders. */
+export async function writeStored(page: Page, path: string, content: string | Uint8Array): Promise<void> {
   await page.evaluate(
-    async ({ path, text }) => {
+    async ({ path, content }) => {
       const names = path.split("/");
       const name = names.pop() ?? "";
       let at = await navigator.storage.getDirectory();
       for (const each of names) at = await at.getDirectoryHandle(each, { create: true });
       const writable = await (await at.getFileHandle(name, { create: true })).createWritable();
-      await writable.write(text);
+      await writable.write(typeof content === "string" ? content : Uint8Array.from(content));
       await writable.close();
     },
-    { path: inAccount(path), text },
+    { path: inAccount(path), content: typeof content === "string" ? content : [...content] },
   );
 }
 
@@ -1012,6 +1031,9 @@ export async function storeUnderOlderReader(page: Page, project: string): Promis
 /** Makes the text the older reader stored for `file` of the project named `project` unreadable, once `storeUnderOlderReader` moved it. `document`: its id. */
 export const damageOlderText = async (page: Page, project: string, document: string): Promise<void> =>
   writeStored(page, `${await projectFolder(page, project)}/.localguard/${OLDER_READER}/text/${document}.json`, "damaged");
+
+/** Puts `bytes` at `path` inside the first project's folder, as a delete that did not land leaves a file. */
+export const leaveBehind = async (page: Page, path: string, bytes: Uint8Array): Promise<void> => writeStored(page, `${await projectFolder(page, firstProject)}/${path}`, bytes);
 
 /** Every file in the shared account's subfolder of the browser's private storage, by path inside it. */
 export async function storedFiles(page: Page): Promise<Map<string, Uint8Array>> {

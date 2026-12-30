@@ -16,14 +16,17 @@ export type PreparationNumber = Brand<number, "PreparationNumber">;
 /** Numbers each search the UI asks the engine to run over documents' text, starting at 1. */
 export type MatchNumber = Brand<number, "MatchNumber">;
 
-/** Numbers each file the UI asks about needing a password, starting at 1. */
+/** Numbers each request about a file's password, to try one or to unlock with it, starting at 1. */
 export type AttemptNumber = Brand<number, "AttemptNumber">;
 
 export const isAttemptNumber = (value: unknown): value is AttemptNumber =>
   typeof value === "number" && Number.isInteger(value) && value > 0;
 
-/** Whether a file needs a password to open; `unreadable` when it does not open as a PDF. */
-export const triedAnswers = ["needs-password", "not-needed", "unreadable"] as const;
+/**
+ * Whether a password opens a file, or, tried with none, whether it needs one; `unreadable` when it
+ * does not open as a PDF.
+ */
+export const triedAnswers = ["opens", "wrong", "needs-password", "not-needed", "unreadable"] as const;
 export type TriedAnswer = (typeof triedAnswers)[number];
 
 export const isFileNumber = (value: unknown): value is FileNumber =>
@@ -53,8 +56,11 @@ export type PdfRequest =
   // An image file's pixels, decoded by the browser, wrapped as a one-page PDF, one point a pixel, and
   // prepared as `prepare` prepares a file; its answer is the same (docs/designs/ocr-and-images.md, T38).
   | { readonly type: "wrap"; readonly preparation: PreparationNumber; readonly image: Pixels }
-  // Whether the file needs a password to open (docs/designs/password-protected-pdfs.md, section 8).
-  | { readonly type: "tryPassword"; readonly attempt: AttemptNumber; readonly bytes: ArrayBuffer }
+  // Whether the password opens the file, or, with none, whether it needs one; and the file saved
+  // without its password (docs/designs/password-protected-pdfs.md, section 8). No other message
+  // holds a password, and no answer or error does.
+  | { readonly type: "tryPassword"; readonly attempt: AttemptNumber; readonly bytes: ArrayBuffer; readonly password?: string }
+  | { readonly type: "unlock"; readonly attempt: AttemptNumber; readonly bytes: ArrayBuffer; readonly password: string }
   | {
       readonly type: "match";
       readonly match: MatchNumber;
@@ -104,6 +110,8 @@ export interface PdfError {
   /** A sentence the worker composed; a code with none has the app's own. */
   readonly message?: string;
   readonly data?: CheckPlace;
+  /** With `encrypted` only: whether the protected file has earlier versions, which unlocking it merges into one. */
+  readonly hadVersions?: boolean;
 }
 
 /** A key found in one of the documents a match searched, which it names by index. */
@@ -124,6 +132,8 @@ export type PdfReply =
       readonly removed: readonly RemovalKind[];
     }
   | { readonly type: "tried"; readonly attempt: AttemptNumber; readonly answer: TriedAnswer }
+  | { readonly type: "unlocked"; readonly attempt: AttemptNumber; readonly bytes: ArrayBuffer }
+  | { readonly type: "not-unlocked"; readonly attempt: AttemptNumber; readonly error: PdfError }
   | { readonly type: "matched"; readonly match: MatchNumber; readonly found: readonly DocumentFound[] }
   | { readonly type: "refused"; readonly preparation: PreparationNumber; readonly error: PdfError }
   | { readonly type: "opened"; readonly file: FileNumber; readonly document: DocumentModel }

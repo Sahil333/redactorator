@@ -1,5 +1,5 @@
 import type { ErrorCode } from "../../api/errors";
-import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice, ShapeStep, WaitingFile } from "../../api/state";
+import type { ApprovalPlan, DocumentHandle, ReviewStep, RunNotice, ShapeStep, WaitingFile, WaitingState } from "../../api/state";
 import type { CheckReport } from "../../model/check";
 import type { ModelRunRecord, RunRecord, Stage } from "../../model/detection";
 import type { Appearance, Mode, PageText, RemovalKind, WrittenStandIn } from "../../model/document";
@@ -135,9 +135,9 @@ export type SessionChange =
   | { readonly type: "draftDiscarded"; readonly document: DocumentId }
   /** A version's file made later, its pseudonymised file, was kept and checked: it joins the version's entry, and what its check found shows as a file's does. */
   | { readonly type: "versionFileKept"; readonly document: DocumentId; readonly number: number; readonly file: VersionFile }
-  /** Chosen files are being added to the project: `files`, the PDFs among them, by name. */
+  /** Chosen files are being added to the project: `files`, the PDFs among them, by name; or a password is tried on the waiting files, with no names until it has opened some. */
   | { readonly type: "addStarted"; readonly files: readonly string[] }
-  /** Documents joined the project, with no marks, or were written still to be read (`ocr`). */
+  /** Documents joined the project, with no marks, or were written still to be read (`ocr`). A waiting file whose id one has is no longer listed. */
   | { readonly type: "documentsAdded"; readonly documents: readonly ProjectDocument[] }
   /** No chosen file joined the project. */
   | { readonly type: "addFailed" }
@@ -149,6 +149,8 @@ export type SessionChange =
   | { readonly type: "documentRemoved"; readonly document: DocumentId; readonly held: HeldFile }
   /** Chosen files that need a password are saved with the project, which lists them; they are not documents. */
   | { readonly type: "waitingListed"; readonly files: readonly WaitingFile[] }
+  /** A waiting file can't be cleaned, or its stored copy can't be used. */
+  | { readonly type: "waitingChanged"; readonly id: DocumentId; readonly to: WaitingState }
   /** A waiting file was deleted from the project. */
   | { readonly type: "waitingRemoved"; readonly id: DocumentId }
   /** The PDF worker is asked to open `document`: what was open, and its output, are gone. */

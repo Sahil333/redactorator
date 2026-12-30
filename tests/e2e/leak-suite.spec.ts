@@ -1,6 +1,7 @@
 // The entries in tests/oracle/leak-vectors.json. One that makes a mark is one test in each mode,
 // Redact and Pseudonymise: the fixture is added, marked, written and judged, in Pseudonymise by the
-// entry's `pseudonymise` field where it has one, and otherwise by the same checks as in Redact. Those that make none are what preparation alone must clean,
+// entry's `pseudonymise` field where it has one, and otherwise by the same checks as in Redact. A protected
+// fixture is opened with its entry's password, and judged against the file it was locked from. Those that make none are what preparation alone must clean,
 // or keep as it is by decision, so each fixture's are one test that judges the working copy
 // preparation stored: what the app shows, marks and writes from, and what a document with no marks
 // downloads as. Each also checks that preparing it recorded the entry's kind, which the app reports
@@ -38,7 +39,7 @@ import {
   approveAndDownload,
 } from "./app";
 import { test } from "./coverage";
-import { makeMark, openFixture, runs, vectors, type Mode } from "./leakVectors";
+import { makeMark, openFixture, runs, sourcePath, vectors, type Mode } from "./leakVectors";
 import { judgeListed } from "./oracle";
 
 // The reader's own sentence, which it sends with this refusal (engine/pdf/read.ts); `open-failed`
@@ -103,14 +104,14 @@ for (const vector of vectors) {
         if (!(await expectFound(page, code, vector.mark.page, mode))) return;
         await expect(warnedPlaces(page, vector.mark.page)).not.toHaveCount(0);
         // What the writer promises whatever the check found: the outside checker judges it on every such file.
-        await judgeListed(fixturePath(vector.fixture), await approveAndDownload(page), [{ check: "structure" }, { check: "metadata" }]);
+        await judgeListed(sourcePath(vector), await approveAndDownload(page), [{ check: "structure" }, { check: "metadata" }]);
       });
       continue;
     }
     declare(`${vector.id} in ${mode}: ${vector.howItLeaks}`, async ({ page }) => {
       await openFixture(page, vector.fixture);
       await makeMark(page, vector);
-      await judgeListed(fixturePath(vector.fixture), await downloadIn(page, mode), judged.checks);
+      await judgeListed(sourcePath(vector), await downloadIn(page, mode), judged.checks);
     });
   }
 }
@@ -123,7 +124,7 @@ for (const vector of markless.filter((each) => runs(each) && "since" in each)) {
   for (const mode of ["Redact", "Pseudonymise"] as const) {
     test(`${vector.id}, downloaded in ${mode}: ${vector.howItLeaks}`, async ({ page }) => {
       await openFixture(page, vector.fixture);
-      await judgeListed(fixturePath(vector.fixture), await downloadIn(page, mode), vector.checks);
+      await judgeListed(sourcePath(vector), await downloadIn(page, mode), vector.checks);
     });
   }
 }
@@ -132,16 +133,14 @@ const unmarked = Map.groupBy(markless.filter((vector) => runs(vector) && !("sinc
 
 for (const [fixture, entries] of unmarked) {
   test(`preparing ${fixture} cleans it, or keeps what it keeps by decision: ${entries.map((entry) => entry.id).join(", ")}`, async ({ page }) => {
-    const path = fixturePath(fixture);
-    await openApp(page);
-    await openPdf(page, path);
+    await openFixture(page, fixture);
     await saved(page);
-    const file = basename(path);
+    const file = basename(fixture);
     const working = await workingCopy(page, firstProject, file);
     const kinds = await removedKinds(page, firstProject, file);
     for (const entry of entries) {
       await test.step(entry.id, async () => {
-        await judgeListed(path, working, entry.checks);
+        await judgeListed(sourcePath(entry), working, entry.checks);
         if (entry.kind !== null) expect(kinds).toContain(entry.kind);
       });
     }

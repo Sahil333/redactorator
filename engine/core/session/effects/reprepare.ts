@@ -16,7 +16,7 @@ import type { PageWord } from "../../../ocr-protocol/messages";
 import type { OcrClient } from "../../ocr-client/client";
 import { prepareOriginal, type Preparers } from "../../intake";
 import { layerWords, pagesWithPictures, readOcrPages, unplacedWrites } from "../../stored/ocr";
-import { findOriginal, readImages, readTexts, readWorking, savePrepared, type PreparedFiles } from "../../stored/projects";
+import { findOriginal, readImages, readTexts, readUnlocked, readWorking, savePrepared, type PreparedFiles } from "../../stored/projects";
 import { readAgain } from "../../textDocument";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
@@ -174,7 +174,7 @@ export function updaterOf(host: UpdateHost) {
       readWorking(store, folder, READER_TAG, document).catch(() => undefined),
     ]);
     const removedBefore = texts === undefined || typeof texts === "string" ? undefined : texts.removed;
-    const prepared = await prepareOriginal(original, document.format, preparers);
+    const prepared = await prepareOriginal(original, document.format, preparers, () => readUnlocked(store, folder, document.id));
     if ("code" in prepared) return failed(readerCode(prepared.code));
     const { files, unread } = await withLayer(document, prepared);
     try {

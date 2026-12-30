@@ -1,9 +1,9 @@
 // The sentence a user sees for each error code the app shows, and for each warning of the check.
-import type { EngineError, ErrorCode } from "../engine/api/errors";
-import type { ModelState } from "../engine/api/state";
+import type { EngineError, ErrorCode, Refusal } from "../engine/api/errors";
+import type { EngineState, ModelState, WaitingFile } from "../engine/api/state";
 import type { CheckCode, CheckFinding } from "../engine/model/check";
 import type { Mode } from "../engine/model/document";
-import type { DownloadErrorCode, OcrStopCode } from "../engine/model/errors";
+import { readerErrorCodes, type DownloadErrorCode, type OcrStopCode } from "../engine/model/errors";
 import { modelSpec } from "../engine/model/modelSpec";
 import { RECORDS_FOLDER } from "../engine/model/project";
 import { freeDocuments } from "./account/client";
@@ -61,6 +61,7 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "image-too-large": () => "Not added: this picture is too large.",
   "image-frames": () => "Not added: this picture has more than one frame.",
   "unsupported-form": () => "This PDF is an XFA form, which can't be cleaned here. Save it as an ordinary PDF in the app that made it, then add it again.",
+  "unlock-failed": () => "The password was right, but this PDF can't be opened here. Save a copy without its password in another app, then add that copy.",
   "prepare-failed": () => "This PDF can't be prepared for cleaning here.",
   "unreadable-file": () => "This file could not be read. Choose it again.",
   "add-save-failed": () => "This file could not be saved in the project. Check that the disk has space, then add it again.",
@@ -293,3 +294,45 @@ const waitingRefusals: Partial<Record<ErrorCode, string>> = {
 
 /** Why a file that needs a password, or can't be used, was not removed from the project. */
 export const waitingRefusalText = (error: EngineError): string | undefined => waitingRefusals[error.code] ?? errorText(error);
+
+const damagedCopyText = "The project's copy of this file is damaged or missing. Remove it here, then add the file again.";
+
+/** Why a file listed in the project can't be used; undefined for one that needs a password. A reason with no sentence of its own is that it can't be prepared. */
+export function waitingFileText(file: WaitingFile): string | undefined {
+  if (file.state === "unusable") return damagedCopyText;
+  return file.state === "cannot-clean" ? (errorText({ code: file.code }) ?? errorText({ code: "prepare-failed" })) : undefined;
+}
+
+const engineStoppedText = "The PDF engine stopped. Reload the page, then type the password again.";
+
+// The sentences for a file the user chose say to add it again, which would list a waiting file twice.
+const passwordRefusals: Partial<Record<ErrorCode, string>> = {
+  "add-save-failed": "This file could not be saved in the project. Check that the disk has space, then type its password again.",
+  "worker-stopped": engineStoppedText,
+  "worker-not-running": engineStoppedText,
+  "unexpected-reply": engineStoppedText,
+  "unreadable-reply": engineStoppedText,
+};
+
+/** Why a password could not be tried, or its files not added: the engine stopped, or the change could not be saved; undefined for work under way. */
+export const passwordProblem = (error: EngineError): string | undefined => (error.code === "change-failed" ? errorText(error) : passwordRefusals[error.code]);
+
+/** Whether a file refused with `code` can't be used, which its row then says with the reason. */
+const isUnusable = (code: ErrorCode) => code === "unreadable-file" || readerErrorCodes.some((each) => each === code);
+
+/**
+ * What to say of the files a password opened that were not added, each sentence once. Those past the
+ * free limit are not among them: the limit notice shows in the same section.
+ */
+export function passwordWarnings(refused: readonly Refusal[]): readonly string[] {
+  const unusable = refused.filter(({ error }) => isUnusable(error.code));
+  const [first] = unusable;
+  const waiting = refused.filter(({ error }) => error.code !== "free-limit" && !isUnusable(error.code)).flatMap(({ error }) => passwordRefusals[error.code] ?? errorText(error) ?? []);
+  return [...new Set(waiting), ...(first === undefined ? [] : [unusable.length === 1 ? `${first.file} can't be used.` : `${unusable.length} files can't be used.`])];
+}
+
+/** Why no password can be tried while no document can be added. */
+export const passwordWaitsText = (worker: EngineState["worker"]): string => (worker.status === "stopped" ? engineStoppedText : "You can type a password once the current work is done.");
+
+/** How many files a password added. */
+export const addedText = (added: number): string => `${plural(added, "file")} added.`;

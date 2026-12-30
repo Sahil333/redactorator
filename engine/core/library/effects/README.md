@@ -27,10 +27,11 @@ calls these effects after its gate allows a command.
   - `openProject(host, listed, store, demo?): Promise<Result<Session>>`: locks a
     listed project, reads it again with its table of stand-ins and whether a
     newer release keeps a record of it (`stored/projects.ts:hasNewerRecord`),
-    clears waiting files' unfinished folders (`stored/waiting.ts:clearUnfinished`)
-    and what a removed document's deletes left
-    (`session/effects/remove.ts:clearRemoved`), neither while that record is
-    there, lists the waiting files, opens a Session that holds the
+    clears the folders of waiting files that joined or did not finish
+    (`stored/waiting.ts:clearLocked`), what a removed document's deletes and a
+    waiting file's cut-short add left (`session/effects/remove.ts:clearRemoved`)
+    and the unlocked copies of no document (`clearUnlocked`), none while that
+    record is there, lists the waiting files, opens a Session that holds the
     lock, the table, `newer` and that list, and dispatches `opened`. The
     close callback it gives the Session dispatches `closed` and refreshes the
     list. With `demo`, for the tour's project alone, the Session has a model of

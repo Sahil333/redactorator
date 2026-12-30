@@ -24,7 +24,7 @@ export async function projectSummaries(store: Store): Promise<ProjectSummary[]> 
       marks: documents.reduce((sum, document) => sum + document.marks.length, 0),
       approved: documents.filter((document) => phaseOf(document) === "approved").length,
       documents: documents.length,
-      needPassword: await countNeedPassword(store, folder),
+      needPassword: await countNeedPassword(store, folder, project),
     };
   };
   return Promise.all((await listProjects(store, READER_TAG)).map(summary));

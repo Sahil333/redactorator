@@ -212,8 +212,8 @@ More than one frame is not a check but a refusal entry, `image-frames`.
 
 `make_fixtures.py` writes them into `fixtures/` byte by byte; each builder can also
 write the "cleaned" file a correct redaction should produce, which the checker's
-own tests (`tests/`) use. All values are synthetic. `encrypted.pdf` and `edit-locked.pdf`
-come out different on every run, because encryption draws a fresh random salt each time;
+own tests (`tests/`) use. All values are synthetic. `encrypted.pdf`, `edit-locked.pdf`
+and every `locked-` file come out different on every run, because encryption draws a fresh random salt each time;
 keep the committed copies unless their builders changed.
 
 ```
@@ -244,7 +244,12 @@ rotation and crop applied):
 | `one-word.pdf` | 612 × 792 | "Dear Jane Roe, thank you for writing to us." with "Jane Roe" at x 101.3–152.7, y 99.1–115.6. "Jane Roe" is also in Info, XMP and an incremental update |
 | `image.pdf` | 612 × 792 | A 64 × 48 RGB image at x 100–356, y 200–392. Its left half, x 100–228, is user space `[100, 400, 228, 592]` |
 | `rotated-cropped.pdf` | 720 × 540 shown (`/Rotate 90`, CropBox inset 36 pt) | "Account holder: Amara Okonkwo", running down the page; "Okonkwo" at x 459.8–479.0, y 210.3–268.6 |
-| `encrypted.pdf` | — | AES-256 with a user password; must be listed as needing a password, and never opened |
+| `encrypted.pdf` | — | AES-256 with a user password; must be listed as needing a password |
+| `locked-letter.pdf`, `locked-letter-2.pdf` | As the plain file | `one-word.pdf` and `two-pages.pdf`, AES-256, both opened by one password (`LOCKED_PASSWORD`) |
+| `locked-accent.pdf` | As the plain file | `letter-a.pdf`, whose password holds an accent written as a letter of its own (NFD) |
+| `locked-xfa.pdf` | — | `xfa-form.pdf` with `LOCKED_PASSWORD`; opens, and can't be cleaned |
+| `locked-scan.pdf` | As the plain file | `ocr-scan.pdf` with `SCAN_PASSWORD` |
+| `revisions.pdf`, `locked-revisions.pdf` | 612 × 792 | "Balance 4400 9611"; an earlier version of the page drew "Balance 4400 9612", whose stream the file still holds. The second is locked with `LOCKED_PASSWORD`, its revision appended after that, as locking a file merges its versions |
 | `edit-locked.pdf` | 612 × 792 | `one-word.pdf`'s page and geometry, AES-128 with an empty password to open it and an owner password that locks editing and copying; must be cleaned, with no encryption left |
 | `cross-page.pdf` | 612 × 792, three pages | "… signed by Jane" ends page 1 (x 236.1–262.1, y 99.1–115.6) and "Roe, on behalf …" starts page 2 (x 72.0–97.3, y 79.1–95.6). Each page draws its header "Agreement 2026" after the body, then a footer "Page N of 3". Page 2 has two side-by-side columns whose lines are 15 pt apart, so their character boxes overlap; page 3 starts "Closing words of the claim." |
 | `table.pdf` | 612 × 792 | A two-column table drawn row by row ("Engagement" / "Design and build", "Duration" / "Three months from the start," and "in four parts", "Monthly fee" / "Fifty thousand rupees each month"), left cells at x 72 and right at x 320, between a line above and a line below that start at x 64 |
@@ -540,6 +545,10 @@ fields"):
   slice is there, `tests/e2e/redact-unchanged.spec.ts` records the entry's Redact output once in
   `fixtures/golden/redact-content.json` and compares it after; an image file's output, which MuPDF
   reads no pages of, is recorded by its format and a SHA-256 of its pixels as Chrome decodes them.
+
+An entry of a protected fixture carries `password`, which the browser test types, and `plain`, the
+file it was locked from: the checker opens no password, so it reads `plain` as the entry's source
+(docs/designs/password-protected-pdfs.md, slice 2).
 
 An entry may also carry `more`: `{ page, box }[]`, further boxes of its mark's type, drawn in order
 after `mark`, for what several boxes over one drawing do (`docs/designs/pdf-leak-suite.md`,
