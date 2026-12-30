@@ -3,7 +3,7 @@
 ## Overview
 
 The browser host. It puts the engine together for a web page by filling the
-ports of `engine/core` (`WorkerChannel`, `LockPort`, `ImageCodec`) and the storage port
+ports of `engine/core` (`WorkerChannel`, `LockPort`, `ImageCodec`, `LoadRuler`) and the storage port
 `Store` with browser APIs:
 
 - a module Web Worker that runs MuPDF, started when the core first needs it;
@@ -13,6 +13,7 @@ ports of `engine/core` (`WorkerChannel`, `LockPort`, `ImageCodec`) and the stora
 - Web Locks;
 - the browser's image codecs: `ImageDecoder`, `createImageBitmap` and
   `OffscreenCanvas`, which decode PNG, JPEG and WebP files and write WebP;
+- the app's font, through `document.fonts`, and a canvas that measures text in it;
 - the File System Access API, which covers both the site's private storage and a
   folder the user picked, through `engine/browser-store`.
 
@@ -36,7 +37,7 @@ with the DOM libraries.
   first store the app worked out, plus `startPdfWorker`,
   `startDetectionWorker`, `startModelWorker`, `startRestoreWorker`,
   `startFetchWorker`, `startOcrWorker`,
-  `lock: webLocks`, `codec: browserImageCodec`, the account's `allowance`, which the app implements
+  `lock: webLocks`, `codec: browserImageCodec`, `ruler: browserRuler`, the account's `allowance`, which the app implements
   (`app/account/allowance.ts`), and the build's name, which each version records: `VITE_BUILD`,
   the commit id `deploy/release` hands the build, or "development" (`app/App.tsx`)
   (`createBrowserEngine.ts:createBrowserEngine`). It returns the
@@ -52,6 +53,10 @@ with the DOM libraries.
   undefined for a file it can't decode. `encodeWebp` puts the pixels on a
   canvas and writes a WebP at quality 1, which Chrome writes without loss; it
   rejects when the browser writes another type.
+- `browserRuler: LoadRuler` (`textRuler.ts`, docs/designs/text-documents.md,
+  section 4): loads the app's font for the text's own characters, then measures
+  with a canvas. The font files are the app's own; what the font lacks is
+  measured in the computer's.
 - `folderStore(root)` and `writeWhole(file, data)`
   (`stores.ts`): exported again from
   [engine/browser-store](../browser-store/README.md), where they moved so the

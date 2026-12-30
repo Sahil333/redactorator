@@ -1,6 +1,7 @@
 // What the engine core asks of its host, so the core never names a platform's API. The account's
 // allowance, which the app implements, is in the public contract: AllowancePort, engine/api/facade.ts.
 import type { ImageFormat, Pixels } from "../model/document";
+import type { TextRuler } from "../model/textSheet";
 
 /**
  * The one-writer lock on each project. It keeps out holders in the same lock domain only (in a
@@ -33,6 +34,9 @@ export interface DecodedImage {
   /** Absent when the file has more than one frame, or more than the pixels `decode` was given. */
   readonly pixels?: Pixels;
 }
+
+/** A ruler for a text document's sheet, once the host has loaded the app's font for the characters of `text`, which is what it measures (docs/designs/text-documents.md, section 4, "Widths"). */
+export type LoadRuler = (text: string) => Promise<TextRuler>;
 
 /** Decodes and encodes image files with the host's own codecs. */
 export interface ImageCodec {

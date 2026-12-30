@@ -34,7 +34,8 @@ export const isPreparationNumber = (value: unknown): value is PreparationNumber 
 
 /**
  * How this build prepares and reads PDFs, its MuPDF build included. It changes on any change to
- * preparation, to reading, or to vendor/mupdf's patches or SHA256SUMS. The worker's `ready` says it
+ * preparation, to reading, or to vendor/mupdf's patches or SHA256SUMS; and on any change to how a
+ * text document is read or laid out (engine/text). The worker's `ready` says it
  * too, so a worker of another build is never used.
  */
 export const READER_TAG: ReaderTag = readerTag("pdf-5");

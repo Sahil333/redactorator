@@ -3,10 +3,11 @@ import type { Session } from "../../../api/facade";
 import type { DocumentHandle } from "../../../api/state";
 import type { PageText } from "../../../model/document";
 import type { PageIndex } from "../../../model/geometry";
-import { joined, type DocumentId } from "../../../model/project";
+import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import type { PdfClient } from "../../pdf-client/client";
 import { findOriginal, readWorking } from "../../stored/projects";
+import { readAgain, sheetHandle } from "../../textDocument";
 import type { SessionChange } from "../changes";
 import type { SessionView } from "../gate";
 import { validOutput } from "../selectors";
@@ -25,7 +26,7 @@ export const staleHandle: Result<never> = { ok: false, error: { code: "stale-han
 const busyUpdating: Result<never> = { ok: false, error: { code: "busy-updating" } };
 
 /**
- * The open document: opening its working copy in the PDF worker, and its pages' images and text.
+ * The open document: opening its working copy in the PDF worker, or a text from its stored page text, and its pages' images and text.
  * Each page's text is fetched once while its document is open, and kept in the state for
  * `marks.add`. The user's own file is never opened: a document whose working copy is missing is
  * prepared again first.
@@ -35,14 +36,39 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
   // Each open is numbered, so one overtaken by a newer open never lands.
   let latest = 0;
   let texts = new Map<PageIndex, Promise<Result<PageText>>>();
+  /** The page text of the open document when it is a text, which the PDF worker has no part in. */
+  let sheet: PageText | undefined;
   const isOpen = (handle: DocumentHandle) => view()?.parts.viewer.handle === handle;
   const isLatest = (asked: number) => asked === latest && view() !== undefined;
 
   async function fetchText(handle: DocumentHandle, page: PageIndex): Promise<Result<PageText>> {
-    const text = await client.text(page);
+    const text = sheet ?? (await client.text(page));
     if ("code" in text) return { ok: false, error: text };
     dispatch({ type: "pageTextLoaded", handle, page, text });
     return isOpen(handle) ? { ok: true, value: text } : staleHandle;
+  }
+
+  /**
+   * Opens a text document from its stored page text, and has the PDF worker's client let go of the one opened before, so
+   * that a call that should not have reached it is refused. A page text that is not what the working copy reads as is made
+   * again, as a missing one is.
+   */
+  function openText(document: DocumentId, bytes: Uint8Array, text: PageText | undefined): Result<DocumentHandle> {
+    const handle = text && readAgain(bytes, text) && sheetHandle(document, text);
+    if (handle === undefined) {
+      source.unavailable();
+      return busyUpdating;
+    }
+    client.close();
+    sheet = text;
+    return { ok: true, value: handle };
+  }
+
+  /** Opens the working copy `bytes` of `document`, whose stored page texts are `texts`, in the PDF worker, or as a text. */
+  async function openCopy({ id: document, format }: Pick<ProjectDocument, "id" | "format">, bytes: Uint8Array, texts: readonly PageText[]): Promise<Result<DocumentHandle>> {
+    if (format === "text") return openText(document, bytes, texts[0]);
+    const model = await client.open(bytes, texts.map((text) => text.ocrWords ?? []));
+    return "code" in model ? { ok: false, error: model } : { ok: true, value: { document, pages: model.pages } };
   }
 
   return {
@@ -51,6 +77,7 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
       if (!at.ok) return at;
       const asked = ++latest;
       texts = new Map();
+      sheet = undefined;
       const record = joined(at.value.parts.record.present.project).find(({ id }) => id === document);
       dispatch({ type: "opening", document });
       if (record === undefined) return staleHandle;
@@ -80,12 +107,11 @@ export function viewerOf({ source, view, allowed, dispatch }: ViewerHost): Sessi
         return stored;
       }
       if (!isLatest(asked)) return staleHandle;
-      const model = await client.open(bytes, stored.value.map((text) => text.ocrWords ?? []));
-      if ("code" in model) return { ok: false, error: model };
+      const made = await openCopy(record, bytes, stored.value);
+      if (!made.ok) return made;
       if (!isLatest(asked)) return staleHandle;
-      const handle: DocumentHandle = { document, pages: model.pages };
-      dispatch({ type: "opened", handle });
-      return { ok: true, value: handle };
+      dispatch({ type: "opened", handle: made.value });
+      return made;
     },
     async render(handle, from, page, scale) {
       const at = allowed("query");

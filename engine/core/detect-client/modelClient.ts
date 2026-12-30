@@ -72,6 +72,7 @@ export function modelClient(start: () => WorkerChannel): ModelClient {
         if (reply.type === "failed") return { failed: reply.code };
         return reply.type === "hits" && reply.page === page.index ? reply : undefined;
       },
+      both: (first, second) => ({ ...first, hits: [...first.hits, ...second.hits], dropped: Math.max(first.dropped, second.dropped) }),
       onPage: (page, { hits, dropped }) => run.input.onPage(page.index, hits, dropped),
     });
     run.loop = loop;

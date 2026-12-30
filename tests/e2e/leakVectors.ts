@@ -1,11 +1,22 @@
 // The entries of tests/oracle/leak-vectors.json, and how a test makes an entry's mark.
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import vectors from "../oracle/leak-vectors.json" with { type: "json" };
+import entries from "../oracle/leak-vectors.json" with { type: "json" };
 import { dragText, drawBox, fixturePath, inExplorer, markText, openApp, openPdf, pickType, show, type PointBox } from "./app";
 import { fakeOcrEngine, type FakeOcrPicture } from "./fakes";
 
-export { vectors };
+type Entry = (typeof entries)[number];
+
+/** An entry whose fixture is plain text: its marks are over letters, `{ find, nth }`, not at points. */
+type TextVector = Extract<Entry, { readonly mark: { readonly find: string } }>;
+
+const isText = (entry: Entry): entry is TextVector => entry.fixture.endsWith(".txt");
+
+/** The entries of PDFs and image files, which are added, marked and downloaded in the app. */
+export const vectors = entries.filter((entry): entry is Exclude<Entry, TextVector> => !isText(entry));
+
+/** The entries of plain texts, which no user can add yet (docs/designs/text-documents.md, slice 2): `text-documents.spec.ts` runs them. */
+export const textVectors = entries.filter(isText);
 
 type Vector = (typeof vectors)[number];
 

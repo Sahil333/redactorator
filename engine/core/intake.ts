@@ -1,12 +1,13 @@
 import type { EngineError, Refusal } from "../api/errors";
 import type { AllowancePort, IncomingFile } from "../api/facade";
-import { imageFormatOf, isImageFile, isPdfFile, type ImageFormat } from "../model/document";
+import { imageFormatOf, isImageFile, isPdfFile, type DocumentFormat } from "../model/document";
 import { newDocumentId, type DocumentId, type HeldFile, type OcrSetting } from "../model/project";
 import { sha256 } from "./hash";
 import type { PdfClient } from "./pdf-client/client";
-import type { ImageCodec } from "./ports";
+import type { ImageCodec, LoadRuler } from "./ports";
 import type { NewDocument, PreparedFiles } from "./stored/projects";
 import type { NewWaiting } from "./stored/waiting";
+import { prepareText } from "./textDocument";
 
 /** The chosen files that can join a project, those that wait for a password, and those that can't be taken, with why. */
 export interface Intake {
@@ -41,19 +42,22 @@ export function chosenDocuments(files: readonly IncomingFile[], budget: Budget):
 // An image file of more pixels is refused when it is added (docs/designs/ocr-and-images.md, T38, Q6).
 const MOST_IMAGE_PIXELS = 40_000_000;
 
-/** What prepares a document's original: the PDF worker, and for an image file the host's decoder first. */
+/** What prepares a document's original: the PDF worker, and for an image file the host's decoder first; for a text the host's ruler alone. */
 export interface Preparers {
   readonly client: Pick<PdfClient, "prepare" | "wrap">;
   readonly codec: Pick<ImageCodec, "decode">;
+  readonly ruler: LoadRuler;
 }
 
 /**
  * A document's original prepared by the PDF worker: a PDF as it is, and an image file of `format`
  * decoded by the host and wrapped as a one-page PDF first (T38). An image the host can't decode is
  * no image file it takes; one of more than one frame, or more than 40 million pixels, is refused.
+ * A text is laid out as it is, with no worker (docs/designs/text-documents.md, section 3).
  */
-export async function prepareOriginal(bytes: Uint8Array, format: ImageFormat | undefined, { client, codec }: Preparers): Promise<PreparedFiles | Pick<EngineError, "code" | "message">> {
+export async function prepareOriginal(bytes: Uint8Array, format: DocumentFormat | undefined, { client, codec, ruler }: Preparers): Promise<PreparedFiles | Pick<EngineError, "code" | "message">> {
   if (format === undefined) return client.prepare(bytes);
+  if (format === "text") return prepareText(bytes, ruler);
   const decoded = await codec.decode(bytes, format, MOST_IMAGE_PIXELS);
   if (decoded === undefined) return { code: "unsupported-file" };
   if (decoded.frames > 1) return { code: "image-frames" };

@@ -9,8 +9,10 @@ import {
   type PageText,
   type Picture,
   type PlacedImage,
+  type QuoteMarks,
   type Reading,
   type RemovalKind,
+  type SheetSize,
   type StretchPart,
   type WrittenStandIn,
 } from "./document";
@@ -89,6 +91,26 @@ export function optionalOcrWords(value: unknown, length: number): { readonly ocr
   if (value === undefined) return {};
   const ocrWords = parseAll(value, (range) => parseOcrRange(range, length));
   return ocrWords && { ocrWords };
+}
+
+function parseQuoteMarks(value: unknown, length: number): QuoteMarks | undefined {
+  if (!isRecord(value) || !isOffset(value.start) || value.start > length || !isName(value.text)) return undefined;
+  const box = parseBox(value.box);
+  return box && { start: value.start, text: value.text, box };
+}
+
+function parseSheetSize(value: unknown): SheetSize | undefined {
+  if (!isRecord(value)) return undefined;
+  const { width, height } = value;
+  return isPoints(width) && isPoints(height) && width > 0 && height > 0 ? { width, height } : undefined;
+}
+
+/** How a text document's sheet of `length` entries is laid out, all of it absent on a PDF's page; undefined when a part is not what it should be. */
+export function optionalSheet({ wraps, quotes, gaps, size }: Record<string, unknown>, length: number): Pick<PageText, "wraps" | "quotes" | "gaps" | "size"> | undefined {
+  if (size === undefined) return wraps === undefined && quotes === undefined && gaps === undefined ? {} : undefined;
+  const parseEntry = (at: unknown) => (isOffset(at) && at < length ? at : undefined);
+  const sheet = { wraps: parseAll(wraps, parseEntry), quotes: parseAll(quotes, (marks) => parseQuoteMarks(marks, length)), gaps: parseAll(gaps, parseEntry), size: parseSheetSize(size) };
+  return sheet.wraps && sheet.quotes && sheet.gaps && sheet.size && { wraps: sheet.wraps, quotes: sheet.quotes, gaps: sheet.gaps, size: sheet.size };
 }
 
 export function parsePageText(value: unknown): PageText | undefined {

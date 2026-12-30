@@ -73,6 +73,8 @@ export function detectionClient(start: () => WorkerChannel): DetectionClient {
       pages: run.input.pages,
       send: (page) => channel.post({ type: "page", run: run.run, page: page.index, chars: page.chars }),
       answerOf: (reply, page) => (reply.type === "hits" && reply.page === page.index ? reply : undefined),
+      // A value whose check fails meets its error in both readings.
+      both: (first, second) => ({ ...first, hits: [...first.hits, ...second.hits], errors: Math.max(first.errors, second.errors) }),
       onPage: (page, { hits, errors }) => run.input.onPage({ page: page.index, hits, errors }),
     });
     run.loaded = { packs, loop };

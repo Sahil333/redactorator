@@ -33,6 +33,7 @@
       { "name": "detect-protocol", "patterns": ["engine/detect-protocol/**"] },
       { "name": "model-protocol", "patterns": ["engine/model-protocol/**"] },
       { "name": "ocr-protocol", "patterns": ["engine/ocr-protocol/**"] },
+      { "name": "text", "patterns": ["engine/text/**"] },
       { "name": "api", "patterns": ["engine/api/**"] },
       { "name": "core", "patterns": ["engine/core/**"] },
       { "name": "pdf-apply", "patterns": ["engine/pdf/apply.ts"] },
@@ -62,8 +63,9 @@
       { "from": "detect-protocol", "allow": ["model"] },
       { "from": "model-protocol", "allow": ["model"] },
       { "from": "ocr-protocol", "allow": ["model"] },
+      { "from": "text", "allow": ["model"] },
       { "from": "api", "allow": ["model", "storage"] },
-      { "from": "core", "allow": ["model", "storage", "api", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol", "ocr-protocol"] },
+      { "from": "core", "allow": ["model", "text", "storage", "api", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol", "ocr-protocol"] },
       { "from": "pdf-apply", "allow": ["model", "pdf-protocol", "pdf", "pdf-write"] },
       { "from": "pdf-write", "allow": ["model", "pdf"] },
       { "from": "pdf-prepare-file", "allow": ["model", "pdf-protocol", "pdf", "pdf-prepare"] },
@@ -78,7 +80,7 @@
       { "from": "host-browser", "allow": ["model", "storage", "pdf-protocol", "api", "core", "browser-store"] },
       // `app` reaches `browser-store` only through what `host-browser/stores.ts` exports again.
       { "from": "app", "allow": ["model", "storage", "api", "host-browser", "browser-store"] },
-      { "from": "tests", "allow": ["model", "storage", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol", "ocr-protocol", "api", "core", "pdf-apply", "pdf", "detect", "ocr", "host-browser", "app", "server"] },
+      { "from": "tests", "allow": ["model", "text", "storage", "pdf-protocol", "detect-protocol", "model-protocol", "fetch-protocol", "ocr-protocol", "api", "core", "pdf-apply", "pdf", "detect", "ocr", "host-browser", "app", "server"] },
       { "from": "tools", "allow": ["model", "detect"] },
       // The server, its stand-ins and its tests import nothing of the app or the engine.
       { "from": "server", "allow": [] }

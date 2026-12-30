@@ -28,7 +28,9 @@ document, and no waiting file, is deleted.
 - `<folder>/.localguard/<tag>/text/<documentId>.json`: the document's page
   text as this build reads it, with the tag and the removed kinds.
 - `<folder>/.localguard/<tag>/images/<documentId>.json`: its placed images.
-- `<folder>/.localguard/<tag>/working/<documentId>.not-redacted.pdf`: its
+- `<folder>/.localguard/<tag>/working/<documentId>.not-redacted.pdf`, or
+  `.not-redacted.txt` for a text document, whose working copy is the text
+  itself: its
   working copy, which holds every marked value until export, so its name says
   so.
 - `<folder>/.localguard/<tag>/findings-4/<documentId>.hits.json`,
@@ -148,13 +150,14 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       file in the folder already has it, whether the record lists that file
       or not: then it gets ` (2)` and so on. One whose
       name leaves nothing once made safe is named `Document.pdf`, or for an
-      image file `Document` with its format's ending (`imageFiles`). Once
+      image file or a text `Document` with its format's ending (`formatFiles`). Once
       every file is written it asks `keep` which ids to keep,
       removes the files of the others with the paths it holds for undoing a
       failed write, and returns those others' chosen files as refusals with
       the reason `keep` gave (`free-limit` or `count-unreachable`).
-    - `preparedPaths(folder, tag, id)`: the paths of a document's working
-      copy, text and images in a tag folder; `originalPath(folder, document)`:
+    - `preparedPaths(folder, tag, id)`: every path a document's working
+      copy, text and images can have in a tag folder, the working copy's as a PDF
+      and as a text, since a removed file's entry keeps no format; `originalPath(folder, document)`:
       the path of its original. Removing a document deletes them
       (docs/designs/ocr-and-images.md, T40).
     - `savePrepared(store, folder, tag, id, prepared)`: a document's working
@@ -174,7 +177,8 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
       it claimed: one that holds any other, as when the picked folder changed
       during the claim, is removed and the import throws (`import-failed`).
   - Document records: `readTexts`, `readImages` and `readWorking` (from the tag
-    folder), and `findOriginal(store, folder, document)`: the original, or
+    folder; a text's working copy whose SHA-256 is not its document's counts as
+    missing), and `findOriginal(store, folder, document)`: the original, or
     undefined when it is gone or its SHA-256 is not the one recorded. An
     update, the reading queue, the readings a search or an approval uses,
     opening a document and a duplicate all read the original through it.

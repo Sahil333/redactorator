@@ -106,7 +106,7 @@ export function withWholes({ marks, visible }: Places, key: string, as: MergedAs
   const left = [...visible];
   for (const place of others(key).flatMap(({ page, start, end }) => (isPageIndex(page) ? [{ page, start, end }] : []))) {
     const isHeld = holding([...hidden, ...left], key, place) !== undefined || isPickedAt([...hidden, ...left], place);
-    const target = textTarget(pages, [place]);
+    const target = textTarget(pages, [{ ...place, key }]);
     if (!isHeld && typeof target !== "string") (as.reach === "every" ? hidden : left).push(wholeAt(id++, target, as));
   }
   return { marks: hidden, visible: left };

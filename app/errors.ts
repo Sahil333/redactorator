@@ -114,6 +114,7 @@ const warningSentences: Readonly<Record<CheckCode, (file: string, on: string) =>
   "drawing-under-value": (file, on) => `The ${file} was made, but a marked value ${on} lies on a drawing that stays in the file, so the value could still show. Draw a box over the whole drawing.`,
   "stand-in-missing": (file, on) =>
     `The ${file} was made, but a letter other than the stand-in's is still where a marked value was ${on}. ${checkPage} To remove it, switch to Redact, or change the mark's type to Redacted.`,
+  "text-differs": () => "Some text you did not hide has changed. Compare it with the original.",
 };
 
 /** What to tell the user about a finding of the check in the file made in `mode`. */

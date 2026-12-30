@@ -20,6 +20,8 @@ from pathlib import Path
 from pdfminer.fontmetrics import FONT_METRICS
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+import text_leaks
+
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 
 # Helvetica advance widths (AFM, 1/1000 em), by character.
@@ -3461,18 +3463,19 @@ def entry_text(entry: dict) -> str:
 
 
 def write_leak_entries(path: Path) -> None:
-    """Puts phase 7's entries at the end of leak-vectors.json, in place of those it held."""
+    """Puts the entries of the plain texts and then phase 7's at the end of leak-vectors.json, in place of those it held."""
     text = path.read_text()
-    ours = {entry["id"] for entry in leak_entries()}
+    written = [*text_leaks.entries(), *leak_entries()]
+    ours = {entry["id"] for entry in written}
     kept = json.loads(text)
     first = next((at for at, entry in enumerate(kept) if entry["id"] in ours), len(kept))
     if any(entry["id"] not in ours for entry in kept[first:]):
-        raise ValueError("phase 7's entries must be the last in leak-vectors.json")
+        raise ValueError("the entries written here must be the last in leak-vectors.json")
     if first < len(kept):
         head = text[: text.index(f'  {{\n    "id": "{kept[first]["id"]}"')].rstrip().removesuffix(",")
     else:
         head = text.rstrip().removesuffix("]").rstrip()
-    path.write_text(head + ",\n" + ",\n".join(entry_text(entry) for entry in leak_entries()) + "\n]\n")
+    path.write_text(head + ",\n" + ",\n".join(entry_text(entry) for entry in written) + "\n]\n")
 
 
 # app/public/demo-letter.pdf and demo-invoice.pdf: the tour's demo project (docs/designs/walkthrough.md,
@@ -3543,8 +3546,11 @@ if __name__ == "__main__":
     for name, build in PHASE_7.items():
         (FIXTURES / name).write_bytes(build())
         print(f"wrote fixtures/{name}")
+    for name, data in text_leaks.fixtures().items():
+        (FIXTURES / name).write_bytes(data)
+        print(f"wrote fixtures/{name}")
     for name, data in [("demo-letter", demo_letter()), ("demo-invoice", letter(DEMO_INVOICE))]:
         (FIXTURES.parent / "app" / "public" / f"{name}.pdf").write_bytes(data)
         print(f"wrote app/public/{name}.pdf")
     write_leak_entries(Path(__file__).resolve().parent / "leak-vectors.json")
-    print("wrote phase 7's entries into tests/oracle/leak-vectors.json")
+    print("wrote the plain texts' and phase 7's entries into tests/oracle/leak-vectors.json")

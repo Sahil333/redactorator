@@ -2,6 +2,7 @@
 // stored it in the tag folder, and where the PDF worker finds values in the text.
 import type { Result } from "../../../api/errors";
 import type { PageText, PlacedImage, Reading, RemovalKind } from "../../../model/document";
+import { onlyInSecond, secondReading } from "../../../model/pageText";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
 import type { TextPlace } from "../../../model/spread";
 import { READER_TAG } from "../../../pdf-protocol/messages";
@@ -49,20 +50,31 @@ export async function documentReadings(source: ReadingSource, documents: readonl
   return new Map(entries.flatMap(([id, reading]) => (reading === undefined ? [] : [[id, reading] as const])));
 }
 
-/** Every place the PDF worker finds each key in each document's text. */
+/** Every place the PDF worker finds each key in each document's text, in either reading of a page that has two (docs/designs/text-documents.md, section 3). */
 export async function findPlaces(
   client: Pick<PdfClient, "match">,
   keys: readonly string[],
   documents: readonly { readonly id: DocumentId; readonly texts: readonly PageText[] }[],
 ): Promise<TextPlace[]> {
   if (keys.length === 0 || documents.length === 0) return [];
-  const found = await client.match(keys, documents);
-  if ("code" in found) throw new ReadingUnavailable();
-  return found.flatMap(({ document, key, page, start, end }) => {
-    const id = documents[document]?.id;
-    const value = keys[key];
-    return id === undefined || value === undefined ? [] : [{ document: id, key: value, page, start, end }];
+  const readTwice = documents.flatMap(({ id, texts }) => {
+    const pages = texts.map(secondReading);
+    return pages.some((page) => page !== undefined) ? [{ id, pages, texts: pages.map((page) => page?.text ?? { chars: [] }) }] : [];
   });
+  const found = await client.match(keys, [...documents, ...readTwice]);
+  if ("code" in found) throw new ReadingUnavailable();
+  const placesIn = (asked: readonly { readonly id: DocumentId }[], from: number) =>
+    found.flatMap(({ document, key, page, start, end }) => {
+      const id = asked[document - from]?.id;
+      const value = keys[key];
+      return id === undefined || value === undefined ? [] : [{ document: id, key: value, page, start, end }];
+    });
+  const first = placesIn(documents, 0);
+  if (readTwice.length === 0) return first;
+  const valueOf = ({ document, key }: TextPlace) => `${document}:${key}`;
+  const known = Map.groupBy(first, valueOf);
+  const second = Map.groupBy(placesIn(readTwice, documents.length), valueOf);
+  return [...first, ...[...second].flatMap(([value, places]) => onlyInSecond(readTwice.find(({ id }) => id === places[0]?.document)?.pages ?? [], known.get(value) ?? [], places))];
 }
 
 /**

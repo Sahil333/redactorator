@@ -26,11 +26,11 @@ one may import (see Invariants).
 
 ## Interface
 
-- `globals.ts`: declares the three platform globals the engine uses without the
-  DOM library: `crypto.randomUUID`, `crypto.subtle.digest("SHA-256", …)` and
-  `TextDecoder.decode`. It is listed as a fallow `supportEntry` and in
+- `globals.ts`: declares the four platform globals the engine uses without the
+  DOM library: `crypto.randomUUID`, `crypto.subtle.digest("SHA-256", …)`,
+  `TextDecoder.decode` and `TextEncoder.encode`. It is listed as a fallow `supportEntry` and in
   `tsconfig.base.json` `files`.
-- `tsconfig.base.json`: ES2024 with no DOM types. `model`, `storage`,
+- `tsconfig.base.json`: ES2024 with no DOM types. `model`, `text`, `storage`,
   `pdf-protocol`, `detect-protocol`, `model-protocol`, `fetch-protocol`,
   `ocr-protocol`, `api`, `core`, `pdf`, `detect`, `detect-model`, `fetch` and
   `ocr` each extend it with their own tsconfig. Three exceptions: the worker
@@ -47,6 +47,7 @@ one may import (see Invariants).
   - [api](./api/README.md): the public contract. `Engine`, `Library`, `Session`, `EngineState` and the error model. Types only.
   - [core](./core/README.md): `createEngine`, which holds the dispatcher, the Library, the open Session, intake, and the PDF-worker, detection and restore clients.
   - [model](./model/README.md): the shared data model and functions over it (geometry, text, marks, matching, images, projects, spreading, proposals, ground truth). All are pure except `newDocumentId`, which calls `crypto.randomUUID()`.
+  - [text](./text/README.md): a text document read, laid out, written and checked. Pure.
   - [storage](./storage/README.md): the `Store` port, the only route to project storage, and `sha256`.
   - [browser-store](./browser-store/README.md): `Store` over the browser's File System Access API, for the page and the workers.
   - [pdf-protocol](./pdf-protocol/README.md): the request and reply messages between the core and the PDF worker, and their parsers.
@@ -69,9 +70,10 @@ one may import (see Invariants).
   - `fetch` imports `fetch-protocol`, `storage` and `browser-store`. It may not
     import `model`, where a page's, a finding's and the settings' types live.
   - `pdf-protocol` imports `model`.
+  - `text` imports `model`.
   - `api` imports `model` and `storage`.
   - `detect-protocol`, `model-protocol` and `ocr-protocol` import `model`.
-  - `core` imports `model`, `storage`, `api`, `pdf-protocol`,
+  - `core` imports `model`, `text`, `storage`, `api`, `pdf-protocol`,
     `detect-protocol`, `model-protocol`, `fetch-protocol` and `ocr-protocol`.
   - `ocr` imports `model`, `ocr-protocol` and `pdf`: the OCR worker runs MuPDF
     itself.
@@ -94,9 +96,10 @@ one may import (see Invariants).
 - Only `host-browser`, `browser-store` and the worker entries `pdf/worker.ts`,
   `detect/detectWorker.ts`, `detect-model/modelWorker.ts`,
   `fetch/fetchWorker.ts` and `ocr/ocrWorker.ts` use DOM or worker APIs. The rest of the engine compiles against `tsconfig.base.json` (ES2024,
-  no DOM) and uses only the three globals in `globals.ts`: `crypto.randomUUID`
+  no DOM) and uses only the four globals in `globals.ts`: `crypto.randomUUID`
   (`model/project.ts`, `core/stored/projects.ts`), `crypto.subtle.digest`
-  (`storage/hash.ts`) and `TextDecoder` (`core/stored/projects.ts`).
+  (`storage/hash.ts`), `TextDecoder` (`core/stored/projects.ts`,
+  `text/source.ts`) and `TextEncoder` (`core/session/effects/textFile.ts`).
 
 ## Side Effects
 

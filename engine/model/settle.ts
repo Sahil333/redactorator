@@ -9,8 +9,8 @@ import { everyPlace, moreOff, overlaps, type Finding, type FindingChange, type F
 import { isPageIndex } from "./geometry";
 import { itemKey, markedAgain, markKey, rowKey, type Mark, type MarkSource, type TextTarget } from "./marks";
 import type { MarkType } from "./markTypes";
-import { placesFinder, type KeyPlaces } from "./match";
-import { searchChars, textsByPage } from "./pageText";
+import type { KeyPlaces } from "./match";
+import { textPlaces, textsByPage } from "./pageText";
 import { holds, isOnePlace, joinUnticked, nextPlaceId, reachingEvery } from "./places";
 import { inOneType } from "./oneValues";
 import { removedRows } from "./removals";
@@ -128,7 +128,7 @@ function stagePlaces(pages: Texts, findings: readonly Finding[], whole: readonly
   const shown: Unticked[] = [];
   let isBuilt = true;
   const at = (finding: Finding, place: FindingPlace): Settling[] => {
-    const target = textTarget(pages, [place]);
+    const target = textTarget(pages, [{ key: finding.key, ...place }]);
     if (typeof target !== "string") return [{ target, key: markKey({ target }), place, finding, source }];
     isBuilt = false;
     return [];
@@ -194,7 +194,7 @@ function untickedAmong(shown: readonly Unticked[]): (place: Settling) => boolean
 export function settle(input: SettleInput): Settled {
   const { texts, marks, visible, lost, asked } = input;
   const pages = textsByPage(texts);
-  const others = input.others ?? placesFinder(texts, searchChars);
+  const others = input.others ?? textPlaces(texts);
   const chars = pageChars(texts);
   const standing = resolvedAgainst(input, lost);
   const settled: StagePlaces[] = [];
@@ -256,7 +256,7 @@ export function settle(input: SettleInput): Settled {
     if (key === undefined || !spreading.has(key)) continue;
     const joinsUnticked = joiningUnticked.has(key);
     for (const { page, start, end } of others(key)) {
-      const target = isPageIndex(page) ? textTarget(pages, [{ page, start, end }]) : undefined;
+      const target = isPageIndex(page) ? textTarget(pages, [{ page, start, end, key }]) : undefined;
       if (target === undefined || typeof target === "string" || leaving.holds(target) || left.holds(target)) continue;
       if (hiding.holds(target) || made.holds(target)) continue;
       if (joinsUnticked) left.add({ ...markOf({ ...one, target }), reach: "here" });

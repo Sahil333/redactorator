@@ -46,6 +46,9 @@ available are the ones declared in `engine/globals.ts`.
   chosen file may be an image document, by its type or its name's ending. `imageFormatOf(bytes)`: the format a file's first bytes say it is (the
   PNG signature, a JPEG's `FF D8 FF`, or `RIFF` and `WEBP`), or undefined for
   none of the three; intake decides by it (T38).
+- `DocumentFormat`, `documentFormats` and `formatFiles`: what a document that is
+  no PDF is made from, an image file or plain text (`"text"`,
+  docs/designs/text-documents.md), with each one's name, media type and endings.
 - `PageModel` and `DocumentModel` (at least one page).
 - `PageChar` and `PageText`. A character's index in `PageText.chars` is its offset.
   `PageText.ocrWords`, absent on a page with none, holds one `OcrRange` (`start`,
@@ -53,6 +56,9 @@ available are the ones declared in `engine/globals.ts`.
   `chars`, its four corners, and the edges between its letters as OCR found
   them (docs/designs/ocr-and-images.md, T23, T47). The space the layer
   writes after a word is in no word's range.
+  `wraps`, `quotes` (`QuoteMarks`), `gaps` and `size` (`SheetSize`) are how a text
+  document's one sheet is laid out and read; a PDF's page has none of them
+  (docs/designs/text-documents.md, section 4).
 - `PlacedImage` (page, placement `matrix`, `aspect`, 64-bit difference-hash `fingerprint`).
 - `Reading` (each page's text plus the images, as stored for a project, and
   `pictures`, each page's pictures to read; absent reads as none).
@@ -81,7 +87,7 @@ docs/designs/warn-never-refuse.md.
 
 - `checkCodes` and `CheckCode`: `check-failed`, `extra-text-removed`,
   `text-moved`, `partly-covered-drawing`, `drawing-under-value`,
-  `stand-in-missing`.
+  `stand-in-missing`, and `text-differs`, which only a text document's check gives.
 - `checkRules`: for each code, `"warn"` (the file is given out with a warning)
   or `"refuse"` (no file). Every entry is `"warn"` (owner, 16 December 2026).
   It is a constant, read by the PDF worker's apply and by the check on an image
@@ -211,12 +217,27 @@ resolver.
   `parsePlacedImage`, `parseReading`, `parseRemovalKind`, `isFingerprint`. Each returns the typed
   value, or `undefined` when the input does not fit. `optionalOcrWords` and
   `optionalPictures` read a page's OCR ranges and a document's pictures, each
-  absent or whole, for the stored formats too.
+  absent or whole, for the stored formats too. `optionalSheet` reads how a text
+  document's sheet is laid out, which only the stored page text carries.
 
 ### Page text helpers (`pageText.ts`)
 
 - `bounds`, `sharesColumns`, `readingOrder`, `rangeBoxes`, `rangeText`,
-  `contains`, `charAt`, `wordAt`, `textsByPage`.
+  `contains`, `charAt`, `wordAt`, `textsByPage`. `rangeBoxes` starts a new box at
+  a line end and at a wrap (`PageText.wraps`).
+- **Two readings** (docs/designs/text-documents.md, section 3). A text with
+  invisible characters is searched as it is, and once more with a space at each
+  of its `gaps`; a page with none has one reading.
+  - `secondReading(text)`: the page so read, and the entry each of its characters
+    is; `ownEntries`: a range of it as the page's own entries.
+  - `textPlaces(texts)`: where each value stands, in either reading
+    (`match.ts:placesFinder` on both); `onlyInSecond`: what only the second finds.
+  - `readings(text, start, end)`: each way a range reads. A place found with an
+    invisible character for its space reads as the value it was found as, not as
+    the letters glued together, so its mark has that value's key and stand-in:
+    `rangeTextAs(text, start, end, key)` picks the reading, and
+    `selection.ts:textTarget`, `spread.ts:textTargetAt` and `stretches.ts` use it.
+    `textAnchor.ts:readsAt` accepts either.
 - A page's characters in two forms: `workerChars`, as the detection worker takes them, with a line end
   for a character with no box, and `searchChars`, as the approval's search reads them. They can find a
   number at a line's end in different places, so a value's other places are searched in the second.
@@ -224,13 +245,14 @@ resolver.
 ### Selection (`selection.ts`)
 
 - `Position`, `Selection`, `Texts`, `Run`, `TextPieceRange`.
-- `sorted`, `pageText`, `shown`, `lines`.
+- `sorted`, `pageText`, `shown`, `lines`: a line ends at its line end, where a
+  text document wraps, or where the text ends.
 - `selectionPieces(texts, first, last)` returns a range per page, or `"page-text-missing"`.
   Line and block ends are trimmed from either side of each range. On our OCR
   layer a range is made by letter, as on typed text; a double click takes the
   word (docs/designs/ocr-and-images.md, T25).
 - `textTarget(texts, pieces)` returns a `TextTarget`, `"page-text-missing"` or `"empty-target"`.
-  Each piece gets its letters, read with `rangeText`; `TextPieceRange` has
+  Each piece gets its letters, read with `rangeText`, or for one found as a value's `key` with `rangeTextAs`; `TextPieceRange` has
   neither boxes nor letters, so the app never supplies them.
 
 ### Keeping marks on their letters (`textAnchor.ts`)
@@ -245,7 +267,10 @@ resolver.
 - `reanchor(target, texts)`: each lost piece placed again, or `"lost"`. Among
   the characters whose centres fall inside the piece's boxes, from the first to
   the last, the one range that reads as its letters is its new offsets; with
-  none, or more than one, the mark is lost. There is no tolerance constant.
+  none, or more than one, the mark is lost. There is no tolerance constant. In
+  a text document the letters move and the offsets stay: a piece that reads at its
+  offsets takes its boxes from the sheet as it is laid out now, and one that
+  does not is lost.
 - `migratePieces(target, oldTexts)`: fills the letters of pieces stored before
   pieces kept them: a one-piece mark's are the mark's text, the others' are
   read at their offsets in the older build's text, or left empty, so lost.
@@ -393,6 +418,11 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 - `Found` and `findAll(pages, keys)`; `findAnywhere(pages, key)`, the same
   search inside words too, which only the app's find bar uses
   (docs/designs/search-and-mark.md).
+
+### A text's sheet (`textSheet.ts`)
+
+- `textSheet`: its measures in points; `TextRuler`: the width of a piece of text;
+  `sheetPage`: the one page a text document has.
 
 ### Text view (`textView.ts`)
 

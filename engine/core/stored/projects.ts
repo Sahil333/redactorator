@@ -5,7 +5,7 @@
 // holding what that build derived from the originals; files are only ever added, so an older build
 // still finds the project as it last saw it (docs/designs/pdf-leak-suite.md, part 3), but for a
 // removed document's, which go from this build's tag folder (docs/designs/ocr-and-images.md, T40).
-import { imageFiles, isReaderTag, type ImageFormat, type PageText, type PlacedImage, type Reading, type ReaderTag, type RemovalKind } from "../../model/document";
+import { formatFiles, isReaderTag, type DocumentFormat, type PageText, type PlacedImage, type Reading, type ReaderTag, type RemovalKind } from "../../model/document";
 import type { Mark } from "../../model/marks";
 import { modelsFolder } from "../../model/modelFiles";
 import type { Stage } from "../../model/detection";
@@ -69,8 +69,8 @@ const projectFile = (folder: string, source: ProjectSource) => `${recordsIn(fold
 const record4File = (folder: string) => `${inFolder(folder, RECORDS_FOLDER)}/${RECORD_4}`;
 const textFile = (folder: string, source: ProjectSource, id: DocumentId) => `${recordsIn(folder, source)}/text/${id}.json`;
 const imagesFile = (folder: string, source: ProjectSource, id: DocumentId) => `${recordsIn(folder, source)}/images/${id}.json`;
-/** The working copy holds every marked value until export, so its name says so. */
-const workingFile = (folder: string, tag: ReaderTag, id: DocumentId) => `${recordsIn(folder, tag)}/working/${id}.not-redacted.pdf`;
+/** The working copy holds every marked value until export, so its name says so. A text's is the text itself, and any other's a PDF. */
+const workingFile = (folder: string, tag: ReaderTag, id: DocumentId, format: DocumentFormat | undefined) => `${recordsIn(folder, tag)}/working/${id}.not-redacted${format === "text" ? ".txt" : ".pdf"}`;
 
 /** A project and the folder it lives in. */
 export interface StoredProject {
@@ -98,13 +98,15 @@ interface UnreadableProject {
   readonly problem: StoredFileProblem;
 }
 
-/** What the PDF worker's preparation made of one document, for the tag folder. */
+/** What preparing one document made, for the tag folder. */
 export interface PreparedFiles {
   /** The working copy, which the app shows, reads, marks and writes from. */
   readonly preparedBytes: Uint8Array<ArrayBuffer>;
   /** Its pages' text and images, which the project keeps so values and images can be found in it later. */
   readonly reading: Reading;
   readonly removed: readonly RemovalKind[];
+  /** What the document was made from: of a text the working copy is the text, and of any other it is a PDF. */
+  readonly format?: DocumentFormat;
 }
 
 /** A file that passed the engine's preparation, ready to be added to a project. */
@@ -116,8 +118,6 @@ export interface NewDocument extends PreparedFiles {
   readonly sha256: string;
   /** Whether it is written still to be read: OCR is on and preparation listed pictures to read (T5). */
   readonly toRead: boolean;
-  /** The format of an image file, which was wrapped as a one-page PDF; absent for a PDF (T38). */
-  readonly format?: ImageFormat;
 }
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
@@ -359,15 +359,14 @@ export async function inRecord(store: Store, read: ReadProject, tag: ReaderTag, 
   return { project: settled, migrated: reader !== tag, earlier, again: false };
 }
 
-/** The paths a document's prepared files take in the tag folder: its working copy, text and images. */
-export const preparedPaths = (folder: string, tag: ReaderTag, id: DocumentId) => [workingFile(folder, tag, id), textFile(folder, tag, id), imagesFile(folder, tag, id)] as const;
+/** The paths a document's prepared files can take in the tag folder, to delete them: its working copy, as a PDF and as a text, since a removed file's entry keeps no format; its text and images. */
+export const preparedPaths = (folder: string, tag: ReaderTag, id: DocumentId) => [workingFile(folder, tag, id, undefined), workingFile(folder, tag, id, "text"), textFile(folder, tag, id), imagesFile(folder, tag, id)] as const;
 
 /** Writes a document's working copy, text and images into the tag folder. */
-export async function savePrepared(store: Store, folder: string, tag: ReaderTag, id: DocumentId, { preparedBytes, reading, removed }: PreparedFiles): Promise<void> {
-  const [working, text, images] = preparedPaths(folder, tag, id);
-  await store.write(working, preparedBytes);
-  await store.write(text, textsJson(reading.texts, tag, removed, reading.pictures));
-  await store.write(images, imagesJson(reading.images));
+export async function savePrepared(store: Store, folder: string, tag: ReaderTag, id: DocumentId, { preparedBytes, reading, removed, format }: PreparedFiles): Promise<void> {
+  await store.write(workingFile(folder, tag, id, format), preparedBytes);
+  await store.write(textFile(folder, tag, id), textsJson(reading.texts, tag, removed, reading.pictures));
+  await store.write(imagesFile(folder, tag, id), imagesJson(reading.images));
 }
 
 /** Why written documents are not kept: a free account's allowance is used up, or the server that counts documents did not answer. */
@@ -401,7 +400,7 @@ export async function writeOriginals(store: Store, { folder, project }: StoredPr
     for (const each of added) {
       const { id, file, bytes, sha256, reading, toRead, format } = each;
       // The original keeps its own name, and so its type; one with no name left is named by its format.
-      const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : imageFiles[format].endings[0]}`), [...taken, RECORDS_FOLDER]);
+      const name = unique(safeName(file, `Document${format === undefined ? ".pdf" : formatFiles[format].endings[0]}`), [...taken, RECORDS_FOLDER]);
       taken.push(name);
       const document: ProjectDocument = {
         id,
@@ -450,9 +449,12 @@ export async function readImages(store: Store, folder: string, tag: ReaderTag, d
   return file === undefined ? undefined : parseImages(decoder.decode(file), document.pages);
 }
 
-/** A document's working copy, or undefined when it is not in the tag folder. */
-export const readWorking = (store: Store, folder: string, tag: ReaderTag, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer> | undefined> =>
-  store.read(workingFile(folder, tag, document.id));
+/** A document's working copy, or undefined when it is not in the tag folder. A text's is its original's bytes, and one that is not counts as missing. */
+export async function readWorking(store: Store, folder: string, tag: ReaderTag, document: ProjectDocument): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const bytes = await store.read(workingFile(folder, tag, document.id, document.format));
+  const isMissing = document.format === "text" && bytes !== undefined && (await sha256(bytes)) !== document.sha256;
+  return isMissing ? undefined : bytes;
+}
 
 /**
  * Runs `fill` on a new folder named `name`, made unique, and removes the folder again if it fails
