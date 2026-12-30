@@ -130,7 +130,7 @@ export function kept(part: KeptPart, change: SessionChange): KeptPart {
 /**
  * For each document, how often its findings changed what a file made from it hides
  * (docs/designs/phased-workbench.md, section 6): a tick, a type, an edge or a merge, or the undo of
- * one, and a stage of a run that ended. Not a page read: a long run would have its file made again
+ * one, a type that came from another document's approval, and a stage of a run that ended. Not a page read: a long run would have its file made again
  * at each. None yet is 0.
  */
 export type ReviewedPart = ReadonlyMap<DocumentId, number>;
@@ -144,6 +144,8 @@ export function reviewed(part: ReviewedPart, change: SessionChange): ReviewedPar
     case "reviewRedo":
     case "findingsClosed":
       return new Map(part).set(change.document, (part.get(change.document) ?? 0) + 1);
+    case "findingsResolved":
+      return change.isRetyped ? new Map(part).set(change.document, (part.get(change.document) ?? 0) + 1) : part;
     case "findingsOpened":
       return change.ended === undefined ? part : new Map(part).set(change.document, (part.get(change.document) ?? 0) + 1);
     case "documentRemoved":

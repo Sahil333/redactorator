@@ -8,13 +8,14 @@ import { pageChars, type PageChars } from "./edges";
 import { everyPlace, moreOff, overlaps, type Finding, type FindingChange, type FindingPlace, type Hit } from "./findings";
 import { isPageIndex } from "./geometry";
 import { itemKey, markedAgain, markKey, rowKey, type Mark, type MarkSource, type TextTarget } from "./marks";
+import type { MarkType } from "./markTypes";
 import { placesFinder, type KeyPlaces } from "./match";
 import { searchChars, textsByPage } from "./pageText";
 import { holds, isOnePlace, joinUnticked, nextPlaceId, reachingEvery } from "./places";
 import { inOneType } from "./oneValues";
 import { removedRows } from "./removals";
 import { hiddenElsewhere, type Project, type ProjectDocument } from "./project";
-import { resolve, type Owned } from "./resolver";
+import { resolve, type Owned, type ResolverInput } from "./resolver";
 import { textTarget, type Texts } from "./selection";
 import { readsAt } from "./textAnchor";
 
@@ -35,6 +36,8 @@ export interface SettleInput extends Pick<ProjectDocument, "marks" | "visible" |
   readonly lost: ReadonlySet<Mark["id"]>;
   /** The keys of values hidden in another document (`askedHere`). */
   readonly asked: ReadonlySet<string>;
+  /** The types of values hidden in another document (`hiddenTypes`). */
+  readonly elsewhere: ReadonlyMap<string, MarkType>;
   /** Where each value stands in `texts`, kept by a caller that settles on the same texts again. */
   readonly others?: KeyPlaces;
   /**
@@ -67,6 +70,14 @@ export const stageSources: Readonly<Record<Stage, "pattern" | "model">> = { patt
  */
 export const askedHere = (project: Project, { id, shown }: Pick<ProjectDocument, "id" | "shown">): ReadonlySet<string> =>
   new Set(project.hidden.flatMap((value) => (value.image === undefined && hiddenElsewhere(value, id) && !shown.includes(value.key) ? [value.key] : [])));
+
+/** The type of each text value that `project` hides in another document than `document`, by its key: that of its last approval. */
+export const hiddenTypes = (project: Project, document: ProjectDocument["id"]): ReadonlyMap<string, MarkType> =>
+  new Map(project.hidden.flatMap((value) => (value.image === undefined && hiddenElsewhere(value, document) ? [[value.key, value.type] as const] : [])));
+
+/** The type of each row of a document, by its name: that of the place it had first. */
+const rowTypes = ({ marks, visible }: Pick<ProjectDocument, "marks" | "visible">): ReadonlyMap<string, MarkType> =>
+  new Map([...marks, ...visible].toSorted((a, b) => b.id - a.id).map((mark) => [rowKey(mark), mark.type]));
 
 /** A place to hide or to leave visible: what a mark of it covers, and the key of the value it reads as. */
 interface Settling {
@@ -207,7 +218,7 @@ export function settle(input: SettleInput): Settled {
   const isHere = (key: string | undefined) => key !== undefined && !reaching.has(key);
 
   // A row has one type: that of the places it has already.
-  const typeHere = new Map([...marks, ...visible].toSorted((a, b) => b.id - a.id).map((mark) => [rowKey(mark), mark.type]));
+  const typeHere = rowTypes({ marks, visible });
 
   let id = nextPlaceId({ marks, visible });
   const [made, left] = [byValue(), byValue()];
@@ -271,14 +282,15 @@ const findingsOf = ({ hits, changes, owned }: StageFindings, pages: PageChars, a
 /**
  * What a document's findings are resolved against, in its review as when they settle: its marks and
  * visible places that still match their pages, the values whose rows start unticked: rejected, kept visible here by an
- * answer at the gate, or joining unticked (`joinUnticked`); and those removed, which are not offered.
+ * answer at the gate, or joining unticked (`joinUnticked`); those removed, which are not offered; and
+ * the types its rows have, and `elsewhere`, those of the values other documents hide (`hiddenTypes`).
  */
 export function resolvedAgainst(
-  { marks, visible, shown, rejected }: Pick<ProjectDocument, "marks" | "visible" | "shown" | "rejected">,
+  { marks, visible, shown, rejected, elsewhere }: Pick<SettleInput, "marks" | "visible" | "shown" | "rejected" | "elsewhere">,
   lost: ReadonlySet<Mark["id"]>,
-): Pick<ProjectDocument, "marks" | "visible" | "rejected"> & { readonly removed: ReadonlySet<string> } {
+): Required<Pick<ResolverInput, "marks" | "visible" | "rejected" | "removed" | "types" | "elsewhere">> {
   const stands = ({ id }: Mark) => !lost.has(id);
-  return { marks: marks.filter(stands), visible: visible.filter(stands), rejected: [...rejected, ...shown, ...joinUnticked({ marks, visible }, lost)], removed: removedRows(visible) };
+  return { marks: marks.filter(stands), visible: visible.filter(stands), rejected: [...rejected, ...shown, ...joinUnticked({ marks, visible }, lost)], removed: removedRows(visible), types: rowTypes({ marks, visible }), elsewhere };
 }
 
 /** `document` with what its findings settled to. A value hidden now is no longer one it was asked to keep visible (`shown`). */

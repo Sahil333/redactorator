@@ -6,14 +6,14 @@ import type { PageText } from "../../../model/document";
 import type { DetectionErrorCode } from "../../../model/errors";
 import { everyPlace, isAll as hasTick, keepingVisible, legacyRows, type DroppedReason, type Finding, type FindingChange, type FindingPlace, type Hit, type KeyedPlace } from "../../../model/findings";
 import type { MarkType } from "../../../model/markTypes";
-import { joined, phaseOf, type DocumentId } from "../../../model/project";
+import { joined, phaseOf, type DocumentId, type Project } from "../../../model/project";
 import { isPageIndex } from "../../../model/geometry";
 import { pageChars } from "../../../model/edges";
 import { keyOf, placesFinder } from "../../../model/match";
 import { searchChars, textsByPage } from "../../../model/pageText";
 import { resolve, type ResolverInput } from "../../../model/resolver";
 import { foundAgain } from "../../../model/removals";
-import { resolvedAgainst } from "../../../model/settle";
+import { hiddenTypes, resolvedAgainst } from "../../../model/settle";
 import { readsAt } from "../../../model/textAnchor";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import { hitsJson, runJson, stateJson, type FindingsState } from "../../formats/findings";
@@ -88,7 +88,7 @@ export interface FindingsReview {
    * given that draft. Runs nothing.
    */
   reopened(document: DocumentId, stored: { readonly patterns: StoredFindings; readonly model: StoredModelFindings }, texts: readonly PageText[]): void;
-  /** Resolves again each open findings review whose document's marks `change` changed or placed again. */
+  /** Resolves again each open findings review whose document's marks `change` changed or placed again, and every one once the project's hidden values changed, whose types found values take. */
   landed(change: SessionChange): void;
   /** The document was prepared again while the Session is open: its open findings stand on `texts` now, or are dropped where they no longer read. */
   prepared(document: DocumentId, texts: readonly PageText[]): void;
@@ -146,7 +146,7 @@ const documentIn = (view: SessionView, document: DocumentId) => joined(view.part
 /** What the findings of `document` are resolved against, as `view` holds it. */
 function againstIn(view: SessionView, document: DocumentId): ReturnType<typeof resolvedAgainst> {
   const { marks = [], visible = [], shown = [], rejected = [] } = documentIn(view, document) ?? {};
-  return resolvedAgainst({ marks, visible, shown, rejected }, new Set(view.parts.documents.get(document)?.lost));
+  return resolvedAgainst({ marks, visible, shown, rejected, elsewhere: hiddenTypes(view.parts.record.present.project, document) }, new Set(view.parts.documents.get(document)?.lost));
 }
 
 /** The findings of `review`'s hits in `document` as `view` holds it, with their more places. */
@@ -231,6 +231,8 @@ function endedOf({ hits, record }: StoredFindings & { readonly hits: NonNullable
 export function findingsOf({ source, allowed, view, dispatch, change, file, flush }: FindingsHost): Session["findings"] & FindingsReview {
   /** Each document's count of edits when `landed` last looked. */
   let counted: SessionView["parts"]["record"]["present"]["edits"] = new Map();
+  /** The project's hidden values when `landed` last looked. */
+  let hidden: Project["hidden"] = [];
   /** The stored page texts of each document with a run or a findings review. */
   const texts = new Map<DocumentId, SearchedText>();
   /** The rows removed or shaped since the last run on each document began, in order: a stage whose review opens later leaves them out too. */
@@ -354,7 +356,10 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
     const now = view();
     const open = now?.parts.findings.present.get(document)?.[stage];
     if (now === undefined || open === undefined) return;
-    dispatch({ type: "findingsResolved", document, stage, findings: findingsIn(now, document, open) });
+    const findings = findingsIn(now, document, open);
+    const types = new Map(open.findings.map(({ key, type }) => [key, type]));
+    const isRetyped = findings.some(({ key, type }) => types.has(key) && types.get(key) !== type);
+    dispatch({ type: "findingsResolved", document, stage, findings, isRetyped });
   }
 
   /** The document's open findings reviews as the user sees them, in the order of the stages. */
@@ -751,12 +756,14 @@ export function findingsOf({ source, allowed, view, dispatch, change, file, flus
       if (now === undefined) return;
       const before = counted;
       counted = now.parts.record.present.edits;
+      const isHiddenSame = now.parts.record.present.project.hidden === hidden;
+      hidden = now.parts.record.present.project.hidden;
       // A new run sets its own texts as it starts; the reviews keep theirs.
       if (change.type === "findingsSettled" || change.type === "approved" || change.type === "draftDiscarded" || change.type === "documentRemoved") texts.delete(change.document);
       // Marks placed again, and marks lost, change what covers a found value without counting as an edit.
       const placed = change.type === "documentPrepared" || change.type === "reanchored" ? change.document : undefined;
       for (const document of now.parts.findings.present.keys()) {
-        if (document === placed || counted.get(document) !== before.get(document)) for (const stage of stages) resolveAgain(document, stage);
+        if (!isHiddenSame || document === placed || counted.get(document) !== before.get(document)) for (const stage of stages) resolveAgain(document, stage);
       }
     },
   };
