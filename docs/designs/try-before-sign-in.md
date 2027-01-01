@@ -560,12 +560,19 @@ limit's message. It cannot be counted in the allowance: the engine refuses a
 *   Nothing waits for the answer, and no failure shows.
 *   The tour's documents are not counted.
 
-**The switch.** "Allow anonymous usage data" in the visitor's menu, on at first. Its
-label follows the owner's feedback of 2027-01-02. It is
-kept apart from the projects' settings, so a move cannot turn it back on, and
-it still holds as the person signs in. Nothing is sent after
-`visitor-signed-in`, so an account needs no switch. `visitor-opened` goes out
-before a person can reach the switch, and the privacy page says so.
+**The switch.** "Allow anonymous usage data" in the visitor's menu, on at first.
+Its label follows the owner's feedback of 2027-01-02. It is kept apart from the
+projects' settings, so a move cannot turn it back on, and it still holds as the
+person signs in. `visitor-opened` goes out before a person can reach the switch,
+and the privacy page says so.
+
+*   **It covers all tracking inside the app**, now and later, by the owner's
+    decision of 2027-01-02: anything added to study how the app is used is
+    anonymous, and is not sent while the switch is off.
+*   **An account has no switch yet**, since nothing is sent after
+    `visitor-signed-in`. The first thing tracked for signed-in people brings
+    the switch to the account's menu, and a browser where it was turned off
+    before stays off.
 
 **The server** takes a request only from the app's own origin and answers `403`
 to any other. A body over 1 KB gets `413`. A body that is not exactly one field
