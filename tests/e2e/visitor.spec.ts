@@ -104,7 +104,7 @@ test("journey 1: a visitor cleans a document and downloads it with no sign-in pa
     { check: "positions", words: ["Jane Roe"] },
     { check: "metadata" },
   ]);
-  await expect(offer(page)).toContainText(`${allThree} Sign in to add more. Your projects can come with you.`);
+  await expect(offer(page)).toContainText(`${allThree} Sign in to use the app freely during the beta. Your projects can come with you.`);
   await declineOffer(page);
   await goHome(page);
   await expect(page.getByText(keptHere)).toBeVisible();

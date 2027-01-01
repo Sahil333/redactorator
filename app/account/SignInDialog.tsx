@@ -6,7 +6,7 @@ import { SignIn } from "./SignIn";
 import type { SignInRefusal } from "./state";
 
 const words = {
-  offer: { heading: "Keep going with an account", text: `${visitorLimitText} Sign in to add more. Your projects can come with you.`, decline: "Not now" },
+  offer: { heading: "Keep going with an account", text: `${visitorLimitText} Sign in to use the app freely during the beta. Your projects can come with you.`, decline: "Not now" },
   limit: { heading: "Sign in to add more documents", text: "Your projects can come with you.", decline: "Cancel" },
   header: { heading: "Sign in", text: "New here? Signing in makes your account.", decline: "Cancel" },
 } as const;

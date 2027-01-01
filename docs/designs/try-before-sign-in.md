@@ -350,12 +350,13 @@ own version of that port:
 ### 4. Signing in from inside the app
 
 **One dialog.** The sign-in card of today's page (`app/account/SignIn.tsx`) is
-shown in a dialog over the visitor's app. Its words say why it is there, and
-stay true once payment is on:
+shown in a dialog over the visitor's app. Its words say why it is there. They
+stay true once payment is on, but for the offer's "freely during the beta" (asked
+for by the owner, 2027-01-02), which the payment release changes:
 
 | Opened by | Title and text | Closed by |
 | --- | --- | --- |
-| The first download saved, or cleaned text copied | "Keep going with an account". "You can add 3 documents without signing in. Sign in to add more. Your projects can come with you." | "Not now" |
+| The first download saved, or cleaned text copied | "Keep going with an account". "You can add 3 documents without signing in. Sign in to use the app freely during the beta. Your projects can come with you." | "Not now" |
 | "Sign in" in the limit's message or beside "Choose files" | "Sign in to add more documents". "Your projects can come with you." | "Cancel" |
 | "Sign in" in the header | "Sign in". "New here? Signing in makes your account." | "Cancel" |
 | A failed Google sign-in | Today's heading and text for that failure | "Cancel" |
@@ -629,6 +630,9 @@ Added to "When payment is switched on" in `docs/designs/sign-up-only.md`:
     10? Which account gets the ids if several people sign in on one browser?
     Is it intended that someone who signed in during the beta has 10 left, and
     someone later has 7?
+
+*   **Change the offer's words**, "Sign in to use the app freely during the
+    beta." (`app/account/SignInDialog.tsx`).
 
 ### 10. What leaves the browser, and what the public pages say
 
