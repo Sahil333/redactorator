@@ -376,6 +376,35 @@ function useTour(
   };
 }
 
+/** The open project as shown; undefined while none is open. */
+function openProjectOf(facade: Engine | undefined, state: EngineState | undefined, project: ReturnType<typeof useOpenProject>, failure: ReturnType<typeof useEngineError>, problem: ReturnType<typeof useProblem>) {
+  if (project.session === undefined || state?.session === undefined) return undefined;
+  return (
+    <ProjectView
+      key={state.session.folder}
+      session={project.session}
+      opened={state.session}
+      initialRefused={project.carried}
+      worker={state.worker}
+      failure={failure}
+      settings={state.library.settings}
+      onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
+      onAutoSettings={(change) => facade?.library.settings.update(change)}
+      onOcrSetting={(ocr) => facade?.library.settings.update({ ocr })}
+      model={{
+        state: state.model,
+        progress: facade?.model,
+        onDownload: () => facade?.model.download(),
+        onRemove: () => facade?.model.remove(),
+      }}
+      labelling={labelling}
+      problem={problem.shown(state)}
+      problemUnreadable={problem.shows(state, "stand-ins-unreadable")}
+      onClose={() => void project.leave("push")}
+    />
+  );
+}
+
 export function App() {
   const [facade, setFacade] = useState<Engine | undefined>(undefined);
   const state = useEngineState(facade);
@@ -408,31 +437,7 @@ export function App() {
   // A change that went through clears the app's own problem too; one that failed has a newer problem of the engine's.
   const changed = (change: Promise<unknown> | undefined) => void change?.then(problem.drop);
 
-  const openProject =
-    project.session !== undefined && state?.session !== undefined ? (
-      <ProjectView
-        key={state.session.folder}
-        session={project.session}
-        opened={state.session}
-        initialRefused={project.carried}
-        worker={state.worker}
-        failure={failure}
-        settings={state.library.settings}
-        onAppearance={(appearance) => facade?.library.settings.update({ appearance })}
-        onAutoSettings={(change) => facade?.library.settings.update(change)}
-        onOcrSetting={(ocr) => facade?.library.settings.update({ ocr })}
-        model={{
-          state: state.model,
-          progress: facade?.model,
-          onDownload: () => facade?.model.download(),
-          onRemove: () => facade?.model.remove(),
-        }}
-        labelling={labelling}
-        problem={problem.shown(state)}
-        problemUnreadable={problem.shows(state, "stand-ins-unreadable")}
-        onClose={() => void project.leave("push")}
-      />
-    ) : undefined;
+  const openProject = openProjectOf(facade, state, project, failure, problem);
   const { shown: shownProject, held } = useLeaveStepHolding(project, user.id, openProject, making);
   const tour = useTour(facade, state, project, projectsFolder.waiting === undefined, { onStopped: () => problem.raise(tourStopped), onEnded: focusHome });
 
