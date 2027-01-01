@@ -697,3 +697,25 @@ describe("sync --all (goal G13)", () => {
     expect(db.prepare("select count(*) as n from razorpay_subscriptions").get()).toEqual({ n: 0 });
   });
 });
+
+test("stats prints every step for both windows in straight columns, and does not ask Razorpay", async () => {
+  const add = db.prepare("insert into funnel_days (day, step, count) values (?, ?, ?)");
+  add.run("2026-12-12", "visitor-downloaded", 12);
+  add.run("2026-11-20", "visitor-downloaded", 1000);
+
+  expect(await runAccount(["stats"], db, now, terminal, notAsked, plan)).toBe(0);
+
+  expect(said).toEqual([
+    "                      7 days   30 days",
+    "opened-app                 0         0",
+    "visitor-opened             0         0",
+    "visitor-added              0         0",
+    "visitor-downloaded        12      1012",
+    "visitor-limit              0         0",
+    "visitor-signed-in          0         0",
+    "started-sign-in            0         0",
+    "signed-up                  1         1",
+    "used-app                   0         0",
+    "came-back                  0         0",
+  ]);
+});

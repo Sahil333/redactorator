@@ -7,7 +7,7 @@ built app with the security headers, the model's published pieces at `/models/`,
 calls at `/api/v1/`: sign-in through Auth0 (or the stand-in in the tests), by Google through
 OpenID Connect's code flow or by a code emailed to the person and typed into the app's own page,
 the session cookie, the check-in, which answers an account's state and its signed record,
-the claim, which counts a free account's documents, and payment through Razorpay's Hosted Checkout,
+the claim, which counts a free account's documents, the count of a visitor's steps, and payment through Razorpay's Hosted Checkout,
 with Razorpay's webhook (`docs/designs/payments-razorpay.md`). The browser tests and the parity test run against it, so they check the headers
 that ship. It keeps its accounts in one SQLite file.
 
@@ -26,7 +26,7 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `app.ts` | The `hono` application: the security headers on every response; `/api/`, whose answers are never kept (`no-store`) and where an unknown path is a 404 in JSON; `/models/`; the files in `APP_DIR` (see "What the browser may keep"); and a request log of the time, method, path without its query string, and status |
 | `db.ts` | Opens the SQLite file with the write-ahead log on and makes any table it lacks. A later change only adds tables or columns |
 | `events.ts` | Writes and reads `account_events`; an event's detail holds only numbers and fixed words |
-| `funnel.ts` | The sales funnel's steps (`docs/designs/sales-funnel.md`): counts two of them by day in `funnel_days`, and works out every step's total for the last 7 and 30 days |
+| `funnel.ts` | The sales funnel's steps (`docs/designs/sales-funnel.md`): adds to a day's total in `funnel_days`, for the two it sees in the requests themselves and the five `steps.ts` takes, and works out every step's total for the last 7 and 30 days |
 | `panel.ts` | With `STATS_PANEL=on`, writes those totals, and the website's visits from Cloudflare Web Analytics, to Google Cloud Monitoring at start and each hour |
 | `identity.ts` | An address's compared form, and the account a sign-in reaches: found by its subject, linked by a proven address, or made |
 | `session.ts` | The signed session cookie `rd_session`, the check that loads its account (401 otherwise), and the check that a `POST` comes from the app's own origin (403 otherwise) |
@@ -35,6 +35,7 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `plan.ts` | Paid-until, the lock date and an account's state: `free`, `paid` or `lapsed`; the documents an account has counted, and how many a free account has left of its 10 |
 | `account.ts` | `GET /api/v1/account`, the check-in, which also answers `tour`, where the account is with the tour (`new`, `answered` or `hidden`, docs/designs/walkthrough.md, section 5); `POST /api/v1/account/tour`, from the app's own origin, records `answered` or `hidden`, and a hidden tour stays hidden; for a free account the check-in answers `remaining` too, and for a free or paid one its signed record; while a checkout is in progress, and between paid-until and the lock date, it syncs with Razorpay first (see "Payment"). With payment off it answers every account `paid`, with the payment-off record, and neither syncs nor works out the account's state |
 | `claim.ts` | `POST /api/v1/documents/claim` (see "Counting documents"); with payment off it grants every id and counts none |
+| `steps.ts` | `POST /api/v1/steps`, a visitor's step counted (see "Counting a visitor's steps") |
 | `record.ts` | The signed record (see "The record"), and the record of an account while payment is off, `issueOpenRecord` |
 | `razorpay.ts` | The only file that speaks Razorpay's API: one call each, with a 10-second limit and Razorpay's `429` handled, each answer checked; the checkout's and the webhook's signatures |
 | `paidTime.ts` | `syncAccount`, the one function that writes paid time from Razorpay; the per-account queue; `cancelAtOnce` and `cancelPlan` (see "Payment") |
@@ -42,6 +43,7 @@ Razorpay with Node's own `fetch`, and imports nothing from the app or the engine
 | `payPage.ts` | The hand-off page and its script |
 | `razorpayWebhook.ts` | `POST /api/v1/razorpay/webhook`: checks Razorpay's signature, answers, then syncs the event's account |
 | `limitedBody.ts` | Reads a request's body up to a limit |
+| `onlyField.ts` | The text of a JSON body's one field |
 | `standins/oidc.ts`, `standins/razorpay.ts` | The sign-in and Razorpay stand-ins the tests use (see "Tests") |
 | `testing.ts` | What the route tests share: the app on an in-memory database with the stand-ins |
 | `headers.ts` | The content security policy and the cross-origin isolation headers; `vite.config.ts` takes them from here too |
@@ -491,8 +493,8 @@ account command"):
   any was not. A `429` is sent again as every call's is. When Razorpay does not answer the list it
   stores and syncs nothing. A second run changes nothing.
 
-- `stats`: the sales funnel's steps the server knows, for the last 7 and 30 days in UTC, today included
-  (`docs/designs/sales-funnel.md`). The website's visits are on the panel only.
+- `stats`: the sales funnel's steps the server knows, the visitors' five among them, for the last 7 and 30 days in UTC, today included
+  (`docs/designs/sales-funnel.md`, which also says what the numbers cannot). The website's visits are on the panel only.
 
 `end`, `delete` and `sync` need `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (and
 `RAZORPAY_API_BASE` to use the stand-in) when the account has a subscription to read or cancel, and
@@ -527,6 +529,16 @@ every new id or none; a refused claim still lists the ids counted before, so the
 many of a project's documents are new. Each claim is logged as an event with the numbers granted
 and remaining. A paid account, which the app never sends, is granted every id and nothing is
 stored.
+
+## Counting a visitor's steps
+
+`POST /api/v1/steps` adds one to the day's total of a step that a browser with nobody signed in
+reports (`docs/designs/try-before-sign-in.md`, section 6). The body is exactly `{ step }`, one of
+`visitor-opened`, `visitor-added`, `visitor-downloaded`, `visitor-limit` and `visitor-signed-in`. A
+call from another origin is a `403` (`bad-origin`), a body over 1,024 bytes a `413`, and anything
+else a `400`; the rest is a `204`, also when the count could not be written, which is logged. The
+route is there with payment on or off. It reads no cookie, and only the total is kept: the log's
+line has the path and not the step. The app does not call it yet; a later slice of that design does.
 
 ## Running it
 

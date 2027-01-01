@@ -1,6 +1,6 @@
 # The sales funnel and its panel
 
-*   **Status:** Built, not yet released. The owner chose the steps and asked for one panel on 2026-12-30.
+*   **Status:** Live since 2026-12-30, but for the visitors' five steps, which are built and not yet released. The owner chose the steps and asked for one panel on 2026-12-30. Those five are from `docs/designs/try-before-sign-in.md` (section 6): the server counts them, and the app does not send them yet.
 *   **Date:** 2026-12-30
 
 ## Overview
@@ -19,6 +19,11 @@ the panel says "400 visits, 12 sign-ups" and never which visitor signed up.
 | --- | --- | --- |
 | `visited-site` | visits to the website: page views that came from another site or directly, without the ones Cloudflare takes for bots | Cloudflare Web Analytics, a script on the website's pages |
 | `opened-app` | loads of the app's page by a link on the website | the server: a `GET /` whose `Referer` is the website |
+| `visitor-opened` | browsers in which the app showed with nobody signed in | the app: `POST /api/v1/steps`, at most once per browser for each of these five |
+| `visitor-added` | of those, browsers in which a first document was added | the same |
+| `visitor-downloaded` | browsers in which a visitor's first cleaned file was saved | the same |
+| `visitor-limit` | browsers in which a document was refused because 3 were used | the same |
+| `visitor-signed-in` | browsers in which a visitor had added a document and an account then signed in | the same |
 | `started-sign-in` | codes sent by email, and departures to Google's sign-in | the server: `POST /api/v1/auth/code` answered 204, `GET /api/v1/auth/google` answered 302, but for one sent back with `?refused=` |
 | `signed-up` | accounts made, and not deleted since | `accounts.created_at` |
 | `used-app` | accounts that had the app open while online | the event `record`, written at each check-in |
@@ -39,14 +44,20 @@ What the numbers cannot say:
 *   The app checks in when it opens and each hour while a tab stays open, and the
     server cannot tell the two apart. So `used-app` and `came-back` include
     people who only left a tab open.
-*   What people do with documents is not counted. The app would have to send it,
-    which needs its own design, a switch in settings (PRD ACC-11) and a change
-    to the privacy page.
+*   The visitors' steps count browsers, not people. Clearing the site's data
+    counts again. A count that fails is lost, and a visitor can switch the
+    counts off, so the totals err low.
+*   Anyone can send made-up visitors' steps with a script, and nothing stops it.
+    A sudden jump is not to be believed.
+*   `signed-up` may fall once visitors can use the app, without anything being
+    wrong, since nobody then needs an account to try it.
+*   What people with an account do with documents is not counted.
 
 ## How it works
 
 1.  **The server counts.** A middleware adds one to `funnel_days (day, step,
-    count)` for `opened-app` and `started-sign-in`. The table holds no address,
+    count)` for `opened-app` and `started-sign-in`, and `POST /api/v1/steps` adds one for the
+    visitor's step its body names. The table holds no address,
     account or time of day. A count that fails is logged and the request goes on.
 2.  **The server reports.** With `STATS_PANEL=on`, at start and each hour, it
     works out every step for both windows, asks Cloudflare for the visits, and
@@ -68,9 +79,10 @@ accepted for both windows, with no visits yet to return.
 ## What leaves
 
 *   **From the browser, on the website only:** Cloudflare's script, and what it
-    reports to `cloudflareinsights.com`. The app sends nothing new and its
-    content security policy is unchanged.
-*   **From the server:** to Google, twelve totals an hour; to Cloudflare, the
+    reports to `cloudflareinsights.com`.
+*   **From the app, for a visitor:** the name of a step, with no cookie and no
+    identifier. Its content security policy is unchanged.
+*   **From the server:** to Google, twenty-two totals an hour; to Cloudflare, the
     website's id and a date. No account, address or document id.
 
 ## Alternatives considered
