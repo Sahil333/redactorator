@@ -3,12 +3,12 @@ import { MenuPopover } from "../Menu";
 import { ThemeChoice } from "../ThemeChoice";
 import { useSignedIn } from "./AccountGate";
 
-/** A head and shoulders. */
-const personIcon = "M10 10a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5z M4 16.5c.5-2.9 2.9-4.5 6-4.5s5.5 1.6 6 4.5";
+/** An arrow into a door: the account menu's "Sign out", the other way round. */
+const signInIcon = "M12 4h4v12h-4 M9 6l4 4-4 4 M13 10H4";
 
 /**
  * Where an account has its round button, a visitor's "Sign in", and beside it a menu with the theme.
- * In the narrow strip of an open project the button is round with a person's icon, and the menu under it.
+ * In the narrow strip of an open project the button is round with an icon, and the menu under it.
  */
 export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>) {
   const { openSignIn } = useSignedIn();
@@ -24,7 +24,7 @@ export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof M
       >
         {isStrip ? (
           <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
-            <path d={personIcon} />
+            <path d={signInIcon} />
           </svg>
         ) : (
           "Sign in"

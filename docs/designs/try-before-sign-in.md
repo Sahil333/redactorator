@@ -321,7 +321,7 @@ asking which kind it has. `id` names the folder the projects are kept in.
 
 | Place | For a visitor |
 | --- | --- |
-| The round account button | A "Sign in" button, and beside it a menu with the theme and "Send usage counts". In an open project's narrow strip the button is round, with a person's icon |
+| The round account button | A "Sign in" button, and beside it a menu with the theme and "Send usage counts". In an open project's narrow strip the button is round, with an arrow into a door |
 | The card and link that choose a projects folder | Not shown |
 | Importing a project | Works, and its documents count. One that does not fit is refused whole, as for a free account |
 | The line beside "Choose files" | "You can add 3 documents without signing in", "You can add 2 more documents", then "You have added your 3 documents" with "Sign in" |
