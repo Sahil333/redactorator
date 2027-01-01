@@ -158,7 +158,7 @@ download (A10) stays rejected.
 *   **When**: a person opens the app, adds a PDF, runs Auto, approves and
     downloads the cleaned file.
 *   **Then**: no sign-in page shows. The projects page says "You can add 3
-    documents without signing in", then "2 left". Once the file is saved, the
+    documents without signing in", then "You can add 2 more documents". Once the file is saved, the
     app offers sign-in. "Not now" closes the offer, which never shows again in
     this browser.
 
@@ -321,10 +321,10 @@ asking which kind it has. `id` names the folder the projects are kept in.
 
 | Place | For a visitor |
 | --- | --- |
-| The round account button | A "Sign in" button, and beside it a menu with the theme and "Send usage counts" |
+| The round account button | A "Sign in" button, and beside it a menu with the theme and "Send usage counts". In an open project's narrow strip the button is round, with a person's icon |
 | The card and link that choose a projects folder | Not shown |
 | Importing a project | Works, and its documents count. One that does not fit is refused whole, as for a free account |
-| The line beside "Choose files" | "You can add 3 documents without signing in", "2 left", then "You have added your 3 documents" with "Sign in" |
+| The line beside "Choose files" | "You can add 3 documents without signing in", "You can add 2 more documents", then "You have added your 3 documents" with "Sign in" |
 | Files past the limit | As many as fit are added. For the rest: "You can add 3 documents without signing in", with "Sign in" in place of "Upgrade" |
 | The projects page, with or without projects | "Kept in this browser only. Nothing is uploaded. Anyone who uses this browser can open them." |
 | The worker that keeps the app for offline use | Not installed, as today before sign-in |

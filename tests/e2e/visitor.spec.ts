@@ -114,7 +114,7 @@ test("journey 1: a visitor cleans a document and downloads it with no sign-in pa
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await openPdf(page, oneWordPdf);
-  await expect(explorer(page).getByText("2 left.")).toBeVisible();
+  await expect(explorer(page).getByText("You can add 2 more documents.")).toBeVisible();
   await markText(page, 1, janeRoe, "Person");
   const output = await applyAndDownload(page);
 
@@ -126,7 +126,7 @@ test("journey 1: a visitor cleans a document and downloads it with no sign-in pa
   ]);
   await goHome(page);
   await expect(page.getByText(keptHere)).toBeVisible();
-  await expect(page.getByText("2 left.")).toBeVisible();
+  await expect(page.getByText("You can add 2 more documents.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose a folder for projects" })).toHaveCount(0);
   // Counting is done in the browser: the check-in is the only call to the server.
   expect([...new Set(requests.map((request) => new URL(request.url()).pathname).filter((path) => path.startsWith("/api/")))]).toEqual(["/api/v1/account"]);
@@ -218,9 +218,9 @@ test("an imported project's documents count, and one that does not fit is refuse
   await page.getByRole("button", { name: "Import a project" }).click();
 
   await expect(page.getByRole("button", { name: firstProject, exact: true })).toBeVisible();
-  await expect(page.getByText("2 left.")).toBeVisible();
+  await expect(page.getByText("You can add 2 more documents.")).toBeVisible();
   await page.getByLabel("New project").setInputFiles(twoPagePdf);
-  await expect(explorer(page).getByText("1 left.")).toBeVisible();
+  await expect(explorer(page).getByText("You can add 1 more document.")).toBeVisible();
   await saved(page);
   await goHome(page);
 
@@ -237,7 +237,7 @@ test("an imported project's documents count, and one that does not fit is refuse
 
   await expect(notifications(page).getByRole("alert")).toHaveText("This project has 2 documents, and you can add 1 more without signing in.");
   expect(await visitorProjects(page)).toEqual(before);
-  await expect(page.getByText("1 left.")).toBeVisible();
+  await expect(page.getByText("You can add 1 more document.")).toBeVisible();
   await lender.close();
   await other.close();
 });
@@ -285,7 +285,7 @@ test("two tabs cannot both take the last document", async ({ page, context }) =>
   await goHome(page);
   const other = await context.newPage();
   await other.goto("/");
-  await expect(other.getByText("1 left.")).toBeVisible();
+  await expect(other.getByText("You can add 1 more document.")).toBeVisible();
 
   await Promise.all([page.getByLabel("New project").setInputFiles(crossPagePdf), other.getByLabel("New project").setInputFiles(letterA)]);
 

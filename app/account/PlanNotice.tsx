@@ -63,7 +63,7 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
 function leftText({ state, remaining }: Exclude<User, { readonly state: "paid" }>): string {
   if (state === "free") return remaining > 0 ? `${plural(remaining, "free document")} left.` : `You have used your ${freeDocuments} free documents.`;
   if (remaining === visitorDocuments) return visitorLimitText;
-  return remaining > 0 ? `${remaining} left.` : `You have added your ${visitorDocuments} documents.`;
+  return remaining > 0 ? `You can add ${plural(remaining, "more document")}.` : `You have added your ${visitorDocuments} documents.`;
 }
 
 /**
