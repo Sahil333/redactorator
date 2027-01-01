@@ -1,4 +1,5 @@
 import { itemKey, rowKey, markKey, type Mark } from "../../../model/marks";
+import { sharedValues } from "../../../model/acrossFiles";
 import { inOneType, rowsWith, valuesTyped, type OneValue } from "../../../model/oneValues";
 import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, withSkipped, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
 import { withVersion } from "../../../model/versions";
@@ -34,8 +35,10 @@ interface Edited {
 }
 
 function withEdits(project: Project, id: DocumentId, { edits, kind, rejected }: Edited): Project {
-  // However it was made, a value that has a row is not removed too, and one spelled in several ways has one type.
-  const { marks, visible, shown, oneValues } = inOneType({ ...edits, ...withListedBack(edits) });
+  // However it was made, a value that has a row is not removed too, and one spelled in several ways has one type, while the document's own merge holds.
+  const { shown, oneValues } = edits;
+  const shared = sharedValues(project, { id, oneValues });
+  const { marks, visible } = inOneType({ ...withListedBack(edits), oneValues: oneValues.filter((one) => shared.includes(one)) });
   // A value marked again is no longer one the user keeps visible here.
   const keep = shown.filter((key) => !marks.some((mark) => markKey(mark) === key || rowKey(mark) === key));
   const documents = everyDocument(project).map((document): ProjectDocument => {

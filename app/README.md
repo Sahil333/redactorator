@@ -527,8 +527,8 @@ The step in view is the player's own state.
   picked. The main spelling and the type picked in the card are the pill's too (`OneValueChoice`). Escape closes the ways, then cancels. In tests a way is `[data-option]` and its button `[data-way]`.
   In Pseudonymise, "Other files" opens `OtherFiles` (OtherFiles.tsx, docs/designs/merge-across-files.md), the values the project's
   other files hide (`session.review.elsewhere`, read while values are picked), those most like the value picked first, with a search. With one
-  of them picked the card has the One value merge alone, and the button is always "Merge…". `session.review.mains` says which spellings
-  the card can offer: only a stand-in that went out, whose files it names when they keep another.
+  of them picked the card has the One value merge alone, and the button is always "Merge…". `session.review.standInsOf` says which
+  stand-in the merge has, and which files keep another: the card names them, and after the merge a message offers each a new version.
 - `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
   a drag renders one row's name and nothing else.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that

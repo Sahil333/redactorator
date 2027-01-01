@@ -90,8 +90,8 @@ describe("a place found with an invisible character for its space", () => {
   });
 
   test("is written with that value's stand-in", () => {
-    const stretches = stretchesOf([mark], { own: [], others: [] }, texts);
-    const values = stretchValues([mark], { own: [], others: [] }, texts);
+    const stretches = stretchesOf([mark], [], texts);
+    const values = stretchValues([mark], [], texts);
     if (typeof stretches === "string" || typeof values === "string") throw new Error("The mark is lost");
     expect(stretches.stretches).toMatchObject([{ key: keyOf("Rajesh Sharma"), text: "Rajesh Sharma", ranges: [{ start: 5, end: 17 }] }]);
     expect(values).toMatchObject([{ key: keyOf("Rajesh Sharma"), text: "Rajesh Sharma" }]);

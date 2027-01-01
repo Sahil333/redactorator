@@ -8,6 +8,7 @@ import { itemKey, markName, rowKey, type Mark } from "../../../model/marks";
 import { isPageIndex } from "../../../model/geometry";
 import { keyOf, plainKey } from "../../../model/match";
 import { keptText, stretchText, type Picked } from "../../../model/merges";
+import { sharedValues } from "../../../model/acrossFiles";
 import { oneValuesAfter, valueName, type OneValue } from "../../../model/oneValues";
 import { textsByPage } from "../../../model/pageText";
 import { holds, isPickedAt, joinUnticked, nextPlaceId, reachesHere, reachingEvery, rowSource, sectionOf, type Places } from "../../../model/places";
@@ -38,6 +39,8 @@ const unknownMark: Result<never> = { ok: false, error: { code: "unknown-mark" } 
 export interface At {
   readonly view: SessionView;
   readonly record: ProjectDocument;
+  /** The one value merges that hold in it, other documents' too (`model/acrossFiles.ts`). */
+  readonly shared: readonly OneValue[];
   readonly text: SearchedText;
   readonly on: EdgesOn;
 }
@@ -59,13 +62,13 @@ export function withRowsSettled({ view, record, text, on }: At, keys: readonly s
 }
 
 /** The place `ref` names, hidden, left visible or found; undefined for a box, a lost or removed place, and one that is gone. */
-export function namedIn({ view, record, on }: At, ref: RowPlaceRef): Named | undefined {
+export function namedIn({ view, record, shared, on }: At, ref: RowPlaceRef): Named | undefined {
   if ("mark" in ref) {
     const mark = [...record.marks, ...record.visible].find(({ id }) => id === ref.mark);
     if (mark?.target.kind !== "text" || on.lost.has(mark.id) || isRemoved(mark)) return undefined;
     const own = rowKey(mark);
     const source = sectionOf(rowSource(record, own));
-    return { ref, own, row: valueName(record.oneValues, own), key: itemKey(mark), pieces: mark.target.pieces, text: keptText(markName(mark)), as: { type: mark.type, source, isHere: reachesHere(record, own) } };
+    return { ref, own, row: valueName(shared, own), key: itemKey(mark), pieces: mark.target.pieces, text: keptText(markName(mark)), as: { type: mark.type, source, isHere: reachesHere(record, own) } };
   }
   const { key, place } = ref;
   const reviews = Object.values(view.parts.findings.present.get(record.id) ?? {});
@@ -76,7 +79,7 @@ export function namedIn({ view, record, on }: At, ref: RowPlaceRef): Named | und
   const { page, start, end } = at.span;
   const own = [...record.marks, ...record.visible].find((mark) => rowKey(mark) === key);
   const as = own === undefined ? { type: row.type, source: row.source, isHere: row.reach === "here" } : { type: own.type, source: sectionOf(rowSource(record, key)), isHere: reachesHere(record, key) && row.reach === "here" };
-  return { ref, own: key, row: valueName(record.oneValues, key), key, pieces: [{ page, start, end }], text: keptText(stretchText(on.chars.get(page) ?? [], start, end)), as };
+  return { ref, own: key, row: valueName(shared, key), key, pieces: [{ page, start, end }], text: keptText(stretchText(on.chars.get(page) ?? [], start, end)), as };
 }
 
 /** The mark or the place left visible that a named place is, once its row settled. */
@@ -155,7 +158,7 @@ export function shaperOf({ allowed, change, findings, spreading }: ShapeHost) {
       const record = everyDocument(parts.record.present.project).find(({ id }) => id === document);
       if (record === undefined) return unknownMark;
       const on: EdgesOn = { pages: textsByPage(text.pages), chars: text.chars, others: text.others, lost: new Set(parts.documents.get(document)?.lost), found: foundRows(parts.findings.present.get(document)) };
-      return act({ view: now.value, record, text, on });
+      return act({ view: now.value, record, shared: sharedValues(parts.record.present.project, record), text, on });
     },
     /** Lands `rows` on the document as `record` was before its row settled: what was rejected stays so, for undo to find. */
     shaped({ record, on }: Pick<At, "record" | "on">, made: Places, { step, join, renamed, oneValues = oneValuesAfter(record, made, renamed) }: Landing) {

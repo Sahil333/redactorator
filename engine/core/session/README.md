@@ -320,8 +320,8 @@ parts into the published `SessionState`.
   the step before it (`nudged`). Refused with `unknown-mark` or `unknown-row`, and `search-failed` where the texts
   can't be read.
 - Rows of a One value merge are listed in the document's `oneValues` (`model/oneValues.ts`), each still a row by its own text. A
-  command on one of them acts on all (`rowsWith`), and they always have one type. The merges of every document count for a file's
-  stand-ins (`model/acrossFiles.ts`), so a kept file is made again once another document's change (`selectors.ts:matches`).
+  command on one of them acts on all (`rowsWith`), and they always have one type. A merge holds in every document
+  (`model/acrossFiles.ts:sharedValues`), so a kept file is made again once one made elsewhere changes (`selectors.ts:matches`).
 - `marks.setHidden` and the row commands pass the gate as `mark`, so an approved document takes
   none; they are refused with `unknown-mark` and `unknown-row` for what the document does not have.
   `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.

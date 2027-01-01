@@ -128,7 +128,7 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
   const kept = keptFile(view);
   if (kept !== undefined) return showKept(kept, recorded.format, host.client, dispatch);
   const { mode } = view.parts;
-  const tagOf = (revision: number, others: OutputTag["others"] = []): OutputTag => ({ document: recorded.id, edits: edits.get(recorded.id) ?? 0, reviewed: view.parts.reviewed.get(recorded.id) ?? 0, appearance: view.settings.appearance, mode, revision, others });
+  const tagOf = (revision: number, merges: OutputTag["merges"] = []): OutputTag => ({ document: recorded.id, edits: edits.get(recorded.id) ?? 0, reviewed: view.parts.reviewed.get(recorded.id) ?? 0, appearance: view.settings.appearance, mode, revision, merges });
 
   /** The document as its findings settle on its stored page texts, read now. */
   async function settled(): Promise<Result<ProjectDocument>> {
@@ -150,7 +150,7 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
     // The open document's marks must have been placed, so that its values were given stand-ins.
     if (view.parts.documents.get(document.id) === undefined) return { ok: false, error: { code: "busy-updating" } };
     const given = await giveStandIns(view, { ...host, dispatch }, document, marks.filter((mark) => !lost.includes(mark.id)));
-    return given.ok ? { ok: true, value: { tag: tagOf(given.value.revision, given.value.merges.others), from: document, marks, given: given.value } } : given;
+    return given.ok ? { ok: true, value: { tag: tagOf(given.value.revision, given.value.merges), from: document, marks, given: given.value } } : given;
   }
 
   async function run(): Promise<Result<void>> {

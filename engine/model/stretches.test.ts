@@ -4,7 +4,6 @@ import { isPageIndex, pointBox, type Box, type PageIndex } from "./geometry";
 import type { Mark, TextPiece } from "./marks";
 import { customMarkType } from "./markTypes";
 import { rangeBoxes, rangeText } from "./pageText";
-import type { Merges } from "./acrossFiles";
 import type { OneValue } from "./oneValues";
 import type { Texts } from "./selection";
 import { emptyTable, give } from "./standIns";
@@ -43,11 +42,9 @@ function textMark(id: number, type: string, texts: Texts, ...ranges: readonly [P
 
 const onePage = (letters: string): Texts => new Map([[first, pageOf(letters)]]);
 
-const noMerges: Merges = { own: [], others: [] };
-
 /** The stretches as their texts, types and ranges, which must have been worked out. */
 function stretched(marks: readonly Mark[], texts: Texts, oneValues: readonly OneValue[] = []): DocumentStretches {
-  const found = stretchesOf(marks, { own: oneValues, others: [] }, texts);
+  const found = stretchesOf(marks, oneValues, texts);
   if (typeof found === "string") throw new Error(found);
   return found;
 }
@@ -193,13 +190,13 @@ describe("working out stretches", () => {
 
   test("needs the page text of every page a stretch is on", () => {
     const texts = onePage("Jane");
-    expect(stretchesOf([textMark(1, "person", texts, [first, 0, 4])], noMerges, new Map())).toBe("page-text-missing");
+    expect(stretchesOf([textMark(1, "person", texts, [first, 0, 4])], [], new Map())).toBe("page-text-missing");
   });
 
   test("fails a document with a mark whose letters are not at its offsets", () => {
     const texts = onePage("Jane");
     const marks = [textMark(1, "person", texts, [first, 0, 4])];
-    expect(stretchesOf(marks, noMerges, onePage("Joan"))).toBe("mark-lost");
+    expect(stretchesOf(marks, [], onePage("Joan"))).toBe("mark-lost");
   });
 });
 
@@ -235,12 +232,12 @@ describe("the values stand-ins are given to", () => {
     ];
     for (const marks of covered) {
       expect(needsPageText(marks)).toBe(false);
-      expect(stretchValues(marks, noMerges, new Map())).not.toBe("page-text-missing");
+      expect(stretchValues(marks, [], new Map())).not.toBe("page-text-missing");
     }
     for (const marks of overlapping) {
       expect(needsPageText(marks)).toBe(true);
-      expect(stretchValues(marks, noMerges, new Map())).toBe("page-text-missing");
-      expect(stretchValues(marks, noMerges, texts)).toEqual(stretched(marks, texts).stretches.map(({ type, key, text }) => ({ type, key, text })));
+      expect(stretchValues(marks, [], new Map())).toBe("page-text-missing");
+      expect(stretchValues(marks, [], texts)).toEqual(stretched(marks, texts).stretches.map(({ type, key, text }) => ({ type, key, text })));
     }
   });
 
@@ -250,7 +247,7 @@ describe("the values stand-ins are given to", () => {
       [second, pageOf("Cy")],
     ]);
     const marks = [textMark(1, "person", pages, [second, 0, 2]), textMark(2, "person", pages, [first, 8, 11]), textMark(3, "person", pages, [first, 0, 3])];
-    expect(stretchValues(marks, noMerges, new Map())).toEqual([
+    expect(stretchValues(marks, [], new Map())).toEqual([
       { type: "person", key: "ann", text: "Ann" },
       { type: "person", key: "bob", text: "Bob" },
       { type: "person", key: "cy", text: "Cy" },
@@ -286,7 +283,7 @@ describe("the values stand-ins are given to", () => {
     for (const [pageTexts, marks] of documents) {
       expect(needsPageText(marks)).toBe(false);
       const fromPage = stretched(marks, pageTexts).stretches.map(({ type, key, text }) => ({ type, key, text }));
-      expect(stretchValues(marks, noMerges, new Map())).toEqual(fromPage);
+      expect(stretchValues(marks, [], new Map())).toEqual(fromPage);
     }
   });
 });

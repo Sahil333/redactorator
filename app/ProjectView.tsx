@@ -53,7 +53,8 @@ import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { showStepped, steppedText, stepText } from "./undoSteps";
 import { useMessages, type RemovalNotice } from "./useMessages";
-import { useMerging } from "./useMerging";
+import { withShared } from "../engine/model/acrossFiles";
+import { useMerging, type LeftApart } from "./useMerging";
 import { reviewOf, type OpenValues } from "./useReview";
 import { useSelected } from "./useSelected";
 import { useFileWarnings, useWarnings } from "./useWarnings";
@@ -258,7 +259,7 @@ function useValues(
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
   const marking = useMarks(session, shown, document === undefined ? noPlaces : listedPlaces(document), settings.customTypes, selecting, say);
   const lost = new Set(document && documentStatus.get(document.id)?.lost);
-  const review = reviewOf(session, document, lost, marking, findings);
+  const review = reviewOf(session, document && withShared(project, document), lost, marking, findings);
   // Approved, a document has nothing to pick.
   const pickable = document !== undefined && phaseOf(document) !== "approved" ? document.id : undefined;
   const merging = useMerging({ session, document: pickable, state: opened, review, select: marking.select, refuse: findings.refuse });
@@ -612,7 +613,7 @@ function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refus
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable, model }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable" | "model">,
-  { missing, activeDocument, findings, cleaned, copyProblem, unreadableRefusals, restore, closeTab, approved, removed }: {
+  { missing, activeDocument, findings, cleaned, copyProblem, unreadableRefusals, restore, closeTab, approved, removed, kept }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
@@ -625,6 +626,7 @@ function useProjectMessages(
     readonly closeTab: (tab: Tab) => void;
     readonly approved: Parameters<typeof useMessages>[0]["approved"];
     readonly removed: RemovalNotice | undefined;
+    readonly kept: Parameters<typeof useMessages>[0]["kept"];
   },
 ) {
   const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
@@ -653,6 +655,7 @@ function useProjectMessages(
     refusal,
     newMarks: newMarksOf(activeDocument),
     removal: removed,
+    kept,
     approved,
     restore,
     modelReady,
@@ -847,6 +850,19 @@ function versionsOf(
   return { document, onNewVersion, onDownload };
 }
 
+/** The files the last merge left with another stand-in, but for those a new version of is under way, and what starts one and opens it. */
+function keptOf(session: Session, documents: readonly ProjectDocument[], left: LeftApart | undefined, open: (document: DocumentId) => void): Parameters<typeof useMessages>[0]["kept"] {
+  if (left === undefined) return undefined;
+  const approved = new Set(documents.filter((each) => phaseOf(each) === "approved").map(({ id }) => id));
+  return {
+    of: left,
+    files: left.keeps.flatMap(({ standIn, files }) => files.filter(({ document }) => approved.has(document)).map(({ document, file }) => ({ document, file, standIn }))),
+    onNewVersion(document) {
+      if (session.versions.start(document).ok) open(document);
+    },
+  };
+}
+
 /** The open document's phase; Auto's while none is open. */
 const phaseIn = (band: Band | undefined): Phase => band?.phase ?? "auto";
 
@@ -937,6 +953,7 @@ export function ProjectView(props: ProjectViewProps) {
     restore: { notice: restoring.notice, problem: restoring.problem },
     closeTab: tabs.close,
     removed: removalOf(session, props.opened, active, history),
+    kept: keptOf(session, documents, values.merging.left, tabs.open),
   });
 
   return (

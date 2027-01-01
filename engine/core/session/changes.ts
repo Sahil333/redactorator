@@ -46,8 +46,8 @@ export interface OutputTag {
   readonly appearance: Appearance;
   readonly mode: Mode;
   readonly revision: number;
-  /** In Pseudonymise, the one value merges of other documents it was written by (`model/acrossFiles.ts`). */
-  readonly others: readonly OneValue[];
+  /** In Pseudonymise, the one value merges it was written by, those of other documents too (`model/acrossFiles.ts`). */
+  readonly merges: readonly OneValue[];
 }
 
 /** Every change to the open Session's part of the state. */

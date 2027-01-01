@@ -355,16 +355,16 @@ docs/designs/pseudonyms-and-restore.md, Technical Plan, sections 3 to 5.
     (`removals`, `stretches`).
   - `needsPageText(marks)`: whether working out the values needs the page
     text, which is only when two marks partly overlap (cases C, D and E).
-  - `stretchValues(marks, merges, texts)`: the values stand-ins are given to, in the
+  - `stretchValues(marks, oneValues, texts)`: the values stand-ins are given to, in the
     order of D1, or `"page-text-missing"` or `"mark-lost"`. A stretch that one
     mark covers (one mark alone, cases A and B) is worked out from the marks.
-  - `stretchesOf(marks, merges, texts)`: the removals and the stretches with their
+  - `stretchesOf(marks, oneValues, texts)`: the removals and the stretches with their
     exact ranges, read on the page, for the document being written.
   - `isRemoval(mark)`: whether a pseudonymised file deletes and boxes the
     mark, as Redact does.
-  - `markedValues(marks, merges)`: each stretch's value in the order of D1, from the
+  - `markedValues(marks, oneValues)`: each stretch's value in the order of D1, from the
     marks alone; undefined for a stretch of marks that partly overlap. The
-    Stand-ins tab's rows are worked out from it. All three give each value as `acrossFiles.ts:writtenAs` has it by `merges`.
+    Stand-ins tab's rows are worked out from it. All three give each value as `oneValues.ts:mainSpelling` has it.
 
 ### Restore (`restore.ts`)
 
@@ -550,14 +550,14 @@ document's lists (`Places`: `marks` and `visible`) and its page texts.
   `partsOf` and `withPlacesMerged` (a Concatenate merge: the places picked, each of which then has a `merge`), `withWholes`, which
   adds the places where a merged row's whole text stands, and `withSplit`.
 - `oneValues.ts`: the rows a One value merge shows as one, `OneValue`, a list beside the places. `rowsWith(oneValues, row)`, every row to act
-  on for one; `withOneValue`, `withoutOneValue` and `oneValuesAfter`, what is left of them once rows
-  changed. A row with no place here is a spelling of another document.
-- `acrossFiles.ts` (docs/designs/merge-across-files.md): a One value merge counts for the stand-ins of every document of the project.
-  `mergesFor(project, document)` gives `Merges`, the document's `own` and the `others` that count: not one typed Redacted, nor
-  one with no spelling in its document's list. `writtenAs(merges, value)`: what a place is written as, the main spelling of the
-  document's own merge, and on from there through every merge while they agree, so that two merges which share a spelling join
-  nobody else. `mainChoice(values, others, table, out)`: the main spellings a merge can have, where `out` are the stand-ins that
-  went out in an approved document's kept file. `otherValues(documents, here)`: what other documents hide that can be picked.
+  on for one; `withOneValue`, `withoutOneValue` `oneValuesAfter`, what is left of them once rows
+  changed, and `mainSpelling`, what a place is written as. A row with no place here is a spelling of another document.
+- `acrossFiles.ts` (docs/designs/merge-across-files.md): a One value merge holds in every document of the project.
+  `sharedValues(project, document)`: the merges that hold in a document, from every document's `oneValues`, the later over the earlier by
+  `at` (`nextOrder`); an entry with one row takes that value out of a merge. Read it, not `oneValues`, for a row of the list or a stand-in;
+  `withShared` gives the document with them. `borrowedOf(values, table, out)`: the value whose stand-in, one of `out`, went out, which a
+  merge keeps. `restoring(table, shared)`: what each record restores to. `otherValues(documents, here, shared)`: what other documents hide
+  that can be picked.
 - `spellings.ts`: `readsAlike` and `allAlike`, whether texts are likely one value, `likeness`, how alike two are, to order a list, and `mainOffered` and `typesOffered`.
 - `marks.ts:rowKey` names the row a place is in: its value's `itemKey`, or for a merged place the key of the whole text its
   values make. Use `rowKey` for what a row does, its spread and its stand-in too, and `itemKey` or `markKey` for the text at a

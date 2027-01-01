@@ -1,81 +1,62 @@
-// A one value merge across the files of a project (docs/designs/merge-across-files.md): what a value
-// is written as once the merges of every document count, which spelling a merge can take as its main
-// one, and the values of other documents it can be made with. Pure functions.
+// One value merges across the files of a project (docs/designs/merge-across-files.md). Each is kept
+// in the document it was made in, and holds for them all: what each document has of them, which
+// stand-in one borrows, and the values of other documents one can be made with. Pure functions.
 import { REDACTED, type MarkType } from "./markTypes";
-import { rowKey } from "./marks";
-import { keyOf, plainKey } from "./match";
-import { mainText, rowText, type OneValue } from "./oneValues";
-import type { Places } from "./places";
+import { rowKey, type Mark } from "./marks";
+import { keyOf } from "./match";
+import { mainSpelling, mainText, oneValueOf, rowText, type OneValue } from "./oneValues";
 import { everyDocument, type DocumentId, type Project, type ProjectDocument } from "./project";
 import { hidingRows } from "./rows";
-import { identityOf, writtenWith, type Identity, type StandIn, type StandInRecord, type StandInTable } from "./standIns";
+import { identityOf, writtenWith, type StandIn, type StandInRecord, type StandInTable } from "./standIns";
 
-/** The one value merges a document's stand-ins go by: its own, and those of the project's other documents that count there. */
-export interface Merges {
-  readonly own: readonly OneValue[];
-  readonly others: readonly OneValue[];
+const orderOf = ({ at = 0 }: OneValue): number => at;
+
+/** The number of the next merge or split in `project`, past every one it has. */
+export const nextOrder = (project: Project): number => everyDocument(project).reduce((last, { oneValues }) => Math.max(last, ...oneValues.map(orderOf)), 0) + 1;
+
+/** What `statements` come to, the later ones over the earlier: one that holds a spelling again takes it, and leaves nothing of the merge it was in. */
+function inForce(statements: readonly OneValue[]): readonly OneValue[] {
+  let held: readonly OneValue[] = [];
+  for (const each of statements.toSorted((a, b) => orderOf(a) - orderOf(b))) {
+    const keys = new Set(each.rows.map(({ key }) => key));
+    held = [...held.filter(({ rows }) => !rows.some(({ key }) => keys.has(key))), each];
+  }
+  return held.filter(({ rows }) => rows.length > 1);
 }
 
-/** A value as a stand-in knows it: its identity and its text. */
-type Value = Omit<StandInRecord, "standIn">;
+type Own = Pick<ProjectDocument, "id" | "oneValues">;
 
-// A project record never changes once made, so this is worked out once for it.
-const countingByProject = new WeakMap<Project, ReadonlyMap<DocumentId, readonly OneValue[]>>();
-
-/** The rows of a document's list: one removed is in none. */
-const listedRows = ({ marks, visible }: Places): ReadonlySet<string> => new Set([...marks, ...visible.filter(({ removed }) => removed === undefined)].map(rowKey));
-
-/** The merges of `document` that count in the others: not one typed Redacted, which has no stand-in, nor one with no spelling in its list. */
-function countingElsewhere(document: ProjectDocument): readonly OneValue[] {
-  const { oneValues } = document;
-  if (oneValues.length === 0) return oneValues;
-  const listed = listedRows(document);
-  return oneValues.filter(({ type, rows }) => type !== REDACTED && rows.some(({ key }) => listed.has(key)));
-}
-
-/** The merges `document` is written by, in `project` as it is now, drafts too. */
-export function mergesFor(project: Project, { id, oneValues }: Pick<ProjectDocument, "id" | "oneValues">): Merges {
-  const byDocument = countingByProject.get(project) ?? new Map(everyDocument(project).map((document) => [document.id, countingElsewhere(document)]));
-  countingByProject.set(project, byDocument);
-  return { own: oneValues, others: [...byDocument].flatMap(([each, merges]) => (each === id ? [] : merges)) };
-}
-
-export const isSameValue = (a: Identity, b: Identity): boolean => a.type === b.type && a.key === b.key;
-
-/** `one`'s main spelling as a value; undefined where `value` is none of its spellings, by its text and the type it had before the merge or got in it. */
-function mainFor(one: OneValue, value: Value): Value | undefined {
-  const isIn = one.rows.some(({ key, type }) => (value.type === one.type || value.type === type) && plainKey(key) === value.key);
-  const text = mainText(one);
-  return isIn && text !== "" ? { type: one.type, key: keyOf(text), text } : undefined;
-}
-
-/** The main spelling that `merges` give `value`, where they all give the same. */
-function followed(merges: readonly OneValue[], value: Value): Value | undefined {
-  const [first, ...rest] = merges.flatMap((one) => mainFor(one, value) ?? []).filter((main) => !isSameValue(main, value));
-  return first !== undefined && rest.every((main) => isSameValue(main, first)) ? first : undefined;
-}
+// A project record never changes once made, so what each document has is worked out once for it.
+const sharedBy = new WeakMap<Project, Map<DocumentId | undefined, { readonly own: readonly OneValue[] | undefined; readonly shared: readonly OneValue[] }>>();
 
 /**
- * What a place that reads as `value` is written as (docs/designs/merge-across-files.md, section 3): the main spelling of
- * the document's own merge, and from there, or from itself, on through the other documents' merges for as long as they
- * agree. So two merges that share a spelling join no others of theirs. In a circle it is the same one wherever it is entered.
+ * The one value merges that hold in `document`, or without one in the project: its own, and every other document's but
+ * those typed Redacted, which hide in their own alone. Two made before any was numbered hold by the order of their documents, its own last.
  */
-export function writtenAs<T extends Value>({ own, others }: Merges, value: T): T {
-  const start = own.flatMap((one) => mainFor(one, value) ?? [])[0] ?? value;
-  // From there on every merge counts, its own too, so that two documents that go in a circle find the same one.
-  const all = [...own, ...others];
-  const path: Value[] = [start];
-  let at: Value = start;
-  while (at.type !== REDACTED) {
-    const next = followed(all, at);
-    if (next === undefined) break;
-    const seen = path.findIndex((each) => isSameValue(each, next));
-    if (seen !== -1) return { ...value, ...path.slice(seen).toSorted((a, b) => (identityOf(a) < identityOf(b) ? -1 : 1))[0] };
-    path.push(next);
-    at = next;
-  }
-  return at === value ? value : { ...value, ...at };
+export function sharedValues(project: Project, document?: Own): readonly OneValue[] {
+  const known = sharedBy.get(project) ?? new Map();
+  sharedBy.set(project, known);
+  const last = known.get(document?.id);
+  if (last !== undefined && last.own === document?.oneValues) return last.shared;
+  const others = everyDocument(project).flatMap(({ id, oneValues }) => (id === document?.id ? [] : oneValues.filter(({ type, rows }) => type !== REDACTED || rows.length === 1)));
+  const shared = inForce([...others, ...(document?.oneValues ?? [])]);
+  known.set(document?.id, { own: document?.oneValues, shared });
+  return shared;
 }
+
+/** `document` with the merges that hold in it in place of its own, as its list and its stand-ins have them. */
+export const withShared = <T extends Own>(project: Project, document: T): T => {
+  const oneValues = sharedValues(project, document);
+  return oneValues.length === 0 && document.oneValues.length === 0 ? document : { ...document, oneValues };
+};
+
+/** `table`'s records with what each restores to: the main spelling of the merge that is written with it, or the text it was given for. */
+export const restoring = (table: StandInTable, shared: readonly OneValue[]): readonly StandInRecord[] =>
+  table.given.map((record) => {
+    const key = identityOf(record);
+    const one = shared.find((each) => identityOf(mainSpelling([each], record)) === key && each.rows.some(({ text }) => keyOf(text) === record.key));
+    return one === undefined ? record : { ...record, text: mainText(one) };
+  });
 
 /** A value to merge: its row's name, its text and its type. */
 export interface Spelled {
@@ -84,61 +65,48 @@ export interface Spelled {
   readonly type: MarkType;
 }
 
-/** A spelling a merge can have as its main one: the row's name; and the text, the type and the stand-in, if it has one yet, the merge is then written as. */
-export interface MainOption extends Spelled {
-  readonly standIn?: StandIn;
+/** The stand-in `value` is written with by itself, if it was given one. */
+export const ownStandIn = (table: StandInTable, { type, text }: Spelled): StandIn | undefined => writtenWith(table, { type, key: keyOf(text) });
+
+/** Of `values`, the one whose stand-in went out, one of `out`, which a merge of them borrows; of several the one given first. */
+export function borrowedOf(values: readonly Spelled[], table: StandInTable, out: ReadonlySet<StandIn>): Spelled | undefined {
+  const gone = new Map(values.flatMap((value) => {
+    const standIn = ownStandIn(table, value);
+    return standIn !== undefined && out.has(standIn) ? [[standIn, value] as const] : [];
+  }));
+  const first = table.given.find(({ standIn }) => gone.has(standIn));
+  return first && gone.get(first.standIn);
 }
 
-/** The spellings a merge can have as its main one. `isSettled`: stand-ins that went out, or other documents' merges, decide them, and each brings its type. */
-export interface MainChoice {
-  readonly options: readonly MainOption[];
-  readonly isSettled: boolean;
-}
-
-/**
- * The main spellings a merge of `values` can have (docs/designs/merge-across-files.md, section 2). One whose stand-in went
- * out, one of `out`, is borrowed: alone, or to choose among where several did. Otherwise, and where another document has
- * merged one of them, it is any of them, but one where they all come to the same; also where one is Redacted, which no stand-in may change unasked.
- */
-export function mainChoice(values: readonly Spelled[], others: readonly OneValue[], table: StandInTable, out: ReadonlySet<StandIn>): MainChoice {
-  const all = values.map(({ key, text, type }) => {
-    const value: Value = { key: keyOf(text), text, type };
-    const as = writtenAs({ own: [], others }, value);
-    const standIn = writtenWith(table, as);
-    const option: MainOption = { key, text: as.text, type: as.type, ...(standIn && { standIn }) };
-    return { option, own: writtenWith(table, value), isElsewhere: as !== value };
-  });
-  const options = all.map(({ option }) => option);
-  if (values.some(({ type }) => type === REDACTED)) return { options, isSettled: false };
-  const [whole] = all;
-  if (whole !== undefined && all.some(({ isElsewhere }) => isElsewhere)) {
-    const isOne = options.every(({ type, text }) => type === whole.option.type && text === whole.option.text);
-    return { options: isOne ? [(all.find(({ isElsewhere }) => !isElsewhere) ?? whole).option] : options, isSettled: true };
-  }
-  const gone = new Map<StandIn, MainOption>();
-  for (const { own, option } of all) if (own !== undefined && out.has(own) && !gone.has(own)) gone.set(own, option);
-  return gone.size === 0 ? { options, isSettled: false } : { options: [...gone.values()], isSettled: true };
-}
-
-/** A value other documents hide, and where: their files, and how many places it has in them. */
+/** A value other documents hide, as its row has it, and where: its spellings, their files, and how many places it has in them. */
 export interface OtherValue extends Spelled {
+  readonly spellings: readonly Spelled[];
   readonly files: readonly [string, ...string[]];
   readonly places: number;
 }
 
-/** The values `documents` hide that can be merged with one of `here`: of text, not Redacted, and not in its list, where they are picked. */
-export function otherValues(documents: readonly ProjectDocument[], here: ProjectDocument): readonly OtherValue[] {
-  const listed = listedRows(here);
-  const values = new Map<string, OtherValue>();
-  for (const document of documents) {
-    for (const [key, places] of hidingRows(document.marks)) {
-      const [first] = places;
-      if (first?.target.kind !== "text" || first.type === REDACTED || listed.has(key)) continue;
-      const { type } = first;
-      const name = identityOf({ type, key });
-      const known = values.get(name);
-      values.set(name, { key, text: rowText(first), type, files: known === undefined ? [document.file] : [...known.files, document.file], places: (known?.places ?? 0) + places.length });
-    }
-  }
-  return [...values.values()];
+/** The value of the row `key` of text, whose marks are `places`, whole where a merge of `shared` has it; undefined for a part of an image and for a Redacted one. */
+function valueOf(key: string, [first]: readonly Mark[], shared: readonly OneValue[]): Omit<OtherValue, "files" | "places"> | undefined {
+  if (first?.target.kind !== "text" || first.type === REDACTED) return undefined;
+  const one = oneValueOf(shared, key);
+  if (one !== undefined) return { key: one.main, text: mainText(one), type: one.type, spellings: one.rows };
+  const value = { key, text: rowText(first), type: first.type };
+  return { ...value, spellings: [value] };
+}
+
+/**
+ * The values `documents` hide that can be merged with one of `here`: of text, not Redacted, and in no row of its list, where
+ * they are picked. `shared`: the merges that hold in it, each of which is one value.
+ */
+export function otherValues(documents: readonly ProjectDocument[], { marks, visible }: ProjectDocument, shared: readonly OneValue[]): readonly OtherValue[] {
+  const listed = new Set([...marks, ...visible.filter(({ removed }) => removed === undefined)].map(rowKey));
+  const rows = documents.flatMap(({ file, marks: own }) => [...hidingRows(own)].flatMap(([key, places]) => {
+    const value = valueOf(key, places, shared);
+    return value === undefined || value.spellings.some((each) => listed.has(each.key)) ? [] : [{ value, file, places: places.length }];
+  }));
+  return [...Map.groupBy(rows, ({ value }) => identityOf(value)).values()].flatMap((same): OtherValue[] => {
+    const [first] = same;
+    const [file = "", ...more] = new Set(same.map((each) => each.file));
+    return first === undefined ? [] : [{ ...first.value, files: [file, ...more], places: same.reduce((sum, each) => sum + each.places, 0) }];
+  });
 }

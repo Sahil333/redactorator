@@ -44,7 +44,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `review`: the list's rows, each named by its value's key: `setTicked` (of some rows, or `"all"`), `retype`,
     `setReach`, which sets how far a row reaches, `remove`, which takes it off the list until the next run finds it, `onlyHere` and `bringBack`, which take that back but for one place, or whole, each on
     its marks and its findings together, as one step of undo; `setEdges`, which moves the edges of one place, found or
-    marked (`RowPlaceRef`), and splits and joins rows so that each says what it hides, `merge`, `mergeAsOne`, which makes values one with a main spelling and a type, those of other documents too (`elsewhere` lists them, and `mains` says which main spellings are possible), `setMain` and `split`; and `skip`, which takes a document past its Auto
+    marked (`RowPlaceRef`), and splits and joins rows so that each says what it hides, `merge`, `mergeAsOne`, which makes values one with a main spelling and a type, those of other documents too (`elsewhere` lists them, and `standInsOf` says which stand-in the merge has), `setMain` and `split`; and `skip`, which takes a document past its Auto
     phase with no run (docs/designs/phased-workbench.md, sections 2 and 3)
   - `proposals`: `answer(document, keys, answer)` and `search(document)`, the
     values hidden in other documents that stand readable in a document

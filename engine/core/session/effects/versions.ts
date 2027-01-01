@@ -82,8 +82,8 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     if (facts === undefined) return changed;
     const marks = await placedOn(source, record, facts.marks);
     if (!marks.ok) return marks;
-    // The version's own one value merges, whatever its draft has made of them since.
-    const approved = { ...record, oneValues: facts.oneValues };
+    // The version's own one value merges, whatever its draft has made of them since; but what the draft split of another document's merge is two values here too.
+    const approved = { ...record, oneValues: [...facts.oneValues, ...record.oneValues.filter(({ rows }) => rows.length === 1)] };
     const given = await giveStandIns(view, { ...host.giving, source, dispatch }, approved, marks.value);
     if (!given.ok) return given;
     const written = await writeFile({ source, client: source.client, codec: host.codec, ruler: host.ruler }, approved, { marks: marks.value, given: given.value }, facts.appearance);

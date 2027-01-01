@@ -37,12 +37,12 @@ describe("the output", () => {
     { type: "opening", document: shown.id },
     { type: "opened", handle },
     { type: "applyStarted" },
-    { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0, others: [] }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings: noFindings },
+    { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0, merges: [] }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings: noFindings },
   ];
   const pseudonymised: readonly SessionChange[] = [
     { type: "modeSet", mode: "pseudonymise" },
     ...showing.slice(0, 3),
-    { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "pseudonymise", revision: 0, others: [] }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings: noFindings },
+    { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "pseudonymise", revision: 0, merges: [] }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings: noFindings },
   ];
   const standIn = "PERSON_1";
   if (!isStandIn(standIn)) throw new Error("Not a stand-in");
@@ -88,7 +88,7 @@ describe("the output", () => {
     const at = 0;
     if (!isPageIndex(at)) throw new Error("A bad page");
     const warnings = { findings: [{ code: "partly-covered-drawing" as const, page: at }], more: 2 };
-    const warned: SessionChange = { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0, others: [] }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings };
+    const warned: SessionChange = { type: "applied", tag: { document: shown.id, edits: 0, reviewed: 0, appearance: defaultSettings.appearance, mode: "redact", revision: 0, merges: [] }, bytes: new Uint8Array(), shown: handle, marks: [], written: [], warnings };
     const written = [...showing.slice(0, 3), warned];
     expect(after(project, written).warnings).toEqual(new Map([[shown.id, { mode: "redact", ...warnings }]]));
     const outOfDate = after(project, [...written, { type: "modeSet", mode: "pseudonymise" }]);

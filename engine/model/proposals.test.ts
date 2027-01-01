@@ -71,7 +71,7 @@ describe("proposalsOf", () => {
     expect(hideMarks(own, standing, asked ?? [])).toHaveLength(2);
   });
 
-  test("asks once about a value that two documents spell, each with another second spelling, and hides every spelling here", () => {
+  test("asks once about a value and its spellings by the merge made last, and by itself about a spelling of one before it", () => {
     const spelled = (id: DocumentId, second: string): ProjectDocument => ({
       ...documentOf(id, []), versions: [{ number: 1, folder: "1", approved: "2026-12-27T00:00:00.000Z", files: [] }],
       oneValues: [{ main: "dana", type: "person", rows: [{ key: "dana", text: "Dana", type: "person" }, { key: second, text: second, type: "person" }] }],
@@ -80,7 +80,7 @@ describe("proposalsOf", () => {
     const hidden = [dana([a, b]), { ...dana([a]), key: "say", text: "say" }];
     const here2 = documentOf(here, []);
     const asked = proposalsOf(projectOf([here2, spelled(a, "say"), spelled(b, "d a n a")], hidden), here2, standingOf(here, reading, hidden, [...places, { document: here, key: "say", page, start: 6, end: 9 }]));
-    expect(asked).toMatchObject([{ key: "dana", also: ["say"], places: [{}, {}, {}, {}] }]);
+    expect(asked.map(({ key, places: at }) => [key, at.length]).toSorted()).toEqual([["dana", 3], ["say", 1]]);
   });
 
   test("names no spelling that is answered here already in the question about the others", () => {

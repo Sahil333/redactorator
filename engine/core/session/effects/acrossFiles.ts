@@ -1,9 +1,9 @@
 // What a one value merge across files needs of the project (docs/designs/merge-across-files.md): the
-// values its other documents hide, which main spellings a merge can have, and the stand-ins that
-// have gone out in the versions' kept files.
+// values its other documents hide, the stand-in a merge has, and the stand-ins that have gone out in
+// the versions' kept files.
 import type { Result } from "../../../api/errors";
-import type { Session } from "../../../api/facade";
-import { mainChoice, mergesFor, otherValues, type MainChoice, type Spelled } from "../../../model/acrossFiles";
+import type { Kept, MergedStandIns, Session } from "../../../api/facade";
+import { borrowedOf, otherValues, ownStandIn, sharedValues, type Spelled } from "../../../model/acrossFiles";
 import { everyDocument, joined, type DocumentId, type Project } from "../../../model/project";
 import { emptyTable, type StandIn } from "../../../model/standIns";
 import type { Store } from "../../../storage/store";
@@ -27,44 +27,56 @@ export async function readKeptStandIns(store: Store, folder: string, project: Pr
   return new Map(await Promise.all(documents));
 }
 
-/** The main spellings a merge of `values` in `document` can have, by what has gone out and what the other documents merged. */
-export function mainsIn({ parts }: SessionView, document: DocumentId, values: readonly Spelled[]): MainChoice {
-  const { table, kept } = parts.standIns;
-  const { others } = mergesFor(parts.record.present.project, { id: document, oneValues: [] });
-  const out = new Set([...kept.values()].flatMap((versions) => [...versions.values()].flat()));
-  return mainChoice(values, others, table === "unreadable" ? emptyTable : table, out);
-}
+/** The stand-ins that have gone out, in any version's kept file. */
+const goneOut = ({ parts }: SessionView): ReadonlySet<StandIn> => new Set([...parts.standIns.kept.values()].flatMap((versions) => [...versions.values()].flat()));
 
-/** The files but `document`'s whose last version's pseudonymised file has `standIn`. */
-function keeping({ parts }: SessionView, document: DocumentId, standIn: StandIn): string[] {
+const tableOf = ({ parts }: SessionView) => (parts.standIns.table === "unreadable" ? emptyTable : parts.standIns.table);
+
+/** The one of `values` whose stand-in a merge of them borrows. */
+export const borrowedIn = (view: SessionView, values: readonly Spelled[]): Spelled | undefined => borrowedOf(values, tableOf(view), goneOut(view));
+
+/** The other documents whose last version's pseudonymised file has `standIn`. */
+function keeping({ parts }: SessionView, document: DocumentId, standIn: StandIn): Kept["files"] {
   return joined(parts.record.present.project).flatMap(({ id, file, versions }) => {
     const last = versions.at(-1);
-    return id !== document && last !== undefined && parts.standIns.kept.get(id)?.get(last.number)?.includes(standIn) === true ? [file] : [];
+    const isKept = id !== document && last !== undefined && parts.standIns.kept.get(id)?.get(last.number)?.includes(standIn) === true;
+    return isKept ? [{ document: id, file }] : [];
   });
 }
 
-/** `review.elsewhere` and `review.mains`. */
-export function acrossOf(allowed: (command: "query", document: DocumentId) => Result<SessionView>): Pick<Session["review"], "elsewhere" | "mains"> {
+const noStandIns: MergedStandIns = { standIns: new Map(), keeps: [] };
+
+/** `review.elsewhere` and `review.standInsOf`. */
+export function acrossOf(allowed: (command: "query", document: DocumentId) => Result<SessionView>): Pick<Session["review"], "elsewhere" | "standInsOf"> {
   return {
     elsewhere(document) {
       const at = allowed("query", document);
       if (!at.ok) return at;
       const { parts } = at.value;
-      const settled = joined(parts.record.present.project).map((each) => settledDocument(parts, each));
+      const { project } = parts.record.present;
+      const settled = joined(project).map((each) => settledDocument(parts, each));
       const here = settled.find(({ id }) => id === document);
-      return { ok: true, value: here === undefined ? [] : otherValues(settled.filter((each) => each !== here), here) };
+      return { ok: true, value: here === undefined ? [] : otherValues(settled.filter((each) => each !== here), here, sharedValues(project, here)) };
     },
-    mains(document, values) {
+    standInsOf(document, values) {
       const at = allowed("query", document);
       if (!at.ok) return at;
-      const choice = mainsIn(at.value, document, values);
-      if (at.value.parts.mode === "redact") return { ok: true, value: { ...choice, options: choice.options.map(({ key, text, type }) => ({ key, text, type })), keeps: [] } };
-      const standIns = choice.isSettled ? [...new Set(choice.options.flatMap(({ standIn }) => standIn ?? []))] : [];
-      const keeps = standIns.flatMap((standIn) => {
-        const [first, ...rest] = keeping(at.value, document, standIn);
-        return first === undefined ? [] : [{ standIn, files: [first, ...rest] as const }];
+      const view = at.value;
+      if (view.parts.mode === "redact") return { ok: true, value: noStandIns };
+      const [table, out] = [tableOf(view), goneOut(view)];
+      const all = values.flatMap((value) => {
+        const standIn = ownStandIn(table, value);
+        return standIn === undefined ? [] : [[value.key, standIn] as const];
       });
-      return { ok: true, value: { ...choice, keeps } };
+      // Of a value given twice, by two types, the first counts.
+      const standIns = new Map(all.toReversed());
+      const borrowed = borrowedOf(values, table, out);
+      const standIn = borrowed && ownStandIn(table, borrowed);
+      const keeps = [...new Set(all.map(([, each]) => each))].flatMap((each): Kept[] => {
+        const files = each === standIn || !out.has(each) ? [] : keeping(view, document, each);
+        return files.length === 0 ? [] : [{ standIn: each, files }];
+      });
+      return { ok: true, value: { standIns, keeps, ...(borrowed && standIn && { borrowed: { standIn, type: borrowed.type } }) } };
     },
   };
 }

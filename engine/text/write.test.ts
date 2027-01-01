@@ -44,7 +44,7 @@ function redacted(source: string, hide: readonly Hide[], label = true): string {
 /** The pseudonymised text, and the reply with those stand-ins restored. */
 function pseudonymised(source: string, hide: readonly Hide[], label = true): { readonly text: string; readonly restored: string } {
   const { read, texts, marks } = marked(source, hide);
-  const found = stretchesOf(marks, { own: [], others: [] }, texts);
+  const found = stretchesOf(marks, [], texts);
   if (typeof found === "string") throw new Error(found);
   const table = give(emptyTable, found.stretches);
   const puts = pseudonymisedPuts(read, found, (stretch) => writtenWith(table, stretch), label);

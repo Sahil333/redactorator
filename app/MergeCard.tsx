@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import type { Mains } from "../engine/api/facade";
+import type { Kept } from "../engine/api/facade";
 import type { PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
-import { markTypeLabel, type MarkType } from "../engine/model/markTypes";
+import { markTypeLabel, REDACTED, type MarkType } from "../engine/model/markTypes";
 import { isPlainMerge, stretchText, type MergeHow, type MergeKind } from "../engine/model/merges";
 import { mainOffered, typesOffered } from "../engine/model/spellings";
 import { InfoHint } from "./InfoHint";
@@ -176,73 +176,34 @@ interface OneValueChoice {
 
 const keysOf = ({ rows, others }: Pick<Merging, "rows" | "others">) => [...rows, ...others].map(({ key }) => key).join();
 
-/** What the values picked are as one value, as the user chose it in the card, `choice`, or else as it is offered. */
-interface AsOneValue {
-  /** Every spelling, with its file where several have them, and whether it can be the main one. */
-  readonly spellings: readonly { readonly key: string; readonly text: string; readonly file?: string; readonly canBeMain: boolean }[];
-  readonly main: { readonly key: string; readonly text: string };
-  /** The name and the stand-in the merge is written as, or how many places it takes in this file alone. */
-  readonly becomes: { readonly text: string; readonly detail: string | undefined };
-  readonly types: readonly MarkType[];
-  readonly type: MarkType;
-  readonly places: number;
-  /** What files that have gone out with another stand-in keep. */
-  readonly keeps: readonly string[];
-}
-
 /** "Bank statement.pdf keeps COMPANY_2 until a new version." */
-const keepText = (kept: Mains["keeps"][number]): string => `${filesText(kept)} ${kept.files.length === 1 ? "keeps" : "keep"} ${kept.standIn} until a new version.`;
+const keepText = ({ standIn, files }: Kept): string => `${filesText(files.map(({ file }) => file))} ${files.length === 1 ? "keeps" : "keep"} ${standIn} until a new version.`;
 
-function asOneValue({ rows, others, mains }: Merging, choice: OneValueChoice | undefined): AsOneValue | undefined {
-  if (mains === undefined) return undefined;
-  const { options, isSettled, keeps } = mains;
+/** What the values picked are as one value: their spellings, each with its file where several have them, and the main one and the type, those `choice` has of these values or else those offered. */
+function asOneValue({ rows, others, standIns }: Merging, choice: OneValueChoice | undefined) {
   const isAcross = others.length > 0;
-  const own = rows.flatMap((row) => row.spellings);
-  const spellings = [...own.map(({ key, text }) => ({ key, text, ...(isAcross && { file: words.thisFile }) })), ...others.map((value) => ({ key: value.key, text: value.text, file: filesText(value) }))];
-  const candidates = options.flatMap((option) => spellings.find(({ key }) => key === option.key) ?? []);
-  // One that is a merge of spellings already keeps its main one.
-  const kept = rows.find(({ merge }) => merge === "one")?.spellings[0].key;
+  const spellings = [
+    ...rows.flatMap((row) => row.spellings.map((each) => ({ ...each, ...(isAcross && { file: words.thisFile }) }))),
+    ...others.flatMap(({ files, spellings: own }) => own.map((each) => ({ ...each, file: filesText(files) }))),
+  ];
+  const { borrowed, standIns: own, keeps = [] } = standIns ?? {};
+  // One that is a merge of spellings already keeps its main one; else the one whose stand-in went out is offered.
+  const kept = rows.find(({ merge }) => merge === "one")?.spellings[0].key ?? spellings.find(({ key }) => borrowed !== undefined && own?.get(key) === borrowed.standIn)?.key;
   const picked = choice?.rows === keysOf({ rows, others }) ? choice : undefined;
-  const main = candidates.find(({ key }) => key === picked?.main) ?? candidates.find(({ key }) => key === kept) ?? candidates[mainOffered(candidates.map(({ text }) => text))];
-  const option = options.find(({ key }) => key === main?.key);
-  if (main === undefined || option === undefined) return undefined;
-  const types = isSettled ? [option.type] : typesOffered([...rows, ...others].map(({ type }) => type));
-  const type = types.find((each) => each === picked?.type) ?? types[0] ?? option.type;
-  const places = rows.reduce((sum, row) => sum + row.places.length, 0);
-  const standIn = (isAcross || isSettled) && type === option.type ? option.standIn : undefined;
-  return {
-    spellings: spellings.map((each) => ({ ...each, canBeMain: options.some(({ key }) => key === each.key) })),
-    main,
-    becomes: { text: option.text, detail: standIn ?? (isAcross ? undefined : allPlaces(places)) },
-    types,
-    type,
-    places,
-    keeps: keeps.filter((each) => each.standIn !== option.standIn).map(keepText),
-  };
+  const main = spellings.find(({ key }) => key === picked?.main) ?? spellings.find(({ key }) => key === kept) ?? spellings[mainOffered(spellings.map(({ text }) => text))];
+  const had = [...rows.flatMap((row) => row.types), ...others.map(({ type }) => type)];
+  // A stand-in that went out brings its type, but to a value the user made Redacted.
+  const types = borrowed !== undefined && !had.includes(REDACTED) ? [borrowed.type] : typesOffered(had);
+  const type = types.find((each) => each === picked?.type) ?? types[0];
+  return { spellings, main, types, type, keeps, isAcross, standIn: borrowed?.standIn ?? (main && own?.get(main.key)), places: rows.reduce((sum, row) => sum + row.places.length, 0) };
 }
 
-/** A spelling of a one value merge, with its file where several have them: a choice, where it is one of several that can be the main one. */
-function SpellingLine({ text, file, choice }: { readonly text: string; readonly file: string | undefined; readonly choice: { readonly key: string; readonly isPicked: boolean; readonly onPick: () => void } | undefined }) {
-  const Line = choice === undefined ? "span" : "label";
-  return (
-    <Line className="flex min-h-6 items-center gap-2 py-0.5 text-xs break-words">
-      {choice !== undefined && <input type="radio" name="main-spelling" value={choice.key} checked={choice.isPicked} onChange={choice.onPick} className="size-4 shrink-0 accent-[#35588a]" />}
-      <span className="min-w-0">
-        <span className="block leading-tight">{text}</span>
-        {file !== undefined && <span className="block text-[11px] leading-tight text-[#5b5347]">{file}</span>}
-      </span>
-    </Line>
-  );
-}
-
-/** One value merge: its picture is the choice of the main spelling, where there is one, with what they become beside it; and the type, where the rows differ in it. */
+/** One value merge: its picture is the choice of the main spelling, with what they become beside it; and the type, where the rows differ in it. */
 function OneValueWay({ merging, choice, onChoice }: Pick<MergeCardProps, "merging"> & Pick<Ways, "choice" | "onChoice">) {
+  const { spellings, main, types, type, keeps, isAcross, standIn, places } = asOneValue(merging, choice);
+  const pick = (picked: Pick<OneValueChoice, "main" | "type">) => onChoice({ rows: keysOf(merging), ...(main && { main: main.key }), ...(type !== undefined && { type }), ...picked });
   const typeName = useId();
-  const one = asOneValue(merging, choice);
-  if (one === undefined) return null;
-  const { spellings, main, becomes, types, type, places, keeps } = one;
-  const pick = (picked: Pick<OneValueChoice, "main" | "type">) => onChoice({ rows: keysOf(merging), main: main.key, type, ...picked });
-  const isAsked = spellings.filter(({ canBeMain }) => canBeMain).length > 1;
+  if (main === undefined || type === undefined) return null;
   return (
     <form
       {...optionOf("one", "one", merging)}
@@ -253,25 +214,31 @@ function OneValueWay({ merging, choice, onChoice }: Pick<MergeCardProps, "mergin
     >
       <WayTitle kind="one" />
       <fieldset>
-        {isAsked && <legend className="mb-0.5 text-xs text-ink-muted">{words.main}</legend>}
+        <legend className="mb-0.5 text-xs text-ink-muted">{words.main}</legend>
         <span className="flex items-stretch gap-2 rounded border border-[#dcd2bf] bg-white px-2 py-1 text-[#1f1b16] scheme-light">
           <span className="flex min-w-0 flex-[1.3] flex-col">
-            {spellings.map(({ key, text, file, canBeMain }, at) => (
-              <SpellingLine key={at} {...{ text, file }} choice={isAsked && canBeMain ? { key, isPicked: key === main.key, onPick: () => pick({ main: key }) } : undefined} />
+            {spellings.map(({ key, text, file }) => (
+              <label key={key} className="flex min-h-6 items-center gap-2 py-0.5 text-xs break-words">
+                <input type="radio" name="main-spelling" value={key} checked={key === main.key} onChange={() => pick({ main: key })} className="size-4 shrink-0 accent-[#35588a]" />
+                <span className="min-w-0">
+                  <span className="block leading-tight">{text}</span>
+                  {file !== undefined && <span className="block text-[11px] leading-tight text-[#5b5347]">{file}</span>}
+                </span>
+              </label>
             ))}
           </span>
           <span aria-hidden="true" className="my-2 w-2.5 shrink-0 rounded-r border border-l-0 border-[#857a69]" />
           <span data-becomes="" aria-hidden="true" className="flex min-w-0 flex-1 flex-col justify-center">
-            <b className="text-[13px] leading-tight break-words">{becomes.text}</b>
-            <span className="text-xs text-[#5b5347]">{becomes.detail}</span>
+            <b className="text-[13px] leading-tight break-words">{main.text}</b>
+            <span className="text-xs text-[#5b5347]">{isAcross ? standIn : allPlaces(places)}</span>
           </span>
         </span>
       </fieldset>
-      <div role="status" className="text-xs text-ink-muted">
-        {keeps.map((each) => (
-          <p key={each}>{each}</p>
-        ))}
-      </div>
+      {keeps.map((kept) => (
+        <p key={kept.standIn} className="text-xs text-ink-muted">
+          {keepText(kept)}
+        </p>
+      ))}
       <span className="flex items-center gap-2">
         {types.length > 1 && (
           <span role="radiogroup" aria-label={words.type} className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs">
@@ -286,7 +253,7 @@ function OneValueWay({ merging, choice, onChoice }: Pick<MergeCardProps, "mergin
             ))}
           </span>
         )}
-        <button type="submit" data-way="one" aria-label={[`${mergeNames.one}: ${becomes.text}`, becomes.detail ?? allPlaces(places)].join(", ")} className="ml-auto shrink-0 rounded-md bg-primary px-3.5 py-1 text-sm font-medium text-white hover:bg-primary/85">
+        <button type="submit" data-way="one" aria-label={`${mergeNames.one}: ${main.text}, ${allPlaces(places)}`} className="ml-auto shrink-0 rounded-md bg-primary px-3.5 py-1 text-sm font-medium text-white hover:bg-primary/85">
           Merge
         </button>
       </span>
@@ -373,13 +340,12 @@ function takenText(rows: readonly ValueRow[], picked: number): string | undefine
 /**
  * The way the pill's button takes: the one chosen in the card, else the likeliest. Undefined where there is a
  * choice to make: with several ways and none chosen, or while they are open for values that don't read alike; with a value of
- * another file, or several stand-ins to keep one of, whose card says what it comes to.
+ * another file, or where another file keeps another stand-in, whose card says so.
  */
-function wayNow({ chosen, isAlike, others: across, mains }: Merging, { ways = [], open }: Ways): MergeWay | undefined {
+function wayNow({ chosen, isAlike, others: across, standIns }: Merging, { ways = [], open }: Ways): MergeWay | undefined {
   const [only, ...others] = ways;
   if (across.length > 0) return undefined;
-  const isToSettle = mains !== undefined && mains.isSettled && mains.options.length > 1;
-  if (isToSettle && (isAlike || chosen === "one")) return undefined;
+  if (standIns !== undefined && standIns.keeps.length > 0 && (isAlike || chosen === "one")) return undefined;
   const picked = isAlike || open !== "ways" ? chosen : undefined;
   // With one way to merge the places, as on two pages, one chosen before the picks moved gives way to it.
   if (picked !== undefined) return picked === "one" || ways.includes(picked) ? picked : only;
@@ -394,8 +360,8 @@ function quickWay(merging: Merging, offered: Ways): { readonly kind: MergeKind; 
   const way = wayNow(merging, offered);
   if (way === undefined) return undefined;
   if (way !== "one") return { kind: isPlain ? "plain" : way, onMerge: () => merge(way, isPlain) };
-  const one = asOneValue(merging, choice);
-  return one && { kind: "one", onMerge: () => mergeAsOne(one.main, one.type) };
+  const { main, type } = asOneValue(merging, choice);
+  return main === undefined || type === undefined ? undefined : { kind: "one", onMerge: () => mergeAsOne(main, type) };
 }
 
 /** An arrow up while what it opens, over the pill, is closed. */

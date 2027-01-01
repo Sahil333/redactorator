@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isSameValue, type OtherValue } from "../engine/model/acrossFiles";
+import type { OtherValue } from "../engine/model/acrossFiles";
 import { markTypeLabel, type MarkType } from "../engine/model/markTypes";
 import { likeness } from "../engine/model/spellings";
 import { plural } from "./marks";
@@ -8,7 +8,7 @@ import { plural } from "./marks";
 const words = { list: "Values of other files", search: "Search other files", none: "No value matches." } as const;
 
 /** Where a value of other files stands: "Form 16.pdf", or "Form 16.pdf and 2 more files". */
-export const filesText = ({ files: [first, ...more] }: Pick<OtherValue, "files">): string => (more.length === 0 ? first : `${first} and ${plural(more.length, "more file")}`);
+export const filesText = ([first = "", ...more]: readonly string[]): string => (more.length === 0 ? first : `${first} and ${plural(more.length, "more file")}`);
 
 interface Listed {
   readonly value: OtherValue;
@@ -18,7 +18,7 @@ interface Listed {
 /** The values in the order of the list: the most alike to one of `names` first, of two as alike the one of type `type`, the rest from A to Z. */
 function inOrder(values: readonly OtherValue[], names: readonly string[], type: MarkType | undefined): readonly Listed[] {
   const ofType = ({ value }: Listed) => Number(value.type === type);
-  const listed = values.map((value) => ({ value, alike: Math.max(...names.map((name) => likeness(name, value.text))) }));
+  const listed = values.map((value) => ({ value, alike: Math.max(...names.flatMap((name) => value.spellings.map(({ text }) => likeness(name, text)))) }));
   return listed.sort((a, b) => (a.alike === b.alike ? 0 : b.alike - a.alike) || (a.alike > 0 ? ofType(b) - ofType(a) : 0) || a.value.text.localeCompare(b.value.text));
 }
 
@@ -43,7 +43,7 @@ function Line({ value, isPicked, hasOwnType, onPick }: LineProps) {
       </span>
       <span className="text-xs text-ink-muted">
         {hasOwnType && `${markTypeLabel(value.type)} · `}
-        {filesText(value)} · {plural(value.places, "place")}
+        {filesText(value.files)} · {plural(value.places, "place")}
       </span>
     </button>
   );
@@ -67,12 +67,12 @@ export function OtherFiles({ values, picked, names, type, onPick }: OtherFilesPr
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => searchRef.current?.focus(), []);
   const wanted = search.trim().toLocaleLowerCase();
-  const isShown = ({ value, alike }: Listed) => (wanted === "" ? alike > 0 || value.type === type : value.text.toLocaleLowerCase().includes(wanted));
+  const isShown = ({ value, alike }: Listed) => (wanted === "" ? alike > 0 || value.type === type : value.spellings.some(({ text }) => text.toLocaleLowerCase().includes(wanted)));
   // Each value is compared with the names picked, which the search changes nothing of.
   const ordered = useMemo(() => inOrder(values, names, type), [values, names, type]);
   const shown = ordered.filter(isShown);
   const alike = shown.filter((each) => each.alike > 0);
-  const lineOf = ({ value }: Listed) => <Line key={`${value.type} ${value.key}`} value={value} isPicked={picked.some((each) => isSameValue(each, value))} hasOwnType={value.type !== type} onPick={() => onPick(value)} />;
+  const lineOf = ({ value }: Listed) => <Line key={`${value.type} ${value.key}`} value={value} isPicked={picked.some((each) => each.key === value.key && each.type === value.type)} hasOwnType={value.type !== type} onPick={() => onPick(value)} />;
   return (
     <div role="group" aria-label={words.list} className="pointer-events-auto flex w-[21rem] max-w-full flex-col gap-1 rounded-lg border border-rule bg-paper-raised p-2 shadow-[0_6px_24px_rgb(31_27_22/0.22)]">
       <input

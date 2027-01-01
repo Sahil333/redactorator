@@ -3,7 +3,8 @@
 // beside the rows, by their names, so each row keeps its places and spreads by its own text. Pure
 // functions over a document's places and that list.
 import { byPlace, markName, mergedText, ownRowKey, rowKey, type Mark } from "./marks";
-import type { MarkType } from "./markTypes";
+import { REDACTED, type MarkType } from "./markTypes";
+import { keyOf, plainKey } from "./match";
 import { keptText } from "./merges";
 import { reachesHere, reaching, type Places } from "./places";
 
@@ -15,11 +16,18 @@ export interface SpelledRow {
   readonly reach?: "here";
 }
 
-/** Rows that are one value: `main`, the one whose text names it and its stand-in, and the type they all have. */
+/**
+ * Rows that are one value: `main`, the one whose text names it, and the type they all have. One with a single row says that
+ * it is a value by itself, which takes it out of a merge made before (docs/designs/merge-across-files.md, section 3).
+ */
 export interface OneValue {
   readonly main: string;
   readonly type: MarkType;
   readonly rows: readonly SpelledRow[];
+  /** The row whose stand-in it is written with, where that is not the main one's: it had gone out. */
+  readonly standIn?: string;
+  /** Its number among the merges and splits of the project, a later one over an earlier; none for one made before they were numbered. */
+  readonly at?: number;
 }
 
 /** A document's places and its one value merges. */
@@ -60,12 +68,18 @@ function onRows<T extends Places>(lists: T, update: (row: string, mark: Mark) =>
   return { ...lists, marks: changed(lists.marks), visible: changed(lists.visible) };
 }
 
-/** `lists` with `rows` as one value, named by `main` and of type `type`: it reaches only here if any of them does. Merges they were in go. */
-export function withOneValue<T extends ValueLists>(lists: T, rows: readonly SpelledRow[], main: string, type: MarkType): T {
+/** `oneValues` with `one` in place of the merges its rows were in. */
+export function withEntry(oneValues: readonly OneValue[], one: OneValue): readonly OneValue[] {
+  const keys = new Set(one.rows.map(({ key }) => key));
+  return [...oneValues.filter(({ rows }) => !rows.some(({ key }) => keys.has(key))), one];
+}
+
+/** `lists` with the one value merge `one`: it reaches only here if any of its rows does. Merges they were in go. */
+export function withOneValue<T extends ValueLists>(lists: T, one: OneValue): T {
+  const { rows, type } = one;
   const keys = new Set(rows.map(({ key }) => key));
   const isHere = rows.some(({ key }) => reachesHere(lists, key));
-  const oneValues = [...lists.oneValues.filter((each) => !each.rows.some(({ key }) => keys.has(key))), { main, type, rows }];
-  return { ...onRows(lists, (row, mark) => (keys.has(row) ? { ...reaching(mark, isHere ? "here" : "every"), type } : mark)), oneValues };
+  return { ...onRows(lists, (row, mark) => (keys.has(row) ? { ...reaching(mark, isHere ? "here" : "every"), type } : mark)), oneValues: withEntry(lists.oneValues, one) };
 }
 
 /** `lists` with the one value merge `row` is in taken apart, each row of the type and reach it had; undefined when it is in none. */
@@ -89,13 +103,13 @@ const onValue = (oneValues: readonly OneValue[], row: string, change: (one: OneV
 /** `oneValues` with the merges of the rows `keys` typed as `type`. */
 export const valuesTyped = (oneValues: readonly OneValue[], keys: Iterable<string>, type: MarkType): readonly OneValue[] => [...keys].reduce((typed, key) => onValue(typed, key, (one) => ({ ...one, type })), oneValues);
 
-/** `lists` with every place of a one value merge in its one type. */
+/** `lists` with every place of a one value merge in its one type, but a Redacted one, which only the user types as something a stand-in can be written for. */
 export function inOneType<T extends ValueLists>(lists: T): T {
   if (lists.oneValues.length === 0) return lists;
-  const types = new Map(lists.oneValues.flatMap(({ rows, type }) => rows.map(({ key }) => [key, type] as const)));
+  const types = new Map(lists.oneValues.flatMap(({ rows, type }) => (rows.length > 1 ? rows.map(({ key }) => [key, type] as const) : [])));
   return onRows(lists, (row, mark) => {
     const type = types.get(row);
-    return type === undefined || type === mark.type ? mark : { ...mark, type };
+    return type === undefined || type === mark.type || mark.type === REDACTED ? mark : { ...mark, type };
   });
 }
 
@@ -126,9 +140,11 @@ export function oneValuesAfter(before: ValueLists, after: Places, renamed?: Rena
   const isGone = (row: string) => had.has(row) && !has.has(row);
   const isOwn = renamed === undefined || renamed.from === renamed.to || renamed.isRow || oneValueOf(before.oneValues, renamed.to) !== undefined;
   return before.oneValues.flatMap((one) => {
+    // A value by itself is no merge that a new text could join.
+    if (one.rows.length === 1) return [one];
     const rows = spellingsLeft(one.rows, isGone, isOwn ? undefined : renamed);
     if (rows.length === one.rows.length && rows.every((row, index) => row === one.rows[index])) return [one];
-    if (rows.length < Math.min(2, one.rows.length) || !rows.some(({ key }) => has.has(key))) return [];
+    if (rows.length < 2 || !rows.some(({ key }) => has.has(key))) return [];
     return [{ ...one, main: mainLeft(one.main, rows, renamed), rows }];
   });
 }
@@ -137,4 +153,16 @@ export function oneValuesAfter(before: ValueLists, after: Places, renamed?: Rena
 function mainLeft(main: string, rows: readonly SpelledRow[], renamed: Renamed | undefined): string {
   const names = [main, ...(renamed?.from === main ? [renamed.to] : [])];
   return names.find((name) => rows.some(({ key }) => key === name)) ?? rows[0]?.key ?? main;
+}
+
+/**
+ * What a place that reads as the value `key` of type `type` is written as: of a one value merge, the spelling whose stand-in it
+ * has. It has the type of the merge, also where it still has the one from before, in a document nobody merged it in; one the user gave it there it keeps.
+ */
+export function mainSpelling<T extends { readonly key: string; readonly text: string; readonly type: MarkType }>(oneValues: readonly OneValue[], value: T): T {
+  const one = oneValues.find(({ rows }) => rows.some(({ key }) => plainKey(key) === value.key));
+  if (one === undefined) return value;
+  const written = one.rows.find(({ key }) => key === (one.standIn ?? one.main));
+  const isOfMerge = value.type === one.type || one.rows.some(({ key, type }) => plainKey(key) === value.key && type === value.type);
+  return written === undefined || written.text === "" ? value : { ...value, type: isOfMerge ? one.type : value.type, key: keyOf(written.text), text: written.text };
 }

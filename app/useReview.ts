@@ -54,6 +54,8 @@ export interface ValueRow {
   /** Which merge made it, which Split takes apart; undefined when none did. */
   readonly merge: MergeKind | undefined;
   readonly type: MarkType;
+  /** The types of its places: several where a merge made in another file holds values typed apart here. */
+  readonly types: readonly MarkType[];
   readonly section: RowSection;
   /** A run found it since the last version. */
   readonly isNew: boolean;
@@ -142,7 +144,8 @@ function rowOf({ key, marks, findings, merge, one, section, isNew }: RowParts, v
   const places: ValueRow["places"] = [first, ...rest];
   const family = familyOf(marks, findings);
   const name = one === undefined ? nameOf(merge, first, findings) : mainText(one);
-  const type = marks[0]?.type ?? findings[0]?.type ?? "other";
+  const types = [...new Set([...marks, ...findings].map((each) => each.type))];
+  const [type = "other"] = types;
   return {
     row: {
       key,
@@ -154,6 +157,7 @@ function rowOf({ key, marks, findings, merge, one, section, isNew }: RowParts, v
       spellings: one === undefined ? [{ key, text: name, type }] : spellingsOf(one),
       merge: one === undefined ? mergeKindOf(marks) : "one",
       type,
+      types,
       places,
       more: finding?.places.length === 0 ? 0 : (finding?.more.length ?? 0),
       reach: isHere ? "here" : "every",
@@ -269,8 +273,6 @@ export interface Review {
   readonly remove: (row: ValueRow) => void;
   /** Takes a merged row apart. */
   readonly split: (row: ValueRow) => void;
-  /** Which spellings of a one value merge can be its main one: of those a stand-in that went out decides, that one or those alone. */
-  readonly mainsOf: (row: ValueRow) => readonly RowSpelling[];
   /** Makes one of its spellings the main one. */
   readonly setMain: (spelling: RowSpelling) => void;
   readonly link: Marks["link"];
@@ -307,7 +309,7 @@ export function placeNamed(rows: readonly ValueRow[], id: PlaceId): { readonly r
   return undefined;
 }
 
-/** The list of `document`, from its marks and its open findings review. */
+/** The list of `document`, with the one value merges that hold in it (`model/acrossFiles.ts:withShared`), from its marks and its open findings review. */
 export function reviewOf(session: Session, document: ProjectDocument | undefined, lost: ReadonlySet<Mark["id"]>, marking: Marks, { review: found }: Pick<Findings, "review">): Review {
   const covered = document === undefined ? new Set<Mark["id"]>() : coveredPlaces({ marks: marking.marks, visible: marking.visible, lost, findings: found?.findings ?? [] });
   const rows = document === undefined ? [] : rowsOf({ document, places: marking.places.filter(({ id }) => !covered.has(id)), visible: marking.visibleIds, lost, review: found });
@@ -402,10 +404,6 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
     },
     remove({ key }) {
       if (id !== undefined) void session.review.remove(id, key);
-    },
-    mainsOf({ merge, spellings }) {
-      const mains = id === undefined || merge !== "one" ? undefined : session.review.mains(id, spellings);
-      return mains?.ok === true ? spellings.filter(({ key }) => mains.value.options.some((option) => option.key === key)) : [];
     },
     setMain({ key }) {
       if (id !== undefined) void session.review.setMain(id, key);

@@ -76,7 +76,7 @@ records that the [slices](../slices/README.md) reduce.
   - `giveStandIns(view, giving, document, marks)`: gives stand-ins to the
     values `marks` make in `document` alone, for a pseudonymised file, and waits
     for the save (below); `StandInsGiven`, the table and the merges the values were worked out by
-    (`model/acrossFiles.ts:mergesFor`), with the table's revision, or `save-failed`.
+    (`model/acrossFiles.ts:sharedValues`), with the table's revision, or `save-failed`.
   - `textsOf(source, document)`: a document's stored page texts by page.
   - `linkingOf({ allowed, folder, file, dispatch })`: builds
     `Session["standIns"]`. `link(survivor, others)` and `split(type, key)`
@@ -85,7 +85,7 @@ records that the [slices](../slices/README.md) reduce.
     saver's `file()`. A refusal of the table's (`LinkRefusal`) is returned as
     its code, and nothing changes.
 - `acrossFiles.ts` (docs/designs/merge-across-files.md)
-  - `acrossOf(allowed)`: `review.elsewhere` and `review.mains`. `mainsIn(view, document, values)`: the main spellings a merge can have.
+  - `acrossOf(allowed)`: `review.elsewhere` and `review.standInsOf`. `borrowedIn(view, values)`: the value whose stand-in a merge keeps.
   - `readKeptStandIns(store, folder, project)`: the stand-ins of every version's kept pseudonymised file, read as the project opens.
 - `restore.ts`
   - `restoreOf(allowed, client)`: builds `Session["restore"]`. `text(source)` restores
@@ -474,7 +474,7 @@ records that the [slices](../slices/README.md) reduce.
   `save-failed` unless it returns true, also when nothing was added. Only then
   are the open document's edits made, from the same state: each removal as a
   text or box edit, each stretch as a `standIn` edit read on its stored page
-  text (`apply.ts:pseudonymised`), and the tag gets the table's new revision and the other documents' merges.
+  text (`apply.ts:pseudonymised`), and the tag gets the table's new revision and the merges it was written by.
   The open document must have its marks placed (`busy-updating`); a lost mark
   refuses it with `mark-lost`, as in Redact.
 - An approval's plan is worked out on the record as it was when the hold

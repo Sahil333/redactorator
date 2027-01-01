@@ -685,10 +685,9 @@ says, a merge undone or split leaves nothing behind, and records given before st
 the merges its documents hold under the main one's stand-in, with no "Split off": they are taken apart in the list. A link is made only
 in the tab, by its own One value merge (before, "Link others into this").
 
-**Changed on 1 January 2027** ([merge-across-files.md](./merge-across-files.md)): a merge counts for the stand-ins of every document of
-the project, so a spelling that stands in another document as a row of its own is written with the merge's stand-in there too. A
-stand-in that has gone out in an approved file is borrowed, and settles the main spelling and the type. Values of other documents can be
-picked from the pill.
+**Changed in January 2027** ([merge-across-files.md](./merge-across-files.md)): a merge holds in every document of the project, whose
+lists show it and whose files write its one stand-in. One that has gone out in an approved file is borrowed, whichever spelling is the main
+one, and Restore writes the main spelling. Values of other documents can be picked from the pill.
 
 #### Other documents
 
@@ -697,8 +696,7 @@ have rows of their own. So another document is asked about "Ludmila Volkov" wher
 "Volkov" (owner, 27 December 2026, in place of one question that named every value).
 
 Of a one value merge it has one entry for each spelling, as for any rows, and the question is one: the gate puts together the
-values that another document's latest approval holds in one merge. Hide hides each as a row of its own, and both files write one
-stand-in (before 1 January 2027, Hide made the same merge here). A spelling that is answered here already, kept visible, unticked or removed, is no part of the question, nor of the
+values that are in one merge, which holds here too (before January 2027, Hide made the same merge here). Both files write one stand-in. A spelling that is answered here already, kept visible, unticked or removed, is no part of the question, nor of the
 merge. Merges of two documents that share a spelling are one question. Keep visible answers for each. Nothing of this is stored with `project.hidden`, so it ends as the last
 document that holds the merge approves without it.
 

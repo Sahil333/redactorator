@@ -8,7 +8,8 @@ import { isPageIndex, type PageIndex } from "../../../model/geometry";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
 import { give, link, split, type LinkRefusal, type StandInTable } from "../../../model/standIns";
 import type { Mark } from "../../../model/marks";
-import { mergesFor, type Merges } from "../../../model/acrossFiles";
+import { sharedValues } from "../../../model/acrossFiles";
+import type { OneValue } from "../../../model/oneValues";
 import { needsPageText, stretchValues, type StretchValue } from "../../../model/stretches";
 import { standInsJson } from "../../formats/standIns";
 import { standInsFile } from "../../stored/standIns";
@@ -40,7 +41,7 @@ export async function textsOf(source: Giving["source"], document: ProjectDocumen
  * in, or undefined when the document is not ready: its marks are not yet placed, preparing it
  * failed, or it has two marks that partly overlap and its stored page text cannot be read.
  */
-async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument, marks: readonly Mark[], merges: Merges): Promise<readonly StretchValue[] | undefined> {
+async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument, marks: readonly Mark[], merges: readonly OneValue[]): Promise<readonly StretchValue[] | undefined> {
   const status = view.parts.documents.get(document.id);
   if (status === undefined || status.failed !== undefined) return undefined;
   const texts = needsPageText(marks) ? await textsOf(source, document) : { ok: true as const, value: new Map<PageIndex, PageText>() };
@@ -52,7 +53,7 @@ async function valuesOf(view: SessionView, source: Giving["source"], document: P
 /** What a pseudonymised file is written by: the table of stand-ins, and the one value merges that say which a value has. */
 export interface StandInsGiven {
   readonly table: StandInTable;
-  readonly merges: Merges;
+  readonly merges: readonly OneValue[];
 }
 
 /**
@@ -65,7 +66,7 @@ export interface StandInsGiven {
  */
 export async function giveStandIns(view: SessionView, giving: Giving, document: ProjectDocument, marks: readonly Mark[]): Promise<Result<StandInsGiven & { readonly revision: number }>> {
   const found = new Map<DocumentId, readonly StretchValue[]>();
-  const merges = mergesFor(view.parts.record.present.project, document);
+  const merges = sharedValues(view.parts.record.present.project, document);
   const values = await valuesOf(view, giving.source, document, marks, merges);
   if (values !== undefined) found.set(document.id, values);
   const now = giving.latest();
