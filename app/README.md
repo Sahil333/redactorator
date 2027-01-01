@@ -37,7 +37,7 @@ account in, or a visitor, where nobody has signed in
 - **The step counts** (`account/steps.ts`): five things a visitor does are each
   sent to the server at most once per browser, by name alone, with no cookie
   and no referrer. A step is noted in localStorage before it is sent, so one
-  that fails is lost. "Send usage counts" in the visitor's menu turns them off,
+  that fails is lost. "Allow anonymous usage data" in the visitor's menu turns them off,
   also for the sign-in that may follow. An account's work is not counted.
 - **The move page** (`account/MovePage.tsx`, `account/useVisitorProjects.ts`)
   shows before an account's app opens, when `visitor/` lists projects and

@@ -123,7 +123,7 @@ test("the header has Sign in and a menu with the theme and the counts' switch, o
   await expect(signInButton(page)).toBeVisible();
   await menuButton.click();
   await expect(themes).toHaveText(["Light", "Dark", "System"]);
-  await expect(page.getByRole("menuitemcheckbox", { name: "Send usage counts" })).toBeFocused();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Allow anonymous usage data" })).toBeFocused();
   await page.keyboard.press("Escape");
   await openPdf(page, oneWordPdf);
   await expect(documentButtons(page)).toHaveCount(1);

@@ -49,7 +49,7 @@ import { declineOffer, filesUnder, goHome, movePage, moveTo, newAddress, offer, 
 test.use(signedOut);
 
 const limitText = "You can add 3 documents without signing in.";
-const countsSwitch = (page: Page) => page.getByRole("menuitemcheckbox", { name: "Send usage counts" });
+const countsSwitch = (page: Page) => page.getByRole("menuitemcheckbox", { name: "Allow anonymous usage data" });
 
 /** The requests to the steps' call from now on, in every tab, and the steps they name. */
 function stepsSent(context: BrowserContext) {

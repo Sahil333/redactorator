@@ -21,7 +21,7 @@ function CountsSwitch() {
     setCountsOn(to);
     setOn(to);
   };
-  return <MenuSwitch label="Send usage counts" icon={countsIcon} on={on} onSwitch={turn} />;
+  return <MenuSwitch label="Allow anonymous usage data" icon={countsIcon} on={on} onSwitch={turn} />;
 }
 
 /**
@@ -55,7 +55,7 @@ export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof M
         </svg>
       </button>
       <MenuPopover id={menuId} label="Menu" placement={placement}>
-        <div className="w-64">
+        <div className="w-72">
           <ThemeChoice />
           <hr className="mx-1 mb-1 border-rule" />
           <CountsSwitch />

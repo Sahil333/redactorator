@@ -214,7 +214,7 @@ download (A10) stays rejected.
 ### CUJ 8: Counts turned off
 
 *   **Given**: a visitor.
-*   **When**: they turn off "Send usage counts", add a document, sign in and
+*   **When**: they turn off "Allow anonymous usage data", add a document, sign in and
     move their projects.
 *   **Then**: no step count is sent after the switch was turned off.
 
@@ -322,7 +322,7 @@ asking which kind it has. `id` names the folder the projects are kept in.
 
 | Place | For a visitor |
 | --- | --- |
-| The round account button | A "Sign in" button, and beside it a menu with the theme and "Send usage counts". In an open project's narrow strip the button is round, with an arrow into a door |
+| The round account button | A "Sign in" button, and beside it a menu with the theme and "Allow anonymous usage data". In an open project's narrow strip the button is round, with an arrow into a door |
 | The card and link that choose a projects folder | Not shown |
 | Importing a project | Works, and its documents count. One that does not fit is refused whole, as for a free account |
 | The line beside "Choose files" | "You can add 3 documents without signing in", "You can add 2 more documents", then "You have added your 3 documents" with "Sign in" |
@@ -560,7 +560,8 @@ limit's message. It cannot be counted in the allowance: the engine refuses a
 *   Nothing waits for the answer, and no failure shows.
 *   The tour's documents are not counted.
 
-**The switch.** "Send usage counts" in the visitor's menu, on at first. It is
+**The switch.** "Allow anonymous usage data" in the visitor's menu, on at first. Its
+label follows the owner's feedback of 2027-01-02. It is
 kept apart from the projects' settings, so a move cannot turn it back on, and
 it still holds as the person signs in. Nothing is sent after
 `visitor-signed-in`, so an account needs no switch. `visitor-opened` goes out
@@ -1319,7 +1320,7 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
 *   **Proposed Changes**: The allowance counts `visitor-added` when it grants a
     visitor's first id. The gate counts `visitor-opened`, and
     `visitor-signed-in` when a check-in answers with an account and the list of
-    ids is not empty. The menu gains "Send usage counts".
+    ids is not empty. The menu gains "Allow anonymous usage data".
 
 ##### 39. `tests/e2e/visitor-steps.spec.ts` (Create), `tests/e2e/network.spec.ts`, `tests/e2e/signup.spec.ts` and `playwright.signup.config.ts` (Modify)
 
