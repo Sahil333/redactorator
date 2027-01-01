@@ -3,7 +3,7 @@ import type { Library } from "../engine/api/facade";
 import type { LibraryState } from "../engine/api/state";
 import type { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import { folderStore } from "../engine/host-browser/stores";
-import { visitorFolder } from "../engine/host-browser/visitorFolder";
+import { visitorFolder, visitorsFolder } from "../engine/host-browser/visitorFolder";
 import type { Store } from "../engine/storage/store";
 import type { User } from "./account/state";
 import type { FolderProblem } from "./errors";
@@ -33,7 +33,7 @@ async function inBrowser(userId: User["id"]): Promise<{ readonly stores: readonl
   const own = folderStore(await userFolder(root, userId));
   if (userId === "visitor") return { stores: [own], isShut: false };
   const visitors = await visitorFolder();
-  if (typeof visitors === "object" && visitors.owner === userId) return { stores: [folderStore(await userFolder(root, "visitor")), own], isShut: false };
+  if (typeof visitors === "object" && visitors.owner === userId) return { stores: [folderStore(await userFolder(root, visitorsFolder)), own], isShut: false };
   return { stores: [own], isShut: visitors === "unreadable" };
 }
 

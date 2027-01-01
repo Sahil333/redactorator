@@ -444,11 +444,17 @@ test("a project open in another tab as the two folders are brought together is s
   const files = await filesUnder(page, "visitor");
   await signedInTaking(page);
   const id = await accountIdOf(page);
-  const own = asAnother(files);
+  // Two of them, and the sentence is said once.
+  const own = { ...asAnother(files), ...asAnother(files, "b") };
   await writeUnder(page, id, own);
   const holder = await context.newPage();
   await holder.goto("/favicon.svg");
-  await holder.evaluate((projectId) => void navigator.locks.request(`redactorator-project:${projectId}`, () => new Promise(() => undefined)), (Object.keys(own)[0] ?? "").split("/")[0]);
+  await holder.evaluate(
+    (ids) => {
+      for (const projectId of ids) void navigator.locks.request(`redactorator-project:${projectId}`, () => new Promise(() => undefined));
+    },
+    [...new Set(Object.keys(own).map((path) => path.split("/")[0] ?? ""))],
+  );
 
   await page.reload();
 
@@ -456,7 +462,7 @@ test("a project open in another tab as the two folders are brought together is s
   await expect(projectButton(page, unnamed(1))).toBeVisible();
   await holder.close();
   await page.reload();
-  await expect(projectButton(page, unnamed(2))).toBeVisible();
+  await expect(projectButton(page, unnamed(3))).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -476,6 +482,7 @@ for (const [what, text] of [
   ["of a later version", '{"version":2,"owner":"acct-aaaaaaaaaaaaaaaaaaaa"}'],
 ] as const)
   test(`a visitor.json that is ${what} shuts the visitor's folder alone: nobody is asked, no visitor's app opens in it, and every account opens its own projects with a message`, async ({ page }) => {
+    await standInForFolderPicker(page, "Picked");
     await openWith(page, oneWordPdf);
     await page.goto("/favicon.svg");
     await writeUnder(page, "", { "visitor.json": base64(text) });
@@ -494,6 +501,11 @@ for (const [what, text] of [
       await goHome(page);
       expect(await projectNames(page)).toEqual([firstProject]);
       await projectFolder(page, firstProject, await accountIdOf(page));
+      // Choosing a folder moves the account's own projects, and says again what is left out.
+      await page.getByRole("button", { name: "Choose a folder for projects" }).click();
+      await expect(page.getByRole("heading", { name: "Projects / Picked" })).toBeVisible();
+      await expect(notifications(page).getByRole("alert")).toHaveText(unreadable);
+      expect(await projectNames(page)).toEqual([firstProject]);
       await signOut(page);
     }
     expect(await visitorProjects(page)).toHaveLength(1);

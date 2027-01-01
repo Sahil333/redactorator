@@ -6,7 +6,8 @@ import { isName, isRecord } from "../model/guards";
 import { RECORDS_FOLDER } from "../model/project";
 import type { Store } from "../storage/store";
 
-const folder = "visitor";
+/** The folder's name, which is also the id the app knows a visitor by, so the compiler holds the two together. */
+export const visitorsFolder = "visitor";
 const ownerFile = "visitor.json";
 const version = 1;
 
@@ -51,7 +52,7 @@ export interface VisitorProject {
 /** The visitor's folder as a store, or undefined when there is none: looking makes none. */
 async function visitorStore(): Promise<Store | undefined> {
   const root = await navigator.storage.getDirectory();
-  for await (const [name, handle] of root.entries()) if (name === folder && handle instanceof FileSystemDirectoryHandle) return folderStore(handle);
+  for await (const [name, handle] of root.entries()) if (name === visitorsFolder && handle instanceof FileSystemDirectoryHandle) return folderStore(handle);
   return undefined;
 }
 
@@ -106,7 +107,7 @@ export async function takeOver(owner: string, shown: readonly VisitorProject[]):
 /** Deletes the folder whole, whatever is in it, and then the file that says it is being deleted. */
 async function removeAll(): Promise<void> {
   const store = await privateStore();
-  await store.remove(folder);
+  await store.remove(visitorsFolder);
   await store.remove(ownerFile);
 }
 
@@ -143,6 +144,6 @@ export async function finishDeletion(): Promise<void> {
 /** Removes the settings of a visitor who left no project, whose own mark types may hold words they typed, unless a visitor's app is running. */
 export async function forgetVisitorSettings(): Promise<void> {
   await alone(async () => {
-    if ((await visitorFolder()) === "none" && (await listVisitor()).length === 0) await (await privateStore()).remove(`${folder}/${RECORDS_FOLDER}`);
+    if ((await visitorFolder()) === "none" && (await listVisitor()).length === 0) await (await privateStore()).remove(`${visitorsFolder}/${RECORDS_FOLDER}`);
   });
 }
