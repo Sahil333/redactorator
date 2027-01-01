@@ -7,6 +7,13 @@ import { countsOn, setCountsOn } from "./steps";
 /** An arrow into a door: the account menu's "Sign out", the other way round. */
 const signInIcon = "M12 4h4v12h-4 M9 6l4 4-4 4 M13 10H4";
 
+/** Three bars. */
+const countsIcon = (
+  <svg viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round]">
+    <path d="M4.5 16v-4 M10 16V8 M15.5 16V4" />
+  </svg>
+);
+
 /** Whether the step counts are sent, which a visitor may turn off. */
 function CountsSwitch() {
   const [on, setOn] = useState(countsOn);
@@ -14,15 +21,8 @@ function CountsSwitch() {
     setCountsOn(to);
     setOn(to);
   };
-  return <MenuSwitch label="Send usage counts" icon={<CountsIcon />} on={on} onSwitch={turn} />;
+  return <MenuSwitch label="Send usage counts" icon={countsIcon} on={on} onSwitch={turn} />;
 }
-
-/** Three bars. */
-const CountsIcon = () => (
-  <svg viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round]">
-    <path d="M4.5 16v-4 M10 16V8 M15.5 16V4" />
-  </svg>
-);
 
 /**
  * Where an account has its round button, a visitor's "Sign in", and beside it a menu with the theme

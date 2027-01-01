@@ -381,9 +381,12 @@ function useEditing(
     images,
     autoOff: cleaned.shown || away,
     find,
-    locked: cleaned.shown ? valuesOnOriginal(activeDocument?.format === "text") : undefined,
+    locked: lockedWhy(cleaned, activeDocument),
   };
 }
+
+/** Why the values of `document` can't be changed, while its cleaned pages show. */
+const lockedWhy = ({ shown }: Pick<ReturnType<typeof useCleanedView>, "shown">, document: ProjectDocument | undefined) => (shown ? valuesOnOriginal(document?.format === "text") : undefined);
 
 /** The top bar's controls for `document`: its tools, off while another tab is in front or the cleaned pages show, and its phase. */
 function editingOf(
