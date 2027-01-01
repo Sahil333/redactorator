@@ -525,7 +525,7 @@ The step in view is the player's own state.
   "Merge…", which opens the ways over it, each with a picture and an "i"; the arrow beside it opens the others. The way last pointed at or
   focused (`choose`) stays chosen: it names the button, and `takesAll` says that a One value merge shows every place of each value as
   picked. The main spelling and the type picked in the card are the pill's too (`OneValueChoice`). Escape closes the ways, then cancels. In tests a way is `[data-option]` and its button `[data-way]`.
-  In Pseudonymise, "Other files" opens `OtherFiles` (OtherFiles.tsx, docs/designs/merge-across-files.md), the values the project's
+  "Other files" opens `OtherFiles` (OtherFiles.tsx, docs/designs/merge-across-files.md), the values the project's
   other files hide (`session.review.elsewhere`, read while values are picked), those most like the value picked first, with a search. With one
   of them picked the card has the One value merge alone, and the button is always "Merge…". `session.review.standInsOf` says which
   stand-in the merge has, and which files keep another: the card names them, and after the merge a message offers each a new version.

@@ -180,7 +180,7 @@ const keysOf = ({ rows, others }: Pick<Merging, "rows" | "others">) => [...rows,
 const keepText = ({ standIn, files }: Kept): string => `${filesText(files.map(({ file }) => file))} ${files.length === 1 ? "keeps" : "keep"} ${standIn} until a new version.`;
 
 /** What the values picked are as one value: their spellings, each with its file where several have them, and the main one and the type, those `choice` has of these values or else those offered. */
-function asOneValue({ rows, others, standIns }: Merging, choice: OneValueChoice | undefined) {
+function asOneValue({ rows, others, standIns, showsStandIn }: Merging, choice: OneValueChoice | undefined) {
   const isAcross = others.length > 0;
   const spellings = [
     ...rows.flatMap((row) => row.spellings.map((each) => ({ ...each, ...(isAcross && { file: words.thisFile }) }))),
@@ -195,7 +195,7 @@ function asOneValue({ rows, others, standIns }: Merging, choice: OneValueChoice 
   // A stand-in that went out brings its type, but to a value the user made Redacted.
   const types = borrowed !== undefined && !had.includes(REDACTED) ? [borrowed.type] : typesOffered(had);
   const type = types.find((each) => each === picked?.type) ?? types[0];
-  return { spellings, main, types, type, keeps, isAcross, standIn: borrowed?.standIn ?? (main && own?.get(main.key)), places: rows.reduce((sum, row) => sum + row.places.length, 0) };
+  return { spellings, main, types, type, keeps, isAcross, standIn: showsStandIn ? (borrowed?.standIn ?? (main && own?.get(main.key))) : undefined, places: rows.reduce((sum, row) => sum + row.places.length, 0) };
 }
 
 /** One value merge: its picture is the choice of the main spelling, with what they become beside it; and the type, where the rows differ in it. */

@@ -358,15 +358,9 @@ test("a Redacted value is no value to merge across files, and stays removed what
   expect(await sent(page, paths, "notice.txt", [kumar, kavita])).toContain("To [REDACTED]\n\nThe return of [REDACTED] was selected. [REDACTED] may appear.");
 });
 
-test("the list has the values most alike first, then the rest of the type from A to Z; the search finds any type; the keyboard picks; none in Redact", async ({ page }) => {
+test("the list has the values most alike first, then the rest of the type from A to Z; the search finds any type; the keyboard picks", async ({ page }) => {
   await reviewed(page, ["form16.txt", "bank.txt", "notice.txt"]);
   await show(page, "notice.txt");
-  await setMode(page, "Redact");
-  await mergeWith(page, rowOf(page, kumar));
-  await expect(otherFiles(page)).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await setMode(page, "Pseudonymise");
-
   await mergeWith(page, rowOf(page, kumar));
   await otherFiles(page).click();
   await expect(searchBox(page)).toBeFocused();
@@ -396,6 +390,26 @@ test("the list has the values most alike first, then the rest of the type from A
   await expect(line(page, deepa)).toHaveAttribute("aria-pressed", "true");
   await line(page, deepa).click();
   await expect(mergeCard(page)).toContainText("1 picked. Pick more here or look in");
+});
+
+test("in Redact values of other files are merged too, with no stand-in named; the one that went out is borrowed all the same", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "bank.txt", "notice.txt"]);
+  await sent(page, paths, "form16.txt", [rajesh, deepa]);
+  await sent(page, paths, "bank.txt", [firm, sunita, arjun]);
+  await show(page, "notice.txt");
+  await setMode(page, "Redact");
+  await pickAcross(page, kumar, rajesh, firm);
+  await expect(card(page).getByRole("radio", { name: new RegExp(`^${rajesh}`) })).toBeChecked();
+  await expect(card(page)).not.toContainText("PERSON_1");
+  await expect(card(page)).not.toContainText("until a new version");
+  await card(page).getByRole("button", { name: /^One value merge: / }).click();
+  await expect(rowOf(page, rajesh)).toContainText(`also ${kumar}, ${firm}`);
+  await expect(messageWith(page, "still says")).toHaveCount(0);
+  await show(page, "form16.txt");
+  await expect(rowOf(page, rajesh)).toContainText(`also ${kumar}, ${firm}`);
+  await show(page, "notice.txt");
+  await setMode(page, "Pseudonymise");
+  expect(await sent(page, paths, "notice.txt", [kumar, kavita])).toContain("To PERSON_1\n");
 });
 
 test("with no value hidden in another file there is no list", async ({ page }) => {

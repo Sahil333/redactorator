@@ -53,7 +53,7 @@ export interface Merging {
   readonly places: readonly PickedPlace[];
   /** The rows picked, in the order they were. */
   readonly rows: readonly ValueRow[];
-  /** The values of other files that can be picked: none in Redact, where no stand-in is written, or with a Redacted value picked (docs/designs/merge-across-files.md, section 1). */
+  /** The values of other files that can be picked: none with a Redacted value picked (docs/designs/merge-across-files.md, section 1). */
   readonly elsewhere: readonly OtherValue[];
   /** Those of them picked, in the order they were. */
   readonly others: readonly OtherValue[];
@@ -63,6 +63,8 @@ export interface Merging {
   readonly spelled: readonly Spelled[];
   /** Where the stand-in of the values picked as one comes from; undefined while fewer than two are. */
   readonly standIns: MergedStandIns | undefined;
+  /** Whether the card says the stand-in: in Pseudonymise, where one is written. */
+  readonly showsStandIn: boolean;
   /** The files the last merge left with another stand-in, which a new version takes up, while that merge stands; a new object for each. */
   readonly left: LeftApart | undefined;
   /** Whether a place of the row is picked. */
@@ -142,9 +144,9 @@ const takesEvery = (rows: readonly ValueRow[], chosen: MergeWay | undefined): bo
 /** How many places a merge takes: "2 picked", or every place of the rows, "all 5 places". */
 const takenCount = (rows: readonly ValueRow[], picked: number, all: boolean): string => (all ? `all ${rows.reduce((sum, row) => sum + row.places.length, 0)} places` : `${picked} picked`);
 
-/** What the other files hide, to merge with the rows `picked`; and whether it can be: in Pseudonymise, with a value picked and none of them Redacted. */
-function useElsewhere(session: Session, document: DocumentId | undefined, { project, detection, mode, standIns }: MergingOn["state"], picked: readonly ValueRow[]) {
-  const canLook = picked.length > 0 && mode === "pseudonymise" && standIns !== "unreadable" && !picked.some(({ types }) => types.includes(REDACTED));
+/** What the other files hide, to merge with the rows `picked`; and whether it can be: with a value picked and none of them Redacted. */
+function useElsewhere(session: Session, document: DocumentId | undefined, { project, detection, standIns }: MergingOn["state"], picked: readonly ValueRow[]) {
+  const canLook = picked.length > 0 && standIns !== "unreadable" && !picked.some(({ types }) => types.includes(REDACTED));
   // It changes with the project and with what a run there finds, and is read while values are picked alone.
   const elsewhere = useMemo(() => {
     const read = canLook && document !== undefined ? session.review.elsewhere(document) : undefined;
@@ -272,6 +274,7 @@ export function useMerging({ session, document, state, review, select, refuse }:
     },
     spelled,
     standIns: merged,
+    showsStandIn: state.mode === "pseudonymise",
     left: review.rows.some(({ key, merge }) => merge === "one" && key === left?.row) ? left : undefined,
     has: (row) => places.some((place) => place.row === row.key),
     toggle(row) {

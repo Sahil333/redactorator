@@ -2,7 +2,7 @@
 // values its other documents hide, the stand-in a merge has, and the stand-ins that have gone out in
 // the versions' kept files.
 import type { Result } from "../../../api/errors";
-import type { Kept, MergedStandIns, Session } from "../../../api/facade";
+import type { Kept, Session } from "../../../api/facade";
 import { borrowedOf, otherValues, ownStandIn, sharedValues, type Spelled } from "../../../model/acrossFiles";
 import { everyDocument, joined, type DocumentId, type Project } from "../../../model/project";
 import { emptyTable, type StandIn } from "../../../model/standIns";
@@ -44,8 +44,6 @@ function keeping({ parts }: SessionView, document: DocumentId, standIn: StandIn)
   });
 }
 
-const noStandIns: MergedStandIns = { standIns: new Map(), keeps: [] };
-
 /** `review.elsewhere` and `review.standInsOf`. */
 export function acrossOf(allowed: (command: "query", document: DocumentId) => Result<SessionView>): Pick<Session["review"], "elsewhere" | "standInsOf"> {
   return {
@@ -62,7 +60,6 @@ export function acrossOf(allowed: (command: "query", document: DocumentId) => Re
       const at = allowed("query", document);
       if (!at.ok) return at;
       const view = at.value;
-      if (view.parts.mode === "redact") return { ok: true, value: noStandIns };
       const [table, out] = [tableOf(view), goneOut(view)];
       const all = values.flatMap((value) => {
         const standIn = ownStandIn(table, value);
@@ -72,7 +69,8 @@ export function acrossOf(allowed: (command: "query", document: DocumentId) => Re
       const standIns = new Map(all.toReversed());
       const borrowed = borrowedOf(values, table, out);
       const standIn = borrowed && ownStandIn(table, borrowed);
-      const keeps = [...new Set(all.map(([, each]) => each))].flatMap((each): Kept[] => {
+      // In Redact no file says a stand-in, so none is left with another.
+      const keeps = view.parts.mode === "redact" ? [] : [...new Set(all.map(([, each]) => each))].flatMap((each): Kept[] => {
         const files = each === standIn || !out.has(each) ? [] : keeping(view, document, each);
         return files.length === 0 ? [] : [{ standIn: each, files }];
       });

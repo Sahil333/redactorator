@@ -360,7 +360,7 @@ export interface Session {
     mergeAsOne(document: DocumentId, places: readonly RowPlaceRef[], as: { readonly main: string; readonly type: MarkType; readonly others?: readonly Spelled[] }): Promise<Result<{ readonly markId: number }>>;
     /** The values the project's other documents hide now, in their open findings too, that can be merged with one of this document's: of text, not Redacted, and not in its own list. */
     elsewhere(document: DocumentId): Result<readonly OtherValue[]>;
-    /** Which stand-in a One value merge of `values` has (docs/designs/merge-across-files.md, section 2); nothing in Redact, where none is written. */
+    /** Which stand-in a One value merge of `values` has (docs/designs/merge-across-files.md, section 2); in Redact, where none is written, with no file that keeps another. */
     standInsOf(document: DocumentId, values: readonly Spelled[]): Result<MergedStandIns>;
     /** Makes the row `row` the main spelling of the one value merge it is in, in every document. Refused with `unknown-row` when it is in none. */
     setMain(document: DocumentId, row: string): Promise<Result<void>>;
