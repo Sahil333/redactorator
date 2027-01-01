@@ -9,6 +9,7 @@ import { MovePage } from "./MovePage";
 import { paymentMessage, usePaymentReturn } from "./paymentReturn";
 import { SignInDialog, type SignInReason } from "./SignInDialog";
 import type { RunningAccount, SignInRefusal, User } from "./state";
+import { countStep } from "./steps";
 import { useAccount, type LeaveStep } from "./useAccount";
 import { useVisitorProjects } from "./useVisitorProjects";
 
@@ -84,7 +85,8 @@ function RunningApp({ user, refusal, running, payment, children }: {
   const { allowance, check, leaveFor, leaveForUpdate, saveForSignIn, forgetRefusal, signOut, setLeaveStep, setTour } = running;
   const isVisitor = user.state === "visitor";
   useEffect(() => {
-    if (!isVisitor) registerWorker();
+    if (isVisitor) countStep("visitor-opened");
+    else registerWorker();
   }, [isVisitor]);
   useReloadOnceBroughtBack(isVisitor);
   // The cancel whose notice shows, until it is dismissed.

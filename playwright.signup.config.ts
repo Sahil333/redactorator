@@ -7,7 +7,7 @@ import { signupSettings } from "./tests/e2e/account";
 // `pnpm test` runs it after the main run, on the same port.
 export default defineConfig({
   testDir: "tests/e2e",
-  testMatch: ["signup.spec.ts", "visitor.spec.ts"],
+  testMatch: ["signup.spec.ts", "visitor.spec.ts", "visitor-steps.spec.ts"],
   outputDir: "test-results-signup/",
   globalSetup: "./tests/e2e/setup.signup.ts",
   // The main run's merge, which reads both runs' counts.

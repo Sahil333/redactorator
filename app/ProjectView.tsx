@@ -6,6 +6,8 @@ import { isRemoved } from "../engine/model/removals";
 import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
+import { countLimit } from "./account/steps";
+import { useCleanedSaved } from "./account/useCleanedSaved";
 import { ApproveDialog } from "./ApproveDialog";
 import { download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
@@ -17,7 +19,7 @@ import type { Tool } from "./marks";
 import { notAddedMessages } from "./NotAdded";
 import { choicesOf, everyDocument, joined, phaseOf, shownPhaseOf, type DocumentId, type OcrSetting, type Phase, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { EngineError, Refusal } from "../engine/api/errors";
-import type { Added, Session } from "../engine/api/facade";
+import type { Added, IncomingFile, Session } from "../engine/api/facade";
 import type { DocumentHandle, EngineState, SessionState, UndoStep } from "../engine/api/state";
 import { withoutEnding, type Appearance, type Mode } from "../engine/model/document";
 import { useChoicesCard } from "./AutoChoices";
@@ -351,7 +353,7 @@ function useEditing(
   const { findings, marking } = values;
   const waiting = marking.pending !== undefined;
   const labels = useLabelExport(session, activeDocument, shown);
-  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure);
+  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure, useCleanedSaved());
   const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
@@ -548,10 +550,15 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
     const unopened = new Set(reading);
     onAdded(added.filter((id) => !unopened.has(id)));
   }
+  async function addAll(incoming: readonly IncomingFile[]) {
+    passwords.clear();
+    const result = await session.documents.add(incoming);
+    if (result.ok) countLimit(user, result.value.refused.map(({ error }) => error));
+    return result;
+  }
   function add(files: readonly ChosenFile[]) {
     const incoming = incomingFiles(files);
-    passwords.clear();
-    void session.documents.add(incoming).then((result) => {
+    void addAll(incoming).then((result) => {
       if (result.ok) landed(result.value);
       else if (errorText(result.error) !== undefined) {
         // A refusal the app shows no sentence for came from a control it had disabled.
@@ -560,8 +567,7 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
     });
   }
   async function paste(text: string, name: string): Promise<EngineError | undefined> {
-    passwords.clear();
-    const result = await session.documents.add([pastedFile(text, name)]);
+    const result = await addAll([pastedFile(text, name)]);
     if (!result.ok) return result.error;
     const [refusal] = result.value.refused;
     if (refusal === undefined) landed(result.value);

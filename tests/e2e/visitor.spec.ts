@@ -44,7 +44,7 @@ import { pasteButton, pasteDialog, pasteText } from "./clipboard";
 import { test } from "./coverage";
 import { failWrites, holdPreparation, holdWrites, restoreWrites } from "./fakes";
 import { judge } from "./oracle";
-import { checkInNow, filesUnder, goHome, google, movePage, moveTo, newAddress, openAsVisitor, openWith, signInButton, visitorProjects, writeUnder } from "./visitors";
+import { checkInNow, declineOffer, filesUnder, goHome, google, movePage, moveTo, newAddress, offer, openAsVisitor, openWith, projectIn, signInButton, visitorProjects, writeUnder } from "./visitors";
 
 // The visitor's app (docs/designs/try-before-sign-in.md, sections 2 to 4), run with payment on and,
 // by playwright.signup.config.ts, with payment off. Every test starts in a browser where nobody has signed in.
@@ -104,15 +104,17 @@ test("journey 1: a visitor cleans a document and downloads it with no sign-in pa
     { check: "positions", words: ["Jane Roe"] },
     { check: "metadata" },
   ]);
+  await expect(offer(page)).toContainText(`${allThree} Sign in to add more. Your projects can come with you.`);
+  await declineOffer(page);
   await goHome(page);
   await expect(page.getByText(keptHere)).toBeVisible();
   await expect(page.getByText("You can add 2 more documents.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose a folder for projects" })).toHaveCount(0);
-  // Counting is done in the browser: the check-in is the only call to the server.
-  expect([...new Set(requests.map((request) => new URL(request.url()).pathname).filter((path) => path.startsWith("/api/")))]).toEqual(["/api/v1/account"]);
+  // The documents are counted in the browser: the check-in and the steps are the only calls to the server.
+  expect([...new Set(requests.map((request) => new URL(request.url()).pathname).filter((path) => path.startsWith("/api/")))].sort()).toEqual(["/api/v1/account", "/api/v1/steps"]);
 });
 
-test("the header has Sign in and a menu with the theme, on the projects page and in a project", async ({ page }) => {
+test("the header has Sign in and a menu with the theme and the counts' switch, on the projects page and in a project", async ({ page }) => {
   await openAsVisitor(page);
   const themes = page.getByRole("menuitemradio");
   const menuButton = page.getByRole("button", { name: "Menu", exact: true });
@@ -120,7 +122,7 @@ test("the header has Sign in and a menu with the theme, on the projects page and
   await expect(signInButton(page)).toBeVisible();
   await menuButton.click();
   await expect(themes).toHaveText(["Light", "Dark", "System"]);
-  await expect(themes.first()).toBeFocused();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Send usage counts" })).toBeFocused();
   await page.keyboard.press("Escape");
   await openPdf(page, oneWordPdf);
   await expect(documentButtons(page)).toHaveCount(1);
@@ -221,11 +223,6 @@ test("an imported project's documents count, and one that does not fit is refuse
   await lender.close();
   await other.close();
 });
-
-/** The files of the one project among `files`, a visitor folder's, by their paths in the project's own folder. */
-function projectIn(files: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith(".localguard/")).map(([path, bytes]) => [path.slice(path.indexOf("/") + 1), bytes]));
-}
 
 test("two tabs cannot both take the last document", async ({ page, context }) => {
   await openWith(page, oneWordPdf, twoPagePdf);

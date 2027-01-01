@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { expect, type Page, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { addDocuments, approve, builtApp, documentButtons, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, phaseBand, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { addDocuments, approve, builtApp, documentButtons, documentId, downloadVersionFile, firstProject, fixturePath, inkedPixels, janeRoe, letterA, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, phaseBand, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
 import { chooseProfile, findingRows, modelDownloaded, realModelStageEnded, runAuto, runButton, storedModel } from "./auto";
 import { pasteText } from "./clipboard";
 import { connectionsMade, fakeModelFiles, fakeOcrEngine } from "./fakes";
@@ -11,6 +11,7 @@ import { wordsOf } from "./leakVectors";
 import { textShows } from "./textFiles";
 import { goldenSession } from "./goldenSession";
 import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedInBefore, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
+import { declineOffer, movePage, moveTo, newAddress, openWith, signInButton } from "./visitors";
 
 // A document id, as the engine makes it.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -92,6 +93,48 @@ test.describe("signing in with an emailed code", () => {
     const checkIns = requested.filter((request) => new URL(request.url()).pathname === "/api/v1/account");
     for (const checkIn of checkIns) expect((await checkIn.allHeaders()).cookie ?? "").not.toContain("rd_code");
     await expect(codes.sent(address)).rejects.toThrow();
+  });
+});
+
+test.describe("as a visitor", () => {
+  test.use(signedOut);
+
+  test("a whole session, up to the account it signs in to, sends only the app's files, the check-in, the steps and the code's calls, and none holds a document's id, name or text", async ({ page, context, baseURL }) => {
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+    await openWith(page, oneWordPdf, twoPagePdf);
+    const ids = await Promise.all(["one-word.pdf", "two-pages.pdf"].map((file) => documentId(page, firstProject, file, "visitor")));
+    await documentButtons(page).filter({ hasText: "one-word.pdf" }).click();
+    await markText(page, 1, janeRoe, "Person");
+    await approve(page, undefined);
+    await downloadVersionFile(page);
+    await declineOffer(page);
+    await pasteText(page, "Dear Rajesh Sharma", "Verma notice");
+    await addDocuments(page, letterA);
+    await expect(messageWith(page, "You can add 3 documents without signing in.")).toBeVisible();
+    const address = newAddress();
+    await signInButton(page).click();
+    await signInWithCode(page, address, movePage(page));
+    await moveTo(page, address);
+
+    const appOrigin = new URL(baseURL ?? "").origin;
+    expect(requested.filter((request) => new URL(request.url()).origin !== appOrigin).map((request) => request.url())).toEqual([]);
+    const calls = requested.filter((request) => new URL(request.url()).pathname.startsWith("/api/"));
+    expect([...new Set(calls.map((request) => `${request.method()} ${new URL(request.url()).pathname}`))].sort()).toEqual([
+      "GET /api/v1/account",
+      "POST /api/v1/auth/code",
+      "POST /api/v1/auth/code/sign-in",
+      "POST /api/v1/steps",
+    ]);
+    const rest = requested.filter((request) => !calls.includes(request));
+    expect(rest.filter((request) => request.method() !== "GET" || request.postData() !== null).map((request) => request.url())).toEqual([]);
+    const steps = calls.filter((request) => new URL(request.url()).pathname === "/api/v1/steps");
+    expect(steps.map((request) => request.postData())).toEqual(["visitor-opened", "visitor-added", "visitor-downloaded", "visitor-limit", "visitor-signed-in"].map((step) => JSON.stringify({ step })));
+    for (const request of requested) {
+      const sent = decodeURIComponent(`${request.url()} ${JSON.stringify(await request.allHeaders())} ${request.postData() ?? ""}`);
+      for (const id of ids) expect(sent).not.toContain(id);
+      expect(sent).not.toMatch(/one-word|two-pages|letter-a|Jane|Rajesh|Sharma|Verma|Unnamed/i);
+    }
   });
 });
 

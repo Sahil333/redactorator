@@ -40,7 +40,9 @@ Walked through as a new account, from sign-in to a downloaded file:
     Either answer is recorded against the account (section 5), so the offer
     never shows again, in any browser. Escape is "No thanks". No thanks starts
     nothing. It shows only once the projects can be listed, and never over an
-    open project.
+    open project. A visitor, who has not signed in, is not offered it yet and
+    has no tour button: both come with slice T7 of
+    [try-before-sign-in.md](./try-before-sign-in.md), section 7.
 *   **The tour does each step in the real app,** on a demo project. Each step
     lights what it is about, a control, a panel or words on the page, and
     the document's phase in the band, with the rest of the window dimmed; so too

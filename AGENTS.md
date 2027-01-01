@@ -16,8 +16,9 @@ many file types. Nothing a user loads ever leaves the browser.
 - No request may carry document bytes, text or findings. Ask before adding any
   new outbound request.
 - The account calls and what each may carry are listed in
-  `docs/designs/accounts-and-offline.md`, section 12, and for payment in
-  `docs/designs/payments-razorpay.md`, section 8.
+  `docs/designs/accounts-and-offline.md`, section 12, for payment in
+  `docs/designs/payments-razorpay.md`, section 8, and for a visitor, who has
+  not signed in, in `docs/designs/try-before-sign-in.md`, section 10.
 - Redaction deletes; it never only covers. Any change to how the write path
   behaves comes with a leak fixture that the outside checker judges. Moving
   write-path code verbatim, with no edit inside function bodies, needs no new

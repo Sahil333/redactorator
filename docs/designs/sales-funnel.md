@@ -1,6 +1,6 @@
 # The sales funnel and its panel
 
-*   **Status:** Live since 2026-12-30, but for the visitors' five steps, which are built and not yet released. The owner chose the steps and asked for one panel on 2026-12-30. Those five are from `docs/designs/try-before-sign-in.md` (section 6): the server counts them, and the app does not send them yet.
+*   **Status:** Live since 2026-12-30, but for the visitors' five steps, which are built and not yet released. The owner chose the steps and asked for one panel on 2026-12-30. Those five are from `docs/designs/try-before-sign-in.md` (section 6): the app sends them, each once per browser, and the server counts them.
 *   **Date:** 2026-12-30
 
 ## Overview
