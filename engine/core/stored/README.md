@@ -317,6 +317,10 @@ The files are encoded and decoded by [`../formats`](../formats/README.md).
   copy is removed only after the new one has been copied and checked, or after
   an identical copy with the same id is found to be there already
   (`moveProject`, `alreadyThere`, `moveFolder`).
+- A project whose name another in the target has, ignoring case, is first
+  renamed where it is, "Name (2)" or the next free "Unnamed (n)", so a move tried
+  again finds the same name. The record renamed is the one read under the lock,
+  taken over first as any rename does (`renameApart`, `inRecord`).
 - An unreadable project folder is moved without a lock, under its folder name
   (`projects.ts:moveProjects`).
 - Moving settings does nothing when the source has no settings file. Otherwise

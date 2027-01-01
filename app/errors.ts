@@ -24,6 +24,9 @@ function tooLongText(characters: string, most: string): string {
   return `Not added: this text ${has}, and the most is ${thousands.format(Number(most))}${characters === "" ? " characters" : ""}. Remove some, or add it in parts.`;
 }
 
+/** An account's projects in the browser's two folders, not all gathered in one (docs/designs/try-before-sign-in.md, section 5). */
+const notTogether = "Some projects could not be brought together. Reload the page to try again.";
+
 const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => string>> = {
   // A text's has no page.
   "mark-lost": (data) => (data("page") === "" ? textMarkLost : `A mark on page ${shownPage(data)} no longer matches the page. Mark it again.`),
@@ -54,8 +57,11 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "settings-newer": () =>
     "Your settings were saved by a newer version of LocalGuard AI, so the defaults are in use and changes are not saved. Reload the page to get the newer version.",
   "left-behind": (data) =>
-    `“${data("name")}” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.`,
-  "not-moved": (data) => `Some projects could not be moved into “${data("name")}”, so they stay inside Chrome for now. Reload the page to try again.`,
+    data("into") === ""
+      ? notTogether
+      : `“${data("name")}” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.`,
+  "not-moved": (data) =>
+    data("name") === "" ? notTogether : `Some projects could not be moved into “${data("name")}”, so they stay inside Chrome for now. Reload the page to try again.`,
   "one-project": (data) => `“${data("name")}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`,
   "folder-not-chosen": () => "That folder could not be used for your projects. Reload the page, then choose it again.",
   "folder-not-allowed": (data) =>
@@ -156,16 +162,19 @@ export function warningText({ code, page }: CheckFinding, mode: Mode, isText = f
 export const moreWarningsText = (more: number): string => `The check found ${plural(more, "more problem")} in this file. Check the whole file before you share it.`;
 
 /**
- * What went wrong with the projects folder: the engine's problem, or a picked folder that is
- * another account's own, which only the app refuses (docs/designs/accounts-and-offline.md, section 10).
+ * What went wrong with the projects folder: the engine's problem; a picked folder that is another
+ * account's own, which only the app refuses (docs/designs/accounts-and-offline.md, section 10); or that
+ * nothing says whose the visitor's folder is (docs/designs/try-before-sign-in.md, section 5).
  */
-export type FolderProblem = EngineError | { readonly code: "another-account"; readonly data: { readonly name: string } };
+export type FolderProblem = EngineError | { readonly code: "visitor-unreadable" } | { readonly code: "another-account"; readonly data: { readonly name: string } };
 
 /** What to tell the user about a folder problem. */
-export const folderProblemText = (problem: FolderProblem): string | undefined =>
-  problem.code === "another-account"
-    ? `“${problem.data.name}” is another account's folder. Sign in with that account to see its projects, or choose the folder that holds your projects.`
-    : errorText(problem);
+export function folderProblemText(problem: FolderProblem): string | undefined {
+  if (problem.code === "visitor-unreadable") return "Projects made in this browser before you signed in can't be read.";
+  if (problem.code === "another-account")
+    return `“${problem.data.name}” is another account's folder. Sign in with that account to see its projects, or choose the folder that holds your projects.`;
+  return errorText(problem);
+}
 
 /** Why a file chosen for restore was refused: its bytes are not UTF-8. */
 export const notPlainText = "This file is not plain text, so it cannot be restored.";

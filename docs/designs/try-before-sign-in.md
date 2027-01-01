@@ -457,15 +457,12 @@ project, and there is no owner.
 
 ```text
   +-----------------------------------------------------+
-  |  Move your projects to your account?                |
-  |  They were made in this browser before you signed   |
-  |  in as priya@example.com.                           |
+  |  Move these projects to your account?               |
+  |  They were made here without an account. You are    |
+  |  signed in as priya@example.com.                    |
   |                                                     |
   |    Client A          2 documents                    |
   |    Unnamed (1)       1 document                     |
-  |                                                     |
-  |  Deleting removes these documents, and the names    |
-  |  they replaced, for good.                           |
   |                                                     |
   |  Sign out      [ Delete them ] [ Move to my account]|
   +-----------------------------------------------------+
@@ -475,7 +472,8 @@ project, and there is no owner.
     visitor's settings and custom mark types come along, being in the folder.
     The project that was open opens again.
 *   **Delete them** is red and deletes at once, with no second question, since
-    the page itself says what will go.
+    the page itself lists what will go. The owner took out a line that said the
+    deletion is for good (2027-01-01).
 *   **Sign out** is for a person who signed in to the wrong account, or who does
     not want to decide about somebody else's projects. It changes nothing in
     the folder.
@@ -483,7 +481,9 @@ project, and there is no owner.
     next time the app opens with an account signed in.
 *   **While the app is open as a visitor in another tab**, both buttons say
     "LocalGuard AI is open in another tab. Close it there first.", with "Try
-    again" and "Sign out". Nothing has changed.
+    again" and "Sign out". Nothing has changed. "Try again" gives the same answer
+    again. A move that cannot be written says "These projects could not be moved."
+    in the same way.
 *   A project that cannot be read is listed as "A project that can't be read".
 
 **Deleting.**
@@ -496,7 +496,8 @@ project, and there is no owner.
 
 If the tab closes half way, the next start of the app, for anybody, goes on from
 step 2 before it looks for projects. Nothing can have been added meanwhile,
-since no browser where someone has signed in runs a visitor's app. If something
+since no browser where someone has signed in runs a visitor's app, and a
+`visitor.json` that says anything counts as someone having signed in. If something
 cannot be removed, the page says "Some files could not be deleted.", and its
 "Try again" goes on from step 2 too.
 
@@ -508,7 +509,7 @@ are left for the next time. The account opens in its own folder.
 **Two tabs on the page.** An answer is given under the lock above. Inside it the
 app looks again at the owner and the list, and only then writes. If another tab
 has answered, this one opens the account. If the list has changed, it shows the
-new list and asks again.
+new list with "The list has changed. Choose again."
 
 **If something fails** before the page can show, such as the folder not being
 readable, the account's app opens all the same, and the question comes back the
@@ -521,7 +522,8 @@ gives a new name only to a project whose **id** is already there
 (`engine/core/stored/projects.ts:copyProjectInto`). It now also gives one when
 another project has the same **name**, ignoring case: "Client A" becomes
 "Client A (2)", and a name the app made, such as "Unnamed (1)", becomes the
-next free "Unnamed (n)".
+next free "Unnamed (n)". The names of the projects still to move count as taken,
+so that none of those has to change too.
 
 ### 6. Counting steps
 

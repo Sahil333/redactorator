@@ -614,6 +614,9 @@ export const restoreWrites = (page: Page) => page.evaluate(() => Reflect.get(glo
 /** Run in the page: makes each delete of a file or folder named `name` fail, as one another program holds open would. */
 function failRemoves(name: string) {
   const original = FileSystemDirectoryHandle.prototype.removeEntry;
+  Reflect.set(globalThis, "restoreRemoves", () => {
+    FileSystemDirectoryHandle.prototype.removeEntry = original;
+  });
   FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
     if (args[0] !== name) return original.apply(this, args);
     await Reflect.get(globalThis, "fakeActed")("failRemovesOf");
@@ -621,11 +624,14 @@ function failRemoves(name: string) {
   };
 }
 
-/** Makes each delete of a file or folder named `name` fail until the page is loaded again. */
+/** Makes each delete of a file or folder named `name` fail until `restoreRemoves`, or the page is loaded again. */
 export async function failRemovesOf(page: Page, name: string): Promise<void> {
   (await fakesOf(page)).expected.add("failRemovesOf");
   await page.evaluate(failRemoves, name);
 }
+
+/** Lets deletes through again after `failRemovesOf`. */
+export const restoreRemoves = (page: Page) => page.evaluate(() => Reflect.get(globalThis, "restoreRemoves")());
 
 /** As `failRemovesOf`, from the start of each later load of the page, so a delete made as the project opens fails too. */
 export async function failRemovesFromStart(page: Page, name: string): Promise<void> {

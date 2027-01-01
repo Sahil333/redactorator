@@ -17,8 +17,8 @@ ports of `engine/core` (`WorkerChannel`, `LockPort`, `ImageCodec`, `LoadRuler`) 
 - the File System Access API, which covers both the site's private storage and a
   folder the user picked, through `engine/browser-store`.
 
-The app imports it from `app/App.tsx`, `app/useProjectsFolder.ts` and
-`app/download.ts`.
+The app imports it from `app/App.tsx`, `app/useProjectsFolder.ts`,
+`app/download.ts` and `app/account/`.
 
 The fallow boundary rules in `.fallowrc.json` limit this folder to importing
 `model`, `storage`, `pdf-protocol`, `api`, `core` and `browser-store`. The one
@@ -42,6 +42,15 @@ with the DOM libraries.
   the commit id `deploy/release` hands the build, or "development" (`app/App.tsx`)
   (`createBrowserEngine.ts:createBrowserEngine`). It returns the
   `Engine` from [engine/api](../api/README.md).
+- `visitorFolder.ts` (docs/designs/try-before-sign-in.md, section 5), used with
+  no engine running: the folder `visitor/` of a person who has not signed in,
+  and `visitor.json` beside it, which only this file reads and writes.
+  `visitorFolder()` says whose the folder is: nobody's yet, which an empty file
+  means too, an account's, being deleted, or unreadable. `listVisitor()` lists its
+  projects. `takeOver(owner, shown)` and `deleteVisitor(shown)` answer for the
+  projects the person was shown; `finishDeletion()` ends a deletion a closed tab
+  cut short; `forgetVisitorSettings()` removes the settings of a visitor who
+  left no project.
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
 - `browserImageCodec: ImageCodec` (`imageCodec.ts`, docs/designs/ocr-and-images.md,
   T38, T39). `decode` counts the file's frames with `ImageDecoder`, then
@@ -81,6 +90,13 @@ with the DOM libraries.
 - One tab at a time holds a project. `webLocks.acquire` requests the lock with
   `ifAvailable: true` and resolves `undefined` when another holder has it. The
   lock is held until `release()`, or until the tab closes (`locks.ts:webLocks`).
+
+- The visitor's folder changes hands or goes only while no tab runs a visitor's
+  app: each of those takes the Web Lock `redactorator-visitor-app` for itself,
+  if it is free, and reads `visitor.json` and the list again inside it before
+  it writes (`visitorFolder.ts:alone`).
+- A deletion is written down before the first file goes and until the last one
+  has (`visitorFolder.ts:deleteVisitor`).
 
 ## Side Effects
 

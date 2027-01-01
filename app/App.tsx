@@ -71,19 +71,23 @@ interface Waiting {
 /**
  * Opens the project the address names, or else `remembered`, once the projects are listed and
  * none are moving into a folder; a project the list doesn't hold sends the address back to the
- * projects. Returns the function that reads the address, which only sets state.
+ * projects. Returns the function that reads the address, which only sets state, and whether a project
+ * it found is still to open.
  */
-function useAddressedProject(projects: readonly ProjectSummary[] | undefined, ready: boolean, open: (projectId: string, how: Navigation) => void, isDemo: (projectId: string) => boolean) {
+function useAddressedProject(projects: readonly ProjectSummary[] | undefined, ready: boolean, open: (projectId: string, how: Navigation) => Promise<void>, isDemo: (projectId: string) => boolean) {
   const [waitingFor, setWaitingFor] = useState<Waiting | undefined>(undefined);
+  const [opening, setOpening] = useState(false);
   const openWaiting = useEffectEvent(({ id, how }: Waiting, listed: readonly ProjectSummary[]) => {
     setWaitingFor(undefined);
-    if (listed.some((entry) => "id" in entry && entry.id === id)) open(id, how);
-    else navigate("replace", homeAddress());
+    if (listed.some((entry) => "id" in entry && entry.id === id)) {
+      setOpening(true);
+      void open(id, how).finally(() => setOpening(false));
+    } else navigate("replace", homeAddress());
   });
   useEffect(() => {
     if (waitingFor !== undefined && projects !== undefined && ready) openWaiting(waitingFor, projects);
   }, [waitingFor, projects, ready]);
-  return (remembered?: string) => {
+  const openFromAddress = (remembered?: string) => {
     const id = projectInAddress();
     // The tour's demo is never opened as an ordinary project: one still there waits to be deleted.
     if (id !== undefined && isDemo(id)) navigate("replace", homeAddress());
@@ -91,6 +95,7 @@ function useAddressedProject(projects: readonly ProjectSummary[] | undefined, re
     // The address is made to name it, as if the person had opened it.
     else if (remembered !== undefined) setWaitingFor({ id: remembered, how: "replace" });
   };
+  return { openFromAddress, isOpening: waitingFor !== undefined || opening };
 }
 
 /** The open project the app shows, with the files chosen with the ones that made it, which could not be added. */
@@ -105,7 +110,7 @@ interface Shown {
  */
 function useOpenProject(facade: Engine | undefined, state: EngineState | undefined, onOpened: () => void, isDemo: (projectId: string) => boolean) {
   const library = state?.library;
-  const openFromAddress = useAddressedProject(library?.projects, library?.phase === "ready", (projectId, how) => void open(projectId, how), isDemo);
+  const { openFromAddress, isOpening } = useAddressedProject(library?.projects, library?.phase === "ready", open, isDemo);
   // Set together with what the project takes as it starts, so it never starts without them.
   const [shown, setShown] = useState<Shown | undefined>(undefined);
   const session = state?.session !== undefined && facade?.session() === shown?.session ? shown?.session : undefined;
@@ -149,7 +154,7 @@ function useOpenProject(facade: Engine | undefined, state: EngineState | undefin
   }
   useHistoryMoves(() => void followAddress());
 
-  return { session, carried: shown?.carried ?? [], openFromAddress, open, show, leave };
+  return { session, carried: shown?.carried ?? [], openFromAddress, isOpening, open, show, leave };
 }
 
 /**
@@ -354,7 +359,7 @@ function useTour(
       setDemoShown(false);
       setTouring(true);
     })();
-  const offered = user.state !== "visitor" && user.tour === "new" && !touring && ready && folderReady && project.session === undefined;
+  const offered = user.state !== "visitor" && user.tour === "new" && !touring && ready && folderReady && project.session === undefined && !project.isOpening;
   return {
     touring,
     start,

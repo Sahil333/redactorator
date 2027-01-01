@@ -33,6 +33,13 @@ account in, or a visitor, where nobody has signed in
   They sign in from `account/SignInDialog.tsx`, the sign-in card over the app,
   which saves the open project before a code is sent and closes it before the
   page is left for Google.
+- **The move page** (`account/MovePage.tsx`, `account/useVisitorProjects.ts`)
+  shows before an account's app opens, when `visitor/` lists projects and
+  belongs to nobody yet: "Move to my account" names the account as the
+  folder's owner and copies nothing, "Delete them" deletes the folder whole,
+  and "Sign out" leaves the question for the next time. What reads and writes
+  that is `engine/host-browser/visitorFolder.ts`. With no projects listed, the
+  visitor's settings are removed and the app opens.
 - **The sign-in card** (`account/SignIn.tsx`) has two ways in: "Continue with
   Google", with Google's mark drawn by `account/GoogleMark.tsx` so nothing is
   fetched from Google, which goes through the server to Google; and an
@@ -60,7 +67,9 @@ account in, or a visitor, where nobody has signed in
 - **The account's folder** (`projectsFolder.ts`, `useProjectsFolder.ts`):
   every store the engine gets is the folder named by the account's id, a
   subfolder of the picked folder or of the browser's own storage, or the
-  picked folder itself when it is the account's own.
+  picked folder itself when it is the account's own. In the browser's own
+  storage an account that took a visitor's projects over keeps its own in
+  `visitor/`, and what its own folder holds is moved there as the app starts.
 - **The service worker** (`serviceWorker.ts`, `UpdateReady.tsx`) is
   registered once the gate has let an account in. It keeps a copy of the
   app's built files, so the app opens with no connection, and never anything
@@ -1093,6 +1102,11 @@ The step in view is the player's own state.
 
 ### The gate, the record and the service worker
 
+- `visitor/` is one account's once `visitor.json` beside it names that account,
+  and nobody's while that file cannot be read, is of a later version, or says
+  the folder is being deleted: no account lists it, nobody is asked about it, and
+  no visitor's app opens in it (`useProjectsFolder.ts:inBrowser`,
+  `account/visitor.ts:someoneSignedIn`).
 - No store is opened and no project shown until the gate has a visitor, or an
   account that may use the app: a free or paid answer from the server, or with no answer
   a kept record whose signature checks against `account/keys.ts` and whose
