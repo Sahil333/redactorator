@@ -157,7 +157,7 @@ test("the offer comes once, after a cleaned file is saved: not for a cancelled o
   await page.getByRole("tab", { name: /one-word\.pdf/ }).click();
   await downloadVersionFile(page, "both (.zip)");
 
-  await expect(offer(page)).toContainText(`${limitText} Sign in to use the app freely during the beta. Your projects can come with you.`);
+  await expect(offer(page)).toContainText(`${limitText} Sign in to use the app freely during the beta.`);
   await expect.poll(sent.names).toContain("visitor-downloaded");
   await page.keyboard.press("Escape");
   await expect(offer(page)).toHaveCount(0);

@@ -350,16 +350,18 @@ own version of that port:
 ### 4. Signing in from inside the app
 
 **One dialog.** The sign-in card of today's page (`app/account/SignIn.tsx`) is
-shown in a dialog over the visitor's app. Its words say why it is there. They
-stay true once payment is on, but for the offer's "freely during the beta" (asked
-for by the owner, 2027-01-02), which the payment release changes:
+shown in a dialog over the visitor's app. It opens after the first download
+saved or cleaned text copied, and from every "Sign in": in the limit's message,
+beside "Choose files" and in the header. Its words are the same wherever it was
+opened (the owner, 2027-01-02):
 
-| Opened by | Title and text | Closed by |
+| When | Title and text | Closed by |
 | --- | --- | --- |
-| The first download saved, or cleaned text copied | "Keep going with an account". "You can add 3 documents without signing in. Sign in to use the app freely during the beta. Your projects can come with you." | "Not now" |
-| "Sign in" in the limit's message or beside "Choose files" | "Sign in to add more documents". "Your projects can come with you." | "Cancel" |
-| "Sign in" in the header | "Sign in". "New here? Signing in makes your account." | "Cancel" |
-| A failed Google sign-in | Today's heading and text for that failure | "Cancel" |
+| Opened by any of these | "Keep going with an account". "You can add 3 documents without signing in. Sign in to use the app freely during the beta." | "Not now" |
+| A failed Google sign-in | Today's heading and text for that failure | "Not now" |
+
+"Freely during the beta" stops being true once payment is on, so the payment
+release changes it.
 
 *   **The offer** shows after a cleaned file has been written where the person
     chose, or as soon as a cleaned text has been copied. Copying counts by the
@@ -631,7 +633,7 @@ Added to "When payment is switched on" in `docs/designs/sign-up-only.md`:
     Is it intended that someone who signed in during the beta has 10 left, and
     someone later has 7?
 
-*   **Change the offer's words**, "Sign in to use the app freely during the
+*   **Change the sign-in dialog's words**, "Sign in to use the app freely during the
     beta." (`app/account/SignInDialog.tsx`).
 
 ### 10. What leaves the browser, and what the public pages say
@@ -1071,8 +1073,7 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
 
 *   **Type / Scope**: The gate and its context.
 *   **Proposed Changes**:
-    *   The context gives `user` in place of `account`, and `openSignIn(why)`,
-        where `why` is "offer", "limit" or "header".
+    *   The context gives `user` in place of `account`, and `openSignIn()`.
     *   `readyToSignIn()` asks about restored results, runs the leave step of
         the kind "sign-in", and answers whether the code may be sent.
     *   Shows `SignInDialog`, to which it gives its actions as properties, so
@@ -1179,7 +1180,7 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
         file to the same project is free;
     *   two tabs cannot both take the last document;
     *   a reload while the server does not answer keeps the visitor's app;
-    *   a wrong code, then "Cancel", leaves the project open and working; a
+    *   a wrong code, then "Not now", leaves the project open and working; a
         project that cannot be saved sends no code; restored results are asked
         about;
     *   signing in while a large file is being made into a project waits for it,

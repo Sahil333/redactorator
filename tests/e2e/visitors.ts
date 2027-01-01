@@ -35,7 +35,7 @@ export async function renameProject(page: Page, from: string, to: string): Promi
   await expect(page.getByRole("button", { name: to, exact: true })).toBeVisible();
 }
 
-/** The sign-in dialog as the offer that follows a visitor's first saved file. */
+/** The sign-in dialog, which also opens by itself as the offer that follows a visitor's first cleaned result. */
 export const offer = (page: Page) => page.getByRole("dialog", { name: "Keep going with an account", exact: true });
 export const declineOffer = (page: Page) => offer(page).getByRole("button", { name: "Not now" }).click();
 

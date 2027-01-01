@@ -20,6 +20,6 @@ export function useCleanedResult(): () => void {
   return () => {
     if (user.state !== "visitor") return;
     countStep("visitor-downloaded");
-    if (noteOffer()) openSignIn("offer");
+    if (noteOffer()) openSignIn();
   };
 }

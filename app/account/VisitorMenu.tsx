@@ -37,7 +37,7 @@ export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof M
     <div className={`flex items-center ${isStrip ? "flex-col gap-1" : "gap-2"}`}>
       <button
         type="button"
-        onClick={() => openSignIn("header")}
+        onClick={openSignIn}
         {...(isStrip && { "aria-label": "Sign in", title: "Sign in" })}
         className={`bg-primary font-medium text-white hover:bg-primary/85 ${isStrip ? "grid size-8 place-items-center rounded-full" : "rounded-md px-3.5 py-1.5"}`}
       >

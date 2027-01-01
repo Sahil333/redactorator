@@ -716,7 +716,7 @@ starts from.
     visitor's 3 go past 10? Which account gets the ids if several people sign
     in on one browser? Is it intended that someone who signed in during the
     beta has 10 left, and someone later has 7?
-*   **Change the visitor's offer**, which says "Sign in to use the app freely
+*   **Change the visitor's sign-in dialog**, which says "Sign in to use the app freely
     during the beta." (`app/account/SignInDialog.tsx`).
 *   **Mend Back from Razorpay's page.** Chrome may bring back the page as it
     was left for payment, with the open project closed but still drawn: it
