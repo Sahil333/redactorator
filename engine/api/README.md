@@ -154,7 +154,8 @@ limit this folder to importing [engine/model](../model/README.md) and
   written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`,
   `proposals`: per joined document from its first search, its
   `DocumentProposals`; `approveRefused`, the code the open document's
-  approval is refused with now, when it is; `toApprove`: per joined document,
+  approval is refused with now, when it is; `outOfDate`: the approved documents whose last
+  version is outdated, as its pseudonymised file has a stand-in a new one would not (docs/designs/merge-across-files.md, section 2); `toApprove`: per joined document,
   how many values approving it would hide, its ticked findings' among them, and
   how many lost places it has left; `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,

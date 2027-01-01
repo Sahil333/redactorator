@@ -54,6 +54,7 @@ import { useFindings, type Findings } from "./useFindings";
 import { showStepped, steppedText, stepText } from "./undoSteps";
 import { useMessages, type RemovalNotice } from "./useMessages";
 import { withShared } from "../engine/model/acrossFiles";
+import type { OutOfDate } from "./OutOfDate";
 import { useMerging, type LeftApart } from "./useMerging";
 import { reviewOf, type OpenValues } from "./useReview";
 import { useSelected } from "./useSelected";
@@ -850,6 +851,13 @@ function versionsOf(
   return { document, onNewVersion, onDownload };
 }
 
+/** The open approved document's last version where it is outdated, with the top bar's New version. */
+function outOfDateOf({ outOfDate }: Pick<SessionState, "outOfDate">, versions: ReturnType<typeof versionsOf>): OutOfDate | undefined {
+  const version = versions?.document.versions.at(-1)?.number;
+  if (version === undefined || versions?.onNewVersion === undefined || !outOfDate.has(versions.document.id)) return undefined;
+  return { version, onNewVersion: versions.onNewVersion };
+}
+
 /** The files the last merge left with another stand-in, but for those a new version of is under way, and what starts one and opens it. */
 function keptOf(session: Session, documents: readonly ProjectDocument[], left: LeftApart | undefined, open: (document: DocumentId) => void): Parameters<typeof useMessages>[0]["kept"] {
   if (left === undefined) return undefined;
@@ -899,6 +907,7 @@ function DocumentsPane({ session, opened, worker, passwords, onOpen, onRemove, w
         onTakeOut={(id) => session.detection.stop(id)}
         detection={opened.detection}
         proposals={opened.proposals}
+        outOfDate={opened.outOfDate}
         onCheckAgain={(id) => void session.proposals.search(id)}
         adding={opened.adding}
         waiting={<WaitingFiles files={opened.waiting} passwords={passwords} waits={opened.can.add ? undefined : passwordWaitsText(worker)} onRemove={next((waiting) => onRemove({ waiting }))} />}
@@ -1046,6 +1055,7 @@ export function ProjectView(props: ProjectViewProps) {
             session={session}
             output={cleaned.pages}
             outdated={cleaned.outdated}
+            outOfDate={outOfDateOf(props.opened, versions)}
             canMark={can.mark}
             error={failure.error}
             warned={warned}

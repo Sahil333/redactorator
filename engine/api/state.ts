@@ -142,6 +142,11 @@ export interface SessionState {
    * project's table of stand-ins can't be read.
    */
   readonly standIns: readonly StandInRow[] | "unreadable";
+  /**
+   * The approved documents whose last version is outdated: its pseudonymised file has a stand-in that a new version would
+   * not, as a merge, a split or a link made since changes it (docs/designs/merge-across-files.md, section 2).
+   */
+  readonly outOfDate: ReadonlySet<DocumentId>;
   /** What the Session's gate allows now: for the open document, and for undo and redo, the documents each can act on. */
   readonly can: {
     readonly mark: boolean;

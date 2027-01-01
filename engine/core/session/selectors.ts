@@ -180,6 +180,22 @@ function documentStandIns({ parts }: SessionView, recorded: ProjectDocument, tab
   });
 }
 
+const outOfDateOnce = new WeakMap<MarkedValues, { readonly table: StandInTable; readonly kept: readonly StandIn[]; readonly isOutOfDate: boolean }>();
+
+/** Whether an approved document's kept file has a stand-in its next one would not; not where a value of it can't be told now. */
+function isOutOfDate({ parts }: SessionView, document: ProjectDocument): boolean {
+  const { table } = parts.standIns;
+  const kept = document.draft === undefined ? parts.standIns.kept.get(document.id)?.get(document.versions.at(-1)?.number ?? 0) : undefined;
+  if (kept === undefined || table === "unreadable" || (parts.documents.get(document.id)?.lost ?? []).length > 0) return false;
+  const values = valuesOfMarks(document, sharedValues(parts.record.present.project, document));
+  const known = outOfDateOnce.get(values);
+  if (known?.table === table && known.kept === kept) return known.isOutOfDate;
+  const written = new Set(values.merged.map((value) => value && writtenWith(table, value)));
+  const isOutOfDate = !values.merged.includes(undefined) && kept.some((standIn) => !written.has(standIn));
+  outOfDateOnce.set(values, { table, kept, isOutOfDate });
+  return isOutOfDate;
+}
+
 /** The spellings of each stand-in that a merge is written with, where some document hides them, its main one first, with those the table has. */
 function withMergedSpellings({ parts }: SessionView, table: StandInTable): ReadonlyMap<StandIn, StandInRow["spellings"]> {
   const { project } = parts.record.present;
@@ -331,6 +347,7 @@ export function sessionState(view: SessionView, folder: string): SessionState {
     ...(view.parts.shownVersion === undefined ? {} : { shownVersion: view.parts.shownVersion }),
     warnings: view.parts.warnings,
     standIns: standInRows(view),
+    outOfDate: new Set(joined(project).flatMap((each) => (isOutOfDate(view, each) ? [each.id] : []))),
     can: can(view),
     proposals: proposalsState(view),
     toApprove: new Map(joined(project).map((each) => [each.id, toApprove(view, each)])),

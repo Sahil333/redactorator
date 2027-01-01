@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { PageModel, PageText, PlacedImage } from "../engine/model/document";
 import { sheetPage } from "../engine/model/textSheet";
 import type { PageIndex } from "../engine/model/geometry";
@@ -23,6 +23,7 @@ import type { Session } from "../engine/api/facade";
 import type { DocumentHandle, DocumentProposals } from "../engine/api/state";
 import { useProposed, type ProposedStep } from "./ProposedPlaces";
 import { ProposalGate } from "./ProposalGate";
+import { OutOfDateNotice, type OutOfDate } from "./OutOfDate";
 import { usePageImages } from "./usePageImages";
 import { useZoom } from "./useZoom";
 import { ZoomControls } from "./ZoomControls";
@@ -85,6 +86,8 @@ interface WorkspaceProps {
   readonly find: FindBar;
   /** Why values can't be changed now, while the cleaned pages show. */
   readonly locked: string | undefined;
+  /** Its last version where that is outdated, while it is approved. */
+  readonly outOfDate: OutOfDate | undefined;
   readonly phase: Phase;
 }
 
@@ -219,7 +222,7 @@ export function Workspace(props: WorkspaceProps) {
             <ZoomControls zoom={zoom} find={props.find} />
             {props.find.open && <SearchBar bar={props.find} locked={props.locked} search={search} marks={marks} canMark={editing} />}
           </div>
-          <SidePanel {...props} editable={editing} pageImages={viewer.images.original} step={step} reading={{ texts: viewer.texts, onNeedText: viewer.readText }} />
+          <SidePanel {...props} note={noteOf(props)} editable={editing} pageImages={viewer.images.original} step={step} reading={{ texts: viewer.texts, onNeedText: viewer.readText }} />
         </div>
       </IsText>
     </LiveEdgeContext>
@@ -229,8 +232,16 @@ export function Workspace(props: WorkspaceProps) {
 /** Whether the gate has any value to ask about. */
 const asks = (gate: Gate): gate is Gate & { readonly proposals: DocumentProposals } => (gate.proposals?.values.length ?? 0) > 0;
 
+/** What stands under the heading of the values: that an approved document's last version is outdated, or why the values can't be changed now. */
+function noteOf({ phase, locked, outOfDate }: Pick<WorkspaceProps, "phase" | "locked" | "outOfDate">): ReactNode | undefined {
+  if (phase === "approved") return outOfDate && <OutOfDateNotice {...outOfDate} />;
+  return locked && <p className="border-b border-rule px-4 py-2 text-xs text-ink-muted">{locked}</p>;
+}
+
 /** The document's values at the right, with the gate, and the splitter that resizes them. Nothing changes them while the cleaned pages show. */
-function SidePanel({ output, handle, values, gate, widths, onWidths, editable, images, labelling, phase, locked, pageImages, step, reading }: WorkspaceProps & {
+function SidePanel({ output, handle, values, gate, widths, onWidths, editable, images, labelling, phase, note, pageImages, step, reading }: WorkspaceProps & {
+  /** What stands under the list's heading. */
+  readonly note: ReactNode | undefined;
   readonly reading: PageTexts;
   /** Whether the values, and the answers at the gate, can be changed now: on the original pages only. */
   readonly editable: boolean;
@@ -248,7 +259,7 @@ function SidePanel({ output, handle, values, gate, widths, onWidths, editable, i
           {...reading}
           phase={phase}
           canEdit={editable && !isApproved}
-          locked={isApproved ? undefined : locked}
+          note={note}
           images={images}
           labelling={labelling}
           gate={gate && asks(gate) ? <ProposalGate values={gate.proposals.values} canAnswer={output === undefined && gate.canAnswer} onAnswer={gate.onAnswer} pageImages={pageImages} pages={handle.pages} {...step} /> : undefined}

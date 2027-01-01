@@ -63,6 +63,9 @@ files list their stand-ins (`pseudonymised.json`), and the app reads the lists a
     had before, restores as it did.
 *   **A new version is offered** only where a file keeps another stand-in: after the merge a message says "Bank statement.pdf still says
     COMPANY_2.", with **New version**, which starts one and opens the file. Anywhere else the approved files say the right stand-in already.
+*   **The approved file says so itself,** for as long as it holds: over its values stands "Version 1 is outdated" with **New
+    version**, and the document list has "Outdated" beside "Approved". The words give no reason, as later there can be others. It shows in Redact too, since the file has gone out. It holds for
+    any stand-in the file has that its next version would not: after a merge, a split, or a link in the Stand-ins tab.
 *   The borrowed stand-in brings its type, and the card doesn't ask for one. If a value picked in this file is Redacted, it does, as
     today: borrowing never makes a Redacted value restorable.
 *   Changing the type of a merged row stays the user's choice: it then gets that type's stand-in.
@@ -141,7 +144,8 @@ nothing is alike; an approved file's stand-in is borrowed rather than changed.
 
 **The owner's, on 2 January 2027, after trying it:** any spelling can be the main one, and the stand-in that went out is kept
 whichever it is; Restore writes the main spelling; the merge shows in every file, in review and approved, and is split from any file in
-review; a new version is offered where an approved file keeps another stand-in; **Other files** shows in Redact too.
+review; a new version is offered where an approved file keeps another stand-in; **Other files** shows in Redact too; an approved file that
+keeps another stand-in says so itself, in the file and in the document list.
 
 **Proposed here, which the owner accepted with the design**
 

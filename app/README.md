@@ -377,7 +377,7 @@ The step in view is the player's own state.
   the original pages up (`held`) until it is picked or cancelled.
   While the cleaned pages show, nothing changes the marks, the findings
   or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes the list
-  `canEdit` false and why (`locked`), undo and redo are held
+  `canEdit` false and why (`note`), undo and redo are held
   (`ProjectView.tsx:useHistory`), and the top bar leaves out `onAppearance`,
   so the settings' Appearance section is read-only. Each says the change can
   be made on the original pages. Approve stays: an approval leaves the file
@@ -529,6 +529,8 @@ The step in view is the player's own state.
   other files hide (`session.review.elsewhere`, read while values are picked), those most like the value picked first, with a search. With one
   of them picked the card has the One value merge alone, and the button is always "Merge…". `session.review.standInsOf` says which
   stand-in the merge has, and which files keep another: the card names them, and after the merge a message offers each a new version.
+- `OutOfDateNotice` (OutOfDate.tsx): over an approved document's values, "Version 1 is outdated" (`SessionState.outOfDate`), with
+  New version; the document list says "Outdated".
 - `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
   a drag renders one row's name and nothing else.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that

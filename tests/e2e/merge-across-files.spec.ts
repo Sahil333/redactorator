@@ -5,7 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
-  addDocuments, approve, frontTab, messageWith, downloadFromVersions, downloadVersionFile, explorer, fixturePath, newVersion, openPdf, openStandIns, proposalGate, restorePasted, restoreResult, saved, setMode, show, showCleaned, showOriginal,
+  addDocuments, approve, currentStep, frontTab, inExplorer, messageWith, downloadFromVersions, downloadVersionFile, explorer, fixturePath, newVersion, openPdf, openStandIns, proposalGate, restorePasted, restoreResult, saved, setMode, show, showCleaned, showOriginal,
   standInRows, valuesPanel,
 } from "./app";
 import { chooseProfile, openWithModel, runAuto } from "./auto";
@@ -181,7 +181,7 @@ test("a PDF borrows the stand-in of another file, and the outside checker finds 
   await judge(letter, output, [{ check: "absent", values: [full, misread] }, ...at(full), ...at(misread), { check: "metadata" }, { check: "structure" }]);
 });
 
-test("of two stand-ins that have gone out the one given first is kept; the card and a message say what the other file keeps, and the message starts its new version", async ({ page }) => {
+test("of two stand-ins that have gone out the one given first is kept; the card, a message and the other file itself say what that one keeps, and start its new version", async ({ page }) => {
   const paths = await reviewed(page, ["form16.txt", "bank.txt", "notice.txt"]);
   await sent(page, paths, "form16.txt", [rajesh, deepa]);
   const bank = await sent(page, paths, "bank.txt", [firm, sunita, arjun]);
@@ -206,12 +206,31 @@ test("of two stand-ins that have gone out the one given first is kept; the card 
   expect(table.find(([standIn]) => standIn === "PERSON_1")?.[1]).toBe(`${rajesh} | ${kumar} | ${firm}`);
   await show(page, "bank.txt");
   expect(await readFile(await downloadVersionFile(page, "pseudonymised"), "utf8")).toBe(bank);
+  // It says so itself, in either mode and after a reload, and so does the document list; the Form 16 does not.
+  const due = (name: string) => inExplorer(page, name).getByText("Outdated", { exact: true });
+  const outOfDate = valuesPanel(page).getByText("Version 1 is outdated", { exact: true });
+  await expect(outOfDate).toBeVisible();
+  await expect(due("bank.txt")).toBeVisible();
+  await expect(due("form16.txt")).toHaveCount(0);
+  await saved(page);
+  await page.reload();
+  await show(page, "bank.txt");
+  await expect(outOfDate).toBeVisible();
+  await valuesPanel(page).getByRole("button", { name: "New version", exact: true }).click();
+  await expect(currentStep(page)).toContainText("In review");
+  await expect(outOfDate).toHaveCount(0);
+  await expect(due("bank.txt")).toHaveCount(0);
+  await page.getByRole("button", { name: "Discard draft", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Discard/ }).click();
+  await expect(outOfDate).toBeVisible();
 
-  // Undone and done again, the merge says so again.
+  // Taken apart, the merge leaves nothing to change; made again, it says so again.
   await show(page, "notice.txt");
-  await undoButton(page).click();
+  await setMode(page, "Pseudonymise");
+  await split(page, rowOf(page, rajesh));
   await expect(rowOf(page, kumar)).toBeVisible();
   await expect(kept).toHaveCount(0);
+  await expect(due("bank.txt")).toHaveCount(0);
   await mergeAcross(page, kumar, rajesh, firm);
   await kept.getByRole("button", { name: "New version" }).click();
   await expect(frontTab(page)).toHaveText(/^bank\.txt/);
@@ -407,7 +426,13 @@ test("in Redact values of other files are merged too, with no stand-in named; th
   await expect(messageWith(page, "still says")).toHaveCount(0);
   await show(page, "form16.txt");
   await expect(rowOf(page, rajesh)).toContainText(`also ${kumar}, ${firm}`);
+  // A merged row takes more values of other files.
   await show(page, "notice.txt");
+  await mergeWith(page, rowOf(page, rajesh));
+  await otherFiles(page).click();
+  await expect(line(page, sunita)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await setMode(page, "Pseudonymise");
   expect(await sent(page, paths, "notice.txt", [kumar, kavita])).toContain("To PERSON_1\n");
 });
