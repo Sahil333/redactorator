@@ -637,9 +637,9 @@ async function moveFolder(from: Store, folder: string, into: Store, tag: ReaderT
   await from.remove(folder);
 }
 
-/** The projects in `store` that can be read, but for the one whose id is `but`. */
-const othersIn = async (store: Store, but: string, tag: ReaderTag): Promise<readonly Project[]> =>
-  (await listProjects(store, tag)).flatMap((entry) => ("project" in entry && entry.project.id !== but ? [entry.project] : []));
+/** The names of the projects in `store` that can be read, but for the one whose id is `but`. */
+const otherNames = async (store: Store, but: string, tag: ReaderTag): Promise<readonly string[]> =>
+  (await listProjects(store, tag)).flatMap((entry) => ("project" in entry && entry.project.id !== but ? [entry.project.name] : []));
 
 /** What a name the app gave looks like, as `unnamed` gives it. */
 const UNNAMED = /^Unnamed \(\d+\)$/i;
@@ -650,10 +650,10 @@ const UNNAMED = /^Unnamed \(\d+\)$/i;
  */
 async function renameApart(from: Store, read: ReadProject, into: Store, tag: ReaderTag): Promise<void> {
   const { id, name } = read.project;
-  const there = (await othersIn(into, id, tag)).map((project) => project.name);
+  const there = await otherNames(into, id, tag);
   if (!there.some((each) => sameName(each, name))) return;
   // The names of those still to move are left to them.
-  const taken = [...there, ...(await othersIn(from, id, tag)).map((project) => project.name)];
+  const taken = [...there, ...(await otherNames(from, id, tag))];
   const { project } = await inRecord(from, read, tag);
   await saveProject(from, { folder: read.folder, project: { ...project, name: UNNAMED.test(name) ? unnamed(taken) : copyName(name, taken) } }, tag);
 }

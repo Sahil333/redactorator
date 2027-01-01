@@ -8,7 +8,6 @@ import type { Store } from "../storage/store";
 
 const folder = "visitor";
 const ownerFile = "visitor.json";
-// The file's version.
 const version = 1;
 
 /**
@@ -116,9 +115,11 @@ export async function deleteVisitor(shown: readonly VisitorProject[]): Promise<A
   try {
     return await alone(async () => {
       const state = await visitorFolder();
-      const why = state === "deleting" ? undefined : await outdated(state, shown);
-      if (why !== undefined) return why;
-      if (state !== "deleting") await write({ deleting: true });
+      if (state !== "deleting") {
+        const why = await outdated(state, shown);
+        if (why !== undefined) return why;
+        await write({ deleting: true });
+      }
       await removeAll();
       return "done";
     });
@@ -142,6 +143,6 @@ export async function finishDeletion(): Promise<void> {
 /** Removes the settings of a visitor who left no project, whose own mark types may hold words they typed, unless a visitor's app is running. */
 export async function forgetVisitorSettings(): Promise<void> {
   await alone(async () => {
-    if ((await visitorFolder()) === "none" && (await listVisitor()).length === 0) await (await visitorStore())?.remove(RECORDS_FOLDER);
+    if ((await visitorFolder()) === "none" && (await listVisitor()).length === 0) await (await privateStore()).remove(`${folder}/${RECORDS_FOLDER}`);
   });
 }
