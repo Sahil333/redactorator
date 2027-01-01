@@ -61,8 +61,8 @@ export async function listVisitor(): Promise<readonly VisitorProject[]> {
   const store = await visitorStore();
   if (store === undefined) return [];
   const projects = (await projectSummaries(store)).map(
-    (summary): VisitorProject =>
-      "unreadable" in summary ? { folder: summary.folder, documents: 0 } : { folder: summary.folder, name: summary.name, documents: summary.documents + summary.needPassword },
+    (listed): VisitorProject =>
+      "unreadable" in listed ? { folder: listed.folder, documents: 0 } : { folder: listed.folder, name: listed.name, documents: listed.documents + listed.needPassword },
   );
   return projects.toSorted((a, b) => Number(a.name === undefined) - Number(b.name === undefined) || (a.name ?? "").localeCompare(b.name ?? "") || a.folder.localeCompare(b.folder));
 }
