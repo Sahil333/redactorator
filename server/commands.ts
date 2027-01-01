@@ -414,8 +414,8 @@ async function syncAll(db: Db, now: number, razorpay: () => RazorpayClient, plan
 /** The sales funnel's steps the server knows, a line each; the website's visits are on the panel only (docs/designs/sales-funnel.md). */
 function stats(db: Db, now: number, { say }: Terminal): number {
   const [week, month] = windows.map((window) => funnelOf(db, window, now));
-  say("                   7 days   30 days");
-  for (const { step, total } of week ?? []) say(`${step.padEnd(17)}${String(total).padStart(8)}${String(month?.find((one) => one.step === step)?.total ?? 0).padStart(10)}`);
+  say("                      7 days   30 days");
+  for (const { step, total } of week ?? []) say(`${step.padEnd(20)}${String(total).padStart(8)}${String(month?.find((one) => one.step === step)?.total ?? 0).padStart(10)}`);
   return 0;
 }
 

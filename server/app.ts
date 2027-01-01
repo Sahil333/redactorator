@@ -17,6 +17,7 @@ import type { Log } from "./paidTime";
 import { razorpayClient } from "./razorpay";
 import { razorpayWebhookRoutes } from "./razorpayWebhook";
 import { sessions, tokens } from "./session";
+import { stepRoutes } from "./steps";
 
 // The model is served from our own origin, so the policy names no other host for it.
 const headers = securityHeaders();
@@ -30,7 +31,7 @@ export interface Services {
   readonly heartbeat?: Heartbeat | undefined;
 }
 
-/** The account calls under `/api/v1/`, none of which a browser may keep; any other path under `/api/` is a 404 in JSON. */
+/** The account calls and the visitors' counts under `/api/v1/`, none of which a browser may keep; any other path under `/api/` is a 404 in JSON. */
 function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razorpay: settings }: Config, { db, now, log, heartbeat }: Services): Hono {
   const signed = tokens(sessionSecret, now);
   const session = sessions(db, signed);
@@ -43,6 +44,7 @@ function api({ provider, publicUrl, clientIpHeader, sessionSecret, record, razor
   routes.route("/v1/auth", authRoutes({ db, provider, publicUrl, clientIpHeader, signed, session, now }));
   routes.route("/v1/account", accountRoutes({ db, razorpay: payment?.razorpay, recordKey: record, session, publicUrl, now, log }));
   routes.route("/v1/documents", claimRoutes(db, session, publicUrl, now, payment === undefined));
+  routes.route("/v1/steps", stepRoutes(db, publicUrl, now, log));
   if (heartbeat !== undefined) routes.route("/v1/backups", backupRoutes(heartbeat));
   // With payment off (docs/designs/sign-up-only.md) neither is mounted, so no request reaches payment code.
   if (payment !== undefined) {

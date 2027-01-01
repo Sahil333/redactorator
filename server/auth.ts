@@ -17,6 +17,7 @@ import type { Provider } from "./config";
 import type { Db } from "./db";
 import { record, type SignInMethod } from "./events";
 import { accountFor } from "./identity";
+import { onlyField } from "./onlyField";
 import { requireOwnOrigin, type sessions, type tokens } from "./session";
 
 // The only file that speaks the provider's protocol: OpenID Connect's code flow, with state, nonce
@@ -72,14 +73,6 @@ const refusalStatus = { "wrong-code": 401, "code-expired": 401, "too-many-codes"
 type CodeRefusal = keyof typeof refusalStatus;
 
 const refusedCode = (c: Context, why: CodeRefusal) => c.json({ error: why }, refusalStatus[why]);
-
-/** The single field `name` of a JSON body that holds nothing else, if it is a string. */
-function onlyField(body: unknown, name: string): string | undefined {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
-  const keys = Object.keys(body);
-  const value: unknown = Reflect.get(body, name);
-  return keys.length === 1 && keys[0] === name && typeof value === "string" ? value : undefined;
-}
 
 const isAddress = (value: string): boolean => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 

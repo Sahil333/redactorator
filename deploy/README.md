@@ -765,8 +765,14 @@ with an owner's yes.
    script says, so a change made in the console is lost.
 6. A release, then `deploy/gcp/settings`, which restarts the server.
 
+After a release that adds or renames a step, as the one with the visitors' five
+steps does, an owner runs `deploy/gcp/panel` once more.
+
 See: numbers on the panel within a few minutes. If not, `journalctl -u
-redactorator | grep panel` says why.
+redactorator | grep panel` says why. The visitors' steps
+(`visitor-opened` to `visitor-signed-in`) stay at 0 until the app sends them.
+They count browsers, and anyone can send made-up ones, so a sudden jump is not
+to be believed (`docs/designs/sales-funnel.md`).
 
 ## Once a month
 

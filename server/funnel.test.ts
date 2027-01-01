@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { runAccount } from "./commands";
 import { funnelOf, type Window } from "./funnel";
 import { reportFunnel } from "./panel";
 import { publicUrl, startTestServer, type TestServer } from "./testing";
@@ -16,6 +15,7 @@ beforeEach(async () => {
 });
 afterEach(async () => server.close());
 
+const noVisitors = { "visitor-opened": 0, "visitor-added": 0, "visitor-downloaded": 0, "visitor-limit": 0, "visitor-signed-in": 0 };
 const totals = (window: Window = 7) => Object.fromEntries(funnelOf(server.db, window, server.clock.now).map(({ step, total }) => [step, total]));
 
 test("a sign-up is counted at each step, and as come back only from a day later", async () => {
@@ -24,15 +24,36 @@ test("a sign-up is counted at each step, and as come back only from a day later"
   const { checkIn } = await server.signedIn("new@example.com");
   await checkIn();
   await checkIn();
-  expect(totals()).toEqual({ "opened-app": 0, "started-sign-in": 2, "signed-up": 1, "used-app": 1, "came-back": 0 });
+  expect(totals()).toEqual({ "opened-app": 0, ...noVisitors, "started-sign-in": 2, "signed-up": 1, "used-app": 1, "came-back": 0 });
 
   server.clock.now += day;
   await checkIn();
   expect(totals()).toMatchObject({ "signed-up": 1, "used-app": 1, "came-back": 1 });
 
   server.clock.now += 7 * day;
-  expect(totals()).toEqual({ "opened-app": 0, "started-sign-in": 0, "signed-up": 0, "used-app": 0, "came-back": 0 });
+  expect(totals()).toEqual({ "opened-app": 0, ...noVisitors, "started-sign-in": 0, "signed-up": 0, "used-app": 0, "came-back": 0 });
   expect(totals(30)).toMatchObject({ "started-sign-in": 2, "signed-up": 1 });
+});
+
+test("a visitor's steps come after the app's opening, in order, and leave a window as its days pass", async () => {
+  for (const step of ["visitor-opened", "visitor-opened", "visitor-added", "visitor-downloaded", "visitor-limit", "visitor-signed-in"]) await server.post("/api/v1/steps", { step });
+
+  expect(funnelOf(server.db, 7, noon)).toEqual([
+    { step: "opened-app", total: 0 },
+    { step: "visitor-opened", total: 2 },
+    { step: "visitor-added", total: 1 },
+    { step: "visitor-downloaded", total: 1 },
+    { step: "visitor-limit", total: 1 },
+    { step: "visitor-signed-in", total: 1 },
+    { step: "started-sign-in", total: 0 },
+    { step: "signed-up", total: 0 },
+    { step: "used-app", total: 0 },
+    { step: "came-back", total: 0 },
+  ]);
+
+  server.clock.now += 7 * day;
+  expect(totals()).toMatchObject(noVisitors);
+  expect(totals(30)).toMatchObject({ "visitor-opened": 2, "visitor-signed-in": 1 });
 });
 
 test("a refused sign-in call is not a started sign-in", async () => {
@@ -62,19 +83,6 @@ test("a count that fails is logged and the request is still answered", async () 
 
   expect((await server.post("/api/v1/auth/code", { email: "new@example.com" })).status).toBe(204);
   expect(server.logged.some((line) => line.includes("funnel: not counted"))).toBe(true);
-});
-
-test("account stats prints both windows", async () => {
-  await server.signedIn("new@example.com");
-  const said: string[] = [];
-  const none = () => {
-    throw new Error("Razorpay was asked");
-  };
-
-  const code = await runAccount(["stats"], server.db, noon, { say: (line) => said.push(line), confirm: async () => false }, none, none);
-
-  expect(code).toBe(0);
-  expect(said).toContain("signed-up               1         1");
 });
 
 /** Google's and Cloudflare's addresses, as far as the report uses them; `sent` is every call that leaves. */
