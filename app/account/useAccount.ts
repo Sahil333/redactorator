@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { finishDeletion } from "../../engine/host-browser/visitorFolder";
 import { forgetFolder } from "../projectsFolder";
 import { loadNewVersion } from "../serviceWorker";
@@ -48,6 +48,75 @@ async function keepOrForget(answer: CheckIn): Promise<void> {
 }
 
 /**
+ * What this browser knows after `answer`, while the gate shows `current`: the kept record's account,
+ * and how many documents a visitor may still add. `letGo` lets go of the visitor's lock, which is
+ * taken before looking whether someone has signed in; undefined when there was no need to look.
+ */
+async function knownHere(current: Gate | undefined, answer: CheckIn) {
+  const runsApp = current?.page === "app";
+  // A running app keeps its own record; only a browser that is not yet running the app reads the kept one.
+  const kept = answer === "no-answer" && !runsApp ? await keptAccount() : undefined;
+  const mayVisit = answer === "signed-out" || (answer === "no-answer" && (!runsApp || isVisiting(current)));
+  if (!mayVisit) return { kept, visitor: undefined, letGo: undefined };
+  const letGo = await asVisitor();
+  return { kept, visitor: await visitorHere(), letGo };
+}
+
+/**
+ * This tab's hold on the visitor's lock. The function it returns is called once the next page shows,
+ * with what lets go of a share just taken, if one was: one share is kept while the visitor's app
+ * shows, and every other is let go.
+ */
+function useVisitorLock() {
+  const held = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    // However the page is left, Chrome may keep it for the Back button, and a lock it held with it.
+    const letGo = () => {
+      held.current?.();
+      held.current = undefined;
+    };
+    addEventListener("pagehide", letGo);
+    return () => removeEventListener("pagehide", letGo);
+  }, []);
+  return useCallback((taken: (() => void) | undefined, visiting: boolean) => {
+    const earlier = held.current;
+    held.current = visiting ? (taken ?? earlier) : undefined;
+    for (const share of [taken, earlier]) if (share !== held.current) share?.();
+  }, []);
+}
+
+/** The ways of leaving the app that `shown` runs, each of which first takes the app's leave step. */
+function useLeaving(shown: RefObject<Gate | undefined>) {
+  const leaveStep = useRef<LeaveStep | undefined>(undefined);
+  const setLeaveStep = useCallback((step: LeaveStep | undefined) => {
+    leaveStep.current = step;
+  }, []);
+
+  /** Takes the leave step of the app, if it runs; false when its changes could not be saved. */
+  const leftApp = useCallback(async (why: Parameters<LeaveStep>[0]) => shown.current?.page !== "app" || (await (leaveStep.current?.(why) ?? Promise.resolve(true))), [shown]);
+
+  /** Goes to `address`, payment's or Google's, once the open project is saved and closed; whether the page is being left. */
+  const leaveFor = useCallback(
+    async (address: string) => {
+      const left = await leftApp("trip");
+      if (left) location.assign(address);
+      return left;
+    },
+    [leftApp],
+  );
+
+  /** Saves a visitor's open project, which stays open, before they sign in; false when it could not be saved. */
+  const saveForSignIn = useCallback(() => leftApp("sign-in"), [leftApp]);
+
+  /** Loads the new release once the open project is saved and closed. */
+  const leaveForUpdate = useCallback(async () => {
+    if (await leftApp("trip")) await loadNewVersion();
+  }, [leftApp]);
+
+  return { leftApp, setLeaveStep, leaveFor, saveForSignIn, leaveForUpdate };
+}
+
+/**
  * The account gate's state: a check-in at start, when the browser comes back online, once an
  * hour, and when the record the app runs from passes its good-until, which is looked at once a
  * minute. A page or another account that replaces the running app waits for the app's leave step,
@@ -64,13 +133,10 @@ export function useAccount() {
   const [gate, setGate] = useState<Gate | undefined>(undefined);
   // What is shown now, read by check-ins that end while another runs.
   const shown = useRef<Gate | undefined>(refused);
-  // Lets go of the visitor's lock, while this tab runs the visitor's app.
-  const visiting = useRef<(() => void) | undefined>(undefined);
-  const leaveStep = useRef<LeaveStep | undefined>(undefined);
   // Counts sign-outs, so a check-in that started before one cannot bring the app back after it.
   const signOuts = useRef(0);
-
-  const leftApp = useCallback(async (why: Parameters<LeaveStep>[0]) => shown.current?.page !== "app" || (await (leaveStep.current?.(why) ?? Promise.resolve(true))), []);
+  const keepLock = useVisitorLock();
+  const { leftApp, ...leaving } = useLeaving(shown);
 
   const show = useCallback(
     async (next: Gate) => {
@@ -92,19 +158,12 @@ export function useAccount() {
     await finishDeletion();
     if (signOuts.current !== before) return answer;
     await keepOrForget(answer);
-    const runsAccount = shown.current?.page === "app" && !isVisiting(shown.current);
-    // A running app keeps its own record; only a browser that is not yet running the app reads the kept one.
-    const kept = answer === "no-answer" && shown.current?.page !== "app" ? await keptAccount() : undefined;
-    // The lock is taken before looking whether someone has signed in, and kept only while the visitor's app shows.
-    const letGo = answer === "signed-out" || (answer === "no-answer" && !runsAccount) ? await asVisitor() : undefined;
-    const visitor = letGo === undefined ? undefined : await visitorHere();
+    const { kept, visitor, letGo } = await knownHere(shown.current, answer);
     const next = nextGate(shown.current, answer, { online: navigator.onLine, now: secondsNow(), kept, visitor });
     if (signOuts.current === before) await show(next);
-    const earlier = visiting.current;
-    visiting.current = isVisiting(shown.current) ? (letGo ?? earlier) : undefined;
-    for (const held of [letGo, earlier]) if (held !== visiting.current) held?.();
+    keepLock(letGo, isVisiting(shown.current));
     return typeof answer === "object" && isVisiting(next) ? "no-answer" : answer;
-  }, [show]);
+  }, [show, keepLock]);
 
   const [allowance] = useState(() =>
     browserAllowance(
@@ -142,16 +201,6 @@ export function useAccount() {
     };
   }, [check]);
 
-  useEffect(() => {
-    // However the page is left, Chrome may keep it for the Back button, and a lock it held with it.
-    const letGo = () => {
-      visiting.current?.();
-      visiting.current = undefined;
-    };
-    addEventListener("pagehide", letGo);
-    return () => removeEventListener("pagehide", letGo);
-  }, []);
-
   // The page shows before the server answers, so nothing can be opened and changed while it is asked.
   const signOut = useCallback(async () => {
     if (!(await leftApp("sign-out"))) return;
@@ -167,30 +216,12 @@ export function useAccount() {
     if (!(await answered) && signedIn !== undefined) await forgetFolder(signedIn);
   }, [leftApp]);
 
-  /** Goes to `address`, payment's or Google's, once the open project is saved and closed; whether the page is being left. */
-  const leaveFor = useCallback(
-    async (address: string) => {
-      const left = await leftApp("trip");
-      if (left) location.assign(address);
-      return left;
-    },
-    [leftApp],
-  );
-
-  /** Saves a visitor's open project, which stays open, before they sign in; false when it could not be saved. */
-  const saveForSignIn = useCallback(() => leftApp("sign-in"), [leftApp]);
-
   /** Forgets why a visitor's sign-in with Google failed, once they close the dialog that says it. */
   const forgetRefusal = useCallback(() => {
     if (shown.current?.page !== "app" || shown.current.refusal === undefined) return;
     shown.current = { page: "app", user: shown.current.user };
     setGate(shown.current);
   }, []);
-
-  /** Loads the new release once the open project is saved and closed. */
-  const leaveForUpdate = useCallback(async () => {
-    if (await leftApp("trip")) await loadNewVersion();
-  }, [leftApp]);
 
   /** Leaves a page the person reads and goes back to the app, as the server's answer has it. */
   const backToApp = useCallback(async () => {
@@ -206,9 +237,5 @@ export function useAccount() {
     void sendTour(tour);
   };
 
-  const setLeaveStep = useCallback((step: LeaveStep | undefined) => {
-    leaveStep.current = step;
-  }, []);
-
-  return { gate, check, backToApp, leaveFor, leaveForUpdate, saveForSignIn, forgetRefusal, signOut, setLeaveStep, setTour, allowance };
+  return { gate, check, backToApp, ...leaving, forgetRefusal, signOut, setTour, allowance };
 }

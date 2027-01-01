@@ -538,6 +538,7 @@ function usePasting({ project, can }: Pick<SessionState, "project" | "can">, onA
  * "Paste text", whose dialog shows its own refusals.
  */
 function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps, "session" | "opened" | "initialRefused">, onAdded: (added: readonly DocumentId[]) => void) {
+  const { user } = useSignedIn();
   const passwords = usePasswords(session, opened);
   const [refused, setRefused] = useState(initialRefused);
   /** Takes what an add answered: its refusals, which replace those shown, and its documents. */
@@ -571,7 +572,7 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
     const gone = new Set(dismissed);
     setRefused((current) => current.filter((each) => !gone.has(each)));
   };
-  return { refused, add, pasting: usePasting(opened, paste), forget, passwords };
+  return { notAdded: notAddedMessages(user, refused, forget), add, pasting: usePasting(opened, paste), passwords };
 }
 
 function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: readonly DocumentId[]) {
@@ -901,7 +902,6 @@ function DocumentsPane({ session, opened, worker, passwords, onOpen, onRemove, w
 export function ProjectView(props: ProjectViewProps) {
   const { session, worker, failure, settings, labelling, onClose } = props;
   const { project, output, save, can, adding } = props.opened;
-  const { user } = useSignedIn();
   useFlushOnLeave(session);
   const restoring = useRestore(session);
   const documents = joined(project);
@@ -1047,7 +1047,7 @@ export function ProjectView(props: ProjectViewProps) {
             phase={phaseIn(band)}
           >
             <Notifications
-              messages={[...messages, ...notAddedMessages(user, adder.refused, adder.forget)]}
+              messages={[...messages, ...adder.notAdded]}
               opening={active}
               right={notificationsRight(shownInFront, widths)}
               onEmpty={focusSidePanel}

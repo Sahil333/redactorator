@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Spinner } from "../Spinner";
 import { forgetPendingSignOut, googleSignInAddress, noServer, sendCode, signInWithCode, type CheckIn, type CodeSent, type CodeSignIn } from "./client";
 import { GoogleMark } from "./GoogleMark";
@@ -112,6 +112,9 @@ function SubmitButton({ busy, children, busyText, autoFocus = false }: { readonl
   );
 }
 
+/** Whether a click on a link opens it in another tab or window, which leaves this page where it is. */
+const opensElsewhere = (event: MouseEvent) => event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
 /**
  * The Google button, as Google's guidelines draw it: its "G" on white, a grey border, dark words.
  * `onGoogle`, when given, takes the place of following its link, and answers whether the page is
@@ -133,8 +136,7 @@ function GoogleButton({ onGoogle }: { readonly onGoogle: (() => Promise<boolean>
       aria-disabled={going}
       onClick={(event) => {
         if (going) return event.preventDefault();
-        // A click that opens Google in another tab or window leaves this page where it is.
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (opensElsewhere(event)) return;
         forgetPendingSignOut();
         setGoing(true);
         if (onGoogle === undefined) return;
