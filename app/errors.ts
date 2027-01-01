@@ -158,11 +158,26 @@ export const folderProblemText = (problem: FolderProblem): string | undefined =>
 /** Why a file chosen for restore was refused: its bytes are not UTF-8. */
 export const notPlainText = "This file is not plain text, so it cannot be restored.";
 
-/** Why a restore opened no tab: the engine's refusal, or a chosen file that is not UTF-8. */
-export type RestoreRefusal = EngineError | { readonly code: "not-plain-text" };
+/** Why a restore opened no tab: the engine's refusal, a chosen file that is not UTF-8, or a pasted text with none of the project's stand-ins, which may be one still to be cleaned. */
+export type RestoreRefusal = EngineError | { readonly code: "not-plain-text" } | { readonly code: "no-stand-ins" };
 
 /** What to tell the user about a refused restore. */
-export const restoreRefusalText = (refusal: RestoreRefusal): string | undefined => (refusal.code === "not-plain-text" ? notPlainText : errorText(refusal));
+export function restoreRefusalText(refusal: RestoreRefusal): string | undefined {
+  if (refusal.code === "not-plain-text") return notPlainText;
+  return refusal.code === "no-stand-ins" ? "No stand-ins of this project are in this text." : errorText(refusal);
+}
+
+// The sentences for a chosen file speak of a file, and say that it was not added, which the open dialog shows.
+const pasteRefusals: Partial<Record<ErrorCode, string>> = {
+  "free-limit": `You have used your ${freeDocuments} free documents.`,
+  "count-unreachable": "We couldn't reach our server to count this document: try again.",
+  "add-save-failed": "This text could not be saved: check that the disk has space.",
+  "text-empty": "There is no text to add: paste it again.",
+  "text-not-plain": "This text holds characters the app can't read: paste it again as plain text.",
+};
+
+/** Why a pasted text was not added to the project. */
+export const pasteRefusalText = (error: EngineError): string => pasteRefusals[error.code] ?? errorText(error) ?? "This text could not be added: try again.";
 
 /** "a", "a and b", or "a, b and c". */
 function listed(items: readonly string[]): string {

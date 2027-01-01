@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
 import type { Session } from "../engine/api/facade";
 import type { Restored } from "../engine/model/restore";
+import { CopyIcon } from "./CopyIcon";
 import { RestoredPdf } from "./RestoredPdf";
 import { RestoredMarkdown } from "./RestoredMarkdown";
+import { useCopied } from "./useCopied";
 import { notSavedLine, type RestoreResult } from "./useRestore";
 
 /**
@@ -36,13 +37,6 @@ function Result({ session, result }: { readonly session: Session; readonly resul
   return result.file.markdown ? <RestoredMarkdown restored={result.restored} /> : <PlainText restored={result.restored} />;
 }
 
-const copyIcons = {
-  copy: "M8.5 7.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z M12.5 7.5v-3a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3",
-  copied: "M4.5 10.5 8 14l7.5-8",
-} as const;
-
-const COPIED_SHOWS_FOR = 2000;
-
 const copyLabel = "Copy restored text";
 
 /**
@@ -52,14 +46,8 @@ const copyLabel = "Copy restored text";
  * notification area.
  */
 function CopyButton({ onCopy }: { readonly onCopy: () => Promise<boolean> }) {
-  // Counts the copies, so each is said again and shown for its own two seconds; 0 while none shows.
-  const [copied, setCopied] = useState(0);
-  useEffect(() => {
-    if (copied === 0) return;
-    const timer = setTimeout(() => setCopied(0), COPIED_SHOWS_FOR);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const shows = copied !== 0;
+  const copied = useCopied();
+  const shows = copied.count !== 0;
 
   return (
     <>
@@ -67,20 +55,14 @@ function CopyButton({ onCopy }: { readonly onCopy: () => Promise<boolean> }) {
         type="button"
         aria-label={copyLabel}
         title={copyLabel}
-        onClick={async () => {
-          // A copy that fails puts away the "Copied" of an earlier one.
-          const copiedNow = await onCopy();
-          setCopied((count) => (copiedNow ? count + 1 : 0));
-        }}
+        onClick={async () => copied.ended(await onCopy())}
         className={`flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border px-1.5 ${shows ? "border-pass bg-pass-wash text-pass" : "border-rule bg-paper-raised text-ink hover:bg-paper"}`}
       >
-        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
-          <path d={copyIcons[shows ? "copied" : "copy"]} />
-        </svg>
+        <CopyIcon copied={shows} />
         {shows && <span aria-hidden="true">Copied</span>}
       </button>
       <p aria-live="polite" className="sr-only">
-        {shows && <span key={copied}>Restored text copied.</span>}
+        {shows && <span key={copied.count}>Restored text copied.</span>}
       </p>
     </>
   );

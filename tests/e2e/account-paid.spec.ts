@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addDocuments, documentButtons, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, messageText, messageWith, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
+import { chooseFile, addDocuments, documentButtons, expectNotAdded, explorer, firstProject, janeRoe, markText, marks, messageText, messageWith, notifications, oneWordPdf, openApp, openPdf, projectFile, projectsPageShown, restorePasted, restoreResult, saved, setMode, showCleaned, twoPagePdf, watchForProjectsPage } from "./app";
 import { account, accountButton, accountIdOf, dateOf, day, documentsUsed, grantEnd, madeEarlier, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, secondsNow, signedOut, signInAs, startedCheckout, subscribedAs, subscriptionsOf } from "./account";
 import { failWrites, holdWrites } from "./fakes";
 
@@ -673,7 +673,7 @@ test("a restore question left open goes with the app when another account takes 
   await openPdf(page, oneWordPdf);
   await markText(page, 1, janeRoe, "Person");
   await setMode(page, "Pseudonymise");
-  await restorePasted(page, "PERSON_1");
+  await chooseFile(page, "reply.txt", "PERSON_1");
   await subscribeInYourPlan(page);
   const question = page.getByRole("dialog", { name: "Leave without your restored results?" });
   await expect(question).toBeVisible();

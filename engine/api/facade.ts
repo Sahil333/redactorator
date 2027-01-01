@@ -401,7 +401,7 @@ export interface Session {
   close(): Promise<Result<void>>;
 }
 
-/** A version's file to download: its bytes, and for one made now what its check found. */
+/** A version's file to download: its bytes, and what its check found, as it was made now or as recorded. */
 export interface VersionDownload {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly warnings?: CheckReport;

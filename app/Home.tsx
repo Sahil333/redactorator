@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { Refusal } from "../engine/api/errors";
 import type { Creating, LibraryState, ProjectSummary } from "../engine/api/state";
 import { useSignedIn } from "./account/AccountGate";
@@ -8,6 +8,7 @@ import { DropZone } from "./DropZone";
 import { needPasswordText } from "./errors";
 import type { ChosenFile } from "./incomingFiles";
 import { Menu, MenuItem } from "./Menu";
+import { PasteDialog, pasteIcon } from "./PasteDialog";
 import { notAddedMessages } from "./NotAdded";
 import { Notifications, type Message } from "./Notifications";
 import { PickFiles } from "./PickFiles";
@@ -51,6 +52,8 @@ interface HomeProps extends ProjectActions {
   /** Forgets refused files whose message was put away. */
   readonly onForget: (dismissed: readonly Refusal[]) => void;
   readonly onFiles: (files: readonly ChosenFile[]) => void;
+  /** Starts a project with a pasted text and opens it; resolves with why it did not, if it did not. */
+  readonly onPasted: ComponentProps<typeof PasteDialog>["onAdd"];
   /** Whether the user put off moving the projects into a folder, on this visit. */
   readonly later: boolean;
   readonly folder: FolderActions;
@@ -234,10 +237,12 @@ const otherAccountsNotice = (found: number, onDismiss: () => void): Message => (
   onDismiss,
 });
 
-function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
+function EmptyHome({ canAdd, canImport, onFiles, onPaste, folder, where }: {
   readonly canAdd: boolean;
   readonly canImport: boolean;
   readonly onFiles: HomeProps["onFiles"];
+  /** Opens "Paste text". */
+  readonly onPaste: () => void;
   readonly folder: FolderActions;
   readonly where: Whereabouts | undefined;
 }) {
@@ -253,6 +258,9 @@ function EmptyHome({ canAdd, canImport, onFiles, folder, where }: {
         <div className="flex flex-wrap justify-center gap-2">
           <PickFiles label="Choose files" disabled={!canAdd} className={`${mainButton} px-4 py-2`} onFiles={onFiles} />
           <PickFiles label="Choose a folder" folder disabled={!canAdd} className={`${button} cursor-pointer has-disabled:opacity-50 ${pickFocus}`} onFiles={onFiles} />
+          <button type="button" aria-haspopup="dialog" disabled={!canAdd} onClick={onPaste} className={`${button} disabled:opacity-50`}>
+            Paste text
+          </button>
         </div>
         <p className="text-ink-muted">Kept on this computer only. Nothing is uploaded.</p>
         <PlanNotice className="text-ink-muted" />
@@ -357,26 +365,39 @@ const newDocumentIcon = (
   </svg>
 );
 
-/** The first tile, which shows that PDFs can be dropped on the page; clicking it chooses them. */
-function NewProjectTile({ disabled, onFiles }: { readonly disabled: boolean; readonly onFiles: HomeProps["onFiles"] }) {
+/** The first tile, which shows that PDFs can be dropped on the page; clicking it chooses them, and its icon at the right opens "Paste text". */
+function NewProjectTile({ disabled, onFiles, onPaste }: { readonly disabled: boolean; readonly onFiles: HomeProps["onFiles"]; readonly onPaste: () => void }) {
   const hintId = useId();
   return (
-    <li className="flex">
+    <li className="relative flex">
       <PickFiles
         label="New project"
         describedBy={hintId}
         disabled={disabled}
         onFiles={onFiles}
-        className={`${tile} flex flex-1 cursor-pointer items-center gap-3 border-dashed border-ink-muted bg-paper hover:bg-paper-raised has-disabled:cursor-not-allowed has-disabled:opacity-50 ${pickFocus}`}
+        className={`${tile} flex flex-1 cursor-pointer pr-14 items-center gap-3 border-dashed border-ink-muted bg-paper hover:bg-paper-raised has-disabled:cursor-not-allowed has-disabled:opacity-50 ${pickFocus}`}
       >
         {newDocumentIcon}
         <span className="flex flex-col">
           <span className="font-display font-semibold text-base">New project</span>
           <span id={hintId} className="text-ink-muted">
-            Drop PDFs, images or text files, or choose files
+            Drop or choose PDFs, images or text files
           </span>
         </span>
       </PickFiles>
+      <button
+        type="button"
+        aria-label="Paste text"
+        title="Paste text"
+        aria-haspopup="dialog"
+        disabled={disabled}
+        onClick={onPaste}
+        className="absolute inset-y-0 right-3 my-auto grid size-8 place-items-center rounded-md border border-rule bg-paper-raised enabled:hover:bg-paper-sunk disabled:opacity-40"
+      >
+        <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
+          <path d={pasteIcon} />
+        </svg>
+      </button>
     </li>
   );
 }
@@ -495,12 +516,14 @@ function placeName(where: Whereabouts | undefined): string | undefined {
 }
 
 /** The projects, under a heading that names where they are kept, with the folder card when it asks something of the user. */
-function ProjectsPage({ library, where, later, folder, actions, onFiles, making }: {
+function ProjectsPage({ library, where, later, folder, actions, onFiles, onPaste, making }: {
   readonly library: LibraryState | undefined;
   readonly where: Whereabouts | undefined;
   readonly actions: ProjectActions;
   /** The project being made of the files chosen, if any. */
   readonly making: Creating | undefined;
+  /** Opens "Paste text". */
+  readonly onPaste: () => void;
 } & Pick<HomeProps, "later" | "folder" | "onFiles">) {
   const place = placeName(where);
   return (
@@ -519,7 +542,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making 
       <PlanNotice className="text-ink-muted" />
       {library?.projects !== undefined && (
         <ProjectTiles projects={library.projects} actions={actions} can={library.can}>
-          <NewProjectTile disabled={!library.can.create} onFiles={onFiles} />
+          <NewProjectTile disabled={!library.can.create} onFiles={onFiles} onPaste={onPaste} />
           {making !== undefined && <CreatingTile creating={making} />}
         </ProjectTiles>
       )}
@@ -537,6 +560,22 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, making 
   );
 }
 
+/**
+ * "Paste text" on this page: its dialog while it is open, and what opens it. The dialog stands beside
+ * the page's two views, as making a project switches from one to the other. The button that opened it
+ * may have gone with its view; then the heading takes the focus.
+ */
+function usePasteStart(onPasted: HomeProps["onPasted"]) {
+  const [isOpen, setIsOpen] = useState(false);
+  const close = () => {
+    setIsOpen(false);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) focusHome();
+    });
+  };
+  return { open: () => setIsOpen(true), dialog: isOpen && <PasteDialog projectName={undefined} initialText="" onAdd={onPasted} onClose={close} /> };
+}
+
 export function Home(props: HomeProps) {
   const { library, status, failures, refused, onForget, onFiles, folder, otherAccounts, onDismissOthers } = props;
   const projects = library?.projects;
@@ -546,6 +585,7 @@ export function Home(props: HomeProps) {
   const empty = projects !== undefined && projects.length === 0 && making === undefined;
   const asking = where?.kind === "reopen" || where?.kind === "missing";
   const [deleting, setDeleting] = useState<Listed | undefined>(undefined);
+  const pasting = usePasteStart(props.onPasted);
   const actions: ProjectActions = { ...props, onDelete: setDeleting };
   const { paymentMessages } = useSignedIn();
   return (
@@ -566,9 +606,9 @@ export function Home(props: HomeProps) {
       }
     >
       <DropZone onFiles={onFiles}>
-        {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} folder={folder} where={where} />}
+        {empty && <EmptyHome canAdd={library?.can.create ?? false} canImport={library?.can.import ?? false} onFiles={onFiles} onPaste={pasting.open} folder={folder} where={where} />}
         {!empty && (projects !== undefined || asking) && (
-          <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} making={making} />
+          <ProjectsPage library={library} where={where} later={props.later} folder={folder} actions={actions} onFiles={onFiles} onPaste={pasting.open} making={making} />
         )}
       </DropZone>
       <Notifications
@@ -582,6 +622,7 @@ export function Home(props: HomeProps) {
         right={0}
         onEmpty={() => document.getElementById(HOME_HEADING_ID)?.focus()}
       />
+      {pasting.dialog}
       {deleting && <DeleteDialog listed={deleting} onDelete={() => props.onDelete(deleting)} onClose={() => setDeleting(undefined)} />}
     </ScreenFrame>
   );

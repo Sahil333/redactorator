@@ -3,10 +3,12 @@ import { join, relative } from "node:path";
 import { expect, type Page, type Request } from "@playwright/test";
 import { appUrl } from "../../playwright.config";
 import { test } from "./coverage";
-import { addDocuments, builtApp, documentButtons, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
-import { chooseProfile, findingRows, modelDownloaded, realModelStageEnded, runButton, storedModel } from "./auto";
+import { addDocuments, approve, builtApp, documentButtons, fixturePath, inkedPixels, markText, messageText, messageWith, oneWordPdf, openApp, openPdf, phaseBand, restorePasted, restoreResult, setMode, showCleaned, twoPagePdf } from "./app";
+import { chooseProfile, findingRows, modelDownloaded, realModelStageEnded, runAuto, runButton, storedModel } from "./auto";
+import { pasteText } from "./clipboard";
 import { connectionsMade, fakeModelFiles, fakeOcrEngine } from "./fakes";
 import { wordsOf } from "./leakVectors";
+import { textShows } from "./textFiles";
 import { goldenSession } from "./goldenSession";
 import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
 
@@ -111,6 +113,32 @@ test("the check-in carries the session cookie and nothing else, and answers the 
 
 test.describe("as a free account", () => {
   test.use(signedOut);
+
+  test("a pasted text, its name and its copy are in no request: adding it sends the claim's id alone", async ({ page, context, baseURL }) => {
+    await signInAs(page, newIdentity("email"));
+    await openApp(page, "/", { account: await accountIdOf(page) });
+    await openPdf(page, oneWordPdf);
+    await expect(documentButtons(page)).toHaveCount(1);
+    const requested: Request[] = [];
+    context.on("request", (request) => requested.push(request));
+
+    await pasteText(page, "Dear Rajesh Sharma,\n\nPAN: ABCPS1234F\n", "Verma notice");
+    await textShows(page, "Verma notice.txt");
+    await runAuto(page);
+    await approve(page, undefined);
+    await phaseBand(page).getByRole("button", { name: "Copy", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Copy pseudonymised" }).click();
+    await expect(phaseBand(page).getByRole("button", { name: "Copied" })).toBeVisible();
+
+    const appOrigin = new URL(baseURL ?? "").origin;
+    expect(requested.filter((request) => new URL(request.url()).origin !== appOrigin).map((request) => request.url())).toEqual([]);
+    for (const request of requested) {
+      const sent = decodeURIComponent(`${request.url()} ${JSON.stringify(await request.allHeaders())} ${request.postData() ?? ""}`);
+      expect(sent).not.toMatch(/Rajesh|Sharma|ABCPS1234F|Verma/i);
+    }
+    const posted = requested.filter((request) => request.method() !== "GET");
+    expect(posted.map((request) => [new URL(request.url()).pathname, request.postDataJSON()])).toEqual([["/api/v1/documents/claim", { ids: [expect.stringMatching(uuid)], allOrNothing: false }]]);
+  });
 
   test("the claim carries the session cookie and a body of the new documents' ids and allOrNothing, nothing else", async ({ page, context }) => {
     await signInAs(page, newIdentity("email"));

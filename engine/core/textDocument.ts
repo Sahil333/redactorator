@@ -5,7 +5,7 @@ import type { IncomingFile } from "../api/facade";
 import type { DocumentHandle } from "../api/state";
 import type { PageText } from "../model/document";
 import type { DocumentId } from "../model/project";
-import { sheetPage } from "../model/textSheet";
+import { charactersIn, mostCharacters, sheetPage } from "../model/textSheet";
 import { layOut } from "../text/layout";
 import { decodeSource, isReadAs, isSpace, readSource, type ReadText } from "../text/source";
 import type { LoadRuler } from "./ports";
@@ -25,24 +25,21 @@ export async function sheetOf(bytes: Uint8Array, ruler: LoadRuler): Promise<Shee
   return { read, text: layOut(read, await ruler(source)) };
 }
 
-/** The most characters a text document can have, counted as code points (docs/designs/text-documents.md, section 5). */
-const MOST_CHARACTERS = 300_000;
-// UTF-8 takes at most four bytes for each.
-const MOST_BYTES = 4 * MOST_CHARACTERS;
+// UTF-8 takes at most four bytes for each character.
+const MOST_BYTES = 4 * mostCharacters;
 
 /** Why a chosen text is refused before it is read: it is in a folder, whose stray notes are no documents, or its size alone says it is too long. */
 export function refusedUnread({ path, size = 0 }: Pick<IncomingFile, "path" | "size">): Refusal["error"] | undefined {
   if (path.includes("/")) return { code: "text-in-folder" };
-  return size > MOST_BYTES ? { code: "text-too-long", data: { most: MOST_CHARACTERS } } : undefined;
+  return size > MOST_BYTES ? { code: "text-too-long", data: { most: mostCharacters } } : undefined;
 }
 
 /** Why a chosen text is refused once it is read; undefined for one that can be a document. */
 export function refusedText(bytes: Uint8Array): Refusal["error"] | undefined {
   const source = decodeSource(bytes);
   if (source === undefined) return { code: "text-not-plain" };
-  let characters = 0;
-  for (const _ of source) characters++;
-  if (characters > MOST_CHARACTERS) return { code: "text-too-long", data: { characters, most: MOST_CHARACTERS } };
+  const characters = charactersIn(source);
+  if (characters > mostCharacters) return { code: "text-too-long", data: { characters, most: mostCharacters } };
   return readSource(source).entries.every(({ c }) => isSpace(c)) ? { code: "text-empty" } : undefined;
 }
 

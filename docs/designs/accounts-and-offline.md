@@ -151,7 +151,9 @@ Each goal is something a test or the owner can check.
     because that is when the server counts.
 *   **Microsoft sign-in.** The PRD lists it (ACC-1); the owner chose Google
     and an emailed code.
-*   **Counting pasted text or restores.** Neither is counted on any plan.
+*   **Counting restores.** They are counted on no plan. A pasted text is a
+    document since 30 December 2026, and counts as one
+    ([text-documents.md](./text-documents.md)).
 *   **Letting the user pick files in an oversized drop.** The app takes the
     first in path order.
 *   **Usage telemetry, a plans page, team plans and enterprise single
@@ -180,7 +182,7 @@ the decision for each.
 | PRD ACC-6 | Delete the account on request | The owner deletes by command; no button in the app |
 | PRD ACC-7 | Download invoices on a hosted billing page | Left to Stripe's portal |
 | PRD ACC-8; HLD "a lapsed plan never locks data" | A lapsed plan keeps open, export, back up, purge and restore | A lapsed account sees only the pay page. A free account at its limit keeps all of these |
-| PRD ACC-10 | 10 documents and 20,000 pasted characters a month; a document counts at its first cleaned output | 10 documents ever, counted when added; pasted text not counted |
+| PRD ACC-10 | 10 documents and 20,000 pasted characters a month; a document counts at its first cleaned output | 10 documents ever, counted when added; a pasted text is a document |
 | PRD ACC-11; HLD "Telemetry" | Usage telemetry | Not built in this piece |
 | PRD ACC-12; HLD "The free plan" | One document before sign-up | Sign-in comes first |
 | HLD D2 | The accounts server is a closed, separate program | Its code is in this public repo |
@@ -1191,8 +1193,9 @@ every way a document can enter a project and checks the server's count after
 each. A new way of bringing documents in must go through the write step or be
 added to that test.
 
-**What is counted.** PDFs and image files (PNG, JPEG and WebP) become
-documents. Pasted text feeds restore and is never a document. An image file is
+**What is counted.** PDFs, image files (PNG, JPEG and WebP), `.txt` files and
+pasted texts become documents (docs/designs/text-documents.md). A reply pasted
+in Restore does not. An image file is
 wrapped as a one-page PDF when it is added and passes through the same write
 step, so it is counted as a PDF is, with no further change
 (docs/designs/ocr-and-images.md, section 17; phase 7, slice S8). A file

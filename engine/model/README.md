@@ -424,6 +424,7 @@ it would read "PERSON_1 5 years" as `PERSON_15`.
 
 ### A text's sheet (`textSheet.ts`)
 
+- `mostCharacters`, `charactersIn`: the most characters a text document can have, and how many a text has, in code points.
 - `textSheet`: its measures in points; `TextRuler`: the width of a piece of text;
   `sheetPage`: the one page a text document has.
 

@@ -6,6 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { errorText, notPlainText } from "../../app/errors";
 import {
   aJaneRoe,
+  chooseFile,
   approve,
   downloadButton,
   eyeButton,
@@ -82,13 +83,6 @@ async function pseudonymised(page: Page): Promise<void> {
     ["PHONE_1", "0161 496 0123", "Phone", "1 place in 1 document"],
   ]);
   await show(page, "pseudonym-two-values.pdf");
-}
-
-/** Opens Restore and chooses a file named `name` that holds `content`. */
-async function chooseFile(page: Page, name: string, content: string | Buffer): Promise<void> {
-  await restoreButton(page).click();
-  const mimeType = name.endsWith(".md") ? "text/markdown" : "text/plain";
-  await restoreDialog(page).getByLabel("Choose a file").setInputFiles({ name, mimeType, buffer: typeof content === "string" ? Buffer.from(content) : content });
 }
 
 /** Saves the restore result in front with Download, and returns the name it was saved under and its text. */
@@ -199,7 +193,8 @@ test("CUJ 14: a stand-in the project did not give stays as it is, and nothing is
   await expect(notice(page, "Restored 1 stand-in. This result is not saved.")).toBeVisible();
   await expect(notifications(page)).not.toContainText("PERSON_9");
 
-  await restorePasted(page, "PERSON_9 alone");
+  // A chosen file with none of them still opens; a pasted text may be one still to be cleaned (paste-copy.spec.ts).
+  await chooseFile(page, "reply.txt", "PERSON_9 alone");
   await expect(result(page)).toHaveText("PERSON_9 alone");
   await expect(notice(page, "No stand-ins of this project were found. This result is not saved.")).toBeVisible();
 });

@@ -1,8 +1,8 @@
 // The most characters a text can have (docs/designs/text-documents.md, sections 5 and 8): two texts of
 // exactly 300,000, one of many lines and one with no line end. Every planted value is found, what is
-// written is judged by the outside checker, and adding, searching and approving each have a time limit.
+// written is judged by the outside checker, and adding, searching, and approving with Copy, each have a time limit.
 import { expect, type Page } from "@playwright/test";
-import { approvalLands, approveButton, currentStep, downloadVersionFile, messageWith, openApp, openPdf, valueRows } from "./app";
+import { approvalLands, approveButton, currentStep, downloadVersionFile, messageWith, openApp, openPdf, phaseBand, valueRows } from "./app";
 import { runButton } from "./auto";
 import { test } from "./coverage";
 import { judge } from "./oracle";
@@ -42,7 +42,7 @@ async function searched(page: Page): Promise<void> {
 }
 
 for (const [name, end] of [["many lines", "\n"], ["no line end", " "]] as const) {
-  test(`a text of 300,000 characters with ${name} is added, searched and approved in time, and every planted value is hidden`, async ({ page }, info) => {
+  test(`a text of 300,000 characters with ${name} is added, searched, approved and copied in time, and every planted value is hidden`, async ({ page }, info) => {
     test.setTimeout(120_000);
     const text = longText(end);
     expect([...text]).toHaveLength(MOST);
@@ -58,6 +58,9 @@ for (const [name, end] of [["many lines", "\n"], ["no line end", " "]] as const)
     const approve = await timed(async () => {
       await approveButton(page).click();
       await approvalLands(page, undefined);
+      await phaseBand(page).getByRole("button", { name: "Copy", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Copy pseudonymised" }).click();
+      await expect(phaseBand(page).getByRole("button", { name: "Copied" })).toBeVisible({ timeout: LIMITS.approve });
     });
 
     info.annotations.push({ type: "milliseconds", description: JSON.stringify({ add, search, approve }) });

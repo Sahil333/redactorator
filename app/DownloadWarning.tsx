@@ -5,15 +5,14 @@ import type { DocumentId } from "../engine/model/project";
 import { errorText } from "./errors";
 import { plural } from "./marks";
 
-/** The words of the click before an approved file's download, in one place so they are easy to change. */
+/** The words of the click before an approved file's download or copy, in one place so they are easy to change. */
 const words = {
   readable: (count: number) => `${plural(count, "value")} hidden in other documents ${count === 1 ? "is" : "are"} readable here.`,
-  anyway: "Download anyway",
   check: "Check",
   retry: "Try again",
 };
 
-/** What stands before an approved file's download: values hidden elsewhere that are readable in it, or a check that failed. */
+/** What stands before an approved file's download or copy: values hidden elsewhere that are readable in it, or a check that failed. */
 type Asking = { readonly kind: "readable"; readonly count: number } | { readonly kind: "failed" };
 
 function askingOf(proposals: DocumentProposals | undefined): Asking | undefined {
@@ -22,8 +21,8 @@ function askingOf(proposals: DocumentProposals | undefined): Asking | undefined 
   return count > 0 ? { kind: "readable", count } : undefined;
 }
 
-/** The small dialog of one line: Download anyway, or Check, which goes to the gate, or after a failed check Try again. Escape closes it. */
-function AskFirst({ asking, onAnyway, onOther, onClose }: { readonly asking: Asking; readonly onAnyway: () => void; readonly onOther: () => void; readonly onClose: () => void }) {
+/** The small dialog of one line: `anyway`, or Check, which goes to the gate, or after a failed check Try again. Escape closes it. */
+function AskFirst({ asking, anyway, onAnyway, onOther, onClose }: { readonly asking: Asking; readonly anyway: string; readonly onAnyway: () => void; readonly onOther: () => void; readonly onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const otherRef = useRef<HTMLButtonElement>(null);
   const lineId = useId();
@@ -43,7 +42,7 @@ function AskFirst({ asking, onAnyway, onOther, onClose }: { readonly asking: Ask
       </p>
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onAnyway} className="rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk">
-          {words.anyway}
+          {anyway}
         </button>
         <button ref={otherRef} type="button" onClick={onOther} className="rounded-md bg-primary px-3.5 py-1.5 text-white hover:bg-primary/85">
           {asking.kind === "failed" ? words.retry : words.check}
@@ -58,7 +57,9 @@ interface DownloadRules<T> {
   readonly document: DocumentId | undefined;
   readonly approved: boolean;
   readonly proposals: DocumentProposals | undefined;
-  /** Downloads the file `choice` names. */
+  /** The button that downloads, or copies, in spite of them. */
+  readonly anyway: string;
+  /** Downloads the file `choice` names, or copies it, within the press. */
   readonly download: (choice: T) => void;
   /** Brings the gate forward. */
   readonly onCheck: () => void;
@@ -74,7 +75,7 @@ interface DownloadRules<T> {
  * for the check, then downloads or asks, unless another document comes in front or the document
  * stops being approved first.
  */
-export function useDownloadRules<T>({ document, approved, proposals, download, onCheck, onRetry }: DownloadRules<T>) {
+export function useDownloadRules<T>({ document, approved, proposals, anyway, download, onCheck, onRetry }: DownloadRules<T>) {
   const [asked, setAsked] = useState<{ readonly asking: Asking; readonly choice: T } | undefined>(undefined);
   const [waitingFor, setWaitingFor] = useState<{ readonly document: DocumentId; readonly choice: T } | undefined>(undefined);
   if (waitingFor !== undefined && waitingFor.document !== document) setWaitingFor(undefined);
@@ -94,6 +95,7 @@ export function useDownloadRules<T>({ document, approved, proposals, download, o
   const dialog = asked !== undefined && (
     <AskFirst
       asking={asked.asking}
+      anyway={anyway}
       onAnyway={() => {
         setAsked(undefined);
         download(asked.choice);
@@ -108,6 +110,8 @@ export function useDownloadRules<T>({ document, approved, proposals, download, o
     />
   );
   return {
+    /** Whether the document's check has not ended. */
+    searching,
     /** Whether a download of the approved file waits for its document's check. */
     waiting,
     onDownload: (choice: T) => {

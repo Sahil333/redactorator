@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react";
 import type { Phase } from "../engine/model/project";
+import { CopyNote, CopyTextButton, type CopyText } from "./CopyText";
 import { MenuItem, MenuPopover } from "./Menu";
 import type { DownloadChoice } from "./useCleanedView";
 
@@ -17,6 +18,8 @@ export interface Band {
   /** It is a draft of a later version. */
   readonly laterDraft: boolean;
   readonly approve: { readonly off: boolean; readonly why?: string; readonly onApprove: () => void };
+  /** The approved text's Copy; absent on any other document. */
+  readonly copy?: CopyText | undefined;
   /** The approved document's Download. */
   readonly download: { readonly saving: boolean; readonly making: boolean; readonly onDownload: (choice: DownloadChoice) => void };
   /** A later draft's Download of its last version, always usable. */
@@ -46,8 +49,8 @@ export function DownloadChoices({ of, onPick }: { readonly of: string; readonly 
   ));
 }
 
-/** The approved document's Download: a menu of its last version's files. */
-function ApprovedDownload({ download }: Pick<Band, "download">) {
+/** The approved document's Download: a menu of its last version's files. `tone`: its colours, which a text gives to Copy. */
+function ApprovedDownload({ download, tone }: Pick<Band, "download"> & { readonly tone: string }) {
   const menuId = useId();
   return (
     <>
@@ -57,7 +60,7 @@ function ApprovedDownload({ download }: Pick<Band, "download">) {
         popoverTarget={menuId}
         aria-haspopup="menu"
         aria-disabled={download.saving || download.making || undefined}
-        className={`${button} border-done bg-done font-semibold text-white hover:bg-done/85`}
+        className={tone}
       >
         <DownloadIcon />
         Download
@@ -73,16 +76,30 @@ const button = "flex h-8 items-center gap-1.5 rounded-md border px-3 disabled:op
 
 const quiet = `${button} border-rule enabled:hover:bg-paper-sunk`;
 
+const mainButton = `${button} border-done bg-done font-semibold text-white enabled:hover:bg-done/85`;
+
+/** The approved document's buttons: Download, or for a text Copy with Download beside it. */
+function ApprovedActions({ download, copy }: Pick<Band, "download" | "copy">) {
+  if (copy === undefined) return <ApprovedDownload download={download} tone={mainButton} />;
+  return (
+    <>
+      <CopyTextButton copy={copy} className={mainButton} />
+      <ApprovedDownload download={download} tone={quiet} />
+      <CopyNote state={copy.state} />
+    </>
+  );
+}
+
 /**
  * The buttons beside the band's steps (docs/designs/phased-workbench.md, section 2), of which one
  * is the phase's main button: in Auto, `runAuto` with Skip; while a run goes, `runAuto` alone, which
  * is Stop, and so while a document at Auto waits for one, when it takes it out of the queue; in review Approve, off with its reason while values wait or a check runs, with Discard
- * draft in a later draft; and in Approved, Download, always on.
+ * draft in a later draft; and in Approved, Download, always on, or for a text Copy.
  */
 export function BandActions({ band, runAuto, onDiscard }: { readonly band: Band; readonly runAuto: ReactNode; readonly onDiscard: () => void }) {
   const { phase, last, download, approve } = band;
   if (band.isRunning || (band.isWaiting && phase === "auto")) return runAuto;
-  if (phase === "approved") return <ApprovedDownload download={download} />;
+  if (phase === "approved") return <ApprovedActions download={download} copy={band.copy} />;
   if (phase === "auto") {
     return (
       <>
@@ -102,7 +119,7 @@ export function BandActions({ band, runAuto, onDiscard }: { readonly band: Band;
         title={approve.why}
         disabled={approve.off}
         onClick={approve.onApprove}
-        className={`${button} border-done bg-done font-semibold text-white enabled:hover:bg-done/85`}
+        className={mainButton}
       >
         Approve
       </button>
