@@ -204,9 +204,10 @@ The step in view is the player's own state.
   are kept ("Projects / <folder>" or "Projects / Browser"). It shows the
   folder card (choose, reopen or missing), the projects as tiles with rename,
   duplicate, archive and delete, after a dashed "New project" tile that
-  chooses PDFs and images, and the tile of a project being made, with its
-  count; a tile says how many of its files need a password; the first screen's drop and pick area ("Choose files" and "Choose a
-  folder"), import, and the delete confirmation dialog. The steps of the work
+  chooses files, with an icon on it that opens `PasteDialog` to start a project
+  with a pasted text (`usePasteStart`), and the tile of a project being made, with its
+  count; a tile says how many of its files need a password; the first screen's drop and pick area ("Choose files", "Choose a
+  folder" and "Paste text"), import, and the delete confirmation dialog. The steps of the work
   (`Steps`: "Add documents", "Review what to hide", "Approve and download",
   each with a picture and one line, the words in one array) stand above the
   first screen's drop area, and fold away under "How it works" below the
@@ -692,7 +693,7 @@ The step in view is the player's own state.
   button, which takes the text to `PasteDialog`. Spell checking is off in it. Tab goes round its controls; closing gives focus back to
   what had it.
 - `PasteDialog` (PasteDialog.tsx, docs/designs/text-documents.md, section 2):
-  "Paste text into “…”": the text, counted against `mostCharacters`, and its
+  "Paste text into “…”", or into a new project, which `App.tsx:startWithText` makes: the text, counted against `mostCharacters`, and its
   name. `ProjectView.tsx:useAddFiles` opens the dialog and adds the text as a `.txt` file
   (`incomingFiles.ts:pastedFile`), and the dialog closes only once the document
   is in the project; a refusal (`errors.ts:pasteRefusalText`) shows in it and

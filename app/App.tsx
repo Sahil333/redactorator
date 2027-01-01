@@ -11,7 +11,7 @@ import type { AccountId } from "./account/client";
 import { rememberOpenProject, takeOpenProject } from "./account/reopen";
 import { errorText, folderProblemText } from "./errors";
 import { focusHome, Home } from "./Home";
-import { incomingFiles, type ChosenFile } from "./incomingFiles";
+import { incomingFiles, pastedFile, type ChosenFile } from "./incomingFiles";
 import { ProjectView } from "./ProjectView";
 import { TourOffer, TourPlayer, TourStart, type TourEnd } from "./Tour";
 import { demoChoices, demoFiles, demoName, demoPages, TourStopped, type Demo } from "./tourSteps";
@@ -158,6 +158,17 @@ async function createProject(library: Library, files: readonly ChosenFile[], pro
   const { session, refused } = result.value;
   if (session === undefined) onRefused(refused);
   else project.show(session, "push", refused);
+}
+
+/** Starts a project with a pasted text and opens it; or gives why it did not, and no project is made. */
+async function startWithText(library: Library, text: string, name: string, project: ReturnType<typeof useOpenProject>): Promise<EngineError | undefined> {
+  const result = await library.projects.create([pastedFile(text, name)]);
+  if (!result.ok) return result.error;
+  const { session, refused } = result.value;
+  // Making or opening a project can fail with no word of the file.
+  if (session === undefined) return refused[0]?.error ?? { code: "add-save-failed" };
+  project.show(session, "push", refused);
+  return undefined;
 }
 
 /** Asks for one project's folder, say one copied from another computer, and copies it in. What went wrong is the app's problem. */
@@ -409,6 +420,7 @@ export function App() {
           setRefused((current) => current.filter((each) => !gone.has(each)));
         }}
         onFiles={(files) => withLibrary((library) => createProject(library, files, project, setRefused))()}
+        onPasted={(text, name) => (facade === undefined ? Promise.resolve({ code: "add-save-failed" }) : startWithText(facade.library, text, name, project))}
         later={later}
         folder={{
           onChoose: withLibrary(projectsFolder.chooseFolder),

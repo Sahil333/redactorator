@@ -183,6 +183,24 @@ test.describe("on a free account", () => {
     await expect(textBox(page)).toHaveValue(`${email}Again.`);
     await expect(documentButtons(page)).toHaveCount(2);
   });
+
+  test("a first project started with a paste uses one free document; with no connection no project is made and the text stays", async ({ page }) => {
+    await signInAs(page, newIdentity("email"));
+    await openApp(page, "/", { account: await accountIdOf(page) });
+    await startButton(page).click();
+    await textBox(page).fill(email);
+
+    await page.route("**/api/v1/documents/claim", (route) => route.abort());
+    await addButton(page).click();
+    await expect(pasteDialog(page).getByRole("alert")).toHaveText("We couldn't reach our server to count this document: try again.", { timeout: 10_000 });
+    await expect(textBox(page)).toHaveValue(email);
+    await expect(page.getByText("10 free documents left.")).toBeVisible();
+    await page.unroute("**/api/v1/documents/claim");
+    await addButton(page).click();
+
+    await expect(documentButtons(page)).toHaveCount(1);
+    await expect(page.getByText("9 free documents left.")).toBeVisible();
+  });
 });
 
 test("a raw email pasted in Restore opens no tab, and Paste text takes it to the paste dialog", async ({ page }) => {
@@ -203,6 +221,58 @@ test("a raw email pasted in Restore opens no tab, and Paste text takes it to the
   await nameBox(page).fill("notice");
   await addButton(page).click();
   await textShows(page, "notice.txt");
+});
+
+/** Goes back to the projects page. */
+async function goHome(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "Projects" }).click();
+  await expect(page.getByLabel("New project")).toBeEnabled();
+}
+
+const startButton = (page: Page) => page.getByRole("main").getByRole("button", { name: "Paste text", exact: true });
+
+test("the first project ever can be started with a pasted text; when it can't be stored the text stays and no project is left", async ({ page }) => {
+  await openApp(page);
+  await startButton(page).click();
+  await expect(pasteDialog(page)).toHaveAccessibleName("Paste text into a new project");
+  await textBox(page).fill(email);
+  await nameBox(page).fill("notice");
+
+  await failWritesTo(page, /^notice\.txt$/);
+  await addButton(page).click();
+  await expect(pasteDialog(page).getByRole("alert")).toHaveText("This text could not be saved: check that the disk has space.");
+  await expect(textBox(page)).toHaveValue(email);
+  await expect(page.getByText("to start a project")).toBeVisible();
+  expect([...(await storedFiles(page)).keys()].filter((path) => path.endsWith(".txt"))).toEqual([]);
+  await restoreWrites(page);
+  await addButton(page).click();
+
+  await textShows(page, "notice.txt");
+  await expect(pasteDialog(page)).toHaveCount(0);
+  await expect(page.getByRole("banner").getByRole("button", { name: `Rename ${unnamed(1)}` })).toBeVisible();
+  await expect(documentButtons(page)).toHaveText([/^notice\.txtText/]);
+});
+
+test("the New project tile's icon starts another project with a pasted text, and the rest of the tile still chooses files", async ({ page }) => {
+  await openApp(page);
+  await openPdf(page, oneWordPdf);
+  await goHome(page);
+  await expect(startButton(page)).toHaveAttribute("title", "Paste text");
+
+  await startButton(page).click();
+  await page.keyboard.press("Escape");
+  await expect(pasteDialog(page)).toHaveCount(0);
+  await expect(startButton(page)).toBeFocused();
+  await startButton(page).click();
+  await textBox(page).fill(email);
+  await nameBox(page).fill("notice");
+  await addButton(page).click();
+
+  await textShows(page, "notice.txt");
+  await expect(page.getByRole("banner").getByRole("button", { name: `Rename ${unnamed(2)}` })).toBeVisible();
+  await goHome(page);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByText("New project", { exact: true }).click()]);
+  expect(chooser.isMultiple()).toBe(true);
 });
 
 test("Copy is a text's main button with Download beside it, and gives the redacted text, with labels when they are on", async ({ page }) => {

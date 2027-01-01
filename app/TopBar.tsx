@@ -11,6 +11,7 @@ import type { Tool } from "./marks";
 import type { DownloadChoice } from "./useCleanedView";
 import { projectName, type Phase, type ProjectDocument } from "../engine/model/project";
 import type { SessionState } from "../engine/api/state";
+import { pasteIcon } from "./PasteDialog";
 import { restoreIcon } from "./RestoreTab";
 import { VersionsMenu } from "./VersionsMenu";
 
@@ -236,7 +237,7 @@ const viewIcons = {
   eye: "M2.5 10s2.75-5 7.5-5 7.5 5 7.5 5-2.75 5-7.5 5-7.5-5-7.5-5Z M10 12.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z",
   download: "M10 3.5v9 M6.25 9 10 12.75 13.75 9 M4 16.5h12",
   restore: restoreIcon,
-  paste: "M7.25 4H5v13.25h10V4h-2.25 M7.25 2.75h5.5v2.75h-5.5z M7.75 9.25h4.5 M7.75 12.75h4.5",
+  paste: pasteIcon,
 } as const;
 
 /** An icon's button, named `label`; `why` it is off, when it is, is its description and its hover text. */

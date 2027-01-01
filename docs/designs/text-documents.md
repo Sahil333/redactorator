@@ -45,6 +45,10 @@ opens a dialog, "Paste text into “Sharma & Co”", with a text box, a name and
     refusal shows under the box and the text stays in it: no free documents left, no connection, or a disk that is full.
 *   **Spell checking is off,** since a browser's online spell check may send text out. Restore's box gets the same.
 
+**Without a project open,** a pasted text starts one: with "Paste text" beside "Choose files" on the first screen, and with
+the same icon on the "New project" tile once there are projects. The dialog is "Paste text into a new project". Add makes the
+project, named as one made from files is, and opens it with the text in front. A refusal leaves no project behind.
+
 **The opposite mistake** is the one that leaks: a raw email pasted in Restore, which would open in a tab with a Copy button.
 When a pasted text has no stand-in of the project, Restore stays open and says "No stand-ins of this project are in this
 text.", with a "Paste text" button that opens the paste dialog with the text in it. A chosen file with none opens as before.
@@ -344,7 +348,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 *   **First pictures** of every screen, which the owner chose from, and a trial of whether Chrome lets a slow copy through.
 *   The dialog, Restore's new answer, Copy.
 *   **Tests** (`tests/e2e/paste-copy.spec.ts`): G4 from end to end; each way a paste can be refused, with the text still in the
-    box; a raw email in Restore; each row of Copy's table.
+    box; a raw email in Restore; a project started with a paste; each row of Copy's table.
 *   Before the merge, a real notice email with its details changed is pasted from Gmail.
 
 ### Slice 5. The same person, spelled another way
@@ -377,7 +381,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 | Pasted text and `.txt` files are documents of a project. The stand-ins are the project's own |
 | Each paste or file uses one free document |
 | At most 300,000 characters; more is refused, never cut |
-| Plain text only, inside an open project; no `.md`, Word or email files; no editing |
+| Plain text only, inside an open project (a paste can start one since 1 January 2027); no `.md`, Word or email files; no editing |
 | The same steps as a PDF; Copy only after Approve. A shorter route was turned down |
 | One page, and no pages shown |
 | No Hindi for now |
@@ -411,6 +415,8 @@ Each slice is a pull request of its own, and leaves the app usable.
 | While copying, "Don't paste yet." stands beside Download, so that nothing moves |
 | A copy that fails is told in three sentences, as first written here |
 | The approval of a later version is said as a PDF's is, with no word of copying again |
+| A pasted text can start a project, the first one ever and later ones |
+| The "New project" tile says "Drop or choose PDFs, images or text files" |
 
 **Proposed here, for the owner to object to**
 
@@ -420,7 +426,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 | The paste dialog has a name field | The date and time alone: one field less, but emails can't be told apart |
 | `.txt` files come before paste, since the tests of Windows line ends need a file | Paste first, tested on less |
 | Merged spellings are carried over in the last slice | In slice 1, which would grow and wait for its design |
-| A `.txt` can also start a new project from the projects page, since the same code adds files there. Pasting can't | Text files in open projects only |
+| A `.txt` can also start a new project from the projects page, since the same code adds files there | Text files in open projects only |
 | The project's type wins in PDFs and images too | In text only, which would give one value two rules |
 | A `.txt` in a folder is left out | Adding it, at a free document each |
 

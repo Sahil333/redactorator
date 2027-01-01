@@ -124,9 +124,9 @@ test("the projects page names where projects are kept, and its first tile choose
   await goHome(page);
 
   await expect(page.getByRole("heading", { name: "Projects / Browser" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("listitem").first()).toHaveText("New projectDrop PDFs, images or text files, or choose files");
+  await expect(page.getByRole("main").getByRole("listitem").first()).toHaveText("New projectDrop or choose PDFs, images or text files");
   const tile = page.getByLabel("New project");
-  await expect(tile).toHaveAccessibleDescription("Drop PDFs, images or text files, or choose files");
+  await expect(tile).toHaveAccessibleDescription("Drop or choose PDFs, images or text files");
   await tabTo(page, tile);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Space")]);
   await chooser.setFiles([twoPagePdf]);

@@ -7,15 +7,21 @@ import { keepFocus } from "./dialogFocus";
 import { pasteRefusalText, thousands } from "./errors";
 import { Spinner } from "./Spinner";
 
+/** A clipboard: the icon of "Paste text". */
+export const pasteIcon = "M7.25 4H5v13.25h10V4h-2.25 M7.25 2.75h5.5v2.75h-5.5z M7.75 9.25h4.5 M7.75 12.75h4.5";
+
 interface PasteDialogProps {
-  /** The open project, which the text joins. */
-  readonly projectName: string;
+  /** The open project, which the text joins; undefined when it starts a new one. */
+  readonly projectName: string | undefined;
   /** What the text box holds at first. */
   readonly initialText: string;
   /** Adds the text as a document; resolves once it is in the project, or with why it is not. */
   readonly onAdd: (text: string, name: string) => Promise<EngineError | undefined>;
   readonly onClose: () => void;
 }
+
+/** Where the text goes, as the title says it. */
+const placeName = (projectName: string | undefined) => (projectName === undefined ? "a new project" : `“${projectName}”`);
 
 const twoDigits = (value: number) => String(value).padStart(2, "0");
 
@@ -66,7 +72,7 @@ function Refusal({ refusal }: { readonly refusal: EngineError }) {
 }
 
 /**
- * The modal dialog that adds a pasted text to the project (docs/designs/text-documents.md, section
+ * The modal dialog that adds a pasted text to the project, or starts one with it (docs/designs/text-documents.md, section
  * 2): the text, counted against the most a document can have, and a name for it. It closes only once
  * the document is in the project; a refusal shows in it and the text stays. While the text is added
  * nothing in it can be pressed, Escape included. Closed, it gives focus back.
@@ -129,7 +135,7 @@ export function PasteDialog({ projectName, initialText, onAdd, onClose }: PasteD
         className="flex flex-col gap-3"
       >
         <h2 id={titleId} className="font-display text-lg font-semibold wrap-anywhere">
-          Paste text into “{projectName}”
+          Paste text into {placeName(projectName)}
         </h2>
         <label htmlFor={textId} className="font-semibold">
           Text
