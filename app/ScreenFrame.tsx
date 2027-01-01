@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { Logo } from "./Logo";
 
 /**
- * A screen with no project open, the projects page or one of the account gate's pages: a header
- * with the logo and `header` beside it, over `children` on the projects page's background.
+ * A screen with no project open, the projects page, one of the account gate's pages or
+ * `UnsupportedBrowser`: a header with the logo and `header` beside it, over `children` on the
+ * projects page's background.
  */
 export function ScreenFrame({ header, children }: { readonly header?: ReactNode; readonly children: ReactNode }) {
   return (
