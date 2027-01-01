@@ -110,8 +110,8 @@ shared without it, and a copy would go on after the user splits the first.
 
 ## 5. The Stand-ins tab
 
-*   `PERSON_1` lists both spellings. A merge made in a file has no "Split off" in the tab, as today; in its place stands the name of
-    each file that holds it, which opens that file.
+*   `PERSON_1` lists both spellings. A merge made in a file has no "Split off" in the tab, as today, and nothing in its place: it is
+    split in the row of the file where it was made.
 *   An approved file counts with the stand-ins its kept file has. So `COMPANY_2` keeps its row, and its hover on the page, while
     the bank statement says it.
 *   The tab's own One value merge stays as it is, with its "Split off". There the user names the stand-in to keep.
@@ -157,7 +157,8 @@ The gate's test in `one-value-merge.spec.ts` changes: two rows after Hide, with 
 **The owner's, on 1 January 2027:** merges carry over to other files; a merge across files starts from "Merge with…"; no
 question "Same person as…?"; the list in the card, not picks that stay while files are switched; the pill's words; no line about
 Fill and Concatenate merge; file and places only in the list; no file named in the merged row; no line when nothing is alike; an
-approved file's stand-in is borrowed rather than changed.
+approved file's stand-in is borrowed rather than changed; no file named in the Stand-ins tab, which would read as the only file the
+spelling stands in.
 
 **Proposed here, for the owner to object to**
 
@@ -169,7 +170,6 @@ approved file's stand-in is borrowed rather than changed.
 | Merges of files still in review count too | Approved ones only: a file sent meanwhile would go out with a second stand-in |
 | In a third file the two spellings stay two rows, also after Hide at the gate | One merged row, copied there, which would outlive a Split |
 | The list holds every value, not names alone, those of the same type first | Persons and companies only |
-| The Stand-ins tab names the file a merge was made in | Nothing there, as today: the user would not know where to split |
 
 ## 9. Alternatives
 
