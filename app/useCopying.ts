@@ -21,8 +21,9 @@ const notCopied = (reason: EngineError | undefined): SaveProblem => ({
  * Copy of an approved text (docs/designs/text-documents.md, section 2): the text `file` gives goes
  * to the clipboard, one copy at a time. Until a copy is done the clipboard may hold the raw text, so
  * one under way shows on whichever text is in front, and one that fails says so until a copy works.
+ * `onCopied` runs once one is done.
  */
-export function useCopying(document: DocumentId | undefined, file: (choice: CopyChoice) => Promise<Result<Uint8Array<ArrayBuffer>>>) {
+export function useCopying(document: DocumentId | undefined, file: (choice: CopyChoice) => Promise<Result<Uint8Array<ArrayBuffer>>>, onCopied: () => void) {
   // The ref stops a second press before React renders again.
   const running = useRef(false);
   const [isCopying, setIsCopying] = useState(false);
@@ -46,6 +47,7 @@ export function useCopying(document: DocumentId | undefined, file: (choice: Copy
       setLast({ document, choice });
       setProblem(undefined);
       copied.ended(true);
+      onCopied();
     } catch {
       setProblem(notCopied(refused));
       copied.ended(false);

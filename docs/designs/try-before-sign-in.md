@@ -92,9 +92,10 @@ download (A10) stays rejected.
     Auto on, approve, download and restore up to 3 documents. The limit is 3
     ever per browser.
 *   **V2. Sign-in is offered once and required once.** The app offers sign-in
-    after the first download is saved, once per browser, and the visitor can
-    refuse. The 4th document needs it, and the message says so without
-    mentioning payment. A "Sign in" button is there at any time.
+    after the first download is saved or the first cleaned text is copied,
+    whichever comes first, once per browser, and the visitor can refuse. The
+    4th document needs it, and the message says so without mentioning payment.
+    A "Sign in" button is there at any time.
 *   **V3. Signing in loses no saved work.** In the tab that signs in, the open
     project is saved first, and the app asks before restored results are lost.
     A sign-in that is cancelled, refused or given up leads back to the
@@ -354,15 +355,17 @@ stay true once payment is on:
 
 | Opened by | Title and text | Closed by |
 | --- | --- | --- |
-| The first download saved | "Keep going with an account". "You can add 3 documents without signing in. Sign in to add more. Your projects can come with you." | "Not now" |
+| The first download saved, or cleaned text copied | "Keep going with an account". "You can add 3 documents without signing in. Sign in to add more. Your projects can come with you." | "Not now" |
 | "Sign in" in the limit's message or beside "Choose files" | "Sign in to add more documents". "Your projects can come with you." | "Cancel" |
 | "Sign in" in the header | "Sign in". "New here? Signing in makes your account." | "Cancel" |
 | A failed Google sign-in | Today's heading and text for that failure | "Cancel" |
 
 *   **The offer** shows after a cleaned file has been written where the person
-    chose. Cancelling Chrome's save dialog does not count, nor does saving a
-    restored result. The browser notes that the offer was shown before it shows
-    it, so it shows once.
+    chose, or as soon as a cleaned text has been copied. Copying counts by the
+    owner's decision of 2027-01-02: Copy is a pasted text's main button, and
+    came after this design. Cancelling Chrome's save dialog does not count, nor
+    does a copy that fails, nor saving or copying a restored result. The
+    browser notes that the offer was shown before it shows it, so it shows once.
 *   **The 4th document** opens no dialog by itself. Its message stays until it
     is dismissed, so the person can read it and go on with their 3.
 
@@ -533,7 +536,7 @@ so that none of those has to change too.
 | --- | --- |
 | `visitor-opened` | the visitor's app shows |
 | `visitor-added` | a visitor's first document is added |
-| `visitor-downloaded` | a visitor's first cleaned file is saved |
+| `visitor-downloaded` | a visitor gets their first cleaned result: a cleaned file is saved, or a cleaned text is copied, whichever comes first |
 | `visitor-limit` | a document is refused because 3 are used |
 | `visitor-signed-in` | a check-in answers with an account, in a browser where a visitor added a document |
 
@@ -541,6 +544,9 @@ so that none of those has to change too.
 limit's message. It cannot be counted in the allowance: the engine refuses a
 4th document by the number left, before it asks for a place
 (`engine/core/intake.ts`).
+
+`visitor-downloaded` keeps its name though a copy counts too (the owner,
+2027-01-02). A copy that fails does not count, nor does a restored reply's.
 
 **The call.** `POST /api/v1/steps` with the body `{ "step": "visitor-added" }`.
 
@@ -1287,19 +1293,20 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
     may not import the server's list of names, so it has its own, and a browser
     test compares the two.
 
-##### 36. `app/download.ts` and `app/useCleanedView.ts` (Modify)
+##### 36. `app/download.ts`, `app/useCleanedView.ts` and `app/useCopying.ts` (Modify)
 
-*   **Type / Scope**: Saving a cleaned file.
+*   **Type / Scope**: Saving a cleaned file, and copying a cleaned text.
 *   **Proposed Changes**: `saveCleaned` and `saveZip` answer whether a file was
-    written. `useSaving` calls `onSaved` when one was.
+    written. `useSaving` calls `onSaved` when one was. `useCopying` calls
+    `onCopied` once a copy is done, by the owner's decision of 2027-01-02.
 
 ##### 37. `app/ProjectView.tsx`, `app/Home.tsx`, `app/usePasswords.ts` and `app/App.tsx` (Modify)
 
 *   **Type / Scope**: Where the steps happen in the app.
-*   **Proposed Changes**: On a visitor's saved file, `ProjectView` counts
-    `visitor-downloaded` and opens the dialog as the offer, once. Each place that
-    receives a `free-limit` refusal, or an import over the limit, counts
-    `visitor-limit`.
+*   **Proposed Changes**: On a visitor's saved file or copied text, `ProjectView`
+    counts `visitor-downloaded` and opens the dialog as the offer, each once.
+    Each place that receives a `free-limit` refusal, or an import over the
+    limit, counts `visitor-limit`.
 
 ##### 38. `app/account/allowance.ts`, `app/account/AccountGate.tsx` and `app/account/VisitorMenu.tsx` (Modify)
 

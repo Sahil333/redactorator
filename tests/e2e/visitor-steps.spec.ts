@@ -25,6 +25,7 @@ import {
   openApp,
   openPdf,
   passwordResult,
+  phaseBand,
   pickDownload,
   restorePasted,
   restoreResult,
@@ -38,7 +39,8 @@ import {
   twoPagePdf,
   typePassword,
 } from "./app";
-import { pasteDialog } from "./clipboard";
+import { runAuto } from "./auto";
+import { pastedElsewhere, pasteDialog } from "./clipboard";
 import { test } from "./coverage";
 import { declineOffer, filesUnder, goHome, movePage, moveTo, newAddress, offer, openAsVisitor, openWith, projectIn, signInButton, writeUnder } from "./visitors";
 
@@ -165,6 +167,51 @@ test("the offer comes once, after a cleaned file is saved: not for a cancelled o
   await downloadVersionFile(page, "redacted");
   await goHome(page);
   await expect(offer(page)).toHaveCount(0);
+});
+
+test("a first cleaned text copied brings the offer and the count as a saved file does, and a later download brings neither: not a copy that fails, nor a restored reply's", async ({ page, context }) => {
+  const sent = stepsSent(context);
+  await openAsVisitor(page);
+  await page.getByRole("button", { name: "Paste text" }).click();
+  await pasteDialog(page).getByRole("textbox", { name: "Text" }).fill("PAN: ABCPS1234F");
+  await pasteDialog(page).getByRole("button", { name: "Add" }).click();
+  await runAuto(page);
+  await approve(page, undefined);
+  const copyButton = phaseBand(page).getByRole("button", { name: /^Cop/ });
+  const copy = async () => {
+    await copyButton.click();
+    await page.getByRole("menuitem", { name: "Copy pseudonymised" }).click();
+  };
+  // Chrome refuses the clipboard, once.
+  await page.evaluate(() => {
+    const { write } = Clipboard.prototype;
+    Clipboard.prototype.write = () => {
+      Clipboard.prototype.write = write;
+      return Promise.reject(new DOMException("Write permission denied.", "NotAllowedError"));
+    };
+  });
+  await copy();
+  await expect(notifications(page)).toContainText("Not copied.");
+  await restorePasted(page, "PAN_1");
+  await expect(restoreResult(page)).toContainText("ABCPS1234F");
+  const copyRestored = page.getByRole("button", { name: "Copy restored text" });
+  await copyRestored.click();
+  await expect(copyRestored).toHaveText("Copied");
+  await expect(offer(page)).toHaveCount(0);
+  expect(sent.names()).toEqual(["visitor-opened", "visitor-added"]);
+
+  await page.getByRole("tab", { name: /^Pasted text/ }).click();
+  await copy();
+
+  await expect(offer(page)).toBeVisible();
+  await expect.poll(sent.names).toEqual(["visitor-opened", "visitor-added", "visitor-downloaded"]);
+  await declineOffer(page);
+  expect(await pastedElsewhere(page)).toBe("PAN: PAN_1");
+  await downloadVersionFile(page, "redacted");
+  await copy();
+  await expect(copyButton).toHaveText("Copied");
+  await expect(offer(page)).toHaveCount(0);
+  expect(sent.names()).toEqual(["visitor-opened", "visitor-added", "visitor-downloaded"]);
 });
 
 /** Each way a document comes in, in a browser with none left. */

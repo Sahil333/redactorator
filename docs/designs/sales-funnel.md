@@ -21,7 +21,7 @@ the panel says "400 visits, 12 sign-ups" and never which visitor signed up.
 | `opened-app` | loads of the app's page by a link on the website | the server: a `GET /` whose `Referer` is the website |
 | `visitor-opened` | browsers in which the app showed with nobody signed in | the app: `POST /api/v1/steps`, at most once per browser for each of these five |
 | `visitor-added` | of those, browsers in which a first document was added | the same |
-| `visitor-downloaded` | browsers in which a visitor's first cleaned file was saved | the same |
+| `visitor-downloaded` | browsers in which a visitor got their first cleaned result: a file saved, or a text copied | the same |
 | `visitor-limit` | browsers in which a document was refused because 3 were used | the same |
 | `visitor-signed-in` | browsers in which a visitor had added a document and an account then signed in | the same |
 | `started-sign-in` | codes sent by email, and departures to Google's sign-in | the server: `POST /api/v1/auth/code` answered 204, `GET /api/v1/auth/google` answered 302, but for one sent back with `?refused=` |

@@ -7,7 +7,7 @@ import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
 import { countLimit } from "./account/steps";
-import { useCleanedSaved } from "./account/useCleanedSaved";
+import { useCleanedResult } from "./account/useCleanedResult";
 import { ApproveDialog } from "./ApproveDialog";
 import { download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
@@ -275,6 +275,12 @@ function approveReason(code: string, isText: boolean): string | undefined {
   return code === "waiting-for-auto" || code === "proposals-open" || code === "search-running" ? errorText({ code }) : undefined;
 }
 
+/** Why a text can't be copied yet: a copy has to start within a press, so none waits for the check, or for the engine to show a file. */
+function copyWaitsFor(searching: boolean, making: boolean, mode: Mode): string | undefined {
+  if (searching) return errorText({ code: "search-running" });
+  return making ? makingText(mode) : undefined;
+}
+
 /**
  * The open document's proposals at its downloads and Approve: the line before an approved file's
  * download or copy, and before a later draft's Download of its last version (CUJ 6), and why Approve is
@@ -296,7 +302,7 @@ function useProposals(
     if (active !== undefined) void session.proposals.search(active);
   };
   const approved = document !== undefined && phaseOf(document) === "approved";
-  const copying = useCopying(active, cleaned.latestFile);
+  const copying = useCopying(active, cleaned.latestFile, useCleanedResult());
   const rules = useDownloadRules<DownloadChoice>({ document: active, approved, proposals: found, anyway: downloadAnyway, download: cleaned.download, onCheck: focusGate, onRetry });
   const copyRules = useDownloadRules<CopyChoice>({ document: active, approved, proposals: found, anyway: "Copy anyway", download: copying.copy, onCheck: focusGate, onRetry });
   const last = document?.versions.at(-1)?.number;
@@ -313,9 +319,7 @@ function useProposals(
   });
   // Download waits, as while a save runs, for the approved document's check.
   const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload };
-  // A copy has to start within a press, so none waits for the check, or for the engine to show a file.
-  const why = copyRules.searching ? errorText({ code: "search-running" }) : cleaned.making ? makingText(mode) : undefined;
-  const copy: CopyText | undefined = document?.format === "text" ? { state: copying.state, why, onCopy: copyRules.onDownload } : undefined;
+  const copy: CopyText | undefined = document?.format === "text" ? { state: copying.state, why: copyWaitsFor(copyRules.searching, cleaned.making, mode), onCopy: copyRules.onDownload } : undefined;
   const refused = approveRefused === undefined ? undefined : approveReason(approveRefused, document?.format === "text");
   const onApprove = () => {
     if (active === undefined) return;
@@ -353,7 +357,7 @@ function useEditing(
   const { findings, marking } = values;
   const waiting = marking.pending !== undefined;
   const labels = useLabelExport(session, activeDocument, shown);
-  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure, useCleanedSaved());
+  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure, useCleanedResult());
   const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.

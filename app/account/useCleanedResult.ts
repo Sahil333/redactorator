@@ -14,8 +14,8 @@ function noteOffer(): boolean {
   }
 }
 
-/** What follows a cleaned file saved by a visitor: it is counted, and sign-in is offered, each once per browser (docs/designs/try-before-sign-in.md, section 4). */
-export function useCleanedSaved(): () => void {
+/** What follows a visitor's cleaned file saved or cleaned text copied: it is counted, and sign-in is offered, each once per browser (docs/designs/try-before-sign-in.md, section 4). */
+export function useCleanedResult(): () => void {
   const { user, openSignIn } = useSignedIn();
   return () => {
     if (user.state !== "visitor") return;

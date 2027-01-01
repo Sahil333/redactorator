@@ -32,8 +32,8 @@ account in, or a visitor, where nobody has signed in
   Web Lock, `redactorator-visitor-app`, taken before it looks for such a folder.
   They sign in from `account/SignInDialog.tsx`, the sign-in card over the app,
   which saves the open project before a code is sent and closes it before the
-  page is left for Google. After their first cleaned file is saved it opens by
-  itself as an offer, once per browser (`account/useCleanedSaved.ts`).
+  page is left for Google. After their first cleaned file is saved, or
+  cleaned text copied, it opens by itself as an offer, once per browser (`account/useCleanedResult.ts`).
 - **The step counts** (`account/steps.ts`): five things a visitor does are each
   sent to the server at most once per browser, by name alone, with no cookie
   and no referrer. A step is noted in localStorage before it is sent, so one
@@ -326,8 +326,8 @@ The step in view is the player's own state.
   someone has signed in; the folder that says so; the visitor's lock; and the
   count; `visitorAdded`, whether it holds any. `countStep`, `countLimit`,
   `countsOn`, `setCountsOn`, `steps` (account/steps.ts): a step count, the one for
-  a document refused at the limit, and their switch. `useCleanedSaved`
-  (account/useCleanedSaved.ts): what follows a visitor's saved file, the count
+  a document refused at the limit, and their switch. `useCleanedResult`
+  (account/useCleanedResult.ts): what follows a visitor's saved file or copied text, the count
   and the offer. `SignInDialog`, `VisitorMenu`: where a visitor signs in, and their
   "Sign in" and menu in place of the account's round button.
 - `PlanDialog` (account/PlanDialog.tsx): "Your plan", which the account menu's
@@ -1201,7 +1201,7 @@ The step in view is the player's own state.
   demo project while it lives (App.tsx), and `theme`, "light" or "dark" when
   one is chosen in the account menu (theme.ts). For a visitor,
   `visitor-steps-sent`, the steps sent, `visitor-counts-off` while the counts
-  are off (account/steps.ts), and `visitor-offer-shown` (account/useCleanedSaved.ts).
+  are off (account/steps.ts), and `visitor-offer-shown` (account/useCleanedResult.ts).
 - Network: the account calls of `account/client.ts`; the step counts of
   `account/steps.ts`; the demo files' fetches from the app's own origin; page navigations to
   `/api/v1/auth/start` and `/api/v1/billing/checkout`, and new-tab
