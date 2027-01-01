@@ -683,8 +683,12 @@ this document. The table never learns of a merge but as one more value.
 made: with the main spelling's record, or the stand-in that is linked to. So a merged row has one stand-in whatever the table
 says, a merge undone or split leaves nothing behind, and records given before stay. The Stand-ins tab lists the spellings of
 the merges its documents hold under the main one's stand-in, with no "Split off": they are taken apart in the list. A link is made only
-in the tab, by its own One value merge (before, "Link others into this"). A spelling that stands in another document as a row
-of its own, not merged there, keeps its own stand-in there, unless the tab links it.
+in the tab, by its own One value merge (before, "Link others into this").
+
+**Changed on 1 January 2027** ([merge-across-files.md](./merge-across-files.md)): a merge counts for the stand-ins of every document of
+the project, so a spelling that stands in another document as a row of its own is written with the merge's stand-in there too. A
+stand-in that has gone out in an approved file is borrowed, and settles the main spelling and the type. Values of other documents can be
+picked from the pill.
 
 #### Other documents
 
@@ -693,8 +697,8 @@ have rows of their own. So another document is asked about "Ludmila Volkov" wher
 "Volkov" (owner, 27 December 2026, in place of one question that named every value).
 
 Of a one value merge it has one entry for each spelling, as for any rows, and the question is one: the gate puts together the
-values that another document's latest approval holds in one merge. Hide makes the same merge here, with the main spelling, so
-both files write one stand-in. A spelling that is answered here already, kept visible, unticked or removed, is no part of the question, nor of the
+values that another document's latest approval holds in one merge. Hide hides each as a row of its own, and both files write one
+stand-in (before 1 January 2027, Hide made the same merge here). A spelling that is answered here already, kept visible, unticked or removed, is no part of the question, nor of the
 merge. Merges of two documents that share a spelling are one question. Keep visible answers for each. Nothing of this is stored with `project.hidden`, so it ends as the last
 document that holds the merge approves without it.
 
@@ -1601,7 +1605,7 @@ Decided by the owner in the brainstorm of 24 and 25 December 2026:
 | After slice 7 merged (27 December 2026) | A value picked to merge in the list shows which of its places it stands for, on its page and in its row, and the row's arrows move the pick |
 | After the prototype of slice 8 (27 December 2026) | The cross removes the value at every place, found or marked by hand, and its row goes; the row's box still unticks. The next run offers it again, unticked. No Remove on the pill. The three merges are named Fill merge, Concatenate merge and One value merge everywhere, each with a picture and an "i"; a row never suggests one. A One value merge takes every place, and shows them all as picked. The way last pointed at in the card stays chosen while picks move, and names the pill's button |
 | Settled with slice 8, by its planning session, for the owner to object to | A removal answers another document's question about that value, as Keep visible does. Which values read alike (section 5). The card says "all 4 places". No link in the table of stand-ins for a One value merge |
-| Settled while slice 8 was built, for the owner to object to | A spelling that stands in another document as a row of its own keeps its own stand-in there. A merge whose removed text gets a row again comes back whole, unticked. A value kept removed from an earlier version is not "New" when a run offers it again. The removal's message has no "Only here" for a merged row, shows for nine seconds, and goes with the next step. A box's cross says "Removed a box" |
+| Settled while slice 8 was built, for the owner to object to | A spelling that stands in another document as a row of its own keeps its own stand-in there (changed on 1 January 2027, [merge-across-files.md](./merge-across-files.md)). A merge whose removed text gets a row again comes back whole, unticked. A value kept removed from an earlier version is not "New" when a run offers it again. The removal's message has no "Only here" for a merged row, shows for nine seconds, and goes with the next step. A box's cross says "Removed a box" |
 | After the owner tried slice 7 (27 December 2026) | Only the values takes the places picked, not every place of each value, so that one last name can be in two people's rows, as a tax form needs. A merged row reads as one line and spreads as one item, its whole text, never one of its values. A pill at the foot of the pages in place of the card. Queueing Auto runs on several documents is work of its own |
 
 The rest is proposed with this document. In this rewrite, "More places" was moved before "One confirmation":
