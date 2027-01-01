@@ -4,7 +4,7 @@
 // downloaded or shown,
 // kept, read back and recorded before it is handed over.
 import type { Result } from "../../../api/errors";
-import type { Session, VersionShown } from "../../../api/facade";
+import type { Session, VersionDownload, VersionShown } from "../../../api/facade";
 import type { DocumentHandle } from "../../../api/state";
 import type { Mode, PageModel, WrittenStandIn } from "../../../model/document";
 import { isPageIndex } from "../../../model/geometry";
@@ -104,6 +104,19 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     return { ok: true, value: { bytes: image ?? bytes, drawn: bytes, warnings, standIns } } as const;
   }
 
+  /** A kept file of `version`, with what its check found, as recorded; but for a redacted file that is no text. */
+  async function keptFile(record: ProjectDocument, version: Version, kept: Version["files"][number]): Promise<Result<VersionDownload>> {
+    const bytes = await readKept(store, folder, record.id, version, kept);
+    if (bytes === "changed") return changed;
+    if (kept.kind === "redacted") {
+      // A text is copied as well as saved, and warns each time (docs/designs/text-documents.md, section 2).
+      const approved = record.format === "text" ? await readFacts(store, folder, record.id, version) : undefined;
+      return { ok: true, value: { bytes, ...(approved && { warnings: approved.warnings }) } };
+    }
+    const facts = await readPseudonymisedFacts(store, folder, record.id, version);
+    return facts === undefined ? changed : { ok: true, value: { bytes, warnings: facts.warnings } };
+  }
+
   /** `work` done while the PDF worker is held for a version's file: no apply or approval writes in it meanwhile. */
   async function holdingWorker<T>(work: () => Promise<T>): Promise<T> {
     dispatch({ type: "versionWriting" });
@@ -187,15 +200,7 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
       if (!found.ok) return found;
       const { record, version } = found.value;
       const kept = version.files.find(({ kind }) => kind === fileKindOf(mode));
-      if (kept !== undefined) {
-        const bytes = await readKept(store, folder, record.id, version, kept);
-        if (bytes === "changed") return changed;
-        if (kept.kind === "redacted") return { ok: true, value: { bytes } };
-        // The pseudonymised file warns again with the check its `pseudonymised.json` recorded.
-        const facts = await readPseudonymisedFacts(store, folder, record.id, version);
-        if (facts === undefined) return changed;
-        return { ok: true, value: { bytes, warnings: facts.warnings } };
-      }
+      if (kept !== undefined) return keptFile(record, version, kept);
       if (mode === "redact") return changed;
       const making = allowed("versionMade", document);
       if (!making.ok) return making;

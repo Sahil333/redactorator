@@ -83,6 +83,8 @@ interface Sources {
   readonly missing: string | undefined;
   /** Why the last download saved nothing. */
   readonly saveProblem: SaveProblem | undefined;
+  /** Why the last copy of an approved text was not made; until one is, the clipboard may hold the original text. */
+  readonly copyProblem: SaveProblem | undefined;
   readonly saveFailed: boolean;
   /** Why something outside the project failed, such as saving the settings. */
   readonly problem: string | undefined;
@@ -210,6 +212,11 @@ function reviewMessages(newMarks: Sources["newMarks"], openings: number, approve
   ];
 }
 
+/** Why the last download saved nothing, and why the last copy of a text was not made, which stays whatever document is opened. */
+function problemMessages(saveProblem: Sources["saveProblem"], copyProblem: Sources["copyProblem"]): (Message | undefined)[] {
+  return [saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false }, copyProblem && { id: occurrenceOf(copyProblem), ...copyProblem, staysOnOpening: true }];
+}
+
 /** That the last save failed, a new message for each `occurrence`. */
 function saveFailedMessage(occurrence: number): Message | undefined {
   const text = errorText({ code: "save-failed" });
@@ -234,7 +241,7 @@ function useNeedPassword(waiting: readonly WaitingFile[]): readonly Message[] {
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, saveFailed, problem, problemAgain, refusal, newMarks, removal, approved, restore, modelReady, waiting, notRun, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, copyProblem, saveFailed, problem, problemAgain, refusal, newMarks, removal, approved, restore, modelReady, waiting, notRun, reading }: Sources): Message[] {
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
   const saveFailures = useOccurrence(saveFailed);
@@ -252,7 +259,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     making ? { id: `making-${makings}`, tone: "progress", text: makingText(mode), staysOnOpening: false } : undefined,
     // One notice for each file made: a kept file shown again is the same file, so it brings none.
     checked && { id: occurrenceOf(checked.output), tone: "success", text: checkedText(checked.from), staysOnOpening: false },
-    saveProblem && { id: occurrenceOf(saveProblem), ...saveProblem, staysOnOpening: false },
+    ...problemMessages(saveProblem, copyProblem),
     saveFailed ? saveFailedMessage(saveFailures) : undefined,
     // Each refusal the problem explains shows it again.
     problemMessage(problem, `${problems}-${problemAgain}`),

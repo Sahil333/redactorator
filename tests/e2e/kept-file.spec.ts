@@ -6,6 +6,7 @@
 import { basename } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import {
+  chooseFile,
   aJaneRoe,
   approve,
   dear,
@@ -285,7 +286,7 @@ test("coming back to a tab whose kept file is shown again raises no new Checked 
       await backToKept(page, "one-word.pdf");
       await expect(checkedNotice(page)).toHaveCount(0);
     }
-    await restorePasted(page, "PERSON_1 wrote back.");
+    await chooseFile(page, "reply.txt", "PERSON_1 wrote back.");
     await backToKept(page, "one-word.pdf");
     await expect(checkedNotice(page)).toHaveCount(0);
   };

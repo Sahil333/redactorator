@@ -9,6 +9,12 @@ export interface DroppedFile {
 /** A file the user chose: picked, where a picked folder gives its path, or dropped. */
 export type ChosenFile = File | DroppedFile;
 
+/** A pasted text as the engine takes it: a `.txt` file named `name`, in UTF-8. Its path is its own, as a "/" in the name is no folder. */
+export function pastedFile(text: string, name: string): IncomingFile {
+  const bytes = new TextEncoder().encode(text);
+  return { name: `${name}.txt`, path: "Pasted text.txt", type: "text/plain", size: bytes.length, read: () => Promise.resolve(bytes) };
+}
+
 /** Files the user chose, as the engine takes them; a folder's files keep their path within it, so a drop sorts as a pick does. */
 export const incomingFiles = (files: readonly ChosenFile[]): IncomingFile[] =>
   files.map((chosen) => {

@@ -109,7 +109,7 @@ as its description; an approval whose own search finds one puts focus on the
 gate's heading. The gate comes as a first run ends, and into view, unless the user is
 typing or dragging, with no focus taken (`useReview.ts:useGateInView`). The document list says how
 each document stands against them. A document not approved can't be
-downloaded meanwhile, and an approved one's download asks first in one line
+downloaded meanwhile, and an approved one's download, or a text's copy, asks first in one line
 (`DownloadWarning`).
 
 Marking by hand works all the while (docs/designs/mark-during-review.md): a
@@ -318,7 +318,7 @@ The step in view is the player's own state.
 - `TopBar`, `Editing`, `History` (TopBar.tsx): the header, ordered by the
   steps of the work in six groups with a thin line between them and no
   captions (decision 52 of docs/designs/pseudonyms-and-restore.md): the
-  project (logo, breadcrumb, save state, status); Add documents; Auto and marking ("Run
+  project (logo, breadcrumb, save state, status); Add documents and Paste text; Auto and marking ("Run
   Auto again", the card's button, the two tool icons "Select text" and "Draw box", each
   named on hover and for a screen reader, then undo and redo); the output
   (the switch, the eye, New version and the versions
@@ -574,7 +574,7 @@ The step in view is the player's own state.
   "Discard draft" beside it, which asks first; and in Approved,
   Download, always on, a menu of the last version's files, Redacted,
   Pseudonymised or Both (.zip), whatever the switch shows, with slice 1's line
-  while values wait.
+  while values wait; on a text Copy is the main button, with Download beside it.
 - `VersionsMenu` (VersionsMenu.tsx): the top bar's menu of a
   document's versions, newest first, each under its number, date and size,
   with the same three downloads. It shows also for a document
@@ -683,12 +683,29 @@ The step in view is the player's own state.
   `download.ts:restoredFile`'s name. `notice` is the last restore's count,
   for the notification area ("Restored 14 stand-ins. This result is not
   saved.", "Restored 1 stand-in. …", or "No stand-ins of this project were
-  found. …"); `saveProblem` a save that failed.
+  found. …"); `saveProblem` a save that failed. A pasted text with none of
+  the project's stand-ins gets no result and is refused as `no-stand-ins`.
 - `RestoreDialog` (RestoreDialog.tsx): Restore's modal dialog: the "Reply"
   text box, "Choose a file" for one `.txt`, `.md` or `.pdf` file, which restores at
   once, the open project's name, Cancel and Restore. A refusal shows in it,
-  and opens no tab. Tab goes round its controls; closing gives focus back to
+  and opens no tab; that of a text with no stand-ins has a "Paste text"
+  button, which takes the text to `PasteDialog`. Spell checking is off in it. Tab goes round its controls; closing gives focus back to
   what had it.
+- `PasteDialog` (PasteDialog.tsx, docs/designs/text-documents.md, section 2):
+  "Paste text into “…”": the text, counted against `mostCharacters`, and its
+  name. `ProjectView.tsx:useAddFiles` opens the dialog and adds the text as a `.txt` file
+  (`incomingFiles.ts:pastedFile`), and the dialog closes only once the document
+  is in the project; a refusal (`errors.ts:pasteRefusalText`) shows in it and
+  the text stays. Spell checking is off in it, as an online one sends text out.
+- `useCopying`, `CopyTextButton`, `CopyNote` (useCopying.ts, CopyText.tsx): Copy
+  of an approved text, the band's main button: a menu of its pseudonymised
+  and its redacted text, off until the check against the other documents has
+  ended, since a copy must start within a press. The clipboard is handed a promise of
+  the version's file, which Chrome waits for. One copy runs at a time and
+  shows on whichever text is in front; one that fails is said until a copy
+  works, as the clipboard may still hold the raw text.
+- `useCopied`, `CopyIcon` (useCopied.ts, CopyIcon.tsx): "Copied" and its tick for
+  two seconds after each copy, shared with the restore tab.
 - `RestoreTab`, `restoreIcon` (RestoreTab.tsx): Restore's icon, an arc that
   turns back counter-clockwise, an arrow head of one upright and one level
   stroke with its corner at the arc's end, and a dot in the centre
@@ -905,6 +922,9 @@ The step in view is the player's own state.
   "nothing is uploaded".
 - `useTabs.ts:storageKey`: sessionStorage holds "document ids, never anything
   from a document"; no other kind of tab is stored.
+- A text pasted to be added is held in `PasteDialog`'s state until it is a
+  document; no request carries it or its name (`tests/e2e/network.spec.ts`). A
+  copy of an approved text goes to the computer's clipboard only.
 - A pasted reply, a chosen text file and a restore result are held in
   `useRestore`'s state only: nothing saves, stores or sends them, and a
   reload loses them. A restore tab holds no link and no image element: an

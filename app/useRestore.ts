@@ -51,7 +51,9 @@ async function restoreText(session: Session, reply: Reply): Promise<{ readonly r
   const source = reply.kind === "pasted" ? { text: reply.text } : await textOf(reply.file);
   if ("refused" in source) return source;
   const restored = session.restore.text(source.text);
-  return restored.ok ? { restored: restored.value } : { refused: restored.error };
+  if (!restored.ok) return { refused: restored.error };
+  // A raw email pasted here by mistake must not open beside a Copy button.
+  return reply.kind === "pasted" && restored.value.count === 0 ? { refused: { code: "no-stand-ins" } } : { restored: restored.value };
 }
 
 /** A file's text, read as UTF-8 with any byte order mark kept, so that its download is the file with only stand-ins changed. */

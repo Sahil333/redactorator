@@ -1,7 +1,7 @@
 # Text as a document: paste an email, or add a `.txt` file
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slices 1 to 3 are built. Section 11 says
+*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slices 1 to 4 are built. Section 11 says
     which points the owner decided and which are proposed here.
 *   **Date:** 2026-12-30
 
@@ -33,22 +33,21 @@ formats.
 
 ## 2. What the user sees
 
-**Paste.** In an open project, a "Paste text" button stands beside "Add documents". It opens a dialog, "Paste text
-into “Sharma & Co”", with a text box, a name and an Add button.
+**Paste.** In an open project, a "Paste text" button stands beside "Add documents", an icon whose name shows on hover. It
+opens a dialog, "Paste text into “Sharma & Co”", with a text box, a name and an Add button.
 
 *   **The name** is filled in as "Pasted text 2026-12-30 14.05" and can be changed, so that a week later two emails can
-    be told apart. It is never taken from the text, as it ends up in the names of downloads.
-*   **On a free plan** a line says "This uses 1 free document. You have 7 left."
+    be told apart. It is never taken from the text, as it ends up in the names of downloads. The document is a `.txt` file of that
+    name; a character that no file name can have becomes a dash.
+*   **Under the box** stands how long the text is, "1,204 / 300,000". Over the limit the line is red with an error icon, and Add
+    is off.
 *   **While it is added,** Add, Cancel and Escape are off. The dialog closes only once the document is in the project. Any
-    refusal shows under the box and the text stays in it: too long, no free documents left, no connection, or a disk
-    that is full.
-*   **If the text holds stand-ins of this project,** a line says "This looks like an AI reply. To put the names back, use
-    Restore.", with a Restore button that opens Restore with the text in it. Add still works.
+    refusal shows under the box and the text stays in it: no free documents left, no connection, or a disk that is full.
 *   **Spell checking is off,** since a browser's online spell check may send text out. Restore's box gets the same.
 
-**The opposite mistake** is the one that leaks: a raw email pasted in Restore. Today it opens in a tab with a Copy button.
-From now on, when a pasted text has no stand-in of the project, Restore stays open and says "No stand-ins of this project
-are in this text. To hide names in it, use Paste text."
+**The opposite mistake** is the one that leaks: a raw email pasted in Restore, which would open in a tab with a Copy button.
+When a pasted text has no stand-in of the project, Restore stays open and says "No stand-ins of this project are in this
+text.", with a "Paste text" button that opens the paste dialog with the text in it. A chosen file with none opens as before.
 
 **A `.txt` file** is added with "Add documents", or by dropping it. One inside a chosen or dropped folder is not
 added, so stray notes don't use up free documents.
@@ -70,16 +69,15 @@ PAN or a phone number between Hindi words as anywhere.
 **Copy.** An approved text document has **Copy** as its main button, with Download beside it. Copy opens a menu of two,
 "Pseudonymised" and "Redacted", with a small line under each: "Names can be put back in the reply" and "Names can't be put
 back". Neither follows the Redact/Pseudonymise switch. Copy gives the last approved version. The Versions menu only
-downloads, as today.
+downloads, as today. The approval of a later version is said as a PDF's is.
 
 | What happens | What the user is told |
 | --- | --- |
-| Copying | "Copying… Wait before you paste." on the button: until it is done the clipboard holds the raw email |
+| Copying | "Copying…" on the button, and "Don't paste yet." beside Download: until it is done the clipboard holds the raw email |
 | Copied | "Copied" with a tick for two seconds, read out too |
 | Not copied | "Not copied. Your clipboard may still hold the original text. Press Copy again, or use Download.", then the reason if there is one. It goes when a copy works |
 | The check found something | The copy is made, with the warning of section 7 |
 | A value hidden in another document is readable here | The question a download asks, with "Copy anyway" |
-| A later version is approved | "Version 2 is approved. If you copied version 1, copy again." |
 
 **When a copy starts.** The menu's items are off until the check against other documents has ended. The copy starts with the
 press on the item, or on "Copy anyway" if there is a question. Closing the question copies nothing and says nothing.
@@ -305,7 +303,7 @@ the raw email on the clipboard first.
 **The size limit.** Two texts of exactly 300,000 characters, made by a script: one of many lines with planted values, and one
 with no line end. Every planted value must be found and the output is judged by `text-exact`. Adding, searching, and approving
 with Copy each have a time limit, set from the first run and written here: five seconds each, where the first run took 0.6, 0.4 and 0.8 on an
-Apple M3 Pro, with Download until Copy is there. One character more, in a text with emoji, is refused.
+Apple M3 Pro, and approving took 1.5 with Copy. One character more, in a text with emoji, is refused.
 
 **Browser tests, by slice,** are in section 9. One of them holds G4, and `network.spec.ts` gains a paste, to show that
 no request carries it.
@@ -343,10 +341,10 @@ Each slice is a pull request of its own, and leaves the app usable.
 
 ### Slice 4. Paste and Copy
 
-*   **First a prototype** of the dialog and of Copy, which also shows whether Chrome lets a slow copy through.
+*   **First pictures** of every screen, which the owner chose from, and a trial of whether Chrome lets a slow copy through.
 *   The dialog, Restore's new answer, Copy.
-*   **Tests:** G4 from end to end; each way a paste can be refused, with the text still in the box; an AI reply in the paste
-    box and a raw email in Restore; each row of Copy's table.
+*   **Tests** (`tests/e2e/paste-copy.spec.ts`): G4 from end to end; each way a paste can be refused, with the text still in the
+    box; a raw email in Restore; each row of Copy's table.
 *   Before the merge, a real notice email with its details changed is pasted from Gmail.
 
 ### Slice 5. The same person, spelled another way
@@ -361,7 +359,7 @@ Each slice is a pull request of its own, and leaves the app usable.
 | Risk | Answer |
 | --- | --- |
 | The clipboard holds the raw email until Copy succeeds | Copy's failure says so. The app can't clear the system's clipboard history |
-| Chrome allows a copy only shortly after a press, and the pseudonymised file is made at its first request. It may also refuse once the user has gone to another window | Copy hands the browser a promise of the text within the press. Slice 4's prototype tries this first. If it fails, the pseudonymised text is made at approval |
+| Chrome allows a copy only shortly after a press, and the pseudonymised file is made at its first request. It may also refuse once the user has gone to another window | Copy hands the browser a promise of the text within the press. Tried in Chrome 159 on 1 January 2027: a text that came 12 seconds after the press was copied, and so was one that came while another window was in front; `writeText` was refused in both |
 | A number split over two lines is not found | Accepted (owner). The same as in a PDF; it can be marked by hand |
 | The model takes minutes on a long text: some 4 seconds a part on an Apple M3 Pro, and 59 parts for a made-up text of 300,000 characters | It shows each part's names as it goes, and Stop keeps them (owner, 31 December 2026) |
 | How well Hindi in a mixed email is searched has not been measured | The model finds names in it, as it did in the owner's try; what it misses is marked by hand. The text is kept as it came |
@@ -400,11 +398,24 @@ Each slice is a pull request of its own, and leaves the app usable.
 | The preview's message counts values and places |
 | No line that Hindi is not searched: the model finds names in it |
 
+**The owner's, on 1 January 2027, from pictures of slice 4's screens**
+
+| Decision |
+| --- |
+| "Paste text" is an icon beside "Add documents", with its name on hover |
+| No line in the dialog says that a paste uses a free document |
+| The dialog counts the characters against the limit, with an error icon over it, and no sentence |
+| The dialog says nothing of a text that looks like an AI reply, and offers no Restore |
+| Restore refuses a pasted text with no stand-ins in one sentence, with a "Paste text" button |
+| Copy opens a menu of "Pseudonymised" and "Redacted" |
+| While copying, "Don't paste yet." stands beside Download, so that nothing moves |
+| A copy that fails is told in three sentences, as first written here |
+| The approval of a later version is said as a PDF's is, with no word of copying again |
+
 **Proposed here, for the owner to object to**
 
 | Proposal | Instead of |
 | --- | --- |
-| Copy opens a menu of "Pseudonymised" and "Redacted" | One press that copies with stand-ins: quicker, but the redacted copy needs a place elsewhere |
 | One space is written between a stand-in and a digit, or a letter before it | Leaving them touching: nothing is added, but Restore can put in the wrong person |
 | The paste dialog has a name field | The date and time alone: one field less, but emails can't be told apart |
 | `.txt` files come before paste, since the tests of Windows line ends need a file | Paste first, tested on less |
@@ -413,9 +424,9 @@ Each slice is a pull request of its own, and leaves the app usable.
 | The project's type wins in PDFs and images too | In text only, which would give one value two rules |
 | A `.txt` in a folder is left out | Adding it, at a free document each |
 
-**Earlier decisions this replaces.** The pull request of slice 4 edits the first two; the owner changes the third.
+**Earlier decisions this replaces.** Slice 4 edited the first two; the owner changes the third.
 
-| Written now | Where |
+| Written before | Where |
 | --- | --- |
 | Text files and pasted text are not documents; a pseudonymised file's text can't be copied | [pseudonyms-and-restore.md](./pseudonyms-and-restore.md), Non-Goals and decision 63 |
 | "Pasted text feeds restore and is never a document", and is not counted | [accounts-and-offline.md](./accounts-and-offline.md) |

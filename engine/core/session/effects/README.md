@@ -120,7 +120,7 @@ records that the [slices](../slices/README.md) reduce.
     closes the draft's findings, removes their files through the save queue
     and dispatches `draftDiscarded`, refused with `no-version` and `no-draft`.
     `file` reads a kept file against its hash (`version-file-changed`), with
-    no document open; a pseudonymised file not yet made is made for the open
+    no document open, and gives again what its check found, as recorded (but for a redacted file that is no text); a pseudonymised file not yet made is made for the open
     document from `version.json`'s marks placed again on the current text
     (`mark-lost`), with stand-ins given to its values, in the version's colour,
     kept and read back with `pseudonymised.json`, then recorded with

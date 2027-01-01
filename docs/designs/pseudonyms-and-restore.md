@@ -317,6 +317,10 @@ All decided by the author.
     or `.md` in this phase. They are an input for restore only.
 *   **Pasted text as a document.**
 *   **Copying a pseudonymised file's text to the clipboard.**
+
+    Since 30 December 2026 `.txt` files and pasted text are documents, and
+    an approved one's text can be copied
+    ([text-documents.md](./text-documents.md)). A PDF's still can't.
 *   **Linking spellings automatically.** Phase 6.
 *   **Reflow when restoring into a PDF.** A piece of its own after
     Phase 5. In this phase a value is fitted into its stand-in's space.
@@ -1203,6 +1207,9 @@ values is not reused: it drops spaces between digits, which would read
 as UTF-8 and refuses one that is not. The engine replaces each match with
 its record's text and returns the restored source, the replaced ranges
 and how many it replaced. A restored file keeps the line endings it had.
+A pasted text with no stand-in of the project opens no tab: it may be a raw
+email, which the dialog offers to take to "Paste text"
+([text-documents.md](./text-documents.md), section 2).
 
 **The markdown view.** A pasted reply and a `.md` file are shown formatted,
 with react-markdown and remark-gfm. A `.txt` file is shown as plain text.
@@ -1677,7 +1684,7 @@ in 2026. Where they can be checked is said at the top of this document.
 | 60 | **The app session's seven own decisions of pull request 109 are accepted:** at most four kept files, in memory only, the one used longest ago going first; that a kept file is shown without a second check, as it is the same bytes that passed the check when it was made and they never left memory; that showing a kept file, when the open document has changed, gives the same message as making one; that the top bar's lines have no captions and Export labels (labelling build only) is last in the "make the file" group; that the no-outline rule covers every text box, not only the three the author named; that leaving a tab before its file shows keeps its eye on; and that the open document's file is also dropped when its marks are placed again. Asked about the seven as one question, the author said: "Accept all" | 3 December |
 | 61 | **Restore's icon is redrawn, and the "Checked: …" notice shows once for each file made** (section 8). The icon's head was turned to follow the arc, so both its strokes were slanted; it is now one upright stroke and one level stroke, from the planning session's own numbers. The notice no longer shows again when a kept file is shown again; a file made again still brings one. The author: "I merged both PRs and checked. The restore icons arrow is still weird, why yours looks good and on app looks crooked." And: "When switching the tabs with eye open in one tab. That tab gets "Checked: 1 value is replaced by a stand-in, and the file's metadata is gone. This document isn't approved yet, so this is a preview." notification again and again on switching". Shown both fixes, the author said: "Yes, fix both" | 3 December |
 | 62 | **The app session's two own decisions of pull request 110 are accepted:** a "Checked: …" notice still showing when its tab is left is put away if another document is opened, and stays until it would go by itself if the Stand-ins tab or a restore tab is opened, and either way nothing new shows on coming back; and pressing the eye on a document whose kept file is shown again, such as after its tab was closed and opened again, brings no notice, as no file was made. Asked about the two as one question, the author said: "Accept both" | 3 December |
-| 63 | **A restored text can be copied to the clipboard** (section 8). The owner, after testing the app: "In the restored text tab, give a copy button of the restored text/md file. Downloading as a file is fine but copy button is an easy direct way to do this as well." Shown three places for it, the owner chose the restore tab's own line, "but icon only, no labelled text"; a tick with the word "Copied" for two seconds as the confirmation; and "Markdown also gets copy button and pdf does not". Copying a pseudonymised file's text stays a non-goal | 19 December |
+| 63 | **A restored text can be copied to the clipboard** (section 8). The owner, after testing the app: "In the restored text tab, give a copy button of the restored text/md file. Downloading as a file is fine but copy button is an easy direct way to do this as well." Shown three places for it, the owner chose the restore tab's own line, "but icon only, no labelled text"; a tick with the word "Copied" for two seconds as the confirmation; and "Markdown also gets copy button and pdf does not". Copying a pseudonymised file's text stayed a non-goal until a text document's got it ([text-documents.md](./text-documents.md), 30 December 2026) | 19 December |
 | 64 | **A stand-in is restored with a letter right after its number** (section 7), in a text and in a PDF, so that a value marked in part of a word comes back. The cost: `PERSON_1x` that an AI made up is restored too, with the "x" kept. A letter before the stand-in, as in `ShriPERSON_1`, still stops it. The owner, on the proposal: "This is fine. Lets work on fixing restore for this case" | 30 December |
 
 **Proposed by this document; approved by the author on 1 December 2026**

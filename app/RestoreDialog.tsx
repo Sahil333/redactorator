@@ -8,15 +8,18 @@ interface RestoreDialogProps {
   readonly projectName: string;
   /** Restores the reply and opens its result; resolves with why it did not, if it did not. */
   readonly onRestore: (reply: Reply) => Promise<RestoreRefusal | undefined>;
+  /** Takes a text with no stand-ins to "Paste text"; undefined while no document can be added. */
+  readonly onPaste: ((text: string) => void) | undefined;
   readonly onClose: () => void;
 }
 
 /**
  * Restore's modal dialog: a box for a pasted reply, a button for a `.txt`, `.md` or `.pdf` file, and the
  * project's name, the only warning against restoring in the wrong project. A chosen file is
- * restored at once. While it is open nothing behind it takes focus; closed, it gives focus back.
+ * restored at once; a pasted text with none of the project's stand-ins is not, and can be taken to
+ * "Paste text". While it is open nothing behind it takes focus; closed, it gives focus back.
  */
-export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialogProps) {
+export function RestoreDialog({ projectName, onRestore, onPaste, onClose }: RestoreDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const noteId = useId();
@@ -80,15 +83,24 @@ export function RestoreDialog({ projectName, onRestore, onClose }: RestoreDialog
         <textarea
           id={replyId}
           autoFocus
+          autoComplete="off"
+          spellCheck={false}
           rows={10}
           value={reply}
           onChange={(event) => setReply(event.currentTarget.value)}
           className="resize-y rounded border border-field bg-field-fill p-2 font-mono text-[13px]"
         />
         {refusalText !== undefined && (
-          <p role="alert" className="rounded-md border border-mark/40 bg-fail-wash px-3 py-2">
-            {refusalText}
-          </p>
+          <div className="flex items-center gap-3 rounded-md border border-mark/40 bg-fail-wash px-3 py-2">
+            <p role="alert" className="flex-1">
+              {refusalText}
+            </p>
+            {refusal?.code === "no-stand-ins" && (
+              <button type="button" disabled={onPaste === undefined} onClick={() => onPaste?.(reply)} className="shrink-0 rounded-md border border-rule bg-paper-raised px-3 py-1 enabled:hover:bg-paper-sunk disabled:opacity-40">
+                Paste text
+              </button>
+            )}
+          </div>
         )}
         <div className="flex items-center justify-between gap-2">
           <label className="cursor-pointer rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">

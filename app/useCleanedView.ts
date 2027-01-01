@@ -230,16 +230,19 @@ function useVersionShown(
 }
 
 /**
- * Saves a version's file, the one chosen whatever the switch shows, or both in one .zip; a
- * pseudonymised file not made yet is made now, and warns as its check did.
+ * Gives a version's file made in `mode`; a pseudonymised file not made yet is made now, and what its
+ * check found is said.
  */
-function versionDownloader(session: Session, save: ReturnType<typeof useSaving>["save"], document: ProjectDocument | undefined, warn: Warn) {
-  /** The version's file made in `mode`, with what its check found said. */
-  async function fileIn(id: DocumentId, number: number, mode: Mode): Promise<Result<Uint8Array<ArrayBuffer>>> {
+function versionFiles(session: Session, warn: Warn) {
+  return async (id: DocumentId, number: number, mode: Mode): Promise<Result<Uint8Array<ArrayBuffer>>> => {
     const file = await session.versions.file(id, number, mode);
     warn(id, mode, file.ok ? file.value.warnings : undefined);
     return file.ok ? { ok: true, value: file.value.bytes } : file;
-  }
+  };
+}
+
+/** Saves a version's file, the one chosen whatever the switch shows, or both in one .zip. */
+function versionDownloader(fileIn: ReturnType<typeof versionFiles>, save: ReturnType<typeof useSaving>["save"], document: ProjectDocument | undefined) {
   return (number: number, choice: DownloadChoice) =>
     save(async () => {
       if (document === undefined) return { bytes: { ok: false, error: { code: "unknown-document" } }, ending: "" };
@@ -293,7 +296,8 @@ export function useCleanedView(
     if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
   });
   const { saving, saveProblem, save } = useSaving(document, mode, failure);
-  const downloadVersion = versionDownloader(session, save, document, warn);
+  const fileIn = versionFiles(session, warn);
+  const downloadVersion = versionDownloader(fileIn, save, document);
 
   // Only the document the engine has open can be asked for its file: until then the one left is.
   const inEngine = id !== undefined && open?.document === id;
@@ -343,6 +347,9 @@ export function useCleanedView(
       if (latest !== undefined) downloadVersion(latest.number, choice);
     },
     downloadVersion,
+    /** The bytes of the approved document's last version, the file chosen. */
+    latestFile: (choice: Exclude<DownloadChoice, "both">): Promise<Result<Uint8Array<ArrayBuffer>>> =>
+      id === undefined || latest === undefined ? Promise.resolve({ ok: false, error: { code: "unknown-document" } }) : fileIn(id, latest.number, modeOf[choice]),
     /** The warnings of the open document's version file last downloaded. */
     versionWarnings,
     /** The stand-ins the version's kept pseudonymised file on show writes, to explain on its pages. */

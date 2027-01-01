@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { modelStageRunning } from "../engine/model/detection";
 import type { PageIndex } from "../engine/model/geometry";
 import type { Places } from "../engine/model/places";
@@ -17,7 +17,7 @@ import type { Tool } from "./marks";
 import { notAddedMessages } from "./NotAdded";
 import { choicesOf, everyDocument, joined, phaseOf, shownPhaseOf, type DocumentId, type OcrSetting, type Phase, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { EngineError, Refusal } from "../engine/api/errors";
-import type { Session } from "../engine/api/facade";
+import type { Added, Session } from "../engine/api/facade";
 import type { DocumentHandle, EngineState, SessionState, UndoStep } from "../engine/api/state";
 import { withoutEnding, type Appearance, type Mode } from "../engine/model/document";
 import { useChoicesCard } from "./AutoChoices";
@@ -29,6 +29,8 @@ import { TopBar, type Editing, type History, type Restoring, type Versions } fro
 import { AskDialog } from "./AskDialog";
 import { autoRan, isAtAuto, PhaseBand, TabLine, type BandFacts } from "./PhaseBand";
 import { BandActions, type Band } from "./BandActions";
+import type { CopyText } from "./CopyText";
+import { PasteDialog } from "./PasteDialog";
 import { RemoveDocumentDialog, type Removing } from "./RemoveDocumentDialog";
 import { Splitter } from "./Splitter";
 import { useModelReady } from "./ModelDownload";
@@ -38,9 +40,10 @@ import { useRestore, type RestoreResult } from "./useRestore";
 import { engineStatus } from "./engineStatus";
 import { useDocumentInEngine } from "./useDocumentInEngine";
 import type { useEngineError } from "./useEngineError";
-import { useCleanedView, type Checked, type DownloadChoice, type SaveProblem } from "./useCleanedView";
+import { makingText, useCleanedView, type Checked, type DownloadChoice, type SaveProblem } from "./useCleanedView";
+import { useCopying, type CopyChoice } from "./useCopying";
 import { useImages } from "./useImages";
-import { incomingFiles, type ChosenFile } from "./incomingFiles";
+import { incomingFiles, pastedFile, type ChosenFile } from "./incomingFiles";
 import { useMarks } from "./useMarks";
 import { earlierStepsText, errorText, passwordWaitsText, textMarkLost, valuesOnOriginal, waitingRefusalText } from "./errors";
 import { useDownloadRules } from "./DownloadWarning";
@@ -262,6 +265,8 @@ function useValues(
   return { values, said, say };
 }
 
+const downloadAnyway = "Download anyway";
+
 /** Why Approve is off, in the few words its button gives (docs/designs/phased-workbench.md, section 2). */
 function approveReason(code: string, isText: boolean): string | undefined {
   if (code === "mark-lost") return isText ? textMarkLost : "A place no longer matches the page.";
@@ -270,16 +275,16 @@ function approveReason(code: string, isText: boolean): string | undefined {
 
 /**
  * The open document's proposals at its downloads and Approve: the line before an approved file's
- * download, and before a later draft's Download of its last version (CUJ 6), and why Approve is
+ * download or copy, and before a later draft's Download of its last version (CUJ 6), and why Approve is
  * refused. An approval refused for a proposal its own search found, and Check in the line, bring
  * the gate forward with the focus. A refusal of the approval shows through `refuse`.
  */
 function useProposals(
   session: Session,
-  { project, proposals, approveRefused }: Pick<SessionState, "project" | "proposals" | "approveRefused">,
+  { project, proposals, approveRefused, mode }: Pick<SessionState, "project" | "proposals" | "approveRefused" | "mode">,
   active: DocumentId | undefined,
   { cleaned, refuse }: {
-    readonly cleaned: { readonly saving: boolean; readonly download: (choice: DownloadChoice) => void; readonly downloadVersion: (number: number, choice: DownloadChoice) => void };
+    readonly cleaned: Pick<ReturnType<typeof useCleanedView>, "saving" | "making" | "download" | "downloadVersion" | "latestFile">;
     readonly refuse: (error: EngineError) => void;
   },
 ) {
@@ -288,12 +293,16 @@ function useProposals(
   const onRetry = () => {
     if (active !== undefined) void session.proposals.search(active);
   };
-  const rules = useDownloadRules<DownloadChoice>({ document: active, approved: document !== undefined && phaseOf(document) === "approved", proposals: found, download: cleaned.download, onCheck: focusGate, onRetry });
+  const approved = document !== undefined && phaseOf(document) === "approved";
+  const copying = useCopying(active, cleaned.latestFile);
+  const rules = useDownloadRules<DownloadChoice>({ document: active, approved, proposals: found, anyway: downloadAnyway, download: cleaned.download, onCheck: focusGate, onRetry });
+  const copyRules = useDownloadRules<CopyChoice>({ document: active, approved, proposals: found, anyway: "Copy anyway", download: copying.copy, onCheck: focusGate, onRetry });
   const last = document?.versions.at(-1)?.number;
   const version = useDownloadRules<DownloadChoice>({
     document: active,
     approved: true,
     proposals: found && { search: found.search, values: found.inVersion ?? [] },
+    anyway: downloadAnyway,
     download: (choice) => {
       if (last !== undefined) cleaned.downloadVersion(last, choice);
     },
@@ -302,6 +311,9 @@ function useProposals(
   });
   // Download waits, as while a save runs, for the approved document's check.
   const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload };
+  // A copy has to start within a press, so none waits for the check, or for the engine to show a file.
+  const why = copyRules.searching ? errorText({ code: "search-running" }) : cleaned.making ? makingText(mode) : undefined;
+  const copy: CopyText | undefined = document?.format === "text" ? { state: copying.state, why, onCopy: copyRules.onDownload } : undefined;
   const refused = approveRefused === undefined ? undefined : approveReason(approveRefused, document?.format === "text");
   const onApprove = () => {
     if (active === undefined) return;
@@ -311,7 +323,7 @@ function useProposals(
       else refuse(planned.error);
     });
   };
-  return { warnings: [rules.dialog, version.dialog], approveWhy: refused, onApprove, downloading, versionDownload: { saving: cleaned.saving || version.waiting, onDownload: version.onDownload } };
+  return { warnings: [rules.dialog, copyRules.dialog, version.dialog], approveWhy: refused, onApprove, copy, copyProblem: copying.problem, downloading, versionDownload: { saving: cleaned.saving || version.waiting, onDownload: version.onDownload } };
 }
 
 /**
@@ -359,6 +371,7 @@ function useEditing(
     editing: shown && editing,
     tool,
     cleaned,
+    copyProblem: proposing.copyProblem,
     labels: labels.dialog,
     warning: proposing.warnings,
     band,
@@ -386,13 +399,13 @@ function editingOf(
   };
 }
 
-/** The band's buttons for `document`: Skip; Approve off while `off`, with the proposals' reason; and Download. */
+/** The band's buttons for `document`: Skip; Approve off while `off`, with the proposals' reason; Copy of a text; and Download. */
 function bandOf(
   session: Session,
   document: ProjectDocument,
   { isRunning, isWaiting, proposing, making, off }: { readonly isRunning: boolean; readonly isWaiting: boolean; readonly proposing: ReturnType<typeof useProposals>; readonly making: boolean; readonly off: boolean },
 ): Band {
-  const { approveWhy: why, downloading } = proposing;
+  const { approveWhy: why, copy, downloading } = proposing;
   return {
     phase: shownPhaseOf(document),
     isRunning,
@@ -401,6 +414,7 @@ function bandOf(
     last: document.versions.at(-1)?.number,
     laterDraft: document.draft?.from !== undefined,
     approve: { off, ...(why !== undefined && { why }), onApprove: proposing.onApprove },
+    copy,
     download: { ...downloading, making },
     versionDownload: proposing.versionDownload,
   };
@@ -510,35 +524,54 @@ function DocumentPanel({ children, ...content }: DocumentPanelProps) {
   );
 }
 
+/** "Paste text": its dialog while it is open, and what opens it, empty or with a text already in it, which can't be while nothing can be added. */
+function usePasting({ project, can }: Pick<SessionState, "project" | "can">, onAdd: ComponentProps<typeof PasteDialog>["onAdd"]) {
+  const [text, setText] = useState<string | undefined>(undefined);
+  const dialog = text !== undefined && <PasteDialog projectName={project.name} initialText={text} onAdd={onAdd} onClose={() => setText(undefined)} />;
+  return { dialog, start: () => setText(""), open: can.add ? setText : undefined };
+}
+
 /**
  * Adds chosen files to the project, and keeps the "files not added" notice: an add replaces it
  * with its own refusals, and one refused as a whole lists each file under the notice already shown.
- * With it, the passwords of the files that need one, whose messages the next add takes away.
+ * With it, the passwords of the files that need one, whose messages the next add takes away; and
+ * "Paste text", whose dialog shows its own refusals.
  */
 function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps, "session" | "opened" | "initialRefused">, onAdded: (added: readonly DocumentId[]) => void) {
   const passwords = usePasswords(session, opened);
   const [refused, setRefused] = useState(initialRefused);
+  /** Takes what an add answered: its refusals, which replace those shown, and its documents. */
+  function landed({ refused: left, added, reading }: Added) {
+    setRefused(left);
+    // A document still being read can't be opened, so it gets no tab (docs/designs/ocr-and-images.md, T4).
+    const unopened = new Set(reading);
+    onAdded(added.filter((id) => !unopened.has(id)));
+  }
   function add(files: readonly ChosenFile[]) {
     const incoming = incomingFiles(files);
     passwords.clear();
     void session.documents.add(incoming).then((result) => {
-      if (result.ok) {
-        setRefused(result.value.refused);
-        // A document still being read can't be opened, so it gets no tab (docs/designs/ocr-and-images.md, T4).
-        const reading = new Set(result.value.reading);
-        onAdded(result.value.added.filter((id) => !reading.has(id)));
-      } else if (errorText(result.error) !== undefined) {
+      if (result.ok) landed(result.value);
+      else if (errorText(result.error) !== undefined) {
         // A refusal the app shows no sentence for came from a control it had disabled.
         setRefused((current) => [...current, ...incoming.map(({ name }) => ({ file: name, error: result.error }))]);
       }
     });
+  }
+  async function paste(text: string, name: string): Promise<EngineError | undefined> {
+    passwords.clear();
+    const result = await session.documents.add([pastedFile(text, name)]);
+    if (!result.ok) return result.error;
+    const [refusal] = result.value.refused;
+    if (refusal === undefined) landed(result.value);
+    return refusal?.error;
   }
   /** Forgets `dismissed`, whose message was put away. */
   const forget = (dismissed: readonly Refusal[]) => {
     const gone = new Set(dismissed);
     setRefused((current) => current.filter((each) => !gone.has(each)));
   };
-  return { refused, add, forget, passwords };
+  return { refused, add, pasting: usePasting(opened, paste), forget, passwords };
 }
 
 function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: readonly DocumentId[]) {
@@ -578,13 +611,14 @@ function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refus
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable, model }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable" | "model">,
-  { missing, activeDocument, findings, cleaned, unreadableRefusals, restore, closeTab, approved, removed }: {
+  { missing, activeDocument, findings, cleaned, copyProblem, unreadableRefusals, restore, closeTab, approved, removed }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
     readonly findings: Findings;
     /** Why the last Download saved nothing, and what the check found in the version's file shown. */
     readonly cleaned: { readonly saveProblem: SaveProblem | undefined; readonly versionWarnings: FileWarnings | undefined };
+    readonly copyProblem: SaveProblem | undefined;
     readonly unreadableRefusals: number;
     readonly restore: Parameters<typeof useMessages>[0]["restore"];
     readonly closeTab: (tab: Tab) => void;
@@ -610,6 +644,7 @@ function useProjectMessages(
     checked: output && !opened.warnings.has(output.document) ? { output, from: isText ? textChecked(opened, output.document) : checkedFrom(opened) } : undefined,
     missing,
     saveProblem: cleaned.saveProblem,
+    copyProblem,
     saveFailed: opened.save === "failed",
     problem,
     // Each refusal because the stand-ins file can't be read shows that notice again.
@@ -691,7 +726,7 @@ function useFlushOnLeave(session: Session) {
  * Restore: its dialog while it is open, the result of the restore tab in front, and what the top
  * bar's Restore and Download do. A restored result opens in a tab of its own, in front.
  */
-function useRestoreView({ project, can }: Pick<SessionState, "project" | "can">, tabs: ReturnType<typeof useTabs>, restoring: ReturnType<typeof useRestore>) {
+function useRestoreView({ project, can }: Pick<SessionState, "project" | "can">, tabs: ReturnType<typeof useTabs>, restoring: ReturnType<typeof useRestore>, onPaste: ((text: string) => void) | undefined) {
   const [asking, setAsking] = useState(false);
   const { front } = tabs;
   // A restore's results are held in memory only, so leaving for sign-out or payment asks first.
@@ -707,6 +742,13 @@ function useRestoreView({ project, can }: Pick<SessionState, "project" | "can">,
         tabs.select({ kind: "restore", id, name });
         return undefined;
       }}
+      onPaste={
+        onPaste &&
+        ((text) => {
+          setAsking(false);
+          onPaste(text);
+        })
+      }
       onClose={() => setAsking(false)}
     />
   );
@@ -863,15 +905,15 @@ export function ProjectView(props: ProjectViewProps) {
   const restoring = useRestore(session);
   const documents = joined(project);
   const tabs = useTabs(project.id, documents, props.opened.mode, restoring.results);
-  const restoreView = useRestoreView(props.opened, tabs, restoring);
+  const adder = useAddFiles(props, (added) => openInTabs(tabs, added));
+  const restoreView = useRestoreView(props.opened, tabs, restoring, adder.pasting.open);
   const { active, front, away } = tabs;
   const activeDocument = documentOf(project, active);
   const isText = activeDocument?.format === "text";
   const { shown, missing } = useDocumentInEngine(session, props.opened.open, activeDocument, can.switchDocument, failure);
   const shownInFront = away ? undefined : shown;
-  const adder = useAddFiles(props, (added) => openInTabs(tabs, added));
   const { approved, onApproved } = useApprovedNotice(documents);
-  const { values, history, standing, editing, tool, cleaned, labels, warning, said, images, autoOff, find, locked, band } = useEditing(
+  const { values, history, standing, editing, tool, cleaned, copyProblem, labels, warning, said, images, autoOff, find, locked, band } = useEditing(
     props,
     { active, shown, away, tabs: tabs.documents, refuse: failure.failed },
     settings,
@@ -889,6 +931,7 @@ export function ProjectView(props: ProjectViewProps) {
     activeDocument,
     findings,
     cleaned,
+    copyProblem,
     unreadableRefusals: cleaned.unreadable,
     restore: { notice: restoring.notice, problem: restoring.problem },
     closeTab: tabs.close,
@@ -906,6 +949,7 @@ export function ProjectView(props: ProjectViewProps) {
         status={statusText(worker, props.opened.operation, shownInFront, pageOf(pageInView, active), isText)}
         canAdd={can.add}
         onAdd={adder.add}
+        onPaste={adder.pasting.start}
         history={history}
         standing={standing}
         editing={editing}
@@ -932,6 +976,7 @@ export function ProjectView(props: ProjectViewProps) {
         {said}
       </p>
       {restoreView.dialog}
+      {adder.pasting.dialog}
       {labels}
       {removal.dialog}
       {discarding.dialog}

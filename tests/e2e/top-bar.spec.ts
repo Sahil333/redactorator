@@ -1,6 +1,6 @@
 // The workbench's top bar: the Auto button, the tools, and the settings panel.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, restorePasted, saved, showCleaned, showOriginal, storedText, tabTo, valuesPanel, pastAuto } from "./app";
+import { chooseFile, eyeButton, firstProject, fixturePath, janeRoe, marks, markText, oneWordPdf, openApp, openPdf, openSettings, projectFile, saved, showCleaned, showOriginal, storedText, tabTo, valuesPanel, pastAuto } from "./app";
 import { chooseProfile, profileEntry, runButton, stopButton } from "./auto";
 import { test } from "./coverage";
 import { countWrites, fakeDetection, holdWrites, type DetectionWorkerScope } from "./fakes";
@@ -474,7 +474,7 @@ test("the switch is two icon radio buttons named on hover and for a screen reade
   await expect(banner.getByRole("button", { name: "Restore", exact: true })).toBeVisible();
   expect(await spread()).toBeLessThan(2);
 
-  await restorePasted(page, "A reply");
+  await chooseFile(page, "reply.txt", "A reply");
   await expect(banner.getByRole("button", { name: "Download restored text" })).toBeVisible();
   expect(await oneLine()).toBe(height);
   expect(await spread()).toBeLessThan(2);
@@ -488,7 +488,7 @@ test("the bar is ordered by the steps of the work, with a thin line between its 
   const banner = page.getByRole("banner");
   const order = [
     ["Projects", `Rename ${firstProject}`],
-    ["Add documents"],
+    ["Add documents", "Paste text"],
     ["Run Auto", "Auto settings", "Select text", "Draw box", "Undo", "Redo"],
     // Approve stands in the phase band under the bar (docs/designs/phased-workbench.md, section 2).
     ["Redact", "Pseudonymise", "Show cleaned pages"],

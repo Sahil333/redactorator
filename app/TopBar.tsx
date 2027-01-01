@@ -90,6 +90,7 @@ interface TopBarProps {
   readonly status: string;
   readonly canAdd: boolean;
   readonly onAdd: (files: readonly File[]) => void;
+  readonly onPaste: () => void;
   /** Undefined while no document is open. */
   readonly history: History | undefined;
   readonly editing: Editing | undefined;
@@ -235,6 +236,7 @@ const viewIcons = {
   eye: "M2.5 10s2.75-5 7.5-5 7.5 5 7.5 5-2.75 5-7.5 5-7.5-5-7.5-5Z M10 12.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z",
   download: "M10 3.5v9 M6.25 9 10 12.75 13.75 9 M4 16.5h12",
   restore: restoreIcon,
+  paste: "M7.25 4H5v13.25h10V4h-2.25 M7.25 2.75h5.5v2.75h-5.5z M7.75 9.25h4.5 M7.75 12.75h4.5",
 } as const;
 
 /** An icon's button, named `label`; `why` it is off, when it is, is its description and its hover text. */
@@ -456,6 +458,7 @@ export function TopBar(props: TopBarProps) {
           <path d="M5 2.75h6.5l3.5 3.5v11H5z M11.5 2.75v3.5H15 M10 9v6 M7 12h6" />
         </svg>
       </PickFiles>
+      <IconButton label="Paste text" icon="paste" aria-haspopup="dialog" disabled={!props.canAdd} onClick={props.onPaste} />
       <Divider />
       <DownloadAnnouncement state={auto.model.state} source={auto.model.progress} />
       <MarkingGroup {...props} shown={shown} />

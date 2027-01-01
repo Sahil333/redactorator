@@ -1144,6 +1144,13 @@ export async function restorePasted(page: Page, reply: string): Promise<void> {
   await expect(frontTab(page)).toHaveText("Pasted reply");
 }
 
+/** Opens Restore and chooses a file named `name` that holds `content`. */
+export async function chooseFile(page: Page, name: string, content: string | Buffer): Promise<void> {
+  await restoreButton(page).click();
+  const mimeType = name.endsWith(".md") ? "text/markdown" : "text/plain";
+  await restoreDialog(page).getByLabel("Choose a file").setInputFiles({ name, mimeType, buffer: typeof content === "string" ? Buffer.from(content) : content });
+}
+
 /** Chooses the PDF at `path` in Restore, and waits for its restored pages to show in a tab in front. */
 export async function restorePdfFile(page: Page, path: string): Promise<void> {
   await restoreButton(page).click();
