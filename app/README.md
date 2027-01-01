@@ -14,7 +14,8 @@ and sends it changes to marks, approval, output and history through the engine
 
 The account (docs/designs/accounts-and-offline.md; the server is in
 `server/`). Nothing of the app shows until the gate has let a signed-in
-account in:
+account in, or a visitor, where nobody has signed in
+(docs/designs/try-before-sign-in.md):
 
 - **The gate** (`account/AccountGate.tsx`, `account/useAccount.ts`,
   `account/state.ts`) checks in with the server at start, when the browser
@@ -23,6 +24,15 @@ account in:
   or paid account, or a page (`account/GatePage.tsx`) that says why it shows,
   with its code and the one action that fixes it: pay, retry or reload. A
   browser with no session gets the sign-in card instead.
+- **The visitor** (`account/visitor.ts`) may add 3 documents, ever, in one
+  browser, whose ids are counted in IndexedDB with no request. A browser is a
+  visitor's while its private storage holds no folder named like an account's
+  id, which the gate makes as soon as a check-in answers with an account. Their
+  projects are in `visitor/`. While their app shows, the tab holds a shared
+  Web Lock, `redactorator-visitor-app`, taken before it looks for such a folder.
+  They sign in from `account/SignInDialog.tsx`, the sign-in card over the app,
+  which saves the open project before a code is sent and closes it before the
+  page is left for Google.
 - **The sign-in card** (`account/SignIn.tsx`) has two ways in: "Continue with
   Google", with Google's mark drawn by `account/GoogleMark.tsx` so nothing is
   fetched from Google, which goes through the server to Google; and an
@@ -225,15 +235,15 @@ The step in view is the player's own state.
   projects folder of the signed-in account and its store. Return `{waiting,
   others, chooseFolder, reopenFolder, pickProjectToImport}`. `keepStorage` asks the browser to keep the site's
   storage, for projects kept in the browser and for the model.
-- `rememberedFolder`, `rememberFolder`, `forgetFolder`, `accountFolder`,
+- `rememberedFolder`, `rememberFolder`, `forgetFolder`, `userFolder`,
   `isAnotherAccountsFolder`, `otherAccounts`, `pickFolder`, `stillThere`
   (projectsFolder.ts): read, store and forget each account's folder handle in
-  IndexedDB, give an account's folder in a folder (the folder itself when it
+  IndexedDB, give an account's or the visitor's folder in a folder (the folder itself when it
   is named by the account's id), say whether a picked folder is another
   account's own and whether a folder holds another account's projects, wrap
   `showDirectoryPicker`, and check the folder still exists.
-- `kept`, `keep`, `forget` (keyValue.ts): read, write and remove a value in
-  the app's IndexedDB store by key.
+- `kept`, `keep`, `forget`, `change` (keyValue.ts): read, write, remove and, in
+  one transaction, read and replace a value in the app's IndexedDB store by key.
 - `incomingFiles` (incomingFiles.ts): turns chosen files, picked `File`s or
   dropped `DroppedFile`s (`{ file, path }`), into the engine's `IncomingFile`.
   A file in a picked or a dropped folder keeps its path inside the folder, so
@@ -249,7 +259,8 @@ The step in view is the player's own state.
   so a long list does not crowd the area. A fault
   is a failure; a reason of a free account's allowance (`free-limit`,
   `count-unreachable`) is a notice, after the faults, and `free-limit` has
-  "Upgrade". Each stays until dismissed or until the next add replaces it,
+  "Upgrade". A visitor's has its own words and "Sign in"
+  (`account/MoreDocuments.tsx`). Each stays until dismissed or until the next add replaces it,
   also while another document is opened.
 - `ScreenFrame` (ScreenFrame.tsx): the header with the logo over a screen with
   no project open, the projects page, a page of the gate or
@@ -272,7 +283,7 @@ The step in view is the player's own state.
 ### Account
 
 - `AccountGate`, `useSignedIn`, `useLeaveStep`, `useRestoreOpen`
-  (account/AccountGate.tsx): the gate, the signed-in account and its
+  (account/AccountGate.tsx): the gate, whom the app runs for and their
   allowance for the app inside it, the app's leave step, and whether a
   restore tab is open, so leaving for sign-out or payment asks first.
 - `useAccount` (account/useAccount.ts): the gate's state, its check-ins and
@@ -295,6 +306,11 @@ The step in view is the player's own state.
 - `verified`, `claimsIn`, `keptRecord`, `keepRecord`, `forgetRecord`
   (account/record.ts); `recordKeys` (account/keys.ts).
 - `browserAllowance` (account/allowance.ts): the engine's allowance port.
+- `visitorHere`, `noteSignedIn`, `asVisitor`, `claimHere`, `visitorDocuments`
+  (account/visitor.ts): how many documents a visitor may still add here, or that
+  someone has signed in; the folder that says so; the visitor's lock; and the
+  count. `SignInDialog`, `VisitorMenu`: where a visitor signs in, and their
+  "Sign in" and menu in place of the account's round button.
 - `PlanDialog` (account/PlanDialog.tsx): "Your plan", which the account menu's
   "Manage plan" opens: the plan's state from the record, "Change payment method"
   and "Cancel plan" (which asks first) while a subscription is live,
@@ -944,7 +960,8 @@ The step in view is the player's own state.
   `standIns` and `writtenStandIns`. Stand-ins are never shown in the marks
   panel.
 - `keyValue.ts`: IndexedDB holds the picked folder handle of each account and
-  the account's record, with its address and number of free documents left.
+  the account's record, with its address and number of free documents left, and
+  the random ids of the documents a visitor added.
   `withStore` closes the database after each use.
 - `useDocumentInEngine` asks again for a document whose open was refused with
   `busy-updating`, once the update lets it open.
@@ -1046,7 +1063,7 @@ The step in view is the player's own state.
 ### Projects folder
 
 - Every store the engine gets is the signed-in account's folder, named by
-  its id (`projectsFolder.ts:accountFolder`): a subfolder of a picked folder
+  its id, or `visitor/` in the browser's own storage for a visitor (`projectsFolder.ts:userFolder`): a subfolder of a picked folder
   or of the browser's own storage, or the picked folder itself when its name
   is the account's id, so a person who picks the account's folder, as Finder
   shows it, gets no second folder inside it. The picked folder is remembered
@@ -1076,8 +1093,8 @@ The step in view is the player's own state.
 
 ### The gate, the record and the service worker
 
-- No store is opened and no project shown until the gate has an account that
-  may use the app: a free or paid answer from the server, or with no answer
+- No store is opened and no project shown until the gate has a visitor, or an
+  account that may use the app: a free or paid answer from the server, or with no answer
   a kept record whose signature checks against `account/keys.ts` and whose
   good-until has not passed (`account/state.ts:nextGate`). A lapsed account
   sees only the pay page.
@@ -1090,7 +1107,7 @@ The step in view is the player's own state.
 - The record is stored as the exact text the server sent. A lapsed answer
   and every sign-out forget it; a sign-out the server did not answer also
   forgets the account's remembered folder, as on a shared computer.
-- The service worker is registered only inside the gate
+- The service worker is registered only for an account
   (`account/AccountGate.tsx`), never answers `/api/` or `/models/`, and the
   app never reloads for a new release by itself, but for the update page.
   `pnpm build --mode remove-worker` registers none (server/README.md, "The
@@ -1150,10 +1167,11 @@ The step in view is the player's own state.
   `requestPermission`; `showSaveFilePicker` (projectsFolder.ts,
   useProjectsFolder.ts, download.ts).
 - IndexedDB: database `redactorator` v1, store `handles`, keys
-  `projects-folder/<account id>` (keyValue.ts, projectsFolder.ts) and
-  `account-record` (account/record.ts).
+  `projects-folder/<account id>` (keyValue.ts, projectsFolder.ts),
+  `account-record` (account/record.ts) and `visitor-documents`
+  (account/visitor.ts).
 - sessionStorage: `redactorator:tabs:<projectId>` (useTabs.ts) and
-  `reopen-project/<account id>` (account/reopen.ts). localStorage:
+  `reopen-project/<account id>`, or `reopen-project/visitor` (account/reopen.ts). localStorage:
   `account-sign-out-pending` while a sign-out waits for the server
   (account/client.ts), `tour-demo/<account id>`, the id of the tour's
   demo project while it lives (App.tsx), and `theme`, "light" or "dark" when

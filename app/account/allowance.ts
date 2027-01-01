@@ -1,6 +1,7 @@
 import type { AllowancePort } from "../../engine/api/facade";
 import { claim as send, type Granted } from "./client";
-import type { RunningAccount } from "./state";
+import type { User } from "./state";
+import { claimHere } from "./visitor";
 
 const tries = 3;
 const apart = 1000;
@@ -17,33 +18,34 @@ async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Pr
 }
 
 /**
- * The account's allowance for the engine (docs/designs/accounts-and-offline.md, section 8). A paid
+ * The user's allowance for the engine (docs/designs/accounts-and-offline.md, section 8). A paid
  * account's is unlimited, and its claim grants every id with no call. A free account's budget is
  * the number left as the server last said it; its claim asks the server, and gives the server's
  * new number, with the id of the account it claimed for, to `onRemaining`. A free account running
  * from its stored record cannot be counted, so its claim gets no answer, with no call. A claim the
  * server turns away, as for a session that ended or an account that lapsed, grants nothing and
- * calls `onTurnedAway`, which checks in so the gate shows why. `account` is the account the app
- * runs for now, if any. While `granting`'s `add` runs, as the tour adds its demo letter
+ * calls `onTurnedAway`, which checks in so the gate shows why. A visitor's documents are counted in
+ * the browser, with no call (docs/designs/try-before-sign-in.md, section 3). `user` is whom the app
+ * runs for now, if anyone. While `granting`'s `add` runs, as the tour adds its demo letter
  * (docs/designs/walkthrough.md, section 4), every id is granted with no call, and nothing is counted.
  */
 export function browserAllowance(
-  account: () => RunningAccount | undefined,
-  onRemaining: (of: RunningAccount["id"], remaining: number) => void,
+  user: () => User | undefined,
+  onRemaining: (of: User["id"], remaining: number) => void,
   onTurnedAway: () => void,
 ): AllowancePort & { readonly granting: <T>(add: () => Promise<T>) => Promise<T> } {
   let free = false;
   return {
     budget() {
-      const now = account();
+      const now = user();
       if (now === undefined) return 0;
       return now.state === "paid" || free ? "unlimited" : now.remaining;
     },
     async claim(ids, allOrNothing) {
-      const now = account();
+      const now = user();
       if (now?.state === "paid" || free) return ids;
-      if (now === undefined || now.fromRecord) return "unreachable";
-      const answer = await claimWithTries(ids, allOrNothing);
+      if (now === undefined || (now.state === "free" && now.fromRecord)) return "unreachable";
+      const answer = await (now.state === "visitor" ? claimHere(ids, allOrNothing) : claimWithTries(ids, allOrNothing));
       if (answer === "no-answer") return "unreachable";
       if (answer === "turned-away") {
         onTurnedAway();

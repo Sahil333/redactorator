@@ -1,10 +1,12 @@
 import { useEffect, useId, useState } from "react";
+import { visitorLimitText } from "../errors";
 import { plural } from "../marks";
 import { useSignedIn } from "./AccountGate";
-import { checkoutAddress, freeDocuments, grace, paymentMethodAddress, secondsNow } from "./client";
+import { freeDocuments, grace, paymentMethodAddress, secondsNow } from "./client";
 import { dateOf, planEnds } from "./dates";
-import type { RunningAccount } from "./state";
-import { TripLink } from "./TripLink";
+import { MoreDocuments } from "./MoreDocuments";
+import type { RunningAccount, User } from "./state";
+import { visitorDocuments } from "./visitor";
 
 const link = "underline hover:text-ink";
 
@@ -57,21 +59,30 @@ function PaidWarning({ account, className }: { readonly account: Paid; readonly 
   return null;
 }
 
+/** How many documents a free account or a visitor may still add. */
+function leftText({ state, remaining }: Exclude<User, { readonly state: "paid" }>): string {
+  if (state === "free") return remaining > 0 ? `${plural(remaining, "free document")} left.` : `You have used your ${freeDocuments} free documents.`;
+  if (remaining === visitorDocuments) return visitorLimitText;
+  return remaining > 0 ? `${remaining} left.` : `You have added your ${visitorDocuments} documents.`;
+}
+
 /**
- * Beside where files are added: for a free account, how many documents it may still add, with a
- * way to pay once none are left and in what one pays; for a paid account, a warning in the 7 days
+ * Beside where files are added: for a free account or a visitor, how many documents they may still
+ * add, with the way to add more once none are left; for a paid account, a warning in the 7 days
  * before it locks.
  */
 export function PlanNotice({ className }: { readonly className: string }) {
-  const { account } = useSignedIn();
-  if (account.state === "paid") return <PaidWarning account={account} className={className} />;
-  if (account.remaining > 0) return <p className={className}>{plural(account.remaining, "free document")} left.</p>;
+  const { user } = useSignedIn();
+  if (user.state === "paid") return <PaidWarning account={user} className={className} />;
   return (
     <p className={className}>
-      You have used your {freeDocuments} free documents.{" "}
-      <TripLink address={checkoutAddress} className={link}>
-        Upgrade
-      </TripLink>
+      {leftText(user)}
+      {user.remaining === 0 && (
+        <>
+          {" "}
+          <MoreDocuments className={link} />
+        </>
+      )}
     </p>
   );
 }

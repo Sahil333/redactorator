@@ -176,6 +176,9 @@ function Steps() {
 
 const card = "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-accent/25 bg-accent-wash px-4 py-3";
 
+/** What a visitor is told of where their projects are, with and without any (docs/designs/try-before-sign-in.md, section 3). */
+const visitorsKept = "Kept in this browser only. Nothing is uploaded. Anyone who uses this browser can open them.";
+
 /** Where the projects are kept, when that asks something of the user: a folder to pick, or Chrome's permission again. */
 function FolderCard({ where, later, folder, canChoose }: { readonly where: Whereabouts | undefined; readonly canChoose: boolean } & Pick<HomeProps, "later" | "folder">) {
   if (where === undefined || where.kind === "folder" || (where.kind === "browser" && later)) return null;
@@ -246,6 +249,7 @@ function EmptyHome({ canAdd, canImport, onFiles, onPaste, folder, where }: {
   readonly folder: FolderActions;
   readonly where: Whereabouts | undefined;
 }) {
+  const isVisitor = useSignedIn().user.state === "visitor";
   const link = "underline hover:text-ink disabled:opacity-50";
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-8">
@@ -262,11 +266,11 @@ function EmptyHome({ canAdd, canImport, onFiles, onPaste, folder, where }: {
             Paste text
           </button>
         </div>
-        <p className="text-ink-muted">Kept on this computer only. Nothing is uploaded.</p>
+        <p className="text-ink-muted">{isVisitor ? visitorsKept : "Kept on this computer only. Nothing is uploaded."}</p>
         <PlanNotice className="text-ink-muted" />
       </div>
       {/* Kept inside Chrome, as after its site data is cleared: an existing projects folder can be opened. */}
-      {where?.kind === "browser" && (
+      {where?.kind === "browser" && !isVisitor && (
         <p className="text-center text-ink-muted">
           Already keep your projects in a folder on this computer?{" "}
           <button type="button" disabled={!canAdd} onClick={folder.onChoose} className={link}>
@@ -526,6 +530,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, onPaste
   readonly onPaste: () => void;
 } & Pick<HomeProps, "later" | "folder" | "onFiles">) {
   const place = placeName(where);
+  const isVisitor = useSignedIn().user.state === "visitor";
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-8">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -538,7 +543,7 @@ function ProjectsPage({ library, where, later, folder, actions, onFiles, onPaste
           </button>
         )}
       </div>
-      <FolderCard where={where} later={later} folder={folder} canChoose={library?.can.switchTo ?? false} />
+      {isVisitor ? <p className="text-ink-muted">{visitorsKept}</p> : <FolderCard where={where} later={later} folder={folder} canChoose={library?.can.switchTo ?? false} />}
       <PlanNotice className="text-ink-muted" />
       {library?.projects !== undefined && (
         <ProjectTiles projects={library.projects} actions={actions} can={library.can}>
@@ -587,7 +592,7 @@ export function Home(props: HomeProps) {
   const [deleting, setDeleting] = useState<Listed | undefined>(undefined);
   const pasting = usePasteStart(props.onPasted);
   const actions: ProjectActions = { ...props, onDelete: setDeleting };
-  const { paymentMessages } = useSignedIn();
+  const { user, paymentMessages } = useSignedIn();
   return (
     <ScreenFrame
       header={
@@ -616,7 +621,7 @@ export function Home(props: HomeProps) {
           ...paymentMessages,
           ...failures,
           ...(otherAccounts === undefined ? [] : [otherAccountsNotice(otherAccounts, onDismissOthers)]),
-          ...notAddedMessages(refused, onForget),
+          ...notAddedMessages(user, refused, onForget),
         ]}
         opening={undefined}
         right={0}

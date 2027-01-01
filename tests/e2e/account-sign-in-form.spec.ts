@@ -1,11 +1,12 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { test } from "./coverage";
-import { account, accountButton, askForCode, codes, signedOut, signInHeading, signInWithCode } from "./account";
+import { account, accountButton, askForCode, codes, signedInBefore, signedOut, signInHeading, signInWithCode } from "./account";
 
 // The sign-in page's own form for an emailed code, against the sign-in stand-in
 // (docs/designs/accounts-and-offline.md, Technical Plan, sections 4 and 5). Every test here starts
-// signed out.
+// signed out, in a browser where somebody has signed in.
 test.use(signedOut);
+test.beforeEach(({ page }) => signedInBefore(page));
 
 const newAddress = () => `person-${crypto.randomUUID()}@example.com`;
 const codeField = (page: Page) => page.getByLabel("Code");

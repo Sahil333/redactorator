@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { EngineError } from "../engine/api/errors";
 import { charactersIn, mostCharacters } from "../engine/model/textSheet";
-import { checkoutAddress } from "./account/client";
-import { TripLink } from "./account/TripLink";
+import { useSignedIn } from "./account/AccountGate";
+import { MoreDocuments } from "./account/MoreDocuments";
 import { keepFocus } from "./dialogFocus";
 import { pasteRefusalText, thousands } from "./errors";
 import { Spinner } from "./Spinner";
@@ -54,17 +54,16 @@ function Counter({ id, characters }: { readonly id: string; readonly characters:
   );
 }
 
-/** Why the text was not added, with a way to pay when no free document is left. */
+/** Why the text was not added, with the way to add more when no document is left. */
 function Refusal({ refusal }: { readonly refusal: EngineError }) {
+  const { user } = useSignedIn();
   return (
     <p role="alert" className="rounded-md border border-mark/40 bg-fail-wash px-3 py-2">
-      {pasteRefusalText(refusal)}
+      {pasteRefusalText(refusal, user.state === "visitor")}
       {refusal.code === "free-limit" && (
         <>
           {" "}
-          <TripLink address={checkoutAddress} className="underline hover:text-ink-muted">
-            Upgrade
-          </TripLink>
+          <MoreDocuments className="underline hover:text-ink-muted" />
         </>
       )}
     </p>

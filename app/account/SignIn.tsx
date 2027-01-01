@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Spinner } from "../Spinner";
-import { forgetPendingSignOut, googleSignInAddress, noServer, sendCode, signInWithCode, type CodeSent, type CodeSignIn } from "./client";
+import { forgetPendingSignOut, googleSignInAddress, noServer, sendCode, signInWithCode, type CheckIn, type CodeSent, type CodeSignIn } from "./client";
 import { GoogleMark } from "./GoogleMark";
 
 // The sign-in card's two ways in (docs/designs/accounts-and-offline.md, Technical Plan, section 5):
@@ -97,9 +97,9 @@ function Field({
 }
 
 /** A form's main button: what it does, or what it is doing while it waits, when it takes no second press. */
-function SubmitButton({ busy, children, busyText }: { readonly busy: boolean; readonly children: ReactNode; readonly busyText: string }) {
+function SubmitButton({ busy, children, busyText, autoFocus = false }: { readonly busy: boolean; readonly children: ReactNode; readonly busyText: string; readonly autoFocus?: boolean }) {
   return (
-    <button type="submit" aria-disabled={busy} className={primary}>
+    <button type="submit" autoFocus={autoFocus} aria-disabled={busy} className={primary}>
       {busy ? (
         <>
           <Spinner />
@@ -112,8 +112,12 @@ function SubmitButton({ busy, children, busyText }: { readonly busy: boolean; re
   );
 }
 
-/** The Google button, as Google's guidelines draw it: its "G" on white, a grey border, dark words. */
-function GoogleButton() {
+/**
+ * The Google button, as Google's guidelines draw it: its "G" on white, a grey border, dark words.
+ * `onGoogle`, when given, takes the place of following its link, and answers whether the page is
+ * being left; if not, the button can be pressed again.
+ */
+function GoogleButton({ onGoogle }: { readonly onGoogle: (() => Promise<boolean>) | undefined }) {
   const [going, setGoing] = useState(false);
   // A page brought back from the browser's history is not on its way anywhere.
   useEffect(() => {
@@ -133,6 +137,9 @@ function GoogleButton() {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         forgetPendingSignOut();
         setGoing(true);
+        if (onGoogle === undefined) return;
+        event.preventDefault();
+        void onGoogle().then(setGoing);
       }}
       className="inline-flex h-10 w-full items-center justify-center rounded-md border border-[light-dark(#747775,#8e918f)] bg-[light-dark(#ffffff,#131314)] pr-3 pl-3 font-medium text-[light-dark(#1f1f1f,#e3e3e3)] hover:bg-[light-dark(#f8f8f8,#1f1f20)] aria-disabled:cursor-progress"
     >
@@ -181,13 +188,49 @@ function useWaitLeft(sentAt: number): number {
   return Math.max(0, resendWait - Math.floor((now - sentAt) / 1000));
 }
 
+/** In place of the code's form once the code was right and the check-in got no answer: a button that only checks in again. */
+function NoAnswer({ onTryAgain }: { readonly onTryAgain: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const [count, setCount] = useState(0);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    await onTryAgain();
+    setBusy(false);
+    setCount((before) => before + 1);
+  };
+  return (
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
+      {/* A new element each time, since an alert whose words do not change is not read again. */}
+      <p key={count} role="alert" className="text-mark">
+        {noServer}
+      </p>
+      {/* The code's field, which had the focus, is gone. */}
+      <SubmitButton autoFocus busy={busy} busyText="Signing in…">
+        Try again
+      </SubmitButton>
+    </form>
+  );
+}
+
+interface CodeFormProps {
+  readonly sentTo: string;
+  /** Awaited before a typed code is sent; false sends nothing. */
+  readonly beforeCode: (() => Promise<boolean>) | undefined;
+  readonly onSignedIn: () => Promise<CheckIn>;
+  readonly onOtherAddress: () => void;
+}
+
 /** The second step: the code sent to `sentTo`, with a new code or another address. */
-function CodeForm({ sentTo, onSignedIn, onOtherAddress }: { readonly sentTo: string; readonly onSignedIn: () => Promise<void>; readonly onOtherAddress: () => void }) {
+function CodeForm({ sentTo, beforeCode, onSignedIn, onOtherAddress }: CodeFormProps) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"signing-in" | "sending" | undefined>(undefined);
   const [fault, setFault] = useFault();
   const [sentAt, setSentAt] = useState(() => Date.now());
   const [sentAgain, setSentAgain] = useState(false);
+  // The code was right, and the server has not answered the check-in since.
+  const [unanswered, setUnanswered] = useState(false);
   const waitLeft = useWaitLeft(sentAt);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -198,12 +241,19 @@ function CodeForm({ sentTo, onSignedIn, onOtherAddress }: { readonly sentTo: str
     // A code pasted from the email may carry spaces.
     const typed = code.replace(/\s/g, "");
     setBusy("signing-in");
+    if (beforeCode !== undefined && !(await beforeCode())) return setBusy(undefined);
     const outcome = await signInWithCode(typed);
-    if (outcome === "signed-in") await onSignedIn();
-    // Still here once signed in: the server's session did not let the app in.
+    if (outcome === "signed-in") await enter();
+    else setFault(outcome);
     setBusy(undefined);
-    setFault(outcome === "signed-in" ? "sign-in-failed" : outcome);
     input.current?.focus();
+  };
+
+  /** Lets the app in once the code was right. Still here afterwards: the server gave no answer, or its session did not let the app in. */
+  const enter = async () => {
+    const isUnanswered = (await onSignedIn()) === "no-answer";
+    setUnanswered(isUnanswered);
+    setFault(isUnanswered ? undefined : "sign-in-failed");
   };
 
   const sendAgain = async () => {
@@ -221,6 +271,7 @@ function CodeForm({ sentTo, onSignedIn, onOtherAddress }: { readonly sentTo: str
     input.current?.focus();
   };
 
+  if (unanswered) return <NoAnswer onTryAgain={enter} />;
   return (
     <>
       <p>
@@ -250,12 +301,20 @@ function CodeForm({ sentTo, onSignedIn, onOtherAddress }: { readonly sentTo: str
   );
 }
 
+interface SignInProps extends Partial<Pick<CodeFormProps, "beforeCode">>, Pick<CodeFormProps, "onSignedIn"> {
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly onGoogle?: () => Promise<boolean>;
+  /** The button at the foot that puts the card away, where it can be. */
+  readonly closing?: ReactNode;
+}
+
 /**
  * The sign-in card: `title` and `children` above the two ways in, then, once a code is sent, the
  * step for that code in the same card. `onSignedIn` lets the app in once the server has set the
- * session.
+ * session. In a visitor's dialog, `onGoogle` and `beforeCode` save their work first.
  */
-export function SignIn({ title, children, onSignedIn }: { readonly title: string; readonly children: ReactNode; readonly onSignedIn: () => Promise<void> }) {
+export function SignIn({ title, children, onGoogle, beforeCode, onSignedIn, closing }: SignInProps) {
   const [address, setAddress] = useState("");
   const [sentTo, setSentTo] = useState<string | undefined>(undefined);
   const addressInput = useRef<HTMLInputElement>(null);
@@ -274,7 +333,7 @@ export function SignIn({ title, children, onSignedIn }: { readonly title: string
             </h2>
             {children}
           </div>
-          <GoogleButton />
+          <GoogleButton onGoogle={onGoogle} />
           <p className="flex items-center gap-3 text-ink-muted before:h-px before:flex-1 before:bg-rule after:h-px after:flex-1 after:bg-rule">or</p>
           <AddressForm address={address} setAddress={setAddress} inputRef={addressInput} onSent={setSentTo} />
         </>
@@ -285,9 +344,10 @@ export function SignIn({ title, children, onSignedIn }: { readonly title: string
           </h2>
           <CodeForm
             sentTo={sentTo}
-            onSignedIn={async () => {
+            beforeCode={beforeCode}
+            onSignedIn={() => {
               forgetPendingSignOut();
-              await onSignedIn();
+              return onSignedIn();
             }}
             onOtherAddress={() => {
               returned.current = true;
@@ -296,6 +356,7 @@ export function SignIn({ title, children, onSignedIn }: { readonly title: string
           />
         </>
       )}
+      {closing}
     </section>
   );
 }

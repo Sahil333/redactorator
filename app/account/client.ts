@@ -162,7 +162,7 @@ export interface Granted {
   readonly remaining: number;
 }
 
-const isStrings = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
+export const isStrings = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
 
 /**
  * Asks the server to count the document ids `ids` for a free account. "turned-away" when the

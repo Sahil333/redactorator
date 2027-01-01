@@ -17,7 +17,7 @@ interface Outcome {
 
 /** The passwords of the files that need one: which files can be given one, what the last came to, and what tries one. */
 export interface Passwords {
-  /** The free documents are used up. */
+  /** The documents a free account or a visitor may add are used up. */
   readonly limit: boolean;
   /** Whether a password may be typed for the file: while the account may add documents, and after that for one removed from the project before, which is counted already. */
   isOpen(file: WaitingFile): boolean;
@@ -31,10 +31,10 @@ export interface Passwords {
 
 /** Typing the passwords of the project's locked files (docs/designs/password-protected-pdfs.md, section 9). Files a password opened get no tab, so the focus stays in the list. */
 export function usePasswords(session: Session, { project }: Pick<SessionState, "project">): Passwords {
-  const { account } = useSignedIn();
+  const { user } = useSignedIn();
   const [trying, setTrying] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | undefined>(undefined);
-  const limit = account.state === "free" && account.remaining === 0;
+  const limit = user.state !== "paid" && user.remaining === 0;
   const removed = new Set(project.held?.map(({ id }) => id));
 
   async function tryPassword(password: string, file: DocumentId, every: boolean): Promise<boolean> {
@@ -50,7 +50,7 @@ export function usePasswords(session: Session, { project }: Pick<SessionState, "
     }
     const { added, refused } = tried.value;
     const isWrong = added.length === 0 && refused.length === 0;
-    setOutcome({ ...((isWrong || !every) && { file }), added: added.length, warnings: isWrong ? [every ? "That password opened no files." : "Wrong password"] : passwordWarnings(refused) });
+    setOutcome({ ...((isWrong || !every) && { file }), added: added.length, warnings: isWrong ? [every ? "That password opened no files." : "Wrong password"] : passwordWarnings(refused, user.state === "visitor") });
     // A damaged copy is refused before any password is tried on it.
     return added.length > 0 || refused.some(({ error }) => error.code !== "unreadable-file");
   }

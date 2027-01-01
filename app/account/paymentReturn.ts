@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Message } from "../Notifications";
 import { lastDayPaid } from "./dates";
-import type { Gate, RunningAccount } from "./state";
+import type { Gate, User } from "./state";
 
 // Coming back from Razorpay (docs/designs/payments-razorpay.md, Technical Plan, section 2). The
 // server sends the browser back to the app with `?payment=` and one word; the app reads it once,
@@ -28,13 +28,13 @@ export interface PaymentNotice {
   readonly text: string;
 }
 
-/** The sentence for a way back, for the account the app runs for now, if any. */
-function noticeOf(returned: PaymentReturn, account: RunningAccount | undefined, timedOut: boolean): PaymentNotice {
+/** The sentence for a way back, for whom the app runs now, if anyone. */
+function noticeOf(returned: PaymentReturn, user: User | undefined, timedOut: boolean): PaymentNotice {
   if (returned === "failed") return { kind: "failed", text: "Your payment did not go through. Try again, or pay another way." };
   if (returned === "cancelled") return { kind: "cancelled", text: "You left Razorpay's page before paying. Nothing was charged." };
   // A return the server found paid says so only once the app has the paid record to name its last
   // day; a payment that went through leaves a plan that renews.
-  if (account?.state === "paid" && !account.willNotRenew) return { kind: "paid", text: `Your payment went through. Your plan is paid until the end of ${lastDayPaid(account.paidUntil)}, and then renews.` };
+  if (user?.state === "paid" && !user.willNotRenew) return { kind: "paid", text: `Your payment went through. Your plan is paid until the end of ${lastDayPaid(user.paidUntil)}, and then renews.` };
   if (timedOut) return { kind: "unconfirmed", text: "We could not confirm your payment yet. If you paid, your plan starts as soon as Razorpay confirms it; you don't need to pay again." };
   return { kind: "confirming", text: "Razorpay has not yet confirmed your payment. This can take a few minutes; the app checks again by itself." };
 }
@@ -42,7 +42,7 @@ function noticeOf(returned: PaymentReturn, account: RunningAccount | undefined, 
 /** What the app says of the way back, if any, while the gate shows `gate`; once seen paid it is settled, and a later change to the account does not unsay it. */
 function sayingOf(returned: PaymentReturn | undefined, gate: Gate | undefined, timedOut: boolean, wentThrough: PaymentNotice | undefined): PaymentNotice | undefined {
   if (wentThrough !== undefined || returned === undefined) return wentThrough;
-  return noticeOf(returned, gate?.page === "app" ? gate.account : undefined, timedOut);
+  return noticeOf(returned, gate?.page === "app" ? gate.user : undefined, timedOut);
 }
 
 /** The notice shown: none once dismissed, and after a dismissed S9 not its 10-minute sequel either (owner, 2026-12-15). */
@@ -68,7 +68,7 @@ function forgetPaymentWord(): void {
  * for at most 10 minutes, whether or not the notice was dismissed, so a payment confirmed after a
  * dismissal still turns the app paid and says so.
  */
-export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<void>) {
+export function usePaymentReturn(gate: Gate | undefined, check: () => Promise<unknown>) {
   const [returned] = useState(() => paymentReturnIn(location.search));
   const [since] = useState(Date.now);
   const [timedOut, setTimedOut] = useState(false);

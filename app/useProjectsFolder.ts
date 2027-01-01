@@ -4,9 +4,9 @@ import type { LibraryState } from "../engine/api/state";
 import type { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import { folderStore } from "../engine/host-browser/stores";
 import type { Store } from "../engine/storage/store";
-import type { AccountId } from "./account/client";
+import type { User } from "./account/state";
 import type { FolderProblem } from "./errors";
-import { accountFolder, isAnotherAccountsFolder, otherAccounts, pickFolder, rememberedFolder, rememberFolder, stillThere } from "./projectsFolder";
+import { isAnotherAccountsFolder, otherAccounts, pickFolder, rememberedFolder, rememberFolder, stillThere, userFolder } from "./projectsFolder";
 
 // Projects are kept until the browser is told otherwise; Chrome decides without asking the user.
 export const keepStorage = () => void navigator.storage.persist().catch(() => undefined);
@@ -20,8 +20,8 @@ export interface Waiting {
   readonly name: string;
 }
 
-/** The account's projects kept in the browser's own storage, in the account's subfolder beside the downloaded model. */
-const inBrowser = async (accountId: AccountId) => folderStore(await accountFolder(await navigator.storage.getDirectory(), accountId));
+/** The user's projects kept in the browser's own storage, in the account's or the visitor's subfolder beside the downloaded model. */
+const inBrowser = async (userId: User["id"]) => folderStore(await userFolder(await navigator.storage.getDirectory(), userId));
 
 /**
  * The store for the account's folder in `folder`, or `folder` itself when it is the account's own
@@ -29,8 +29,8 @@ const inBrowser = async (accountId: AccountId) => folderStore(await accountFolde
  * account's projects. Another account's folder that can't be read only goes unmentioned: it never
  * keeps this account from its own projects.
  */
-async function inFolder(folder: FileSystemDirectoryHandle, accountId: AccountId) {
-  const [store, others] = await Promise.all([accountFolder(folder, accountId).then(folderStore), otherAccounts(folder, accountId).catch(() => false)]);
+async function inFolder(folder: FileSystemDirectoryHandle, userId: User["id"]) {
+  const [store, others] = await Promise.all([userFolder(folder, userId).then(folderStore), otherAccounts(folder, userId).catch(() => false)]);
   return { store, others };
 }
 
@@ -41,13 +41,13 @@ interface First {
 }
 
 /** Where the account's projects are first kept: in the remembered folder, if the page may use it, adopting what is still inside Chrome; otherwise inside Chrome. */
-async function firstStore(folder: FileSystemDirectoryHandle | undefined, accountId: AccountId): Promise<First> {
-  if (folder === undefined) return { first: { store: await inBrowser(accountId) }, others: false };
+async function firstStore(folder: FileSystemDirectoryHandle | undefined, userId: User["id"]): Promise<First> {
+  if (folder === undefined) return { first: { store: await inBrowser(userId) }, others: false };
   const { name } = folder;
   if ((await folder.queryPermission({ mode: "readwrite" })) !== "granted") return { first: {}, waiting: { kind: "reopen", name }, others: false };
   if (!(await stillThere(folder))) return { first: {}, waiting: { kind: "missing", name }, others: false };
-  const { store, others } = await inFolder(folder, accountId);
-  return { first: { store, adoptFrom: await inBrowser(accountId), folderName: name }, others };
+  const { store, others } = await inFolder(folder, userId);
+  return { first: { store, adoptFrom: await inBrowser(userId), folderName: name }, others };
 }
 
 /**
@@ -59,7 +59,7 @@ async function firstStore(folder: FileSystemDirectoryHandle | undefined, account
  * wrong, or undefined once projects live in a newly picked folder.
  */
 export function useProjectsFolder(
-  accountId: AccountId,
+  userId: User["id"],
   library: LibraryState | undefined,
   onFirst: (first: FirstStore) => void,
   onProblem: (error: FolderProblem | undefined) => void,
@@ -78,10 +78,10 @@ export function useProjectsFolder(
 
   useEffect(() => {
     let live = true;
-    rememberedFolder(accountId)
+    rememberedFolder(userId)
       .then((folder) => {
         folderRef.current = folder;
-        return firstStore(folder, accountId);
+        return firstStore(folder, userId);
       })
       .then(
         ({ first, waiting: card, others: shared }) => {
@@ -99,7 +99,7 @@ export function useProjectsFolder(
     return () => {
       live = false;
     };
-  }, [accountId]);
+  }, [userId]);
 
   // A folder on disk keeps its files whatever the browser does.
   const keptInBrowser = library?.place.kind === "browser" && (library.projects?.length ?? 0) > 0;
@@ -109,11 +109,11 @@ export function useProjectsFolder(
 
   /** Projects now live in the account's folder in `folder`, or in `folder` itself when it is that; those still inside Chrome move in. */
   async function moveInto(library: Library, folder: FileSystemDirectoryHandle) {
-    const { store, others: shared } = await inFolder(folder, accountId);
+    const { store, others: shared } = await inFolder(folder, userId);
     folderRef.current = folder;
     setWaiting(undefined);
     foundOthers(shared);
-    await library.folders.switchTo(store, { name: folder.name, adoptFrom: await inBrowser(accountId) });
+    await library.folders.switchTo(store, { name: folder.name, adoptFrom: await inBrowser(userId) });
     onProblem(undefined);
   }
 
@@ -128,7 +128,7 @@ export function useProjectsFolder(
       try {
         const folder = await pickFolder("localguard-projects", "readwrite");
         if (folder === undefined) return;
-        if (isAnotherAccountsFolder(folder, accountId)) {
+        if (isAnotherAccountsFolder(folder, userId)) {
           onProblem({ code: "another-account", data: { name: folder.name } });
           return;
         }
@@ -137,7 +137,7 @@ export function useProjectsFolder(
         if (!checked.ok) onProblem({ code: "folder-not-chosen" });
         else if (checked.value === "one-project") onProblem({ code: "one-project", data: { name: folder.name } });
         else {
-          await rememberFolder(accountId, folder);
+          await rememberFolder(userId, folder);
           await moveInto(library, folder);
         }
       } catch {

@@ -901,6 +901,7 @@ function DocumentsPane({ session, opened, worker, passwords, onOpen, onRemove, w
 export function ProjectView(props: ProjectViewProps) {
   const { session, worker, failure, settings, labelling, onClose } = props;
   const { project, output, save, can, adding } = props.opened;
+  const { user } = useSignedIn();
   useFlushOnLeave(session);
   const restoring = useRestore(session);
   const documents = joined(project);
@@ -1046,7 +1047,7 @@ export function ProjectView(props: ProjectViewProps) {
             phase={phaseIn(band)}
           >
             <Notifications
-              messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}
+              messages={[...messages, ...notAddedMessages(user, adder.refused, adder.forget)]}
               opening={active}
               right={notificationsRight(shownInFront, widths)}
               onEmpty={focusSidePanel}

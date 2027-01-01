@@ -65,7 +65,10 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
       aria-label={label}
       onToggle={(event) => {
         // A menu opened inside this one is heard here too, and keeps the focus it took.
-        if (event.target === event.currentTarget && event.newState === "open") menuRef.current?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')?.focus();
+        if (event.target !== event.currentTarget || event.newState !== "open") return;
+        // A menu of nothing but choices takes the focus on its first one.
+        const first = (items: string) => menuRef.current?.querySelector<HTMLElement>(items);
+        (first('[role="menuitem"], [role="menuitemcheckbox"]') ?? first('[role="menuitemradio"]'))?.focus();
       }}
       onKeyDown={onKeyDown}
       onClick={() => menuRef.current?.hidePopover()}

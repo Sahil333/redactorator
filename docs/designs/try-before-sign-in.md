@@ -143,8 +143,12 @@ download (A10) stays rejected.
 
 *   **The public wording of section 10** needs the owner's approval before it is
     merged.
-*   **Back from Google.** Section 4 expects that Chrome may bring the page back
-    as it was left. This is tried in Chrome by hand before slice T3 is built.
+*   **Back from Google: settled.** Tried by hand in Chrome 158 on 2027-01-01,
+    before slice T3 was built, with the trip to payment, which holds an open
+    project as the trip to Google will. Back brought the same page back as it
+    was left (`pageshow` with `persisted`): the project drawn, and not
+    answering. A reload then opened the project again and it worked. So the page
+    reloads itself, as section 4 says.
 
 ## Critical User Journeys (CUJs)
 
@@ -861,7 +865,7 @@ while drafting or after the reviews, for the reason stated.
     request, and the network test checks a visitor's whole session.
 *   **Order of release.** The server's route ships no later than the app that
     calls it. The public pages change on the same day.
-*   **Stored formats.** `visitor.json` carries a version. The project format
+*   **Stored formats.** `visitor.json` and the list of ids each carry a version. The project format
     does not change.
 
 --------------------------------------------------------------------------------
@@ -1046,7 +1050,9 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
     *   `LeaveStep` gains the kind "sign-in", which saves and does not close,
         and the hook gives a way to run it.
     *   Holds the visitor's lock while the gate shows a visitor's app, and lets
-        it go once the leave step has ended.
+        it go once the leave step has ended, or as the page is left
+        (`pagehide`): a page Chrome keeps for the Back button would go on
+        holding it.
     *   `leaveFor` answers whether the page is being left.
 
 ##### 16. `app/account/AccountGate.tsx` (Modify)
@@ -1106,12 +1112,15 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
     browser both on the empty page, in place of "Kept on this computer only.
     Nothing is uploaded.", and above the projects.
 
-##### 22. `app/NotAdded.tsx`, `app/account/PlanNotice.tsx`, `app/errors.ts` and `app/usePasswords.ts` (Modify)
+##### 22. `app/account/MoreDocuments.tsx` (Create), `app/NotAdded.tsx`, `app/PasteDialog.tsx`, `app/account/PlanNotice.tsx`, `app/errors.ts` and `app/usePasswords.ts` (Modify)
 
 *   **Type / Scope**: The lines about the limit.
 *   **Proposed Changes**: `notAddedMessages` takes the user, and for a visitor
     gives section 3's words for `free-limit`, with "Sign in", and for
-    `count-unreachable`. The engine's codes do not change. `PlanNotice` has the
+    `count-unreachable`. Pasting a text uses one of the 3, and `PasteDialog` says
+    the same words in the dialog, which keeps the text. `MoreDocuments` is the
+    way on beside each of these lines: "Sign in" for a visitor, "Upgrade" for a
+    free account. The engine's codes do not change. `PlanNotice` has the
     visitor's three lines. In `usePasswords`, a visitor with none left is at the
     limit, as a free account is.
 

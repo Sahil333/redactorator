@@ -5,6 +5,8 @@ import { TourStart } from "../Tour";
 import { useSignedIn } from "./AccountGate";
 import { checkoutAddress, paymentShown } from "./client";
 import { PlanDialog } from "./PlanDialog";
+import type { RunningAccount } from "./state";
+import { VisitorMenu } from "./VisitorMenu";
 
 const icons = {
   plan: "M3 5h14v10H3z M3 8.5h14",
@@ -44,6 +46,14 @@ function TourItems({ onStart, onHide }: { readonly onStart: () => void; readonly
   );
 }
 
+type Placed = Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>;
+
+/** The signed-in account's button and menu, or a visitor's. */
+export function AccountMenu({ placement }: Placed) {
+  const { user } = useSignedIn();
+  return user.state === "visitor" ? <VisitorMenu placement={placement} /> : <RoundMenu account={user} placement={placement} />;
+}
+
 /**
  * The signed-in account as a round button with the first letter of its address, which opens the
  * account's menu: a header with the letter, the address and the plan; the tour's button, until it
@@ -52,8 +62,8 @@ function TourItems({ onStart, onHide }: { readonly onStart: () => void; readonly
  * is "under" in the projects page's header, and "beside" at the foot of an open project's panel
  * strip. Closing "Your plan" gives focus back to the button.
  */
-export function AccountMenu({ placement }: Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>) {
-  const { account, signOut, leaveFor, setTour } = useSignedIn();
+function RoundMenu({ account, placement }: { readonly account: RunningAccount } & Placed) {
+  const { signOut, leaveFor, setTour } = useSignedIn();
   const startTour = use(TourStart);
   const menuId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);

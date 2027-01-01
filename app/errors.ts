@@ -7,6 +7,7 @@ import { readerErrorCodes, type DownloadErrorCode, type OcrStopCode } from "../e
 import { modelSpec } from "../engine/model/modelSpec";
 import { RECORDS_FOLDER } from "../engine/model/project";
 import { freeDocuments } from "./account/client";
+import { visitorDocuments } from "./account/visitor";
 import { plural } from "./marks";
 
 // Refusals name a 0-based page; people count pages from 1.
@@ -110,6 +111,17 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "detector-failed": () => "Auto mode stopped because of an error.",
 };
 
+/** What a visitor may add, where files are added and why one was not. */
+export const visitorLimitText = `You can add ${visitorDocuments} documents without signing in.`;
+
+/** A visitor's sentences, in place of a free account's (docs/designs/try-before-sign-in.md, section 3). */
+const visitorSentences: typeof sentences = {
+  "free-limit": () => visitorLimitText,
+  "count-unreachable": () => "This browser couldn't keep count of your documents. Reload the page and try again.",
+  "import-over-limit": (data) =>
+    `This project has ${plural(Number(data("needed")), "document")}, and you can add ${data("left") === "0" ? "no" : data("left")} more without signing in.`,
+};
+
 /** What the file made in each mode is called in the sentences about making, checking and saving it. */
 export const outputFile: Record<Mode, string> = { redact: "cleaned file", pseudonymise: "pseudonymised file" };
 
@@ -176,8 +188,9 @@ const pasteRefusals: Partial<Record<ErrorCode, string>> = {
   "text-not-plain": "This text holds characters the app can't read: paste it again as plain text.",
 };
 
-/** Why a pasted text was not added to the project. */
-export const pasteRefusalText = (error: EngineError): string => pasteRefusals[error.code] ?? errorText(error) ?? "This text could not be added: try again.";
+/** Why a pasted text was not added to the project, as a visitor is told it when `isVisitor`. */
+export const pasteRefusalText = (error: EngineError, isVisitor: boolean): string =>
+  (isVisitor && error.code in visitorSentences ? undefined : pasteRefusals[error.code]) ?? errorText(error, isVisitor) ?? "This text could not be added: try again.";
 
 /** "a", "a and b", or "a, b and c". */
 function listed(items: readonly string[]): string {
@@ -202,10 +215,10 @@ export function stoppedText(code: OcrStopCode | "interrupted", interrupted?: { r
   return "Reading scanned pages could not start. Try again, or turn it off in Settings.";
 }
 
-/** What to tell the user about `error`: the worker's own sentence, or the app's; undefined for one the app never shows. */
-export function errorText(error: EngineError | undefined): string | undefined {
+/** What to tell the user, or a visitor when `isVisitor`, about `error`: the worker's own sentence, or the app's; undefined for one the app never shows. */
+export function errorText(error: EngineError | undefined, isVisitor = false): string | undefined {
   if (error === undefined) return undefined;
-  return error.message ?? sentences[error.code]?.((key) => String(error.data?.[key] ?? ""));
+  return error.message ?? ((isVisitor ? visitorSentences[error.code] : undefined) ?? sentences[error.code])?.((key) => String(error.data?.[key] ?? ""));
 }
 
 /**
@@ -358,10 +371,10 @@ const isUnusable = (code: ErrorCode) => code === "unreadable-file" || readerErro
  * What to say of the files a password opened that were not added, each sentence once. Those past the
  * free limit are not among them: the limit notice shows in the same section.
  */
-export function passwordWarnings(refused: readonly Refusal[]): readonly string[] {
+export function passwordWarnings(refused: readonly Refusal[], isVisitor: boolean): readonly string[] {
   const unusable = refused.filter(({ error }) => isUnusable(error.code));
   const [first] = unusable;
-  const waiting = refused.filter(({ error }) => error.code !== "free-limit" && !isUnusable(error.code)).flatMap(({ error }) => passwordRefusals[error.code] ?? errorText(error) ?? []);
+  const waiting = refused.filter(({ error }) => error.code !== "free-limit" && !isUnusable(error.code)).flatMap(({ error }) => passwordRefusals[error.code] ?? errorText(error, isVisitor) ?? []);
   return [...new Set(waiting), ...(first === undefined ? [] : [unusable.length === 1 ? `${first.file} can't be used.` : `${unusable.length} files can't be used.`])];
 }
 

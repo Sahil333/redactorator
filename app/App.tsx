@@ -7,8 +7,9 @@ import { joined } from "../engine/model/project";
 import { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import type { Store } from "../engine/storage/store";
 import { useLeaveStep, useSignedIn } from "./account/AccountGate";
-import type { AccountId } from "./account/client";
 import { rememberOpenProject, takeOpenProject } from "./account/reopen";
+import type { User } from "./account/state";
+import type { LeaveStep } from "./account/useAccount";
 import { errorText, folderProblemText } from "./errors";
 import { focusHome, Home } from "./Home";
 import { incomingFiles, pastedFile, type ChosenFile } from "./incomingFiles";
@@ -151,13 +152,29 @@ function useOpenProject(facade: Engine | undefined, state: EngineState | undefin
   return { session, carried: shown?.carried ?? [], openFromAddress, open, show, leave };
 }
 
+/**
+ * The projects being made or imported, which every way of leaving the app waits for, so none is cut
+ * short. `track` follows one until it is over, and `over` waits for all followed so far.
+ */
+function useMaking() {
+  const all = useRef<Promise<unknown>>(Promise.resolve());
+  return {
+    track<T>(work: Promise<T>): Promise<T> {
+      all.current = Promise.all([all.current, work.catch(() => undefined)]);
+      return work;
+    },
+    over: () => all.current,
+  };
+}
+
 /** Makes chosen files into a project and opens it; the files that could not be added are listed on Home, or carried into the project. */
 async function createProject(library: Library, files: readonly ChosenFile[], project: ReturnType<typeof useOpenProject>, onRefused: (refused: readonly Refusal[]) => void) {
   const result = await library.projects.create(incomingFiles(files));
   if (!result.ok) return;
   const { session, refused } = result.value;
   if (session === undefined) onRefused(refused);
-  else project.show(session, "push", refused);
+  // Drawn at once, so that a leave that waited for the project finds it open.
+  else flushSync(() => project.show(session, "push", refused));
 }
 
 /** Starts a project with a pasted text and opens it; or gives why it did not, and no project is made. */
@@ -167,51 +184,62 @@ async function startWithText(library: Library, text: string, name: string, proje
   const { session, refused } = result.value;
   // Making or opening a project can fail with no word of the file.
   if (session === undefined) return refused[0]?.error ?? { code: "add-save-failed" };
-  project.show(session, "push", refused);
+  flushSync(() => project.show(session, "push", refused));
   return undefined;
 }
 
-/** Asks for one project's folder, say one copied from another computer, and copies it in. What went wrong is the app's problem. */
-async function importProject(library: Library, pick: () => Promise<Store | undefined>, problem: ReturnType<typeof useProblem>) {
+/** Asks for one project's folder, say one copied from another computer, and copies it in. What went wrong is the app's problem, said as to a visitor when `isVisitor`. */
+async function importProject(library: Library, pick: () => Promise<Store | undefined>, problem: ReturnType<typeof useProblem>, making: ReturnType<typeof useMaking>, isVisitor: boolean) {
   let error: EngineError | undefined;
   try {
     const from = await pick();
     if (from === undefined) return;
-    const result = await library.folders.importFrom(from);
+    const result = await making.track(library.folders.importFrom(from));
     if (!result.ok) error = result.error;
   } catch {
     error = { code: "import-failed" };
   }
-  const text = errorText(error);
+  const text = errorText(error, isVisitor);
   if (error === undefined) problem.drop();
   else if (text !== undefined) problem.raise(text);
 }
 
 /**
- * Registers the app's leave step. Before the gate shows a page or another account in place of the
- * app, the open project is saved and closed, and the address no longer names it, so another
+ * Registers the app's leave step, which first waits for a project being made or imported. Before a
+ * visitor signs in, the open project is saved and stays open. Before the gate shows a page or
+ * somebody else's app in place of the app, the open project is saved and closed, and the address no longer names it, so another
  * account's app does not open it. Left for anything but a sign-out, it opens again when this
- * account's app comes back. On a trip to payment or to a new release, `openProject` as last shown
+ * account's app comes back. On a trip to payment, to Google or to a new release, `openProject` as last shown
  * stays on screen, unchanging and inert, while it is saved and closed and until the browser goes:
  * no projects page shows in between. It is held as the same element, so React does not render it
  * again. Returns the project to show, and whether it is held.
  */
-function useLeaveStepHolding(project: ReturnType<typeof useOpenProject>, accountId: AccountId, openProject: ReactElement | undefined) {
+function useLeaveStepHolding(project: ReturnType<typeof useOpenProject>, userId: User["id"], openProject: ReactElement | undefined, making: ReturnType<typeof useMaking>) {
   const [held, setHeld] = useState<ReactElement | undefined>(undefined);
-  useLeaveStep(async (why) => {
-    if (why !== "sign-out" && project.session !== undefined) rememberOpenProject(accountId, project.session.projectId);
+  const leave: LeaveStep = async (why) => {
+    if (why === "sign-in") return project.session?.flush() ?? true;
+    if (why !== "sign-out" && project.session !== undefined) rememberOpenProject(userId, project.session.projectId);
     if (why === "trip") setHeld((current) => current ?? openProject);
     const left = await project.leave("replace");
     // Not saved, the project stays open, and shows its save problem.
     if (!left) setHeld(undefined);
     return left;
+  };
+  // The project waited for is open only in a later render than the one the step was asked in.
+  const latest = useRef(leave);
+  useEffect(() => {
+    latest.current = leave;
+  });
+  useLeaveStep(async (why) => {
+    await making.over();
+    return latest.current(why);
   });
   return { shown: held ?? openProject, held: held !== undefined };
 }
 
-// The demo project of a tour under way, by account, kept while it lives: a project id, never
+// The demo project of a tour under way, by user, kept while it lives: a project id, never
 // anything from a document. A demo left by a closed tab is deleted at the next start.
-const demoKey = (accountId: AccountId) => `tour-demo/${accountId}`;
+const demoKey = (userId: User["id"]) => `tour-demo/${userId}`;
 
 /** The tour's demo files, read once from the app's own built files, which the service worker keeps. */
 const demoIncoming = demoFiles.map(({ name, address }, index): IncomingFile => {
@@ -236,8 +264,8 @@ const demoIncoming = demoFiles.map(({ name, address }, index): IncomingFile => {
 const tourStopped = "The tour stopped. You can take it again from your account menu.";
 
 /**
- * The tour (docs/designs/walkthrough.md): its offer, shown once on the projects page while the
- * account has not answered it; its start, from the offer or the account menu, which first leaves
+ * The tour (docs/designs/walkthrough.md): its offer, shown once on the projects page while an
+ * account has not answered it, and never to a visitor; its start, from the offer or the account menu, which first leaves
  * an open project; its demo project, made with no claim on the allowance and deleted when the
  * tour ends or, left by a closed tab, at the next start; and its player.
  */
@@ -248,7 +276,7 @@ function useTour(
   folderReady: boolean,
   { onStopped, onEnded }: { readonly onStopped: () => void; readonly onEnded: () => void },
 ) {
-  const { account, allowance, setTour } = useSignedIn();
+  const { user, allowance, setTour } = useSignedIn();
   const [touring, setTouring] = useState(false);
   // Whether the tour is still on as an await ends: one left meanwhile must not open its demo.
   const on = useRef(false);
@@ -257,11 +285,11 @@ function useTour(
   const [demoShown, setDemoShown] = useState(false);
 
   async function removeDemo() {
-    const demo = localStorage.getItem(demoKey(account.id));
+    const demo = localStorage.getItem(demoKey(user.id));
     if (demo === null || facade === undefined) return;
     if (project.session?.projectId === demo && !(await project.leave("push"))) return;
     const removed = await facade.library.projects.remove(demo);
-    if (removed.ok || !facade.getState().library.projects?.some((listed) => "id" in listed && listed.id === demo)) localStorage.removeItem(demoKey(account.id));
+    if (removed.ok || !facade.getState().library.projects?.some((listed) => "id" in listed && listed.id === demo)) localStorage.removeItem(demoKey(user.id));
   }
 
   async function makeDemo() {
@@ -274,20 +302,20 @@ function useTour(
       if ((await session.close()).ok) await facade.library.projects.remove(session.projectId);
       throw new TourStopped();
     }
-    localStorage.setItem(demoKey(account.id), session.projectId);
+    localStorage.setItem(demoKey(user.id), session.projectId);
     session.project.rename(demoName);
     session.choices.save(demoChoices);
     project.show(session, "push", []);
     setDemoShown(true);
   }
 
-  const isDemoOpen = project.session !== undefined && project.session.projectId === localStorage.getItem(demoKey(account.id));
+  const isDemoOpen = project.session !== undefined && project.session.projectId === localStorage.getItem(demoKey(user.id));
 
   function demo(): Demo | undefined {
     const session = project.session;
     const open = state?.session;
     const [letter, invoice] = open === undefined ? [] : joined(open.project);
-    if (session === undefined || letter === undefined || invoice === undefined || localStorage.getItem(demoKey(account.id)) !== session.projectId) return undefined;
+    if (session === undefined || letter === undefined || invoice === undefined || localStorage.getItem(demoKey(user.id)) !== session.projectId) return undefined;
     return { session, letter: letter.id, invoice: invoice.id, isRunning: (document) => open?.detection.get(document)?.run.state === "running" };
   }
 
@@ -326,7 +354,7 @@ function useTour(
       setDemoShown(false);
       setTouring(true);
     })();
-  const offered = account.tour === "new" && !touring && ready && folderReady && project.session === undefined;
+  const offered = user.state !== "visitor" && user.tour === "new" && !touring && ready && folderReady && project.session === undefined;
   return {
     touring,
     start,
@@ -349,13 +377,14 @@ export function App() {
   const library = state?.library;
   const failure = useEngineError(state?.worker);
   const problem = useProblem(facade);
-  const { account, allowance } = useSignedIn();
+  const { user, allowance } = useSignedIn();
+  const making = useMaking();
   const projectsFolder = useProjectsFolder(
-    account.id,
+    user.id,
     library,
     (first) => {
       setFacade(createBrowserEngine(first, allowance, build));
-      project.openFromAddress(takeOpenProject(account.id));
+      project.openFromAddress(takeOpenProject(user.id));
     },
     (error) => (error === undefined ? problem.drop() : problem.raise(folderProblemText(error))),
   );
@@ -366,7 +395,7 @@ export function App() {
   const project = useOpenProject(facade, state, () => {
     problem.drop();
     setRefused([]);
-  }, (projectId) => projectId === localStorage.getItem(demoKey(account.id)));
+  }, (projectId) => projectId === localStorage.getItem(demoKey(user.id)));
   const withLibrary = (act: (library: Library) => Promise<void>) => () => {
     if (facade !== undefined) void act(facade.library);
   };
@@ -399,7 +428,7 @@ export function App() {
         onClose={() => void project.leave("push")}
       />
     ) : undefined;
-  const { shown: shownProject, held } = useLeaveStepHolding(project, account.id, openProject);
+  const { shown: shownProject, held } = useLeaveStepHolding(project, user.id, openProject, making);
   const tour = useTour(facade, state, project, projectsFolder.waiting === undefined, { onStopped: () => problem.raise(tourStopped), onEnded: focusHome });
 
   // The player keeps its place in the tree as the projects page gives way to the demo project.
@@ -419,14 +448,14 @@ export function App() {
           const gone = new Set(dismissed);
           setRefused((current) => current.filter((each) => !gone.has(each)));
         }}
-        onFiles={(files) => withLibrary((library) => createProject(library, files, project, setRefused))()}
-        onPasted={(text, name) => (facade === undefined ? Promise.resolve({ code: "add-save-failed" }) : startWithText(facade.library, text, name, project))}
+        onFiles={(files) => withLibrary((library) => making.track(createProject(library, files, project, setRefused)))()}
+        onPasted={(text, name) => (facade === undefined ? Promise.resolve({ code: "add-save-failed" }) : making.track(startWithText(facade.library, text, name, project)))}
         later={later}
         folder={{
           onChoose: withLibrary(projectsFolder.chooseFolder),
           onReopen: withLibrary(projectsFolder.reopenFolder),
           onLater: () => setLater(true),
-          onImport: withLibrary((library) => importProject(library, projectsFolder.pickProjectToImport, problem)),
+          onImport: withLibrary((library) => importProject(library, projectsFolder.pickProjectToImport, problem, making, user.state === "visitor")),
         }}
         onOpen={(listed) => void project.open(listed.id, "push")}
         onRename={(listed, name) => changed(projects?.rename(listed.id, name))}

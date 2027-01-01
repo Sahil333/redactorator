@@ -10,7 +10,7 @@ import { connectionsMade, fakeModelFiles, fakeOcrEngine } from "./fakes";
 import { wordsOf } from "./leakVectors";
 import { textShows } from "./textFiles";
 import { goldenSession } from "./goldenSession";
-import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
+import { accountButton, accountIdOf, codes, day, documentsUsed, newIdentity, paymentSentences, razorpay, razorpayPagesOrigin, razorpayStandIn, secondsNow, sharedAccount, signedInBefore, signedOut, signingInNextAs, signInAs, signInWithCode, standIn, subscribedAs, subscriptionsOf } from "./account";
 
 // A document id, as the engine makes it.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -38,6 +38,7 @@ test.describe("from sign-in", () => {
   test.use(signedOut);
 
   test("every request in a session goes to the app's own origin, but for the page's trip to the sign-in provider for Google", async ({ page, context, baseURL }) => {
+    await signedInBefore(page);
     const requested: Request[] = [];
     context.on("request", (request) => requested.push(request));
 
@@ -60,6 +61,7 @@ test.describe("signing in with an emailed code", () => {
   test.use(signedOut);
 
   test("every request goes to the app's own origin, and the two calls carry the Origin, the address or the code, and the code's cookie, nothing else", async ({ page, context, baseURL }) => {
+    await signedInBefore(page);
     const requested: Request[] = [];
     context.on("request", (request) => requested.push(request));
     const address = `network-${crypto.randomUUID()}@example.com`;
