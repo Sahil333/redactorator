@@ -86,9 +86,8 @@ test("journey 3: with an emailed code the page names the projects and the addres
   await signInButton(page).click();
   await signInWithCode(page, address, movePage(page));
 
-  await expect(movePage(page)).toContainText(`They were made in this browser before you signed in as ${address}.`);
+  await expect(movePage(page)).toContainText(`They were made here without an account. You are signed in as ${address}.`);
   await expect(listed(page)).toHaveText(["Client A2 documents", "Unnamed (1)1 document"]);
-  await expect(movePage(page)).toContainText("Deleting removes these documents, and the names they replaced, for good.");
   await expect(moveButton(page)).toBeFocused();
   await expect(accountButton(page)).toHaveCount(0);
   await moveButton(page).click();
@@ -579,7 +578,7 @@ test("a project whose record cannot be read is listed as one, and a move that ca
 
   await moveButton(page).click();
 
-  await expect(movePage(page).getByRole("alert")).toHaveText("Your projects could not be moved.");
+  await expect(movePage(page).getByRole("alert")).toHaveText("These projects could not be moved.");
   await restoreWrites(page);
   await tryAgain(page).click();
   await expect(projectButton(page, firstProject)).toBeVisible();

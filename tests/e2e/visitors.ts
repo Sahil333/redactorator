@@ -36,7 +36,7 @@ export async function renameProject(page: Page, from: string, to: string): Promi
 }
 
 /** The page that asks where a visitor's projects go, once someone has signed in. */
-export const movePage = (page: Page) => page.getByRole("region", { name: "Move your projects to your account?" });
+export const movePage = (page: Page) => page.getByRole("region", { name: "Move these projects to your account?" });
 export const moveButton = (page: Page) => movePage(page).getByRole("button", { name: "Move to my account" });
 export const deleteButton = (page: Page) => movePage(page).getByRole("button", { name: "Delete them" });
 

@@ -11,7 +11,7 @@ interface MovePageProps {
 }
 
 const failures: Record<Answer, string> = {
-  move: "Your projects could not be moved.",
+  move: "These projects could not be moved.",
   delete: "Some files could not be deleted.",
 };
 
@@ -49,9 +49,9 @@ export function MovePage({ question, email, onAnswer, onSignOut }: MovePageProps
       <main className="flex items-start justify-center overflow-auto px-4 py-16">
         <section aria-labelledby="move-heading" className="flex w-full max-w-lg flex-col gap-3 rounded-md border border-rule bg-paper-raised px-6 py-5 text-ink">
           <h2 id="move-heading" className="font-semibold text-lg">
-            Move your projects to your account?
+            Move these projects to your account?
           </h2>
-          <p className="wrap-anywhere">They were made in this browser before you signed in as {email}.</p>
+          <p className="wrap-anywhere">They were made here without an account. You are signed in as {email}.</p>
           <ul className="flex flex-col divide-y divide-rule rounded-md border border-rule">
             {question.projects.map(({ folder, name, documents }) => (
               <li key={folder} className="flex items-baseline justify-between gap-4 px-3 py-2">
@@ -60,7 +60,6 @@ export function MovePage({ question, email, onAnswer, onSignOut }: MovePageProps
               </li>
             ))}
           </ul>
-          <p>Deleting removes these documents, and the names they replaced, for good.</p>
           <p role="status" className="empty:hidden">
             {question.state === "changed" ? "The list has changed. Choose again." : ""}
           </p>

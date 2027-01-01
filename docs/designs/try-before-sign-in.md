@@ -457,15 +457,12 @@ project, and there is no owner.
 
 ```text
   +-----------------------------------------------------+
-  |  Move your projects to your account?                |
-  |  They were made in this browser before you signed   |
-  |  in as priya@example.com.                           |
+  |  Move these projects to your account?               |
+  |  They were made here without an account. You are    |
+  |  signed in as priya@example.com.                    |
   |                                                     |
   |    Client A          2 documents                    |
   |    Unnamed (1)       1 document                     |
-  |                                                     |
-  |  Deleting removes these documents, and the names    |
-  |  they replaced, for good.                           |
   |                                                     |
   |  Sign out      [ Delete them ] [ Move to my account]|
   +-----------------------------------------------------+
@@ -475,7 +472,8 @@ project, and there is no owner.
     visitor's settings and custom mark types come along, being in the folder.
     The project that was open opens again.
 *   **Delete them** is red and deletes at once, with no second question, since
-    the page itself says what will go.
+    the page itself lists what will go. The owner took out a line that said the
+    deletion is for good (2027-01-01).
 *   **Sign out** is for a person who signed in to the wrong account, or who does
     not want to decide about somebody else's projects. It changes nothing in
     the folder.
@@ -484,7 +482,7 @@ project, and there is no owner.
 *   **While the app is open as a visitor in another tab**, both buttons say
     "LocalGuard AI is open in another tab. Close it there first.", with "Try
     again" and "Sign out". Nothing has changed. "Try again" gives the same answer
-    again. A move that cannot be written says "Your projects could not be moved."
+    again. A move that cannot be written says "These projects could not be moved."
     in the same way.
 *   A project that cannot be read is listed as "A project that can't be read".
 
