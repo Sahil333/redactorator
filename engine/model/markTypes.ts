@@ -3,6 +3,9 @@ import schema from "../../dataset/ground-truth.schema.json" with { type: "json" 
 /** A type id from the ground-truth schema, or `custom:<name>` for a type the user typed. */
 export type MarkType = string;
 
+/** The type of a mark that is removed in both modes, and has no stand-in. */
+export const REDACTED: MarkType = "other";
+
 export interface MarkTypeOption {
   readonly id: MarkType;
   readonly label: string;

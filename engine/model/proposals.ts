@@ -45,10 +45,9 @@ export interface Proposal {
    */
   readonly typeHere?: MarkType;
   /**
-   * Set where another document holds the value spelled in several ways, a one value merge: that merge, which Hide makes here too;
-   * the question for each spelling that stands here; and the texts of those but the main one.
+   * Set where another document holds the value spelled in several ways, a one value merge: the question for each spelling
+   * that stands here, and the texts of those but the main one.
    */
-  readonly spelled?: OneValue;
   readonly each?: readonly Proposal[];
   readonly also?: readonly string[];
 }
@@ -177,7 +176,7 @@ function asOneQuestion(proposals: readonly Proposal[], merges: readonly OneValue
     const typeHere = each.find((proposal) => proposal.typeHere !== undefined)?.typeHere;
     const places = each.flatMap((proposal) => proposal.places).toSorted((a, b) => byPlace({ target: a }, { target: b }));
     const also = each.flatMap(({ key, text }) => (key === spelled.main ? [] : [text]));
-    return [{ key: spelled.main, text: mainText(spelled), type: spelled.type, places, hideOnly: each.every(({ hideOnly }) => hideOnly), ...(typeHere !== undefined && { typeHere }), spelled, each, also }];
+    return [{ key: spelled.main, text: mainText(spelled), type: spelled.type, places, hideOnly: each.every(({ hideOnly }) => hideOnly), ...(typeHere !== undefined && { typeHere }), each, also }];
   });
   return [...left, ...joined];
 }

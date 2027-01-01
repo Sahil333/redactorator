@@ -8,6 +8,7 @@ import { isPageIndex, type PageIndex } from "../../../model/geometry";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
 import { give, link, split, type LinkRefusal, type StandInTable } from "../../../model/standIns";
 import type { Mark } from "../../../model/marks";
+import { mergesFor, type Merges } from "../../../model/acrossFiles";
 import { needsPageText, stretchValues, type StretchValue } from "../../../model/stretches";
 import { standInsJson } from "../../formats/standIns";
 import { standInsFile } from "../../stored/standIns";
@@ -39,13 +40,19 @@ export async function textsOf(source: Giving["source"], document: ProjectDocumen
  * in, or undefined when the document is not ready: its marks are not yet placed, preparing it
  * failed, or it has two marks that partly overlap and its stored page text cannot be read.
  */
-async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument, marks: readonly Mark[]): Promise<readonly StretchValue[] | undefined> {
+async function valuesOf(view: SessionView, source: Giving["source"], document: ProjectDocument, marks: readonly Mark[], merges: Merges): Promise<readonly StretchValue[] | undefined> {
   const status = view.parts.documents.get(document.id);
   if (status === undefined || status.failed !== undefined) return undefined;
   const texts = needsPageText(marks) ? await textsOf(source, document) : { ok: true as const, value: new Map<PageIndex, PageText>() };
   if (!texts.ok) return undefined;
-  const values = stretchValues(marks, document.oneValues, texts.value);
+  const values = stretchValues(marks, merges, texts.value);
   return typeof values === "string" ? undefined : values;
+}
+
+/** What a pseudonymised file is written by: the table of stand-ins, and the one value merges that say which a value has. */
+export interface StandInsGiven {
+  readonly table: StandInTable;
+  readonly merges: Merges;
 }
 
 /**
@@ -54,11 +61,12 @@ async function valuesOf(view: SessionView, source: Giving["source"], document: P
  * are given, not the project's (docs/designs/phased-workbench.md, slice 2). The records are added to
  * the table as it is once the values are found, so a link or a split made meanwhile is kept. The
  * table, if it gained one, is queued for saving; then every queued save must land, also when nothing
- * was added, since an earlier save may have failed. The table and its revision, or `save-failed`.
+ * was added, since an earlier save may have failed. The table, its revision and the merges the values were worked out by, or `save-failed`.
  */
-export async function giveStandIns(view: SessionView, giving: Giving, document: ProjectDocument, marks: readonly Mark[]): Promise<Result<{ readonly table: StandInTable; readonly revision: number }>> {
+export async function giveStandIns(view: SessionView, giving: Giving, document: ProjectDocument, marks: readonly Mark[]): Promise<Result<StandInsGiven & { readonly revision: number }>> {
   const found = new Map<DocumentId, readonly StretchValue[]>();
-  const values = await valuesOf(view, giving.source, document, marks);
+  const merges = mergesFor(view.parts.record.present.project, document);
+  const values = await valuesOf(view, giving.source, document, marks, merges);
   if (values !== undefined) found.set(document.id, values);
   const now = giving.latest();
   if (now === undefined) return { ok: false, error: { code: "session-closed" } };
@@ -68,7 +76,7 @@ export async function giveStandIns(view: SessionView, giving: Giving, document: 
   giving.dispatch({ type: "standInsGiven", table: given, found });
   if (given !== table) giving.file(standInsFile(giving.source.folder), standInsJson(given));
   if (!(await giving.flush())) return { ok: false, error: { code: "save-failed" } };
-  return { ok: true, value: { table: given, revision: revision + given.given.length - table.given.length } };
+  return { ok: true, value: { table: given, merges, revision: revision + given.given.length - table.given.length } };
 }
 
 /** What linking needs: the gate, the project's folder, the saver's `file`, and the dispatcher. */

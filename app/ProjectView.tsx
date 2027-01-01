@@ -247,11 +247,12 @@ const listedPlaces = ({ marks, visible }: ProjectDocument): Places => ({ marks, 
  * the list they make, and what a screen reader is told of the marks and of undo.
  */
 function useValues(
-  { session, opened: { project, detection, documentStatus } }: Pick<ProjectViewProps, "session" | "opened">,
+  { session, opened }: Pick<ProjectViewProps, "session" | "opened">,
   document: ProjectDocument | undefined,
   shown: DocumentHandle | undefined,
   settings: Settings,
 ) {
+  const { project, detection, documentStatus } = opened;
   const selecting = useSelected();
   const { said, say } = useSaid();
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
@@ -260,7 +261,7 @@ function useValues(
   const review = reviewOf(session, document, lost, marking, findings);
   // Approved, a document has nothing to pick.
   const pickable = document !== undefined && phaseOf(document) !== "approved" ? document.id : undefined;
-  const merging = useMerging({ session, document: pickable, review, select: marking.select, refuse: findings.refuse });
+  const merging = useMerging({ session, document: pickable, state: opened, review, select: marking.select, refuse: findings.refuse });
   const values: OpenValues = { findings, marking, review, merging };
   return { values, said, say };
 }

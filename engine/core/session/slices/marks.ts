@@ -1,5 +1,5 @@
 import { itemKey, rowKey, markKey, type Mark } from "../../../model/marks";
-import { inOneType, rowsWith, spelledRows, valuesTyped, withOneValue, type OneValue, type SpelledRow, type ValueLists } from "../../../model/oneValues";
+import { inOneType, rowsWith, valuesTyped, type OneValue } from "../../../model/oneValues";
 import { everyDocument, phaseOf, withDocuments, withDraft, withoutDocument, withoutDraft, withSkipped, type DocumentId, type Phase, type Project, type ProjectDocument, type Run } from "../../../model/project";
 import { withVersion } from "../../../model/versions";
 import { holds, reachesHere, reaching, withHidden, withMarked, withoutAsking, withReach, withValueTicked, type Places } from "../../../model/places";
@@ -73,7 +73,7 @@ export const answerKind = (answer: ProposalAnswer, phase: Phase | undefined): Ed
 
 /**
  * A document's places after an answer to its proposals: Hide ticks every place of each value asked
- * about, those left visible before too, and its row reaches every place, and values that are one where they are hidden are one here; Keep visible adds the places made to the row their value has here, and the key of any other value to
+ * about, those left visible before too, and its row reaches every place; Keep visible adds the places made to the row their value has here, and the key of any other value to
  * `shown`, so it gets no row (docs/designs/phased-workbench.md, sections 5 and 9).
  */
 function answered(document: ProjectDocument, { answer, answered: asked, marks: added }: Extract<SessionChange, { readonly type: "proposalsAnswered" }>): Edited {
@@ -97,15 +97,7 @@ function answered(document: ProjectDocument, { answer, answered: asked, marks: a
   // One removed before, which comes back, was of the type it had then.
   const types = new Map(proposals.map(({ key, typeHere, type }) => [key, typeHere ?? type]));
   rows = onPlaces(rows, (mark) => types.has(rowKey(mark)), (mark) => ({ ...mark, type: types.get(rowKey(mark)) ?? mark.type })) ?? rows;
-  let lists: ValueLists = { ...rows, oneValues };
-  for (const { spelled, typeHere, type } of asked) if (spelled !== undefined) lists = withOneValue(lists, rowsHere(lists, spelled), spelled.main, typeHere ?? type);
-  return { edits: { ...lists, shown }, kind };
-}
-
-/** The rows of `one`, a value spelled in several ways in another document, as `lists` is to have them: with what each is one value with here already. */
-function rowsHere(lists: ValueLists, one: OneValue): readonly SpelledRow[] {
-  const own = spelledRows(lists, one.rows.map(({ key }) => key));
-  return [...one.rows.map(({ key, text, type }) => own.find((row) => row.key === key) ?? { key, text, type }), ...own.filter(({ key }) => !one.rows.some((row) => row.key === key))];
+  return { edits: { ...rows, oneValues, shown }, kind };
 }
 
 /** `rows` with each place that `isOne` tells of changed by `update`; undefined when there is none. */

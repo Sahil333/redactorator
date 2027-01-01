@@ -337,7 +337,8 @@ function RowActions({ row, where, shared: { review, images, canEdit, merging }, 
         onRetype={onRetype}
         typeHint={byModel ? modelTypeHint : undefined}
         onMerge={merging && canMerge(row) ? () => merging.toggle(row) : undefined}
-        spellings={row.spellings}
+        main={row.spellings[0].key}
+        mains={review.mainsOf(row)}
         onMain={review.setMain}
         onSplit={row.merge === undefined ? undefined : onSplit}
         onRemove={onRemove}

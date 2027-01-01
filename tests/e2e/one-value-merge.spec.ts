@@ -89,7 +89,7 @@ test("a name in boxes and the same name in full read alike: one press makes them
   await expect(restoreResult(page)).toContainText(`${full} agreed to the rules.`);
 });
 
-test("another document that holds two of the spellings asks once about the one value; Hide makes the merge there too, with the same stand-in", async ({ page }) => {
+test("another document that holds two of the spellings asks once about the one value; Hide hides each as a row of its own, and both have the same stand-in", async ({ page }) => {
   await formRun(page, [letter]);
   await pick(page, full, misread);
   await merge(page, "One value merge");
@@ -104,8 +104,8 @@ test("another document that holds two of the spellings asks once about the one v
   await expect(question).toContainText("2 places");
   await question.getByRole("button", { name: `Hide ${full}` }).click();
   await expect(proposalGate(page)).toHaveCount(0);
-  await expect(rowOf(page, full)).toContainText(`also ${misread}`);
-  await expect(rowOf(page, full)).toContainText("Person · 2 places");
+  await expect(rowOf(page, full)).toContainText("Person · 1 place");
+  await expect(rowOf(page, misread)).toContainText("Person · 1 place");
   await approve(page, undefined);
   await setMode(page, "Pseudonymise");
   const output = await downloadVersionFile(page, "pseudonymised");

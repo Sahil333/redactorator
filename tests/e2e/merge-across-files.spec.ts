@@ -1,0 +1,378 @@
+// A one value merge across the files of a project (docs/designs/merge-across-files.md): a client who
+// is spelled one way in an approved Form 16 and another way in the notice gets one stand-in, borrowed
+// from the file that has gone out; every merge counts for the stand-ins of every file, and joins no
+// two people by itself. Every file made is judged by the outside checker.
+import { readFile } from "node:fs/promises";
+import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  approve, downloadFromVersions, downloadVersionFile, explorer, fixturePath, newVersion, openPdf, openStandIns, proposalGate, restorePasted, restoreResult, saved, setMode, show, showCleaned, showOriginal,
+  standInRows, valuesPanel,
+} from "./app";
+import { chooseProfile, openWithModel, runAuto } from "./auto";
+import type { FakeModelHit } from "./fakes";
+import { test } from "./coverage";
+import { judge, regionOf } from "./oracle";
+import { wordPlaces } from "./places";
+import { chooseMerge, linkOf, merge, mergeCard, mergeWith, person, rowOf, split, undoButton } from "./shapes";
+import { textFile } from "./textFiles";
+
+const [rajesh, kumar, firm, sunita, kavita, deepa, arjun] = ["Rajesh Sharma", "SHARMA RAJESH KUMAR", "M/S RAJESH SHARMA", "Sunita Sharma", "Kavita Rao", "Deepa Nair", "Arjun Mehta"] as const;
+const company = (text: string): FakeModelHit => ({ text, identifier: "company", label: "company", strong: true });
+const found = [rajesh, kumar, sunita, kavita, deepa, arjun].map(person);
+
+const files = {
+  "form16.txt": `Form 16\n\nEmployee: ${rajesh}\nThe salary of ${rajesh} was paid by ${deepa}.\n`,
+  "notice.txt": `Notice under section 143(2)\n\nTo ${kumar}\n\nThe return of ${kumar} was selected. ${kavita} may appear.\n`,
+  "bank.txt": `Statement of account\n\nHolder: ${firm}\nPaid to ${sunita} and to ${arjun}.\n`,
+  "second.txt": `Second notice\n\nTo ${kumar}, called ${rajesh} in the Form 16.\n`,
+} as const;
+type Name = keyof typeof files;
+
+/** Opens the named files in Pseudonymise, Auto run on each; the paths they were added from, by name. */
+async function reviewed(page: Page, names: readonly [Name, ...Name[]], hits: readonly FakeModelHit[] = [...found, company(firm)], texts: Readonly<Record<string, string>> = files): Promise<ReadonlyMap<string, string>> {
+  await openWithModel(page, { hits: { 0: hits } });
+  const paths = new Map(await Promise.all(names.map(async (name) => [name, await textFile(name, texts[name] ?? "")] as const)));
+  const [first, ...rest] = [...paths.values()];
+  await openPdf(page, first ?? "", ...rest);
+  await chooseProfile(page, []);
+  await setMode(page, "Pseudonymise");
+  for (const name of names) {
+    await show(page, name);
+    await runAuto(page);
+  }
+  return paths;
+}
+
+/** Approves `name`, saves its pseudonymised file, and gives its text, once the outside checker found none of `hidden` in it. */
+async function sent(page: Page, paths: ReadonlyMap<string, string>, name: Name, hidden: readonly string[]): Promise<string> {
+  await show(page, name);
+  await approve(page, undefined);
+  return read(paths, name, await downloadVersionFile(page, "pseudonymised"), hidden);
+}
+
+async function read(paths: ReadonlyMap<string, string>, name: Name, output: string, hidden: readonly string[]): Promise<string> {
+  await judge(paths.get(name) ?? "", output, [{ check: "text-absent", values: hidden }]);
+  return readFile(output, "utf8");
+}
+
+const otherFiles = (page: Page): Locator => mergeCard(page).getByRole("button", { name: "Other files", exact: true });
+const list = (page: Page): Locator => mergeCard(page).getByRole("group", { name: "Values of other files" });
+const searchBox = (page: Page): Locator => list(page).getByRole("searchbox", { name: "Search other files" });
+const line = (page: Page, name: string): Locator => list(page).getByRole("button").filter({ has: page.getByText(name, { exact: true }) });
+const names = (page: Page): Promise<string[]> => list(page).getByRole("button").locator("[data-name]").allTextContents();
+const card = (page: Page): Locator => mergeCard(page).locator("[data-option]");
+
+/** Picks the row `own`, and `others` in the list of the other files' values; the card then shows. */
+async function pickAcross(page: Page, own: string, ...others: readonly string[]): Promise<void> {
+  await mergeWith(page, rowOf(page, own));
+  for (const other of others) {
+    await otherFiles(page).click();
+    await line(page, other).click();
+  }
+  await chooseMerge(page).click();
+}
+
+async function mergeAcross(page: Page, own: string, ...others: readonly string[]): Promise<void> {
+  await pickAcross(page, own, ...others);
+  await card(page).getByRole("button", { name: /^One value merge: / }).click();
+  await expect(mergeCard(page)).toHaveCount(0);
+}
+
+test("the stand-in that went out in the approved Form 16 is borrowed for the notice's spelling, and a reply to both is restored", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "notice.txt"]);
+  const form = await sent(page, paths, "form16.txt", [rajesh, deepa]);
+  expect(form).toContain("The salary of PERSON_1 was paid by PERSON_2.");
+
+  await show(page, "notice.txt");
+  await mergeWith(page, rowOf(page, kumar));
+  await expect(mergeCard(page)).toContainText("1 picked. Pick more here or look in");
+  await otherFiles(page).click();
+  await expect(line(page, rajesh)).toContainText("form16.txt · 2 places");
+  await line(page, rajesh).click();
+  await expect(mergeCard(page)).toContainText("2 picked, in 2 files");
+  await expect(list(page)).toHaveCount(0);
+  await expect(rowOf(page, kumar)).toContainText("Picked · all 2 places");
+  await chooseMerge(page).click();
+  // The approved file has settled it: nothing is asked, and the merges of one page are not offered.
+  await expect(card(page)).toHaveCount(1);
+  await expect(card(page)).toContainText("PERSON_1");
+  await expect(card(page)).toContainText("form16.txt");
+  await expect(card(page).getByRole("radio")).toHaveCount(0);
+  await card(page).getByRole("button", { name: /^One value merge: / }).click();
+
+  const row = rowOf(page, rajesh);
+  await expect(row).toContainText(`also ${kumar}`);
+  await expect(row).toContainText("2 places");
+  await expect(row).toContainText("One value merge");
+  await expect(row).not.toContainText("form16.txt");
+  await saved(page);
+  await page.reload();
+  await show(page, "notice.txt");
+  await setMode(page, "Pseudonymise");
+  await expect(rowOf(page, rajesh)).toContainText(`also ${kumar}`);
+
+  const notice = await sent(page, paths, "notice.txt", [kumar, kavita]);
+  expect(notice).toContain("To PERSON_1\n\nThe return of PERSON_1 was selected. PERSON_3 may appear.");
+  // The approved Form 16 is as it was.
+  await show(page, "form16.txt");
+  expect(await readFile(await downloadVersionFile(page, "pseudonymised"), "utf8")).toBe(form);
+  await openStandIns(page);
+  expect((await standInRows(page))[0]).toEqual(["PERSON_1", `${rajesh} | ${kumar}`, "Person", "4 places in 2 documents"]);
+  await expect(page.getByRole("tabpanel").getByRole("button", { name: /^Split off/ })).toHaveCount(0);
+  await restorePasted(page, "PERSON_1 has replied through PERSON_3.");
+  await expect(restoreResult(page)).toHaveText(`${rajesh} has replied through ${kavita}.`);
+});
+
+test("a PDF borrows the stand-in of another file, and the outside checker finds none of its spellings in it", async ({ page }) => {
+  const letter = fixturePath("fixtures/spelled-letter.pdf");
+  const [full, misread] = ["NORA OKAFOR", "NORA 0KAFOR"] as const;
+  await openWithModel(page, { hits: { 0: [person(full), person(misread), person("Nora O.")] } });
+  await openPdf(page, await textFile("form16.txt", "Employee: Nora O. has joined.\n"), letter);
+  await chooseProfile(page, []);
+  await setMode(page, "Pseudonymise");
+  await show(page, "form16.txt");
+  await runAuto(page);
+  await approve(page, undefined);
+  await downloadVersionFile(page, "pseudonymised");
+  await show(page, "spelled-letter.pdf");
+  await runAuto(page);
+  await linkOf(page, full).click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, misread).click();
+  await otherFiles(page).click();
+  await line(page, "Nora O").click();
+  await expect(mergeCard(page)).toContainText("3 picked, in 2 files");
+  await chooseMerge(page).click();
+  await card(page).getByRole("button", { name: /^One value merge: / }).click();
+  await approve(page, undefined);
+  const output = await downloadVersionFile(page, "pseudonymised");
+  const at = (text: string) => wordPlaces(letter, text).map(({ page: number, box: [x0, y0, x1, y1] }) => ({ check: "stand-in" as const, region: regionOf([x0, y0, Math.max(x1, x0 + 64), y1], number), standIn: "PERSON_1" }));
+  await judge(letter, output, [{ check: "absent", values: [full, misread] }, ...at(full), ...at(misread), { check: "metadata" }, { check: "structure" }]);
+});
+
+test("of two stand-ins that have gone out the card asks which to keep, and says what the other file keeps until a new version", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "bank.txt", "notice.txt"]);
+  await sent(page, paths, "form16.txt", [rajesh, deepa]);
+  const bank = await sent(page, paths, "bank.txt", [firm, sunita, arjun]);
+  expect(bank).toContain("Holder: COMPANY_1\n");
+
+  await show(page, "notice.txt");
+  await pickAcross(page, kumar, rajesh, firm);
+  await expect(mergeCard(page)).toContainText("3 picked, in 3 files");
+  await expect(card(page).getByRole("radio")).toHaveCount(2);
+  await expect(card(page).getByRole("radio", { name: kumar })).toHaveCount(0);
+  await expect(card(page).getByRole("radiogroup", { name: "Type" })).toHaveCount(0);
+  await expect(card(page)).toContainText("bank.txt keeps COMPANY_1 until a new version.");
+  await card(page).getByRole("radio", { name: new RegExp(firm) }).check();
+  await expect(card(page)).toContainText("form16.txt keeps PERSON_1 until a new version.");
+  await card(page).getByRole("radio", { name: new RegExp(rajesh) }).check();
+  await card(page).getByRole("button", { name: /^One value merge: / }).click();
+  await expect(rowOf(page, rajesh)).toContainText(`also ${kumar}, ${firm}`);
+  expect(await sent(page, paths, "notice.txt", [kumar, kavita])).toContain("To PERSON_1\n");
+
+  // The approved bank statement says what it said, and the tab keeps its stand-in's row.
+  await openStandIns(page);
+  const table = await standInRows(page);
+  expect(table.find(([standIn]) => standIn === "COMPANY_1")).toEqual(["COMPANY_1", firm, "Company", "1 place in 1 document"]);
+  expect(table.find(([standIn]) => standIn === "PERSON_1")?.[1]).toBe(`${rajesh} | ${kumar} | ${firm}`);
+  await show(page, "bank.txt");
+  expect(await readFile(await downloadVersionFile(page, "pseudonymised"), "utf8")).toBe(bank);
+  await newVersion(page);
+  expect(await sent(page, paths, "bank.txt", [firm, sunita, arjun])).toContain("Holder: PERSON_1\n");
+  await openStandIns(page);
+  expect((await standInRows(page)).map(([standIn]) => standIn)).not.toContain("COMPANY_1");
+  await restorePasted(page, "COMPANY_1 is PERSON_1.");
+  await expect(restoreResult(page)).toHaveText(`${firm} is ${rajesh}.`);
+});
+
+test("a merge counts in every other file, where the spellings stay rows of their own, until it is undone or split; a preview from before is made anew", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "second.txt", "bank.txt", "notice.txt"]);
+  await sent(page, paths, "form16.txt", [rajesh, deepa]);
+  const sheet = (name: RegExp) => page.locator("#page-1").getByRole("button", { name });
+  await show(page, "second.txt");
+  await showCleaned(page);
+  await expect(sheet(/^PERSON_1$/)).toHaveCount(1);
+  await expect(sheet(/^PERSON_3$/)).toHaveCount(1);
+  await showOriginal(page);
+
+  // Nothing of the bank statement has gone out, so the card asks; the firm is a Company there.
+  await show(page, "notice.txt");
+  await mergeAcross(page, kumar, rajesh, firm);
+  await show(page, "second.txt");
+  await expect(rowOf(page, kumar)).toContainText("1 place");
+  await expect(rowOf(page, rajesh)).toContainText("1 place");
+  await showCleaned(page);
+  await expect(sheet(/^PERSON_1$/)).toHaveCount(2);
+  await showOriginal(page);
+  await show(page, "bank.txt");
+  await expect(rowOf(page, firm)).toContainText("1 place");
+  expect(await sent(page, paths, "bank.txt", [firm, sunita, arjun])).toContain("Holder: PERSON_1\n");
+
+  await show(page, "notice.txt");
+  await undoButton(page).click();
+  await expect(rowOf(page, kumar)).toContainText("2 places");
+  await show(page, "second.txt");
+  await showCleaned(page);
+  await expect(sheet(/^PERSON_3$/)).toHaveCount(1);
+  await showOriginal(page);
+
+  await show(page, "notice.txt");
+  await mergeAcross(page, kumar, rajesh);
+  await split(page, rowOf(page, rajesh));
+  await expect(rowOf(page, kumar)).toContainText("2 places");
+  expect(await sent(page, paths, "second.txt", [rajesh, kumar])).toContain("To PERSON_3, called PERSON_1 in");
+});
+
+test("a father and a son who share R. Sharma stay two people, and the card shows the father in the son's notice", async ({ page }) => {
+  const [short, son] = ["R. Sharma", "Rohit Sharma"] as const;
+  const texts = {
+    "notice.txt": `To ${rajesh}\n\nThe return of ${short} was selected.\n`,
+    "second.txt": `To ${son}\n\nThe return of ${short} was selected.\n`,
+    "bank.txt": `Paid to ${short} on Monday.\n`,
+  };
+  const paths = await reviewed(page, ["notice.txt", "second.txt", "bank.txt"], [rajesh, son, short].map(person), texts);
+  await show(page, "notice.txt");
+  await linkOf(page, rajesh).click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, short).click();
+  await merge(page, "One value merge");
+  const father = await sent(page, paths, "notice.txt", [rajesh, short]);
+  expect(father).toBe("To PERSON_1\n\nThe return of PERSON_1 was selected.\n");
+
+  await show(page, "second.txt");
+  await linkOf(page, short).click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, son).click();
+  await chooseMerge(page).click();
+  const one = mergeCard(page).locator('[data-option="one"]');
+  await one.getByRole("radio", { name: new RegExp(`^${short}`) }).check();
+  await expect(one.locator("[data-becomes]")).toContainText(rajesh);
+  await expect(one.locator("[data-becomes]")).toContainText("PERSON_1");
+  await one.getByRole("radio", { name: new RegExp(`^${son}`) }).check();
+  await expect(one.locator("[data-becomes]")).toContainText(son);
+  await one.getByRole("button", { name: /^One value merge: / }).click();
+  expect(await sent(page, paths, "second.txt", [son, short])).toBe("To PERSON_2\n\nThe return of PERSON_2 was selected.\n");
+  // Where the two files disagree, the name they share follows neither.
+  expect(await sent(page, paths, "bank.txt", [short])).toBe("Paid to PERSON_3 on Monday.\n");
+});
+
+test("a Redacted value is no value to merge across files, and stays removed whatever is merged elsewhere", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "second.txt", "notice.txt"]);
+  await show(page, "second.txt");
+  await rowOf(page, kumar).getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: /^Change type of / }).click();
+  await page.getByRole("combobox").fill("Redacted");
+  await page.keyboard.press("Enter");
+  await expect(rowOf(page, kumar)).toContainText("Redacted");
+  await mergeWith(page, rowOf(page, kumar));
+  await expect(otherFiles(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await sent(page, paths, "form16.txt", [rajesh, deepa]);
+
+  await show(page, "notice.txt");
+  await mergeWith(page, rowOf(page, kavita));
+  await otherFiles(page).click();
+  expect(await names(page)).not.toContain(kumar);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await mergeAcross(page, kumar, rajesh);
+  expect(await sent(page, paths, "second.txt", [rajesh, kumar])).toBe("Second notice\n\nTo [REDACTED], called PERSON_1 in the Form 16.\n");
+});
+
+test("the list has the values most alike first, then the rest of the type from A to Z; the search finds any type; the keyboard picks; none in Redact", async ({ page }) => {
+  await reviewed(page, ["form16.txt", "bank.txt", "notice.txt"]);
+  await show(page, "notice.txt");
+  await setMode(page, "Redact");
+  await mergeWith(page, rowOf(page, kumar));
+  await expect(otherFiles(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await setMode(page, "Pseudonymise");
+
+  await mergeWith(page, rowOf(page, kumar));
+  await otherFiles(page).click();
+  await expect(searchBox(page)).toBeFocused();
+  // A finding that waits in another file's review is hidden there too, so it is listed.
+  expect(await names(page)).toEqual([rajesh, firm, sunita, arjun, deepa]);
+  await expect(line(page, firm)).toContainText("Company · bank.txt · 1 place");
+  await expect(line(page, sunita)).not.toContainText("Person");
+  await page.keyboard.press("Escape");
+  await expect(list(page)).toHaveCount(0);
+  await expect(otherFiles(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(mergeCard(page)).toHaveCount(0);
+
+  await mergeWith(page, rowOf(page, kavita));
+  await otherFiles(page).click();
+  // None is alike, and nothing says so.
+  expect(await names(page)).toEqual([arjun, deepa, rajesh, sunita]);
+  await searchBox(page).fill("m/s");
+  expect(await names(page)).toEqual([firm]);
+  await searchBox(page).fill("nobody");
+  await expect(list(page)).toContainText("No value matches.");
+  await searchBox(page).fill("deepa");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(mergeCard(page)).toContainText("2 picked, in 2 files");
+  await otherFiles(page).click();
+  await expect(line(page, deepa)).toHaveAttribute("aria-pressed", "true");
+  await line(page, deepa).click();
+  await expect(mergeCard(page)).toContainText("1 picked. Pick more here or look in");
+});
+
+test("with no value hidden in another file there is no list", async ({ page }) => {
+  await reviewed(page, ["notice.txt"]);
+  await mergeWith(page, rowOf(page, kumar));
+  await expect(mergeCard(page)).toContainText(`${kumar} picked. Click the others.`);
+  await expect(otherFiles(page)).toHaveCount(0);
+});
+
+test("the merge stays when the file of the other spelling is removed, and goes with the file that holds it or the row that is removed", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "second.txt", "notice.txt"]);
+  await sent(page, paths, "form16.txt", [rajesh, deepa]);
+  await show(page, "notice.txt");
+  await mergeAcross(page, kumar, rajesh);
+  const sheet = (name: string) => page.locator("#page-1").getByRole("button", { name, exact: true });
+  const previewOf = async (name: Name, standIns: readonly (readonly [string, number])[]) => {
+    await show(page, name);
+    await showCleaned(page);
+    for (const [standIn, count] of standIns) await expect(sheet(standIn)).toHaveCount(count);
+    await showOriginal(page);
+  };
+
+  const remove = async (name: string) => {
+    await explorer(page).getByRole("button", { name: `Remove ${name}` }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Remove/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  await remove("form16.txt");
+  await saved(page);
+  await page.reload();
+  await show(page, "notice.txt");
+  await setMode(page, "Pseudonymise");
+  await previewOf("notice.txt", [["PERSON_1", 2]]);
+  await previewOf("second.txt", [["PERSON_1", 2]]);
+  await expect(proposalGate(page)).toHaveCount(0);
+
+  // The row's cross takes the merge out of the other files, and Undo brings it back.
+  await show(page, "notice.txt");
+  await rowOf(page, rajesh).getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: /^Remove / }).click();
+  await expect(rowOf(page, rajesh)).toHaveCount(0);
+  await previewOf("second.txt", [["PERSON_1", 1]]);
+  await show(page, "notice.txt");
+  await undoButton(page).click();
+  await previewOf("second.txt", [["PERSON_1", 2]]);
+
+  await remove("notice.txt");
+  await previewOf("second.txt", [["PERSON_1", 1]]);
+});
+
+test("a later version writes the merges as its own draft has them, and an earlier version's file stays", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "notice.txt"]);
+  await sent(page, paths, "form16.txt", [rajesh, deepa]);
+  await show(page, "notice.txt");
+  await mergeAcross(page, kumar, rajesh);
+  const first = await sent(page, paths, "notice.txt", [kumar, kavita]);
+  await newVersion(page);
+  await split(page, rowOf(page, rajesh));
+  expect(await sent(page, paths, "notice.txt", [kumar, kavita])).not.toContain("PERSON_1");
+  expect(await read(paths, "notice.txt", await downloadFromVersions(page, 1, "pseudonymised"), [kumar, kavita])).toBe(first);
+  await expect(valuesPanel(page)).toContainText(kumar);
+});

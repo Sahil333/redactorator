@@ -281,7 +281,8 @@ parts into the published `SessionState`.
   A stretch of marks that partly overlap takes the value `standIns.found` holds
   for it, by its place in the document's stretches, only while the document
   has as many stretches as then; otherwise it is left out
-  (`selectors.ts:documentValues`).
+  (`selectors.ts:documentStandIns`). An approved document keeps the stand-in its kept file has for a value that
+  another document merged since (docs/designs/merge-across-files.md, section 5).
 - `marks.add` and `marks.addAll` (both `facade.ts:addMarks`, one `markAdded`
   record of every new mark, so one step of undo) then spread the new marks to
   the other places of their values in the document (`effects/spreadHere.ts`): by a type's name every
@@ -319,7 +320,8 @@ parts into the published `SessionState`.
   the step before it (`nudged`). Refused with `unknown-mark` or `unknown-row`, and `search-failed` where the texts
   can't be read.
 - Rows of a One value merge are listed in the document's `oneValues` (`model/oneValues.ts`), each still a row by its own text. A
-  command on one of them acts on all (`rowsWith`), and they always have one type.
+  command on one of them acts on all (`rowsWith`), and they always have one type. The merges of every document count for a file's
+  stand-ins (`model/acrossFiles.ts`), so a kept file is made again once another document's change (`selectors.ts:matches`).
 - `marks.setHidden` and the row commands pass the gate as `mark`, so an approved document takes
   none; they are refused with `unknown-mark` and `unknown-row` for what the document does not have.
   `marks.places` passes it as `query` and counts with `effects/spreadHere.ts:others`.

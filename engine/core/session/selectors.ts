@@ -1,9 +1,10 @@
 import type { DocumentDetection, DocumentStatus, SessionState, StageReview, StandInRow, ToApprove, UndoStep } from "../../api/state";
 import { stages, type Stage } from "../../model/detection";
 import { everyDocument, joined, type DocumentId, type ProjectDocument } from "../../model/project";
-import type { Mark } from "../../model/marks";
+import { rowKey, type Mark } from "../../model/marks";
+import { keyOf } from "../../model/match";
 import { isRemoved } from "../../model/removals";
-import { spelledOtherwise } from "../../model/oneValues";
+import { mergesFor, writtenAs, type Merges } from "../../model/acrossFiles";
 import { listedFindings } from "../../model/rows";
 import { spellings, writtenWith, type StandIn, type StandInTable } from "../../model/standIns";
 import { markedValues, type StretchValue } from "../../model/stretches";
@@ -48,14 +49,21 @@ export function nextStep(view: SessionView, document: DocumentId, direction: "un
 /** The table of stand-ins' revision a file made now in the Session's mode depends on: none in Redact. */
 const outputRevision = ({ mode, standIns }: SessionView["parts"]): number => (mode === "pseudonymise" ? standIns.revision : 0);
 
+const isSameList = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((each, at) => each === b[at]);
+
+/** The one value merges of other documents a file of `document` made now in the Session's mode goes by: none in Redact. */
+function outputOthers({ mode, record }: SessionView["parts"], document: DocumentId): OutputTag["others"] {
+  return mode === "pseudonymise" ? mergesFor(record.present.project, { id: document, oneValues: [] }).others : [];
+}
+
 /**
  * Whether a file made from `tag` is what would be made now: for the open document, from its marks
  * and kept-visible list (by its edit count) and its findings (by their count), the appearance (by identity, so choosing one again
- * does not match), the mode, and in Pseudonymise the table's revision. Once the PDF worker stops,
+ * does not match), the mode, and in Pseudonymise the table's revision and the other documents' merges. Once the PDF worker stops,
  * no file can be trusted.
  */
 function matches(tag: OutputTag, { worker, settings, parts }: SessionView): boolean {
-  const { document, edits, reviewed, appearance, mode, revision } = tag;
+  const { document, edits, reviewed, appearance, mode, revision, others } = tag;
   return (
     worker.status !== "stopped" &&
     parts.viewer.handle?.document === document &&
@@ -63,7 +71,8 @@ function matches(tag: OutputTag, { worker, settings, parts }: SessionView): bool
     (parts.reviewed.get(document) ?? 0) === reviewed &&
     settings.appearance === appearance &&
     parts.mode === mode &&
-    outputRevision(parts) === revision
+    outputRevision(parts) === revision &&
+    isSameList(outputOthers(parts, document), others)
   );
 }
 
@@ -123,41 +132,67 @@ function documentStatus({ parts }: SessionView): ReadonlyMap<DocumentId, Documen
   );
 }
 
-// A document is a new object whenever its marks change, and the state is built again on every
-// change of any part, so each document's values are worked out once.
-const markedByDocument = new WeakMap<ProjectDocument, (StretchValue | undefined)[]>();
+/** The values of a document's stretches, as `markedValues` gives them: by its own merges and the other documents', and by its own alone. */
+interface MarkedValues {
+  readonly now: readonly (StretchValue | undefined)[];
+  readonly alone: readonly (StretchValue | undefined)[];
+}
 
-function valuesOfMarks(document: ProjectDocument): (StretchValue | undefined)[] {
+function marked(marks: readonly Mark[], merges: Merges): MarkedValues {
+  const now = markedValues(marks, merges);
+  return { now, alone: merges.others.length === 0 ? now : markedValues(marks, { own: merges.own, others: [] }) };
+}
+
+// A document is a new object whenever its marks change, and the state is built again on every
+// change of any part, so each document's values are worked out once for it and the other documents' merges.
+const markedByDocument = new WeakMap<ProjectDocument, { readonly others: Merges["others"]; readonly values: MarkedValues }>();
+
+function valuesOfMarks(document: ProjectDocument, merges: Merges): MarkedValues {
   const known = markedByDocument.get(document);
-  if (known !== undefined) return known;
-  const values = markedValues(document.marks, document.oneValues);
-  markedByDocument.set(document, values);
+  if (known !== undefined && isSameList(known.others, merges.others)) return known.values;
+  const values = marked(document.marks, merges);
+  markedByDocument.set(document, { others: merges.others, values });
   return values;
 }
 
 /**
- * The values of `document`'s stretches, its ticked findings' among them, leaving out its lost marks:
- * from its marks, and for marks that partly overlap, the value found the last time stand-ins were
+ * The stand-in of each of `document`'s stretches, its ticked findings' among them, leaving out its lost marks: from its
+ * marks, and for marks that partly overlap, by the value found the last time stand-ins were
  * given to it, while it has as many stretches as it had then (P15). While a run goes on it, those
- * its last file was made from, as the findings grow with each page and the file does not.
+ * its last file was made from, as the findings grow with each page and the file does not. An approved document
+ * whose kept file went out before another document merged a value keeps the one that file has.
  */
-function documentValues({ parts }: SessionView, recorded: ProjectDocument): StretchValue[] {
+function documentStandIns({ parts }: SessionView, recorded: ProjectDocument, table: StandInTable): StandIn[] {
   const found = parts.standIns.found.get(recorded.id);
-  if (parts.detection.get(recorded.id)?.run.state === "running" && found !== undefined) return [...found];
+  const standInOf = (value: StretchValue | undefined) => value && writtenWith(table, value);
+  if (parts.detection.get(recorded.id)?.run.state === "running" && found !== undefined) return found.flatMap((value) => standInOf(value) ?? []);
   const document = settledDocument(parts, recorded);
+  const merges = mergesFor(parts.record.present.project, document);
   const lost = new Set(parts.documents.get(document.id)?.lost);
-  const values = lost.size === 0 ? valuesOfMarks(document) : markedValues(document.marks.filter((mark) => !lost.has(mark.id)), document.oneValues);
-  const last = found?.length === values.length ? found : [];
-  return values.flatMap((value, index) => value ?? last[index] ?? []);
+  const { now, alone } = lost.size === 0 ? valuesOfMarks(document, merges) : marked(document.marks.filter((mark) => !lost.has(mark.id)), merges);
+  const last = found?.length === now.length ? found : [];
+  const kept = new Set(recorded.draft === undefined ? parts.standIns.kept.get(recorded.id)?.get(recorded.versions.at(-1)?.number ?? 0) : []);
+  return now.flatMap((value, index) => {
+    const before = standInOf(alone[index] ?? last[index]);
+    return (before !== undefined && kept.has(before) ? before : standInOf(value ?? last[index])) ?? [];
+  });
 }
 
-/** The spellings of each stand-in that a one value merge of a document writes with it, with those the table has. */
+/** The spellings of each stand-in that a one value merge of a document writes with it, where some document hides them, with those the table has. */
 function withMergedSpellings(view: SessionView, table: StandInTable): ReadonlyMap<StandIn, StandInRow["spellings"]> {
+  const { project } = view.parts.record.present;
+  const settled = joined(project).map((document) => settledDocument(view.parts, document));
+  const merging = settled.filter(({ oneValues }) => oneValues.length > 0);
+  const hidden = merging.length === 0 ? new Set<string>() : new Set(settled.flatMap(({ marks }) => marks.map(rowKey)));
   const merged = new Map<StandIn, StandInRow["spellings"]>();
-  for (const { key, text, main } of joined(view.parts.record.present.project).flatMap((document) => spelledOtherwise(settledDocument(view.parts, document)))) {
-    const standIn = writtenWith(table, main);
-    const known = standIn && (merged.get(standIn) ?? spellings(table, standIn));
-    if (standIn !== undefined && known?.every((each) => each.key !== key)) merged.set(standIn, [...known, { key, text, isMerged: true }]);
+  for (const document of merging) {
+    const merges = mergesFor(project, document);
+    for (const { key: row, text, type } of document.oneValues.flatMap((one) => one.rows.map((each) => ({ ...each, type: one.type })))) {
+      const key = keyOf(text);
+      const standIn = hidden.has(row) ? writtenWith(table, writtenAs(merges, { type, key, text })) : undefined;
+      const known = standIn && (merged.get(standIn) ?? spellings(table, standIn));
+      if (standIn !== undefined && known?.every((each) => each.key !== key)) merged.set(standIn, [...known, { key, text, isMerged: true }]);
+    }
   }
   return merged;
 }
@@ -170,9 +205,7 @@ function standInRows(view: SessionView): SessionState["standIns"] {
   const reach = new Map<StandIn, { readonly places: number; readonly documents: ReadonlySet<DocumentId> }>();
   const merged = withMergedSpellings(view, table);
   for (const document of joined(view.parts.record.present.project)) {
-    for (const value of documentValues(view, document)) {
-      const standIn = writtenWith(table, value);
-      if (standIn === undefined) continue;
+    for (const standIn of documentStandIns(view, document, table)) {
       const { places = 0, documents = new Set<DocumentId>() } = reach.get(standIn) ?? {};
       reach.set(standIn, { places: places + 1, documents: new Set([...documents, document.id]) });
     }

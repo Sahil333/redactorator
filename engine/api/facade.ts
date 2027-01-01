@@ -1,3 +1,4 @@
+import type { MainChoice, OtherValue, Spelled } from "../model/acrossFiles";
 import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source, WrittenStandIn } from "../model/document";
 import type { Stage } from "../model/detection";
 import type { FindingPlace } from "../model/findings";
@@ -96,6 +97,11 @@ export interface Library {
   readonly settings: {
     update(change: SettingsChange): Result<void>;
   };
+}
+
+/** The main spellings a One value merge can have, and for each stand-in among them that went out the files whose last version has it. */
+export interface Mains extends MainChoice {
+  readonly keeps: readonly { readonly standIn: StandIn; readonly files: readonly [string, ...string[]] }[];
 }
 
 /** One open, locked project. */
@@ -338,10 +344,18 @@ export interface Session {
     /**
      * Makes the rows of the picked places one value, spelled in several ways: every place of each, in one type, named by the row
      * `main`, whose text each place's stand-in restores to (docs/designs/phased-workbench.md, section 5). Each row goes on spreading by
-     * its own text. A row merged already comes whole. Gives the mark at the first place picked. Refused as `setEdges` is, and with `unknown-row` where `main` is none of them.
+     * its own text. A row merged already comes whole. `others`: values of other documents (`elsewhere`), spellings with no place here
+     * (docs/designs/merge-across-files.md). Gives the mark at the first place picked. Refused as `setEdges` is, and with `unknown-row` where `main` is none of them.
      */
-    mergeAsOne(document: DocumentId, places: readonly RowPlaceRef[], as: { readonly main: string; readonly type: MarkType }): Promise<Result<{ readonly markId: number }>>;
-    /** Makes the row `row` the main spelling of the one value merge it is in. Refused with `unknown-row` when it is in none. */
+    mergeAsOne(document: DocumentId, places: readonly RowPlaceRef[], as: { readonly main: string; readonly type: MarkType; readonly others?: readonly Spelled[] }): Promise<Result<{ readonly markId: number }>>;
+    /** The values the project's other documents hide now, in their open findings too, that can be merged with one of this document's: of text, not Redacted, and not in its own list. */
+    elsewhere(document: DocumentId): Result<readonly OtherValue[]>;
+    /**
+     * The main spellings a One value merge of `values` can have (docs/designs/merge-across-files.md, section 2), with the stand-ins in Pseudonymise
+     * alone; and for each of those that went out, the files whose last version keeps it, whichever is chosen.
+     */
+    mains(document: DocumentId, values: readonly Spelled[]): Result<Mains>;
+    /** Makes the row `row` the main spelling of the one value merge it is in, which takes the type of a stand-in that went out with it. Refused with `unknown-row` when it is in none. */
     setMain(document: DocumentId, row: string): Promise<Result<void>>;
     /** Takes a merged row apart: its values are rows again, of the types they had, and the text between them is readable. Refused with `unknown-row`. */
     split(document: DocumentId, row: string): Promise<Result<void>>;

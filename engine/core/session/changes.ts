@@ -14,11 +14,13 @@ import type { Settled } from "../../model/settle";
 import type { AutoChoices, DocumentId, DraftStart, HeldFile, Project, ProjectDocument, Version, VersionFile } from "../../model/project";
 import type { Proposal, ProposalAnswer, Standing } from "../../model/proposals";
 import type { SpreadHere } from "../../model/spread";
-import type { StandInTable } from "../../model/standIns";
+import type { OneValue } from "../../model/oneValues";
+import type { StandIn, StandInTable } from "../../model/standIns";
 import type { StretchValue } from "../../model/stretches";
 import type { PagesNotRead } from "../stored/ocr";
 import type { QueuedRun } from "./slices/autoQueue";
 import type { SearchedText } from "./slices/findings";
+import type { KeptStandIns } from "./slices/standIns";
 
 /** What the user changes in a document, and undo and redo take back: its marks, its visible places, its kept-visible keys and its one value merges. */
 export type Edits = Pick<ProjectDocument, "marks" | "visible" | "shown" | "oneValues">;
@@ -44,6 +46,8 @@ export interface OutputTag {
   readonly appearance: Appearance;
   readonly mode: Mode;
   readonly revision: number;
+  /** In Pseudonymise, the one value merges of other documents it was written by (`model/acrossFiles.ts`). */
+  readonly others: readonly OneValue[];
 }
 
 /** Every change to the open Session's part of the state. */
@@ -133,8 +137,8 @@ export type SessionChange =
   | { readonly type: "autoSkipped"; readonly document: DocumentId }
   /** The draft is discarded: the document is back at its last version, its findings ended and its undo too. */
   | { readonly type: "draftDiscarded"; readonly document: DocumentId }
-  /** A version's file made later, its pseudonymised file, was kept and checked: it joins the version's entry, and what its check found shows as a file's does. */
-  | { readonly type: "versionFileKept"; readonly document: DocumentId; readonly number: number; readonly file: VersionFile }
+  /** A version's file made later, its pseudonymised file, was kept and checked: it joins the version's entry, and the stand-ins it has, one for each place, have gone out. */
+  | { readonly type: "versionFileKept"; readonly document: DocumentId; readonly number: number; readonly file: VersionFile; readonly standIns: readonly StandIn[] }
   /** Chosen files are being added to the project: `files`, the PDFs among them, by name; or a password is tried on the waiting files, with no names until it has opened some. */
   | { readonly type: "addStarted"; readonly files: readonly string[] }
   /** Documents joined the project, with no marks, or were written still to be read (`ocr`). A waiting file whose id one has is no longer listed. */
@@ -182,6 +186,8 @@ export type SessionChange =
   /** The user linked stand-ins into one, or split a spelling off one: the table with its new links. Not undone. */
   | { readonly type: "standInsLinked"; readonly table: StandInTable }
   | { readonly type: "standInSplit"; readonly table: StandInTable }
+  /** The stand-ins of the versions' kept pseudonymised files were read, as the project opened (`slices/standIns.ts:kept`). */
+  | { readonly type: "standInsRead"; readonly kept: KeptStandIns }
   /** A findings file, or the table of stand-ins, waits to be written or removed: nothing is saved until it is. */
   | { readonly type: "filing" }
   /** Every change so far is written: the project record, the findings files and the table of stand-ins. */

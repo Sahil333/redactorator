@@ -40,6 +40,8 @@ export interface RowPlace {
 export interface RowSpelling {
   readonly key: string;
   readonly text: string;
+  /** The type it has, or had before the merge. */
+  readonly type: MarkType;
 }
 
 export interface ValueRow {
@@ -119,11 +121,11 @@ interface RowParts extends Pick<ValueRow, "key" | "marks" | "section" | "isNew">
   readonly one: OneValue | undefined;
 }
 
-/** The spellings of a one value merge that stand in the document, as `keys` names their rows, its main one first, which names the row though it may stand nowhere. */
-const spellingsOf = (one: OneValue, keys: ReadonlySet<string>): ValueRow["spellings"] => [
-  { key: one.main, text: mainText(one) },
-  ...one.rows.flatMap(({ key, text }) => (key !== one.main && keys.has(key) ? [{ key, text }] : [])),
-];
+/** The spellings of a one value merge, its main one first; also those of other documents, which stand nowhere in this one. */
+const spellingsOf = ({ main, type, rows }: OneValue): ValueRow["spellings"] => {
+  const { text = "", type: was = type } = rows.find(({ key }) => key === main) ?? {};
+  return [{ key: main, text, type: was }, ...rows.filter(({ key }) => key !== main).map((row) => ({ key: row.key, text: row.text, type: row.type }))];
+};
 
 /** The name of a row: the whole text of merged values, or that of its first place. */
 const nameOf = (merge: Merge | undefined, { text, of }: RowPlace, findings: readonly Finding[]): string =>
@@ -140,6 +142,7 @@ function rowOf({ key, marks, findings, merge, one, section, isNew }: RowParts, v
   const places: ValueRow["places"] = [first, ...rest];
   const family = familyOf(marks, findings);
   const name = one === undefined ? nameOf(merge, first, findings) : mainText(one);
+  const type = marks[0]?.type ?? findings[0]?.type ?? "other";
   return {
     row: {
       key,
@@ -148,9 +151,9 @@ function rowOf({ key, marks, findings, merge, one, section, isNew }: RowParts, v
       marks,
       finding,
       name,
-      spellings: one === undefined ? [{ key, text: name }] : spellingsOf(one, new Set([...marks.map(rowKey), ...findings.map((each) => each.key)])),
+      spellings: one === undefined ? [{ key, text: name, type }] : spellingsOf(one),
       merge: one === undefined ? mergeKindOf(marks) : "one",
-      type: marks[0]?.type ?? findings[0]?.type ?? "other",
+      type,
       places,
       more: finding?.places.length === 0 ? 0 : (finding?.more.length ?? 0),
       reach: isHere ? "here" : "every",
@@ -266,6 +269,8 @@ export interface Review {
   readonly remove: (row: ValueRow) => void;
   /** Takes a merged row apart. */
   readonly split: (row: ValueRow) => void;
+  /** Which spellings of a one value merge can be its main one: of those a stand-in that went out decides, that one or those alone. */
+  readonly mainsOf: (row: ValueRow) => readonly RowSpelling[];
   /** Makes one of its spellings the main one. */
   readonly setMain: (spelling: RowSpelling) => void;
   readonly link: Marks["link"];
@@ -397,6 +402,10 @@ export function reviewOf(session: Session, document: ProjectDocument | undefined
     },
     remove({ key }) {
       if (id !== undefined) void session.review.remove(id, key);
+    },
+    mainsOf({ merge, spellings }) {
+      const mains = id === undefined || merge !== "one" ? undefined : session.review.mains(id, spellings);
+      return mains?.ok === true ? spellings.filter(({ key }) => mains.value.options.some((option) => option.key === key)) : [];
     },
     setMain({ key }) {
       if (id !== undefined) void session.review.setMain(id, key);

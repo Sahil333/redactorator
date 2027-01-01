@@ -6,10 +6,11 @@ import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { itemKey, mergedKey, mergedText, rowKey, type Mark, type MergePart } from "../../../model/marks";
 import { inOrder, isPlainMerge, mergeKindOf, mergeWays, partsOf, stretchOf, stretchText, withPlacesMerged, withSplit, withStretch, withWholes } from "../../../model/merges";
-import { mainText, oneValueOf, rowText, rowsWith, spelledRows, withMain, withoutOneValue, withOneValue } from "../../../model/oneValues";
+import { mainText, oneValueOf, rowText, rowsWith, spelledRows, withoutOneValue, withOneValue } from "../../../model/oneValues";
 import { listed, type Places } from "../../../model/places";
 import type { ProjectDocument } from "../../../model/project";
 import { rowJoined, withMovedEdges, withRowsWhole } from "../../../model/rowEdges";
+import { mainsIn } from "./acrossFiles";
 import { markOf, namedIn, shaperOf, withRowsSettled, withUncovered, type At, type Named, type ShapeHost } from "./shaping";
 
 const unknownMark: Result<never> = { ok: false, error: { code: "unknown-mark" } };
@@ -96,16 +97,18 @@ export function shapeOf(host: ShapeHost): Pick<Session["review"], "setEdges" | "
         shaped(at, merged.rows, { step: { kind: "edit", change: "merged", how: isPlain ? "plain" : how, mark: merged.mark, text, key: first.row } });
         return { ok: true, value: { markId: merged.mark } };
       }),
-    mergeAsOne: (document, places, { main, type }) =>
+    mergeAsOne: (document, places, { main, type, others = [] }) =>
       onDocument<{ readonly markId: Mark["id"] }>(document, (at) => {
         const picked = places.flatMap((ref) => namedIn(at, ref) ?? []);
         const [first] = picked;
-        if (first === undefined || picked.length !== places.length || new Set(picked.map(({ row }) => row)).size < 2) return unknownMark;
+        if (first === undefined || picked.length !== places.length || new Set(picked.map(({ row }) => row)).size + others.length < 2) return unknownMark;
         const keys = [...new Set(picked.flatMap(({ own }) => rowsWith(at.record.oneValues, own)))];
         const settled = withRowsSettled(at, keys);
         const mark = settled && markOf(settled, first);
         if (settled === undefined || mark === undefined) return unknownMark;
         const rows = spelledRows(settled, keys);
+        // A spelling of another document is a row with no place here.
+        for (const other of others) if (!rows.some(({ key }) => key === other.key)) rows.push(other);
         const text = rows.find(({ key }) => key === main)?.text;
         if (text === undefined || rows.length < 2) return unknownRow;
         const merged = withOneValue(settled, rows, main, type);
@@ -115,11 +118,15 @@ export function shapeOf(host: ShapeHost): Pick<Session["review"], "setEdges" | "
     setMain: (document, row) =>
       onDocument<void>(document, (at) => {
         const { record } = at;
-        const oneValues = withMain(record.oneValues, row);
-        const one = oneValueOf(oneValues, row);
+        const one = oneValueOf(record.oneValues, row);
         const [first] = firstOf(record, one?.rows.map(({ key }) => key) ?? []);
-        if (one === undefined || first === undefined) return unknownRow;
-        shaped(at, record, { oneValues, step: { kind: "edit", change: "main", mark: first.id, text: mainText(one), key: row } });
+        const text = one?.rows.find(({ key }) => key === row)?.text;
+        if (one === undefined || first === undefined || text === undefined) return unknownRow;
+        // A spelling whose stand-in went out brings its type.
+        const { options, isSettled } = mainsIn(at.view, document, one.rows);
+        const type = (isSettled ? options.find(({ key }) => key === row)?.type : undefined) ?? one.type;
+        const named = withOneValue(record, one.rows, row, type);
+        shaped(at, named, { oneValues: named.oneValues, step: { kind: "edit", change: "main", mark: first.id, text, key: row } });
         return { ok: true, value: undefined };
       }),
     split: (document, row) =>

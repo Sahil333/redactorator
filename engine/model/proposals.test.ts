@@ -80,7 +80,7 @@ describe("proposalsOf", () => {
     const hidden = [dana([a, b]), { ...dana([a]), key: "say", text: "say" }];
     const here2 = documentOf(here, []);
     const asked = proposalsOf(projectOf([here2, spelled(a, "say"), spelled(b, "d a n a")], hidden), here2, standingOf(here, reading, hidden, [...places, { document: here, key: "say", page, start: 6, end: 9 }]));
-    expect(asked).toMatchObject([{ key: "dana", also: ["say"], places: [{}, {}, {}, {}], spelled: { rows: [{ key: "dana" }, { key: "say" }, { key: "d a n a" }] } }]);
+    expect(asked).toMatchObject([{ key: "dana", also: ["say"], places: [{}, {}, {}, {}] }]);
   });
 
   test("names no spelling that is answered here already in the question about the others", () => {
@@ -95,7 +95,7 @@ describe("proposalsOf", () => {
     const removed = [0, 10, 16].map((start, id): Mark => ({ ...textMark(id + 1, text, start, start + 4), removed: { by: 1, ticked: true } }));
     for (const answered of [{ ...documentOf(here, []), visible: removed }, documentOf(here, [], ["dana"])]) {
       const [question, ...more] = asked(answered);
-      expect([question?.key, question?.spelled, more]).toEqual(["say", undefined, []]);
+      expect([question?.key, question?.each, more]).toEqual(["say", undefined, []]);
     }
   });
 

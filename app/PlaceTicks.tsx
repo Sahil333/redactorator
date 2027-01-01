@@ -155,8 +155,9 @@ interface RowMenuProps {
   readonly typeHint: string | undefined;
   /** Picks the row to merge with others; undefined for one that can't be merged. */
   readonly onMerge: (() => void) | undefined;
-  /** The spellings of a one value merge, the main one first; one alone for any other row. */
-  readonly spellings: readonly [RowSpelling, ...RowSpelling[]];
+  /** The main spelling of a one value merge, by its key; and the spellings that can be, none for any other row. */
+  readonly main: string;
+  readonly mains: readonly RowSpelling[];
   readonly onMain: (spelling: RowSpelling) => void;
   /** Takes a merged row apart; undefined for one that was not merged. */
   readonly onSplit: (() => void) | undefined;
@@ -165,9 +166,9 @@ interface RowMenuProps {
 }
 
 /** The row's ⋯ menu: Spread, a switch; Change type; Merge with…; Main spelling, of a one value merge; Split, of a merged row; and Remove. */
-export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, typeHint, onMerge, spellings, onMain, onSplit, onRemove }: RowMenuProps) {
+export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype, typeHint, onMerge, main, mains, onMain, onSplit, onRemove }: RowMenuProps) {
   // In one order whichever is the main one, so that none moves under the pointer.
-  const listed = spellings.toSorted((a, b) => (a.key < b.key ? -1 : 1));
+  const listed = mains.toSorted((a, b) => (a.key < b.key ? -1 : 1));
   return (
     <Menu label={`More for ${name}`} disabled={disabled} boxed>
       {!stays && (
@@ -179,14 +180,14 @@ export function RowMenu({ name, where, reach, stays, disabled, onReach, onRetype
       )}
       <MenuItem label="Change type" name={`Change type of ${where}`} icon="M4 16v-3.5l9-9 3.5 3.5-9 9Z" hint={typeHint} onSelect={onRetype} />
       {onMerge && <MenuItem label="Merge with…" name={`Merge ${name} with other values`} icon="M10 4v12M4 10h12" onSelect={onMerge} />}
-      {spellings.length > 1 && (
+      {mains.length > 1 && (
         <MenuChoice
           label="Main spelling"
           options={listed}
-          picked={spellings[0].key}
+          picked={main}
           onPick={(key) => {
-            const spelling = spellings.find((each) => each.key === key);
-            if (spelling !== undefined && key !== spellings[0].key) onMain(spelling);
+            const spelling = mains.find((each) => each.key === key);
+            if (spelling !== undefined && key !== main) onMain(spelling);
           }}
         />
       )}

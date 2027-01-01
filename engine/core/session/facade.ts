@@ -36,6 +36,7 @@ import { searcherOf } from "./effects/proposals";
 import { removerOf } from "./effects/remove";
 import { restoreOf } from "./effects/restore";
 import { linkingOf } from "./effects/standIns";
+import { acrossOf, readKeptStandIns } from "./effects/acrossFiles";
 import { anchorDocument, preparedFilesOf, updaterOf } from "./effects/reprepare";
 import { saver } from "./effects/save";
 import { rowsOf } from "./effects/rows";
@@ -301,6 +302,7 @@ export function openSession(
    */
   async function begin(): Promise<void> {
     let needed = opening.migrated;
+    void readKeptStandIns(store, folder, opening.project).then((kept) => dispatch({ type: "standInsRead", kept }));
     const readerFolder = recordsIn(folder, READER_TAG);
     for (const { id } of everyDocument(opening.project)) {
       const both = Promise.all([readFindings(store, readerFolder, id), readModelFindings(store, readerFolder, id)]);
@@ -459,7 +461,7 @@ export function openSession(
       setPlaces: findings.setPlaces,
       dismissNotice: findings.dismissNotice,
     },
-    review: { ...rowsOf({ allowed, change, findings, rememberType }), ...shapeOf(shaping), ...removalsOf(shaping) },
+    review: { ...rowsOf({ allowed, change, findings, rememberType }), ...shapeOf(shaping), ...removalsOf(shaping), ...acrossOf(allowed) },
     choices: choicesCommandsOf(recorded),
     project: projectOf(recorded),
     output: {

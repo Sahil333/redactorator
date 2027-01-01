@@ -4,7 +4,6 @@
 // functions over a document's places and that list.
 import { byPlace, markName, mergedText, ownRowKey, rowKey, type Mark } from "./marks";
 import type { MarkType } from "./markTypes";
-import { keyOf, plainKey } from "./match";
 import { keptText } from "./merges";
 import { reachesHere, reaching, type Places } from "./places";
 
@@ -87,9 +86,6 @@ const onValue = (oneValues: readonly OneValue[], row: string, change: (one: OneV
   return one === undefined ? oneValues : oneValues.map((each) => (each === one ? change(one) : each));
 };
 
-/** `oneValues` with `main`, a row of a merge, as the main spelling of that merge. */
-export const withMain = (oneValues: readonly OneValue[], main: string): readonly OneValue[] => onValue(oneValues, main, (one) => ({ ...one, main }));
-
 /** `oneValues` with the merges of the rows `keys` typed as `type`. */
 export const valuesTyped = (oneValues: readonly OneValue[], keys: Iterable<string>, type: MarkType): readonly OneValue[] => [...keys].reduce((typed, key) => onValue(typed, key, (one) => ({ ...one, type })), oneValues);
 
@@ -122,7 +118,7 @@ const spellingsLeft = (rows: readonly SpelledRow[], isGone: (row: string) => boo
 /**
  * The one value merges of `after`, the document's places once its rows were shaped. A spelling whose edge moved goes on as the
  * new text, in its place, or beside it while places still read as it; but where that is a row of its own. A spelling that had
- * a place `before` and has none now goes, and so does a merge with one left.
+ * a place `before` and has none now goes, and so does a merge with one left, or with those of other documents alone.
  */
 export function oneValuesAfter(before: ValueLists, after: Places, renamed?: Renamed): readonly OneValue[] {
   if (before.oneValues.length === 0) return before.oneValues;
@@ -132,7 +128,7 @@ export function oneValuesAfter(before: ValueLists, after: Places, renamed?: Rena
   return before.oneValues.flatMap((one) => {
     const rows = spellingsLeft(one.rows, isGone, isOwn ? undefined : renamed);
     if (rows.length === one.rows.length && rows.every((row, index) => row === one.rows[index])) return [one];
-    if (rows.length < Math.min(2, one.rows.length)) return [];
+    if (rows.length < Math.min(2, one.rows.length) || !rows.some(({ key }) => has.has(key))) return [];
     return [{ ...one, main: mainLeft(one.main, rows, renamed), rows }];
   });
 }
@@ -141,20 +137,4 @@ export function oneValuesAfter(before: ValueLists, after: Places, renamed?: Rena
 function mainLeft(main: string, rows: readonly SpelledRow[], renamed: Renamed | undefined): string {
   const names = [main, ...(renamed?.from === main ? [renamed.to] : [])];
   return names.find((name) => rows.some(({ key }) => key === name)) ?? rows[0]?.key ?? main;
-}
-
-/** What a place that reads as the value `key` of type `type` is written with: of a one value merge of that type, its main spelling. */
-export function mainSpelling<T extends { readonly key: string; readonly text: string; readonly type: MarkType }>(oneValues: readonly OneValue[], value: T): T {
-  const one = oneValues.find(({ type, rows }) => type === value.type && rows.some(({ key }) => plainKey(key) === value.key));
-  const text = one && mainText(one);
-  return text === undefined || text === "" ? value : { ...value, key: keyOf(text), text };
-}
-
-/** Every spelling hidden in `document` that is written with another's stand-in: its value, and the main spelling's. */
-export function spelledOtherwise({ marks, oneValues }: ValueLists): { readonly key: string; readonly text: string; readonly main: { readonly key: string; readonly type: MarkType } }[] {
-  if (oneValues.length === 0) return [];
-  const hidden = new Set(marks.map(rowKey));
-  return oneValues.flatMap((one) =>
-    one.rows.flatMap(({ key, text }) => (key === one.main || !hidden.has(key) ? [] : [{ key: keyOf(text), text, main: { key: keyOf(mainText(one)), type: one.type } }])),
-  );
 }

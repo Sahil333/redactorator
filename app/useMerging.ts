@@ -1,12 +1,13 @@
-import { useState } from "react";
-import type { Session } from "../engine/api/facade";
-import type { RowPlaceRef } from "../engine/api/state";
+import { useMemo, useState } from "react";
+import type { Mains, Session } from "../engine/api/facade";
+import type { RowPlaceRef, SessionState } from "../engine/api/state";
+import type { OtherValue, Spelled } from "../engine/model/acrossFiles";
 import type { PageText } from "../engine/model/document";
 import type { FindingPlace } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
 import { inOrder, mergeWays, stretchOf, stretchText, type MergeHow, type MergeKind, type MergeWays, type Picked } from "../engine/model/merges";
 import { mergedText } from "../engine/model/marks";
-import type { MarkType } from "../engine/model/markTypes";
+import { REDACTED, type MarkType } from "../engine/model/markTypes";
 import type { DocumentId } from "../engine/model/project";
 import { allAlike } from "../engine/model/spellings";
 import { useSaid } from "./useSaid";
@@ -46,6 +47,14 @@ export interface Merging {
   readonly places: readonly PickedPlace[];
   /** The rows picked, in the order they were. */
   readonly rows: readonly ValueRow[];
+  /** The values of other files that can be picked: none in Redact, where no stand-in is written, or with a Redacted value picked (docs/designs/merge-across-files.md, section 1). */
+  readonly elsewhere: readonly OtherValue[];
+  /** Those of them picked, in the order they were. */
+  readonly others: readonly OtherValue[];
+  /** Picks a value of other files, or takes it out. */
+  readonly toggleOther: (value: OtherValue) => void;
+  /** The main spellings the values picked can have as one; undefined while fewer than two are. */
+  readonly mains: Mains | undefined;
   /** Whether a place of the row is picked. */
   readonly has: (row: ValueRow) => boolean;
   /** Which places of the row are picked, by their order in it, the one picked last at the end; none for a merged row, which is taken whole. */
@@ -94,6 +103,7 @@ interface MergingOn {
   readonly session: Session;
   readonly document: DocumentId | undefined;
   readonly review: Review;
+  readonly state: Pick<SessionState, "project" | "detection" | "mode" | "standIns">;
   /** Selects a mark, whose first edge handle takes the focus; or nothing. */
   readonly select: (mark: number | undefined, focus?: "start") => void;
   /** Tells the user why a merge was refused. */
@@ -107,8 +117,16 @@ const isMerged = ({ merge }: ValueRow): boolean => merge === "values" || merge =
 interface Picks {
   readonly document: DocumentId | undefined;
   readonly ids: readonly PlaceId[];
+  readonly others: readonly OtherValue[];
   readonly chosen: MergeWay | undefined;
 }
+
+const nothing: readonly OtherValue[] = [];
+
+const isSame = (a: Spelled, b: Spelled) => a.key === b.key && a.type === b.type;
+
+/** "2 picked, in 2 files": how many values of this file and of others, counted together. */
+export const acrossText = (rows: number, others: readonly OtherValue[]): string => `${rows + others.length} picked, in ${new Set(others.map(({ files: [file] }) => file)).size + 1} files`;
 
 /** Whether a merge of the rows `rows` would take every place they have, with `chosen` the way chosen: a one value merge, chosen or the likeliest. */
 const takesEvery = (rows: readonly ValueRow[], chosen: MergeWay | undefined): boolean => (chosen === undefined ? allAlike(rows.map(({ name }) => name)) : chosen === "one");
@@ -117,8 +135,8 @@ const takesEvery = (rows: readonly ValueRow[], chosen: MergeWay | undefined): bo
 const takenCount = (rows: readonly ValueRow[], picked: number, all: boolean): string => (all ? `all ${rows.reduce((sum, row) => sum + row.places.length, 0)} places` : `${picked} picked`);
 
 /** The values picked to merge in the open document. The picks are the app's own: the engine hears of the merge alone. */
-export function useMerging({ session, document, review, select, refuse }: MergingOn): Merging {
-  const [picks, setPicks] = useState<Picks>({ document, ids: [], chosen: undefined });
+export function useMerging({ session, document, state, review, select, refuse }: MergingOn): Merging {
+  const [picks, setPicks] = useState<Picks>({ document, ids: [], others: [], chosen: undefined });
   const { said, say } = useSaid();
   // Picks belong to their document, and to the places it still has.
   const pickedIds = picks.document === document ? picks.ids : [];
@@ -133,11 +151,23 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
   const rowsOf = (ids: readonly PlaceId[]) => [...new Set(ids.flatMap((id) => placeNamed(review.rows, id)?.row ?? []))];
   const pickedRows = rowsOf(pickedIds);
   const isAlike = allAlike(pickedRows.map(({ name }) => name));
-  const chosen = picks.document === document && pickedRows.length > 1 ? picks.chosen : undefined;
-  const takesAll = takesEvery(pickedRows, chosen);
-  const picked = new Set(takesAll ? pickedRows.flatMap((row) => row.places.filter(isPickable).map(({ id }) => id)) : places.flatMap(({ takes }) => takes));
   const isOn = places.length > 0;
-  const cancel = () => setPicks({ document, ids: [], chosen: undefined });
+  const { project, detection, mode, standIns } = state;
+  const canLook = isOn && mode === "pseudonymise" && standIns !== "unreadable" && !pickedRows.some(({ type }) => type === REDACTED);
+  const others = picks.document === document && canLook ? picks.others : nothing;
+  const spelled: readonly Spelled[] = [...pickedRows.flatMap(({ spellings }) => spellings), ...others];
+  const chosen = picks.document === document && pickedRows.length + others.length > 1 ? picks.chosen : undefined;
+  const takesAll = others.length > 0 || takesEvery(pickedRows, chosen);
+  const picked = new Set(takesAll ? pickedRows.flatMap((row) => row.places.filter(isPickable).map(({ id }) => id)) : places.flatMap(({ takes }) => takes));
+  const cancel = () => setPicks({ document, ids: [], others: [], chosen: undefined });
+
+  // What the other files hide changes with the project and with what a run there finds, and is read while values are picked alone.
+  const elsewhere = useMemo(() => {
+    const read = canLook && document !== undefined ? session.review.elsewhere(document) : undefined;
+    return read?.ok === true ? read.value : nothing;
+  }, [session, document, canLook, project, detection]);
+  const read = document !== undefined && spelled.length > 1 ? session.review.mains(document, spelled) : undefined;
+  const mains = read?.ok === true ? read.value : undefined;
 
   /** Picks the place `pick` after those picked that `stays` keeps; or with none takes out the rest. Another value lets go of the way chosen. */
   function change(name: string, stays: (place: PickedPlace) => boolean, pick?: PlaceId) {
@@ -146,9 +176,9 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
     const isSameRow = pick !== undefined && pickedRows.some((row) => row.places.some(({ id }) => id === pick));
     const next = isSameRow ? chosen : undefined;
     const rows = rowsOf(ids);
-    setPicks({ document, ids, chosen: next });
+    setPicks({ document, ids, others: ids.length === 0 ? [] : others, chosen: next });
     select(undefined);
-    say(`${name} ${pick === undefined ? "taken out" : "picked"}, ${takenCount(rows, ids.length, takesEvery(rows, next))}`);
+    say(`${name} ${pick === undefined ? "taken out" : "picked"}, ${others.length > 0 && ids.length > 0 ? acrossText(rows.length, others) : takenCount(rows, ids.length, takesEvery(rows, next))}`);
   }
 
   function toggleAt(id: PlaceId) {
@@ -169,7 +199,7 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
   function movePick(row: ValueRow, to: number) {
     const [was, next] = [row.places[pickedIn(row).at(-1) ?? -1], row.places[to]];
     if (was === undefined || next === undefined) return;
-    if (isFree(next)) setPicks({ document, ids: picks.ids.map((id) => (id === was.id ? next.id : id)), chosen });
+    if (isFree(next)) setPicks({ document, ids: picks.ids.map((id) => (id === was.id ? next.id : id)), others, chosen });
     review.show(next);
   }
 
@@ -208,6 +238,15 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
     picked,
     places,
     rows: pickedRows,
+    elsewhere,
+    others,
+    toggleOther(value) {
+      const isOut = others.some((each) => isSame(each, value));
+      const next = isOut ? others.filter((each) => !isSame(each, value)) : [...others, value];
+      setPicks({ document, ids: picks.ids, others: next, chosen: undefined });
+      say(`${value.text} ${isOut ? "taken out" : "picked"}, ${next.length === 0 ? takenCount(pickedRows, places.length, false) : acrossText(pickedRows.length, next)}`);
+    },
+    mains,
     has: (row) => places.some((place) => place.row === row.key),
     toggle(row) {
       const gone = review.selectedIn(row);
@@ -233,9 +272,8 @@ export function useMerging({ session, document, review, select, refuse }: Mergin
     mergeAsOne(main, type) {
       if (document === undefined) return;
       const refs = pickedRows.flatMap((row) => places.find((place) => place.row === row.key)?.ref ?? []);
-      const count = pickedRows.reduce((sum, row) => sum + row.spellings.length, 0);
       cancel();
-      void session.review.mergeAsOne(document, refs, { main: main.key, type }).then((merged) => landed(merged, `${mergeNames.one}: ${main.text}, ${count} spellings`));
+      void session.review.mergeAsOne(document, refs, { main: main.key, type, others: others.map(({ key, text, type: was }) => ({ key, text, type: was })) }).then((merged) => landed(merged, `${mergeNames.one}: ${main.text}, ${spelled.length} spellings`));
     },
     said,
   };

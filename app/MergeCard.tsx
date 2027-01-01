@@ -5,8 +5,9 @@ import { markTypeLabel, type MarkType } from "../engine/model/markTypes";
 import { isPlainMerge, stretchText, type MergeHow, type MergeKind } from "../engine/model/merges";
 import { mainOffered, typesOffered } from "../engine/model/spellings";
 import { InfoHint } from "./InfoHint";
+import { filesText, OtherFiles } from "./OtherFiles";
 import { mergeNames, pagesList } from "./marks";
-import { stretchIn, waysOf, wholeText, type MergeWay, type Merging, type PickedPlace } from "./useMerging";
+import { acrossText, stretchIn, waysOf, wholeText, type MergeWay, type Merging, type PickedPlace } from "./useMerging";
 import type { ValueRow } from "./useReview";
 
 /**
@@ -20,6 +21,9 @@ const [MIDDLE, NARROW] = [860, 640] as const;
 /** The words of the pill and the card, in one place so they are easy to change. */
 const words = {
   others: "picked. Click the others.",
+  lookIn: "1 picked. Pick more here or look in",
+  otherFiles: "Other files",
+  thisFile: "this file",
   one: "These are one value already.",
   main: "Which is the main spelling?",
   type: "Type",
@@ -169,53 +173,101 @@ interface OneValueChoice {
   readonly type?: MarkType;
 }
 
-const keysOf = (rows: readonly ValueRow[]) => rows.map(({ key }) => key).join();
+const keysOf = ({ rows, others }: Pick<Merging, "rows" | "others">) => [...rows, ...others].map(({ key }) => key).join();
 
-/** What the rows picked are as one value: their spellings, every place they have, and the main spelling and the type, those `choice` has of these rows or else those offered. */
-function asOneValue(rows: readonly ValueRow[], choice: OneValueChoice | undefined) {
-  const spellings = rows.flatMap((row) => row.spellings);
-  // One that is a merge of spellings already keeps its main one.
-  const kept = rows.find(({ merge }) => merge === "one")?.spellings[0];
-  const picked = choice?.rows === keysOf(rows) ? choice : undefined;
-  const main = spellings.find(({ key }) => key === picked?.main) ?? kept ?? spellings[mainOffered(spellings.map(({ text }) => text))];
-  const types = typesOffered(rows.map(({ type }) => type));
-  return { spellings, main, types, type: types.find((type) => type === picked?.type) ?? types[0], places: rows.reduce((sum, row) => sum + row.places.length, 0) };
+/** What the values picked are as one value, as the user chose it in the card, `choice`, or else as it is offered. */
+interface AsOneValue {
+  /** Every spelling, with its file where several have them, and whether it can be the main one. */
+  readonly spellings: readonly { readonly key: string; readonly text: string; readonly file?: string; readonly canBeMain: boolean }[];
+  readonly main: { readonly key: string; readonly text: string };
+  /** The name and the stand-in the merge is written as, or how many places it takes in this file alone. */
+  readonly becomes: { readonly text: string; readonly detail: string | undefined };
+  readonly types: readonly MarkType[];
+  readonly type: MarkType;
+  readonly places: number;
+  /** What files that have gone out with another stand-in keep. */
+  readonly keeps: readonly string[];
 }
 
-/** One value merge: its picture is the choice of the main spelling, with what they become beside it; and the type, where the rows differ in it. */
+function asOneValue({ rows, others, mains }: Merging, choice: OneValueChoice | undefined): AsOneValue | undefined {
+  if (mains === undefined) return undefined;
+  const { options, isSettled, keeps } = mains;
+  const isAcross = others.length > 0;
+  const own = rows.flatMap((row) => row.spellings);
+  const spellings = [...own.map(({ key, text }) => ({ key, text, ...(isAcross && { file: words.thisFile }) })), ...others.map((value) => ({ key: value.key, text: value.text, file: filesText(value) }))];
+  const mainly = options.flatMap((option) => spellings.find(({ key }) => key === option.key) ?? []);
+  // One that is a merge of spellings already keeps its main one.
+  const kept = rows.find(({ merge }) => merge === "one")?.spellings[0].key;
+  const picked = choice?.rows === keysOf({ rows, others }) ? choice : undefined;
+  const main = mainly.find(({ key }) => key === picked?.main) ?? mainly.find(({ key }) => key === kept) ?? mainly[mainOffered(mainly.map(({ text }) => text))];
+  const option = options.find(({ key }) => key === main?.key);
+  if (main === undefined || option === undefined) return undefined;
+  const types = isSettled ? [option.type] : typesOffered([...rows, ...others].map(({ type }) => type));
+  const type = types.find((each) => each === picked?.type) ?? types[0] ?? option.type;
+  const places = rows.reduce((sum, row) => sum + row.places.length, 0);
+  const standIn = (isAcross || isSettled) && type === option.type ? option.standIn : undefined;
+  return {
+    spellings: spellings.map((each) => ({ ...each, canBeMain: options.some(({ key }) => key === each.key) })),
+    main,
+    becomes: { text: option.text, detail: standIn ?? (isAcross ? undefined : allPlaces(places)) },
+    types,
+    type,
+    places,
+    keeps: isSettled ? keeps.flatMap((each) => (each.standIn === option.standIn ? [] : [`${filesText(each)} ${each.files.length === 1 ? "keeps" : "keep"} ${each.standIn} until a new version.`])) : [],
+  };
+}
+
+/** A spelling of a one value merge, with its file where several have them: a choice, where it is one of several that can be the main one. */
+function SpellingLine({ text, file, choice }: { readonly text: string; readonly file: string | undefined; readonly choice: { readonly key: string; readonly isPicked: boolean; readonly onPick: () => void } | undefined }) {
+  const Line = choice === undefined ? "span" : "label";
+  return (
+    <Line className="flex min-h-6 items-center gap-2 py-0.5 text-xs break-words">
+      {choice !== undefined && <input type="radio" name="main-spelling" value={choice.key} checked={choice.isPicked} onChange={choice.onPick} className="size-4 shrink-0 accent-[#35588a]" />}
+      <span className="min-w-0">
+        <span className="block leading-tight">{text}</span>
+        {file !== undefined && <span className="block text-[11px] leading-tight text-[#5b5347]">{file}</span>}
+      </span>
+    </Line>
+  );
+}
+
+/** One value merge: its picture is the choice of the main spelling, where there is one, with what they become beside it; and the type, where the rows differ in it. */
 function OneValueWay({ merging, choice, onChoice }: Pick<MergeCardProps, "merging"> & Pick<Ways, "choice" | "onChoice">) {
-  const { rows, mergeAsOne } = merging;
-  const { spellings, main, types, type, places } = asOneValue(rows, choice);
-  const pick = (picked: Pick<OneValueChoice, "main" | "type">) => onChoice({ rows: keysOf(rows), ...(main && { main: main.key }), ...(type !== undefined && { type }), ...picked });
   const typeName = useId();
-  if (main === undefined || type === undefined) return null;
+  const one = asOneValue(merging, choice);
+  if (one === undefined) return null;
+  const { spellings, main, becomes, types, type, places, keeps } = one;
+  const pick = (picked: Pick<OneValueChoice, "main" | "type">) => onChoice({ rows: keysOf(merging), main: main.key, type, ...picked });
+  const isAsked = spellings.filter(({ canBeMain }) => canBeMain).length > 1;
   return (
     <form
       {...optionOf("one", "one", merging)}
       onSubmit={(event) => {
         event.preventDefault();
-        mergeAsOne(main, type);
+        merging.mergeAsOne(main, type);
       }}
     >
       <WayTitle kind="one" />
       <fieldset>
-        <legend className="mb-0.5 text-xs text-ink-muted">{words.main}</legend>
+        {isAsked && <legend className="mb-0.5 text-xs text-ink-muted">{words.main}</legend>}
         <span className="flex items-stretch gap-2 rounded border border-[#dcd2bf] bg-white px-2 py-1 text-[#1f1b16] scheme-light">
           <span className="flex min-w-0 flex-[1.3] flex-col">
-            {spellings.map(({ key, text }) => (
-              <label key={key} className="flex min-h-6 items-center gap-2 text-xs break-words">
-                <input type="radio" name="main-spelling" value={key} checked={key === main.key} onChange={() => pick({ main: key })} className="size-4 shrink-0 accent-[#35588a]" />
-                <span className="min-w-0">{text}</span>
-              </label>
+            {spellings.map(({ key, text, file, canBeMain }, at) => (
+              <SpellingLine key={at} {...{ text, file }} choice={isAsked && canBeMain ? { key, isPicked: key === main.key, onPick: () => pick({ main: key }) } : undefined} />
             ))}
           </span>
           <span aria-hidden="true" className="my-2 w-2.5 shrink-0 rounded-r border border-l-0 border-[#857a69]" />
-          <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col justify-center">
-            <b className="text-[13px] leading-tight break-words">{main.text}</b>
-            <span className="text-xs text-[#5b5347]">{allPlaces(places)}</span>
+          <span data-becomes="" aria-hidden="true" className="flex min-w-0 flex-1 flex-col justify-center">
+            <b className="text-[13px] leading-tight break-words">{becomes.text}</b>
+            <span className="text-xs text-[#5b5347]">{becomes.detail}</span>
           </span>
         </span>
       </fieldset>
+      <div role="status" className="text-xs text-ink-muted">
+        {keeps.map((each) => (
+          <p key={each}>{each}</p>
+        ))}
+      </div>
       <span className="flex items-center gap-2">
         {types.length > 1 && (
           <span role="radiogroup" aria-label={words.type} className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs">
@@ -230,7 +282,7 @@ function OneValueWay({ merging, choice, onChoice }: Pick<MergeCardProps, "mergin
             ))}
           </span>
         )}
-        <button type="submit" data-way="one" aria-label={`${mergeNames.one}: ${main.text}, ${allPlaces(places)}`} className="ml-auto shrink-0 rounded-md bg-primary px-3.5 py-1 text-sm font-medium text-white hover:bg-primary/85">
+        <button type="submit" data-way="one" aria-label={[`${mergeNames.one}: ${becomes.text}`, becomes.detail ?? allPlaces(places)].join(", ")} className="ml-auto shrink-0 rounded-md bg-primary px-3.5 py-1 text-sm font-medium text-white hover:bg-primary/85">
           Merge
         </button>
       </span>
@@ -263,39 +315,44 @@ function Choices({ ways, isPlain, choice, onChoice, ...card }: ChoicesProps) {
   );
 }
 
+type Card = "ways" | "files";
+
 interface Ways {
   readonly said: string;
   /** The ways to merge the places picked; undefined while they allow none. */
   readonly ways: readonly MergeHow[] | undefined;
   /** Nothing stands between them, so there is one way, whatever it is called. */
   readonly isPlain: boolean;
-  readonly isOpen: boolean;
-  readonly setOpen: (open: boolean) => void;
+  /** Which of its two cards the pill shows over it: the ways to merge, or the values of other files. */
+  readonly open: Card | undefined;
+  readonly setOpen: (open: Card | undefined) => void;
   /** The main spelling and the type picked for a one value merge, which the pill's button makes too. */
   readonly choice: OneValueChoice | undefined;
   readonly onChoice: (choice: OneValueChoice) => void;
 }
 
 /** What the pill offers for the picks: its words, and the ways to merge them and whether they show. */
-function useWays({ places, rows, takesAll, choose }: Merging, texts: MergeCardProps["texts"]): Ways {
-  const [openFor, setOpenFor] = useState<string | undefined>(undefined);
+function useWays({ places, rows, elsewhere, others, takesAll, choose }: Merging, texts: MergeCardProps["texts"]): Ways {
+  const [openFor, setOpenFor] = useState<{ readonly picks: string; readonly card: Card } | undefined>(undefined);
   const [choice, onChoice] = useState<OneValueChoice | undefined>(undefined);
-  const picks = places.map(({ id }) => id).join();
+  const picks = [...places.map(({ id }) => id), ...others.map(({ type, key }) => `${type} ${key}`)].join();
   // The ways are those of the picks they were opened for, and stay closed once those change.
-  if (openFor !== undefined && openFor !== picks) setOpenFor(undefined);
+  if (openFor !== undefined && openFor.picks !== picks) setOpenFor(undefined);
   const shows = {
     choice,
     onChoice,
-    isOpen: openFor === picks,
+    open: openFor?.picks === picks ? openFor.card : undefined,
     // Closed by the user, the ways let go of the one chosen in them; folded away as the picks move, they don't.
-    setOpen(open: boolean) {
-      setOpenFor(open ? picks : undefined);
-      if (!open) choose(undefined);
+    setOpen(card: Card | undefined) {
+      setOpenFor(card && { picks, card });
+      if (card !== "ways") choose(undefined);
     },
   };
+  // Only a one value merge joins values of two files.
+  if (others.length > 0) return { said: acrossText(rows.length, others), ways: [], isPlain: false, ...shows };
   const ways = waysOf(places, texts);
   if (ways === "one") return { said: words.one, ways: undefined, isPlain: false, ...shows };
-  if (ways === "few") return { said: `${places[0]?.text ?? ""} ${words.others}`, ways: undefined, isPlain: false, ...shows };
+  if (ways === "few") return { said: elsewhere.length > 0 ? words.lookIn : `${places[0]?.text ?? ""} ${words.others}`, ways: undefined, isPlain: false, ...shows };
   return { said: (takesAll ? takenText(rows, places.length) : undefined) ?? `${places.length} picked`, ways: ways.toReversed(), isPlain: isPlainMerge(ways), ...shows };
 }
 
@@ -311,11 +368,15 @@ function takenText(rows: readonly ValueRow[], picked: number): string | undefine
 
 /**
  * The way the pill's button takes: the one chosen in the card, else the likeliest. Undefined where there is a
- * choice to make: with several ways and none chosen, or while they are open for values that don't read alike.
+ * choice to make: with several ways and none chosen, or while they are open for values that don't read alike; with a value of
+ * another file, or several stand-ins to keep one of, whose card says what it comes to.
  */
-function wayNow({ chosen, isAlike }: Merging, { ways = [], isOpen }: Ways): MergeWay | undefined {
+function wayNow({ chosen, isAlike, others: across, mains }: Merging, { ways = [], open }: Ways): MergeWay | undefined {
   const [only, ...others] = ways;
-  const picked = isAlike || !isOpen ? chosen : undefined;
+  if (across.length > 0) return undefined;
+  const isToSettle = mains !== undefined && mains.isSettled && mains.options.length > 1;
+  if (isToSettle && (isAlike || chosen === "one")) return undefined;
+  const picked = isAlike || open !== "ways" ? chosen : undefined;
   // With one way to merge the places, as on two pages, one chosen before the picks moved gives way to it.
   if (picked !== undefined) return picked === "one" || ways.includes(picked) ? picked : only;
   if (isAlike) return "one";
@@ -324,19 +385,26 @@ function wayNow({ chosen, isAlike }: Merging, { ways = [], isOpen }: Ways): Merg
 
 /** What the pill's button does in one press, and its name. */
 function quickWay(merging: Merging, offered: Ways): { readonly kind: MergeKind; readonly onMerge: () => void } | undefined {
-  const { rows, merge, mergeAsOne } = merging;
+  const { merge, mergeAsOne } = merging;
   const { isPlain, choice } = offered;
   const way = wayNow(merging, offered);
   if (way === undefined) return undefined;
   if (way !== "one") return { kind: isPlain ? "plain" : way, onMerge: () => merge(way, isPlain) };
-  const { main, type } = asOneValue(rows, choice);
-  return main === undefined || type === undefined ? undefined : { kind: "one", onMerge: () => mergeAsOne(main, type) };
+  const one = asOneValue(merging, choice);
+  return one && { kind: "one", onMerge: () => mergeAsOne(one.main, one.type) };
 }
+
+/** An arrow up while what it opens, over the pill, is closed. */
+const Chevron = ({ isOpen }: { readonly isOpen: boolean }) => (
+  <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-3.5 fill-none stroke-current stroke-[2] [stroke-linecap:round] [stroke-linejoin:round] ${isOpen ? "" : "rotate-180"}`}>
+    <path d="m4 6 4 4 4-4" />
+  </svg>
+);
 
 /** The pill's button: the merge chosen, or the likeliest, at once, and an arrow that opens the others; or, where there is a choice, "Merge…", which opens them. */
 function MergeButtons({ merging, offered, moreRef }: { readonly merging: Merging; readonly offered: Ways; readonly moreRef: RefObject<HTMLButtonElement | null> }) {
   const quick = quickWay(merging, offered);
-  const toggle = { type: "button", ref: moreRef, "aria-expanded": offered.isOpen, onClick: () => offered.setOpen(!offered.isOpen) } as const;
+  const toggle = { type: "button", ref: moreRef, "aria-expanded": offered.open === "ways", onClick: () => offered.setOpen(offered.open === "ways" ? undefined : "ways") } as const;
   if (quick === undefined)
     return (
       <button {...toggle} className={`${mergeButton} rounded-full`}>
@@ -349,9 +417,7 @@ function MergeButtons({ merging, offered, moreRef }: { readonly merging: Merging
         {mergeNames[quick.kind]}
       </button>
       <button {...toggle} aria-label={words.otherWays} title={words.otherWays} className={`${mergeButton} rounded-r-full pr-2.5 pl-2`}>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-3.5 fill-none stroke-current stroke-[2] [stroke-linecap:round] [stroke-linejoin:round] ${offered.isOpen ? "" : "rotate-180"}`}>
-          <path d="m4 6 4 4 4-4" />
-        </svg>
+        <Chevron isOpen={offered.open === "ways"} />
       </button>
     </span>
   );
@@ -367,7 +433,8 @@ export function MergeCard({ merging, texts, onNeedText, rows, onCancelled }: Mer
   const foot = useFoot();
   const moreRef = useRef<HTMLButtonElement>(null);
   const offered = useWays(merging, texts);
-  const { said, ways, isPlain, isOpen, setOpen, choice, onChoice } = offered;
+  const { said, ways, isPlain, open, setOpen, choice, onChoice } = offered;
+  const filesRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     for (const { pieces } of places) for (const { page } of pieces) if (!texts.has(page)) onNeedText(page);
   }, [places, texts, onNeedText]);
@@ -384,23 +451,48 @@ export function MergeCard({ merging, texts, onNeedText, rows, onCancelled }: Mer
     if (event.key !== "Escape") return;
     // From inside, which goes, so the focus goes to what opened the ways, or where Cancel takes it.
     event.preventDefault();
-    if (!isOpen) leave();
+    if (open === undefined) leave();
     else {
-      setOpen(false);
-      moreRef.current?.focus();
+      setOpen(undefined);
+      (open === "files" ? filesRef : moreRef).current?.focus();
     }
   }
   return (
     <div role="dialog" aria-label="Merge" onKeyDown={onKeyDown} style={foot ?? { visibility: "hidden" }} className="pointer-events-none fixed z-30 flex flex-col items-center gap-2 px-3">
-      {isOpen && ways !== undefined && <Choices {...{ ways, isPlain, choice, onChoice, merging, texts, rows }} />}
+      {open === "ways" && ways !== undefined && <Choices {...{ ways, isPlain, choice, onChoice, merging, texts, rows }} />}
+      {open === "files" && (
+        <OtherFiles
+          values={merging.elsewhere}
+          picked={merging.others}
+          names={merging.rows.map(({ name }) => name)}
+          type={merging.rows[0]?.type}
+          onPick={(value) => {
+            merging.toggleOther(value);
+            // The list folds away as the picks change.
+            filesRef.current?.focus();
+          }}
+        />
+      )}
       <div
         // The pointer crosses the lowest way to get here, which it doesn't choose by that.
         onPointerEnter={() => {
-          if (isOpen) merging.choose(undefined);
+          if (open === "ways") merging.choose(undefined);
         }}
         className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-field bg-paper-raised py-1.5 pr-1.5 pl-4 text-sm shadow-[0_6px_24px_rgb(31_27_22/0.22)]"
       >
         <span className="min-w-0 truncate">{said}</span>
+        {merging.elsewhere.length > 0 && (
+          <button
+            type="button"
+            ref={filesRef}
+            aria-expanded={open === "files"}
+            onClick={() => setOpen(open === "files" ? undefined : "files")}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-field px-3 py-1 font-medium hover:bg-paper-sunk aria-expanded:border-accent aria-expanded:bg-accent-wash"
+          >
+            {words.otherFiles}
+            <Chevron isOpen={open === "files"} />
+          </button>
+        )}
         {ways !== undefined && <MergeButtons {...{ merging, offered, moreRef }} />}
         <button type="button" aria-label="Cancel" title="Cancel" onClick={leave} className="grid size-7 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-paper-sunk hover:text-ink">
           <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current stroke-[1.75] [stroke-linecap:round]">

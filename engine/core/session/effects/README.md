@@ -24,7 +24,7 @@ records that the [slices](../slices/README.md) reduce.
   - `staleHandle`: the `stale-handle` error result, shared with `apply.ts` and
     the facade.
 - `apply.ts`
-  - `writeFile(host, document, { marks, table? }, appearance)`: has the PDF worker
+  - `writeFile(host, document, { marks, given? }, appearance)`: has the PDF worker
     write and check `document`'s file from `marks`, the document open in it, and for
     an image document its file in its format, checked too (`WrittenFile`). With
     `table` it is pseudonymised with the stand-ins the table gives, its edits read on
@@ -51,7 +51,7 @@ records that the [slices](../slices/README.md) reduce.
     sees the same file and raises no new "Checked" notice (decision 61); no
     `applyStarted`, so the operation stays idle, and no stand-ins are given.
 - `textFile.ts` (docs/designs/text-documents.md, sections 3 and 7)
-  - `writeTextFile({ source, ruler }, document, marks, table, appearance)`: a text
+  - `writeTextFile({ source, ruler }, document, marks, given, appearance)`: a text
     document's cleaned file, written with no worker (`engine/text`), read back,
     checked and laid out. It writes nothing from a working copy that is not the
     text the marks were made on (`busy-updating`), from a mark that no longer
@@ -75,7 +75,8 @@ records that the [slices](../slices/README.md) reduce.
 - `standIns.ts`
   - `giveStandIns(view, giving, document, marks)`: gives stand-ins to the
     values `marks` make in `document` alone, for a pseudonymised file, and waits
-    for the save (below); the table and its revision, or `save-failed`.
+    for the save (below); `StandInsGiven`, the table and the merges the values were worked out by
+    (`model/acrossFiles.ts:mergesFor`), with the table's revision, or `save-failed`.
   - `textsOf(source, document)`: a document's stored page texts by page.
   - `linkingOf({ allowed, folder, file, dispatch })`: builds
     `Session["standIns"]`. `link(survivor, others)` and `split(type, key)`
@@ -83,6 +84,9 @@ records that the [slices](../slices/README.md) reduce.
     dispatch `standInsLinked` or `standInSplit`, and queue the table with the
     saver's `file()`. A refusal of the table's (`LinkRefusal`) is returned as
     its code, and nothing changes.
+- `acrossFiles.ts` (docs/designs/merge-across-files.md)
+  - `acrossOf(allowed)`: `review.elsewhere` and `review.mains`. `mainsIn(view, document, values)`: the main spellings a merge can have.
+  - `readKeptStandIns(store, folder, project)`: the stand-ins of every version's kept pseudonymised file, read as the project opens.
 - `restore.ts`
   - `restoreOf(allowed, client)`: builds `Session["restore"]`. `text(source)` restores
     a reply with every record of the table (`model/restore.ts:restoreText`),
@@ -470,7 +474,7 @@ records that the [slices](../slices/README.md) reduce.
   `save-failed` unless it returns true, also when nothing was added. Only then
   are the open document's edits made, from the same state: each removal as a
   text or box edit, each stretch as a `standIn` edit read on its stored page
-  text (`apply.ts:pseudonymised`), and the tag gets the table's new revision.
+  text (`apply.ts:pseudonymised`), and the tag gets the table's new revision and the other documents' merges.
   The open document must have its marks placed (`busy-updating`); a lost mark
   refuses it with `mark-lost`, as in Redact.
 - An approval's plan is worked out on the record as it was when the hold
