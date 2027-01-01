@@ -239,30 +239,30 @@ test("when something cannot be deleted the page says so, and Try again goes on w
 });
 
 test("a deletion the closed tab stopped half way is finished at the next start, for another account and before the sign-in page too", async ({ page, context }) => {
-  await openWith(page, oneWordPdf);
-  await asked(page);
-  await holdRemoves(page, "visitor");
-  await deleteButton(page).click();
-  await expect(movePage(page).getByRole("button", { name: "Deleting…" })).toBeVisible();
-  const next = await context.newPage();
-  await next.goto("/favicon.svg");
-  await expect.poll(() => inBrowser(next)).toContain("visitor.json");
-  await page.close();
-  expect(await inBrowser(next)).toContain("visitor");
+  const closed = await context.newPage();
+  await openWith(closed, oneWordPdf);
+  await asked(closed);
+  await holdRemoves(closed, "visitor");
+  await deleteButton(closed).click();
+  await expect(movePage(closed).getByRole("button", { name: "Deleting…" })).toBeVisible();
+  await page.goto("/favicon.svg");
+  await expect.poll(() => inBrowser(page)).toContain("visitor.json");
+  await closed.close();
+  expect(await inBrowser(page)).toContain("visitor");
 
-  await signInAs(next, newIdentity("email"));
+  await signInAs(page, newIdentity("email"));
 
-  await appOpens(next);
-  await expect(movePage(next)).toHaveCount(0);
-  await expect.poll(async () => (await inBrowser(next)).filter((name) => name.startsWith("visitor"))).toEqual([]);
+  await appOpens(page);
+  await expect(movePage(page)).toHaveCount(0);
+  await expect.poll(async () => (await inBrowser(page)).filter((name) => name.startsWith("visitor"))).toEqual([]);
 
   // Once more, with nobody signed in when the app opens.
-  await signOut(next);
-  await next.goto("/favicon.svg");
-  await writeUnder(next, "", { "visitor/p/secret.pdf": base64("an original"), "visitor.json": base64('{"version":1,"deleting":true}') });
-  await next.goto("/");
-  await expect(signInHeading(next)).toBeVisible();
-  expect((await inBrowser(next)).filter((name) => name.startsWith("visitor"))).toEqual([]);
+  await signOut(page);
+  await page.goto("/favicon.svg");
+  await writeUnder(page, "", { "visitor/p/secret.pdf": base64("an original"), "visitor.json": base64('{"version":1,"deleting":true}') });
+  await page.goto("/");
+  await expect(signInHeading(page)).toBeVisible();
+  expect((await inBrowser(page)).filter((name) => name.startsWith("visitor"))).toEqual([]);
 });
 
 test("a deletion that still cannot be finished keeps nobody from their account, and nothing of it is shown", async ({ page }) => {
