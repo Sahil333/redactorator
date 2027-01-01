@@ -16,10 +16,10 @@ import { settingsWriter } from "./effects/settings";
 import { gate } from "./gate";
 import type { LibraryHost } from "./host";
 
-/** Where projects live first: none, Chrome's storage, or a folder that adopts what Chrome's storage still holds. */
+/** Where projects live first: none, Chrome's storage, or a folder; with the stores it adopts what they still hold from. */
 export interface FirstStore {
   readonly store?: Store;
-  readonly adoptFrom?: Store;
+  readonly adoptFrom?: readonly Store[];
   /** The folder's name, when `store` is a folder the user picked. */
   readonly folderName?: string;
 }
@@ -96,11 +96,11 @@ export function createLibrary(host: LibraryHost, first: FirstStore) {
           return { ok: false, error: readFailed };
         }
       },
-      async switchTo(store, { name, adoptFrom }) {
+      async switchTo(store, { name, adoptFrom = [] }) {
         const refusal = refused("switchTo");
         if (refusal !== undefined) return refusal;
         // Moving the projects listed now; otherwise opening the remembered folder again, which may still adopt some.
-        const phase = adoptFrom !== undefined && host.state().library.place.place.kind === "browser" ? "moving" : "opening";
+        const phase = adoptFrom.length > 0 && host.state().library.place.place.kind === "browser" ? "moving" : "opening";
         return new Promise((resolve) =>
           host.dispatch({ type: "storeChanged", store, place: { kind: "folder", name }, phase }, () => resolve(loadStore(host, store, adoptFrom, name))),
         );
@@ -122,7 +122,7 @@ export function createLibrary(host: LibraryHost, first: FirstStore) {
     },
   };
 
-  const { store, adoptFrom, folderName } = first;
+  const { store, adoptFrom = [], folderName } = first;
   if (store !== undefined) {
     const place: LibraryState["place"] = folderName === undefined ? { kind: "browser" } : { kind: "folder", name: folderName };
     host.dispatch({ type: "storeChanged", store, place, phase: "loading" }, () => void loadStore(host, store, adoptFrom, folderName ?? ""));

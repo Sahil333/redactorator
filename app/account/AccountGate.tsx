@@ -5,10 +5,12 @@ import { fromSavedCopy, loadNewVersion, lookForNewVersion, registerWorker, useNe
 import { checkoutAddress, googleSignInAddress } from "./client";
 import { lastDayPaid } from "./dates";
 import { GatePage } from "./GatePage";
+import { MovePage } from "./MovePage";
 import { paymentMessage, usePaymentReturn } from "./paymentReturn";
 import { SignInDialog, type SignInReason } from "./SignInDialog";
-import type { SignInRefusal, User } from "./state";
+import type { RunningAccount, SignInRefusal, User } from "./state";
 import { useAccount, type LeaveStep } from "./useAccount";
+import { useVisitorProjects } from "./useVisitorProjects";
 
 interface SignedIn {
   /** Whom the app runs for: an account, or a visitor, for whom signing out, paying and the tour do nothing. */
@@ -162,6 +164,14 @@ function RunningApp({ user, refusal, running, payment, children }: {
   );
 }
 
+/** An account's app, once the person has said what becomes of the projects a visitor made in this browser, if there are any. */
+function AfterMove({ account, onSignOut, children }: { readonly account: RunningAccount; readonly onSignOut: () => void; readonly children: ReactNode }) {
+  const { question, give } = useVisitorProjects(account.id);
+  if (question === undefined) return null;
+  if (question === "over") return children;
+  return <MovePage question={question} email={account.email} onAnswer={(answer) => void give(answer, question.projects)} onSignOut={onSignOut} />;
+}
+
 /**
  * The page for a copy of the app whose calls the server has retired: it loads the new release as
  * soon as the worker has it, which reloads the page only once that release is in control. A tab
@@ -184,7 +194,8 @@ function UpdatePage(props: Omit<ComponentProps<typeof GatePage>, "gate">) {
 
 /**
  * Runs before the app: it shows the app only for an account that may use it, or for a visitor in a
- * browser where nobody has signed in, and otherwise the page for the account's state. No store is opened until it lets the app in.
+ * browser where nobody has signed in, and otherwise the page for the account's state. An account is first
+ * asked about a visitor's projects. No store is opened until it lets the app in.
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
   const { gate, backToApp, ...running } = useAccount();
@@ -196,7 +207,13 @@ export function AccountGate({ children }: { readonly children: ReactNode }) {
   // Each user gets an app of their own, started afresh.
   return (
     <RunningApp key={gate.user.id} user={gate.user} refusal={gate.refusal} running={running} payment={payment}>
-      {children}
+      {gate.user.state === "visitor" ? (
+        children
+      ) : (
+        <AfterMove account={gate.user} onSignOut={actions.onSignOut}>
+          {children}
+        </AfterMove>
+      )}
     </RunningApp>
   );
 }

@@ -32,10 +32,10 @@ export function useProblem(engine: Engine | undefined) {
     raise: (text: string | undefined) => setOwn({ text, at: engine?.getState().revision ?? 0 }),
     /** Drops the app's own problem, leaving the engine's shown. */
     drop: () => setOwn(noOwnProblem),
-    /** The newer of the app's own problem and the engine's newest, which are joined when raised together. */
+    /** The newer of the app's own problem and the engine's newest, which are joined when raised together, each sentence once. */
     shown(state: EngineState | undefined): string | undefined {
       const engines = enginesShown(state, own);
-      return engines === undefined ? own.text : engines.flatMap((problem) => errorText(problem.error) ?? []).join(" ");
+      return engines === undefined ? own.text : [...new Set(engines.flatMap((problem) => errorText(problem.error) ?? []))].join(" ");
     },
     /** Names the problem shown: a new name each time a problem is raised, even one with the same words. */
     occurrence: (state: EngineState | undefined): string => occurrenceOf(enginesShown(state, own)?.[0] ?? own),

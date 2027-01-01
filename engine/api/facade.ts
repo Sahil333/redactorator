@@ -86,10 +86,10 @@ export interface Library {
     /** A folder the user picked to keep projects in, before moving into it: "one-project" when it is itself one project's folder. */
     check(store: Store): Promise<Result<"usable" | "one-project">>;
     /**
-     * Makes `store` the place projects live. With `adoptFrom`, moves its projects and settings in
-     * first; returns the names left behind, being open in another tab.
+     * Makes `store` the place projects live. With `adoptFrom`, moves the projects and settings of each of
+     * those stores in first; returns the names left behind, being open in another tab.
      */
-    switchTo(store: Store, options: { readonly name: string; readonly adoptFrom?: Store }): Promise<Result<{ readonly leftBehind: readonly string[] }>>;
+    switchTo(store: Store, options: { readonly name: string; readonly adoptFrom?: readonly Store[] }): Promise<Result<{ readonly leftBehind: readonly string[] }>>;
     /** Copies in one project's folder, say one from another computer. Projects stay where they live. */
     importFrom(store: Store): Promise<Result<void>>;
   };

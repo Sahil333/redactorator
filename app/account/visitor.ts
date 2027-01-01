@@ -1,3 +1,4 @@
+import { visitorFolder, visitorLock } from "../../engine/host-browser/visitorFolder";
 import { isRecord } from "../../engine/model/guards";
 import { change, kept } from "../keyValue";
 import { userFolder } from "../projectsFolder";
@@ -24,24 +25,10 @@ function idsIn(value: unknown): readonly string[] {
 
 const roomIn = (ids: readonly string[]) => Math.max(0, visitorDocuments - ids.length);
 
-/** Whether `file`, which says whose the visitor's folder is, names an account. */
-async function namesOwner(file: FileSystemFileHandle): Promise<boolean> {
-  const text = await (await file.getFile()).text();
-  try {
-    const value: unknown = JSON.parse(text);
-    return isRecord(value) && isAccountId(value.owner);
-  } catch {
-    return false;
-  }
-}
-
-/** Whether someone has signed in on this browser: an account's folder is in its storage, or one owns the visitor's. */
+/** Whether someone has signed in on this browser: an account's folder is in its storage, or an account has answered for the visitor's. */
 async function someoneSignedIn(): Promise<boolean> {
-  for await (const [name, handle] of (await navigator.storage.getDirectory()).entries()) {
-    if (isAccountId(name)) return true;
-    if (name === "visitor.json" && handle instanceof FileSystemFileHandle && (await namesOwner(handle))) return true;
-  }
-  return false;
+  for await (const name of (await navigator.storage.getDirectory()).keys()) if (isAccountId(name)) return true;
+  return (await visitorFolder()) !== "none";
 }
 
 /** Makes the folder that tells this browser from a visitor's, as soon as `accountId` is signed in. The app goes on without it. */
@@ -80,7 +67,7 @@ export function asVisitor(): Promise<() => void> {
   return new Promise((taken, failed) => {
     const { promise: over, resolve: letGo } = Promise.withResolvers<void>();
     navigator.locks
-      .request("redactorator-visitor-app", { mode: "shared" }, () => {
+      .request(visitorLock, { mode: "shared" }, () => {
         taken(letGo);
         return over;
       })

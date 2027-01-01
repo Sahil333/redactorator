@@ -1,6 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./coverage";
-import { addType, firstProject, inAccount, janeRoe, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, pickerIds, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn, valuesPanel } from "./app";
+import { addType, asTodaysBuild, firstProject, inAccount, janeRoe, letterB, literally, markText, notifications, oneWordPdf, openApp, openPdf, permissionAsksAgain, pickerIds, projectFile, projectFolder, saved, selectText, standInForFolderPicker, storedNames, storedNamesIn, storeUnderOlderReader, unnamed, valuesPanel } from "./app";
+import { checked, chooseProfile, findingRows, preparedHits, runButton } from "./auto";
+import { fakeDetection, holdWrites } from "./fakes";
 
 const card = (page: Page, title: string) => page.getByRole("region", { name: title });
 const keepInFolder = (page: Page) => card(page, "Keep your projects in a folder on this computer");
@@ -335,4 +337,112 @@ test("Import a project copies in a project folder, which opens with the same mar
   await standInForFolderPicker(page, "Empty");
   await page.getByRole("button", { name: "Import a project" }).click();
   await expect(notifications(page).getByRole("alert")).toContainText("That folder holds no LocalGuard AI project. Choose the folder that holds a project's documents and its .localguard folder.");
+});
+
+/** The names of the projects on the projects page. */
+const projectNames = (page: Page) => page.getByRole("button", { name: /^Actions for / }).evaluateAll((buttons) => buttons.map((button) => (button.getAttribute("aria-label") ?? "").slice("Actions for ".length)).sort());
+
+/** Leaves the picked folder "Picked" holding a project for each of `names`, and the browser with none and no folder remembered. */
+async function folderHolding(page: Page, ...names: readonly string[]): Promise<void> {
+  await standInForFolderPicker(page, "Picked");
+  await openApp(page);
+  for (const [at, name] of names.entries()) {
+    if (at === 0) await markedProject(page);
+    else {
+      await page.getByLabel("New project").setInputFiles(oneWordPdf);
+      await saved(page);
+      await goHome(page);
+    }
+    if (name !== unnamed(at + 1)) await rename(page, unnamed(at + 1), name);
+  }
+  await chooseFolder(page);
+  await clearSiteData(page);
+}
+
+async function rename(page: Page, from: string, to: string): Promise<void> {
+  await page.getByRole("button", { name: `Actions for ${from}` }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByRole("textbox", { name: "Project name" }).fill(to);
+  await page.getByRole("textbox", { name: "Project name" }).press("Enter");
+  await expect(page.getByRole("button", { name: to, exact: true })).toBeVisible();
+}
+
+test("a project that moves into a folder where another has its name, whatever the case, gets a number, and one the app named the next free “Unnamed (n)”", async ({ page }) => {
+  await folderHolding(page, unnamed(1), "client a");
+  await markedProject(page);
+  await page.getByLabel("New project").setInputFiles(oneWordPdf);
+  await saved(page);
+  await goHome(page);
+  await page.getByLabel("New project").setInputFiles(oneWordPdf);
+  await saved(page);
+  await goHome(page);
+  // Unnamed (1), Unnamed (2) and Client A move; only the first and the last clash.
+  await rename(page, unnamed(3), "Client A");
+
+  await chooseFolder(page);
+
+  await expect(page.getByRole("button", { name: "Client A (2)", exact: true })).toBeVisible();
+  expect(await projectNames(page)).toEqual(["Client A (2)", unnamed(1), unnamed(2), unnamed(3), "client a"]);
+  await openProject(page, unnamed(3));
+  await expect(marks(page)).toHaveText([/Jane Roe/]);
+  expect(await storedNames(page)).toEqual([]);
+});
+
+for (const older of ["today's build's format", "another reader's format"] as const)
+  test(`a project in ${older} that gets a number as it moves keeps its open findings`, async ({ page }) => {
+    await folderHolding(page, unnamed(1));
+    await fakeDetection(page, preparedHits, [["1234-5678", "us-bank-account", checked]]);
+    await openApp(page);
+    await openPdf(page, letterB);
+    await chooseProfile(page, []);
+    await runButton(page).click();
+    await expect(findingRows(page)).toHaveCount(1);
+    await saved(page);
+    if (older === "today's build's format") await asTodaysBuild(page);
+    // Left without a save, and opened at the projects page, so that no opening takes it over first.
+    await page.goto("/favicon.svg");
+    if (older === "another reader's format") await storeUnderOlderReader(page, firstProject);
+    await page.goto("/");
+
+    await chooseFolder(page);
+
+    await openProject(page, unnamed(2));
+    if (older === "today's build's format") await expect(findingRows(page)).toHaveCount(1);
+    // Another reader's findings are settled: the ticked one is a mark.
+    else await expect(marks(page)).toHaveText([/1234-5678/]);
+  });
+
+test("a project another tab marks while the move is under way, and that gets a number, keeps the new mark", async ({ page, context }) => {
+  await folderHolding(page, unnamed(1), unnamed(2));
+  // Two projects that will clash: the move starts on one and is held there, while another tab marks the other.
+  await openPdf(page, oneWordPdf);
+  await saved(page);
+  await goHome(page);
+  await page.getByLabel("New project").setInputFiles(oneWordPdf);
+  await saved(page);
+  await goHome(page);
+  const [firstMoved = "", other = ""] = (await storedNames(page)).filter((name) => name !== ".localguard");
+  const names = new Map(await Promise.all([1, 2].map(async (n) => [await projectFolder(page, unnamed(n)), unnamed(n)] as const)));
+  // Open before the folder is chosen, so that it knows nothing of the folder.
+  const tab = await context.newPage();
+  await tab.goto("/");
+  await expect(tab.getByRole("button", { name: unnamed(1), exact: true })).toBeVisible();
+  const release = await holdWrites(page, "one-word.pdf");
+  await keepInFolder(page).getByRole("button", { name: "Choose a folder for projects" }).click();
+  await expect(page.getByText(/^Moving your projects/)).toBeVisible();
+  // The project whose lock the move does not hold is the one still to come.
+  const held = await page.evaluate(async () => ((await navigator.locks.query()).held ?? []).flatMap(({ name }) => (name?.startsWith("redactorator-project:") ? [name.slice("redactorator-project:".length)] : [])));
+  const waiting = [firstMoved, other].find((folder) => !held.includes(folder)) ?? "";
+  await openProject(tab, names.get(waiting) ?? "");
+  await markText(tab, 1, janeRoe, "Person");
+  await saved(tab);
+  await tab.close();
+
+  await release();
+
+  await expect(page.getByText(/^Moving your projects/)).toHaveCount(0);
+  await expect.poll(() => projectNames(page)).toEqual([unnamed(1), unnamed(2), unnamed(3), unnamed(4)]);
+  const moved = await Promise.all([3, 4].map((n) => projectFile(page, unnamed(n), inPicked())));
+  const count = (project: unknown) => Reflect.get(Object(Reflect.get(Object(project), "documents")[0]), "marks").length;
+  expect(moved.map(count).sort()).toEqual([0, 1]);
 });

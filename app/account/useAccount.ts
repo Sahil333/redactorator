@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { finishDeletion } from "../../engine/host-browser/visitorFolder";
 import { forgetFolder } from "../projectsFolder";
 import { loadNewVersion } from "../serviceWorker";
 import { browserAllowance } from "./allowance";
@@ -88,6 +89,7 @@ export function useAccount() {
     if (signOutPending()) await forgetRecord();
     const answer = await checkIn();
     if (typeof answer === "object") await noteSignedIn(answer.id);
+    await finishDeletion();
     if (signOuts.current !== before) return answer;
     await keepOrForget(answer);
     const runsAccount = shown.current?.page === "app" && !isVisiting(shown.current);

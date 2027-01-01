@@ -15,22 +15,23 @@ async function moveIn(host: LibraryHost, from: Store, into: Store, name: string)
   try {
     if ((await listProjects(from, READER_TAG)).length > 0) host.dispatch({ type: "moveStarted" });
     const leftBehind = await moveProjects(from, into, host.lock, READER_TAG);
-    return { leftBehind, problems: leftBehind.map((project): EngineError => ({ code: "left-behind", data: { name: project } })) };
+    return { leftBehind, problems: leftBehind.map((project): EngineError => ({ code: "left-behind", data: { name: project, into: name } })) };
   } catch {
     return { leftBehind: [], problems: [{ code: "not-moved", data: { name } } satisfies EngineError] };
   }
 }
 
 /**
- * Reads the store projects now live in, called `name`: first, with `adoptFrom`, moving in the
- * projects still kept there, all of them the first time and later any left behind.
+ * Reads the store projects now live in, called `name`, or "" for the browser's own: first moving in
+ * the projects kept in each of `adoptFrom`, in turn, all of them the first time and later any left behind.
  */
-export async function loadStore(host: LibraryHost, store: Store, adoptFrom: Store | undefined, name: string): Promise<Result<{ readonly leftBehind: readonly string[] }>> {
-  const moved = adoptFrom === undefined ? { leftBehind: [], problems: [] } : await moveIn(host, adoptFrom, store, name);
+export async function loadStore(host: LibraryHost, store: Store, adoptFrom: readonly Store[], name: string): Promise<Result<{ readonly leftBehind: readonly string[] }>> {
+  const moved: Awaited<ReturnType<typeof moveIn>>[] = [];
+  for (const from of adoptFrom) moved.push(await moveIn(host, from, store, name));
   try {
     const [projects, settings] = await Promise.all([projectSummaries(store), loadSettings(store)]);
-    host.dispatch({ type: "storeLoaded", projects, settings, problems: [...settingsProblems(settings), ...moved.problems] });
-    return { ok: true, value: { leftBehind: moved.leftBehind } };
+    host.dispatch({ type: "storeLoaded", projects, settings, problems: [...settingsProblems(settings), ...moved.flatMap(({ problems }) => problems)] });
+    return { ok: true, value: { leftBehind: moved.flatMap(({ leftBehind }) => leftBehind) } };
   } catch {
     host.dispatch({ type: "storeLoadFailed" });
     return { ok: false, error: readFailed };

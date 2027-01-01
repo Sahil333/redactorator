@@ -568,10 +568,10 @@ export function duplicateProject(store: Store, read: ReadProject, tag: ReaderTag
   });
 }
 
-/** `name`, or `name (2)`, `name (3)` and so on, whichever no project in `taken` has. */
+/** `name`, or `name (2)`, `name (3)` and so on, whichever no project in `taken` has, ignoring case. */
 function copyName(name: string, taken: readonly string[]): string {
   let candidate = name;
-  for (let n = 2; taken.includes(candidate); n++) candidate = `${name} (${n})`;
+  for (let n = 2; taken.some((each) => sameName(each, candidate)); n++) candidate = `${name} (${n})`;
   return candidate;
 }
 
@@ -637,15 +637,43 @@ async function moveFolder(from: Store, folder: string, into: Store, tag: ReaderT
   await from.remove(folder);
 }
 
+/** The projects in `store` that can be read, but for the one whose id is `but`. */
+const othersIn = async (store: Store, but: string, tag: ReaderTag): Promise<readonly Project[]> =>
+  (await listProjects(store, tag)).flatMap((entry) => ("project" in entry && entry.project.id !== but ? [entry.project] : []));
+
+/** What a name the app gave looks like, as `unnamed` gives it. */
+const UNNAMED = /^Unnamed \(\d+\)$/i;
+
+/**
+ * Gives `read`, which is about to move into `into`, a name that no other project there has, when one
+ * there has its name. It is renamed where it is, so that a move tried again finds the same name.
+ */
+async function renameApart(from: Store, read: ReadProject, into: Store, tag: ReaderTag): Promise<void> {
+  const { id, name } = read.project;
+  const there = (await othersIn(into, id, tag)).map((project) => project.name);
+  if (!there.some((each) => sameName(each, name))) return;
+  // The names of those still to move are left to them.
+  const taken = [...there, ...(await othersIn(from, id, tag)).map((project) => project.name)];
+  const { project } = await inRecord(from, read, tag);
+  await saveProject(from, { folder: read.folder, project: { ...project, name: UNNAMED.test(name) ? unnamed(taken) : copyName(name, taken) } }, tag);
+}
+
 /** Moves one readable project, while no other tab has it open; false when one does. */
 async function moveProject(from: Store, entry: StoredProject, into: Store, locks: LockPort, tag: ReaderTag): Promise<boolean> {
   const hold = await locks.acquire(entry.project.id);
   if (hold === undefined) return false;
   try {
-    // Another tab, starting at the same time, may have moved it while this one waited.
-    if ((await readProject(from, entry.folder, tag)) === undefined) return true;
-    if (await alreadyThere(from, entry, into, tag)) await from.remove(entry.folder);
-    else await moveFolder(from, entry.folder, into, tag);
+    // Another tab may have moved it, or changed it, while this one waited.
+    const now = await readProject(from, entry.folder, tag);
+    if (now === undefined) return true;
+    if ("project" in now) {
+      if (await alreadyThere(from, now, into, tag)) {
+        await from.remove(now.folder);
+        return true;
+      }
+      await renameApart(from, now, into, tag);
+    }
+    await moveFolder(from, entry.folder, into, tag);
     return true;
   } finally {
     hold.release();

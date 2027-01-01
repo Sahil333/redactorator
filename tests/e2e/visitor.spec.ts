@@ -44,6 +44,7 @@ import { pasteButton, pasteDialog, pasteText } from "./clipboard";
 import { test } from "./coverage";
 import { failWrites, holdPreparation, holdWrites, restoreWrites } from "./fakes";
 import { judge } from "./oracle";
+import { checkInNow, filesUnder, goHome, google, movePage, moveTo, newAddress, openAsVisitor, openWith, signInButton, visitorProjects, writeUnder } from "./visitors";
 
 // The visitor's app (docs/designs/try-before-sign-in.md, sections 2 to 4), run with payment on and,
 // by playwright.signup.config.ts, with payment off. Every test starts in a browser where nobody has signed in.
@@ -54,29 +55,8 @@ const noneLeft = "You have added your 3 documents. Sign in";
 const keptHere = "Kept in this browser only. Nothing is uploaded. Anyone who uses this browser can open them.";
 const notCounted = "This browser couldn't keep count of your documents. Reload the page and try again.";
 
-const signInButton = (page: Page) => page.getByRole("button", { name: "Sign in", exact: true });
 const signInDialog = (page: Page, title = "Sign in") => page.getByRole("dialog", { name: title, exact: true });
-const google = (page: Page) => page.getByRole("link", { name: "Continue with Google" });
 const leaveRestored = (page: Page) => page.getByRole("dialog", { name: "Leave without your restored results?" });
-const checkInNow = (page: Page) => page.evaluate(() => dispatchEvent(new Event("online")));
-const newAddress = () => `person-${crypto.randomUUID()}@example.com`;
-const visitorProjects = async (page: Page) => (await storedNamesIn(page, "visitor")).filter((name) => name !== ".localguard");
-
-const open = (page: Page) => openApp(page, "/", { account: "visitor" });
-
-/** Opens the app as a visitor with a project made of `paths`, saved. */
-async function openWith(page: Page, ...paths: readonly string[]): Promise<void> {
-  await open(page);
-  await openPdf(page, ...paths);
-  await expect(documentButtons(page)).toHaveCount(paths.length);
-  await saved(page);
-}
-
-async function goHome(page: Page): Promise<void> {
-  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();
-  await expect(page.getByRole("heading", { name: /^Projects/ })).toBeVisible();
-}
-
 /** Makes a mark in the open project and has it saved, as only a project that still works does. */
 async function marksAnother(page: Page): Promise<void> {
   await markText(page, 1, janeRoe, "Person");
@@ -104,7 +84,7 @@ async function locksHeld(page: Page): Promise<readonly (string | undefined)[]> {
 test("journey 1: a visitor cleans a document and downloads it with no sign-in page, and the app says what is left and where projects are kept", async ({ page }) => {
   const requests: Request[] = [];
   page.on("request", (request) => requests.push(request));
-  await open(page);
+  await openAsVisitor(page);
 
   await expect(signInHeading(page)).toHaveCount(0);
   await expect(page.getByText(allThree)).toBeVisible();
@@ -133,7 +113,7 @@ test("journey 1: a visitor cleans a document and downloads it with no sign-in pa
 });
 
 test("the header has Sign in and a menu with the theme, on the projects page and in a project", async ({ page }) => {
-  await open(page);
+  await openAsVisitor(page);
   const themes = page.getByRole("menuitemradio");
   const menuButton = page.getByRole("button", { name: "Menu", exact: true });
 
@@ -179,7 +159,7 @@ test("journey 2: the 4th document is not added, and the message offers Sign in a
 });
 
 test("of 5 files 3 are added and 2 named; removing one gives nothing back, but the removed file comes back to its project for free", async ({ page }) => {
-  await open(page);
+  await openAsVisitor(page);
   await openPdf(page, oneWordPdf, twoPagePdf, crossPagePdf, letterA, tablePdf);
   await expect(documentButtons(page)).toHaveText([/^cross-page\.pdf/, /^letter-a\.pdf/, /^one-word\.pdf/]);
   await expectNotAdded(page, allThree, ["table.pdf", "two-pages.pdf"]);
@@ -208,10 +188,10 @@ test("an imported project's documents count, and one that does not fit is refuse
     await saved(from);
     await goHome(from);
   };
-  await open(from);
+  await openAsVisitor(from);
   await lend(oneWordPdf);
   const files = await filesUnder(from, "visitor");
-  await open(page);
+  await openAsVisitor(page);
   await writeUnder(page, "Brought/One", await projectIn(files));
   await standInForFolderPicker(page, "Brought/One");
 
@@ -226,7 +206,7 @@ test("an imported project's documents count, and one that does not fit is refuse
 
   const other = await browser.newContext({ ...signedOut, baseURL: baseURL ?? "" });
   const two = await other.newPage();
-  await open(two);
+  await openAsVisitor(two);
   await openPdf(two, crossPagePdf, letterA);
   await expect(documentButtons(two)).toHaveCount(2);
   await saved(two);
@@ -242,42 +222,9 @@ test("an imported project's documents count, and one that does not fit is refuse
   await other.close();
 });
 
-/** Every file under the folder `path` of the browser's private storage, by its path below it, as base64. */
-async function filesUnder(page: Page, path: string): Promise<Record<string, string>> {
-  return page.evaluate(async (path) => {
-    const found: Record<string, string> = {};
-    const walk = async (folder: FileSystemDirectoryHandle, under: string) => {
-      for await (const [name, entry] of folder.entries()) {
-        if (entry instanceof FileSystemDirectoryHandle) await walk(entry, `${under}${name}/`);
-        else if (entry instanceof FileSystemFileHandle) found[`${under}${name}`] = (await (await entry.getFile()).bytes()).toBase64();
-      }
-    };
-    await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle(path), "");
-    return found;
-  }, path);
-}
-
 /** The files of the one project among `files`, a visitor folder's, by their paths in the project's own folder. */
 function projectIn(files: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith(".localguard/")).map(([path, bytes]) => [path.slice(path.indexOf("/") + 1), bytes]));
-}
-
-/** Writes `files` under the folder `path` of the browser's private storage. */
-async function writeUnder(page: Page, path: string, files: Record<string, string>): Promise<void> {
-  await page.evaluate(
-    async ({ path, files }) => {
-      for (const [name, bytes] of Object.entries(files)) {
-        const folders = `${path}/${name}`.split("/");
-        const file = folders.pop() ?? "";
-        let folder = await navigator.storage.getDirectory();
-        for (const each of folders) folder = await folder.getDirectoryHandle(each, { create: true });
-        const writable = await (await folder.getFileHandle(file, { create: true })).createWritable();
-        await writable.write(Uint8Array.fromBase64(bytes));
-        await writable.close();
-      }
-    },
-    { path, files },
-  );
 }
 
 test("two tabs cannot both take the last document", async ({ page, context }) => {
@@ -314,7 +261,7 @@ test("pasting a text uses one of the 3, and past them the dialog says so with Si
 });
 
 test("with none left a password adds no more files: the list says so with Sign in in place of the field", async ({ page }) => {
-  await open(page);
+  await openAsVisitor(page);
   const folder = await mkdtemp(join(tmpdir(), "locked-"));
   const paths = ["a.pdf", "b.pdf", "c.pdf", "d.pdf"].map((name) => join(folder, name));
   for (const path of paths) await copyFile(lockedLetterPdf, path);
@@ -335,7 +282,7 @@ test("when the browser cannot keep the count nothing is added, and the app says 
       throw new DOMException("The database is broken", "UnknownError");
     };
   });
-  await open(page);
+  await openAsVisitor(page);
   await expect(page.getByText(allThree)).toBeVisible();
 
   await openPdf(page, oneWordPdf);
@@ -378,12 +325,13 @@ test("journey 3: a wrong code is said in the dialog with the project open behind
   await marksAnother(page);
 
   await signInButton(page).click();
-  await signInWithCode(page, address);
+  await signInWithCode(page, address, movePage(page));
 
-  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${address}`);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(await projectFile(page, firstProject, "visitor")).toHaveProperty(["documents", "0", "marks", "length"], 1);
   await expect.poll(() => locksHeld(elsewhere)).toEqual([]);
+  await moveTo(page, address);
+  await expect(documentButtons(page)).toHaveCount(1);
+  expect(await projectFile(page, firstProject, "visitor")).toHaveProperty(["documents", "0", "marks", "length"], 1);
 });
 
 test("a project that cannot be saved sends no code: the dialog closes and the project says so", async ({ page }) => {
@@ -430,7 +378,7 @@ test("with restored results open, a code and Google each ask first, and Cancel l
 
 test("signing in while a file is being made into a project waits for it, and the project is there afterwards", async ({ page }) => {
   const release = await holdPreparation(page);
-  await open(page);
+  await openAsVisitor(page);
   await openPdf(page, oneWordPdf);
   await expect(page.getByText("Adding 1 of 1 document…").first()).toBeVisible();
   const address = newAddress();
@@ -445,13 +393,14 @@ test("signing in while a file is being made into a project waits for it, and the
   expect(sent).not.toContain("/api/v1/auth/code/sign-in");
   await release();
 
-  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${address}`);
+  await moveTo(page, address);
+  await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
   expect(await projectFile(page, firstProject, "visitor")).toHaveProperty(["documents", "0", "file"], "one-word.pdf");
 });
 
 test("a dialog cancelled while it waits for a file sends no code", async ({ page }) => {
   const release = await holdPreparation(page);
-  await open(page);
+  await openAsVisitor(page);
   await openPdf(page, oneWordPdf);
   const address = newAddress();
   await signInButton(page).click();
@@ -474,7 +423,7 @@ test("signing in while a project is being imported waits for it, also when anoth
   await openWith(from, oneWordPdf);
   const brought = projectIn(await filesUnder(from, "visitor"));
   await other.close();
-  await open(page);
+  await openAsVisitor(page);
   await writeUnder(page, "Brought/One", brought);
   await standInForFolderPicker(page, "Brought/One");
   const release = await holdWrites(page, "one-word.pdf");
@@ -493,7 +442,7 @@ test("signing in while a project is being imported waits for it, also when anoth
   expect(sent).not.toContain("/api/v1/auth/code/sign-in");
   await release();
 
-  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${address}`);
+  await moveTo(page, address);
   expect(await visitorProjects(page)).toHaveLength(2);
 });
 
@@ -513,7 +462,7 @@ test("a right code whose check-in gets no answer says so, and Try again only che
   page.on("request", (request) => sent.push(new URL(request.url()).pathname));
   await page.unroute("**/api/v1/account");
   await page.getByRole("dialog").getByRole("button", { name: "Try again" }).click();
-  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${address}`);
+  await moveTo(page, address);
   expect(sent.filter((path) => path.startsWith("/api/v1/auth/"))).toEqual([]);
 });
 
@@ -532,7 +481,7 @@ test("a right code answered with a record the app cannot use says so in the dial
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("We can't reach our server. Try again shortly.");
   await page.unroute("**/api/v1/account");
   await page.getByRole("dialog").getByRole("button", { name: "Try again" }).click();
-  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${address}`);
+  await moveTo(page, address);
 });
 
 test("journey 4: going to Google saves the project, and Back opens it again", async ({ page }) => {
@@ -594,11 +543,11 @@ test("journey 4: a Google sign-in that fails comes back to the project, with the
   await signingInNextAs(page, person);
   await signInButton(page).click();
   await google(page).click();
-  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
+  await moveTo(page, person.email);
 });
 
 test("with the dialog of a failed Google sign-in open, the app still gives way once someone has signed in and out on another tab", async ({ page, context }) => {
-  await open(page);
+  await openAsVisitor(page);
   await page.goto("/?refused=sign-in-failed");
   await expect(signInDialog(page, "Sign-in did not finish")).toBeVisible();
   const other = await context.newPage();
@@ -614,7 +563,7 @@ test("with the dialog of a failed Google sign-in open, the app still gives way o
 
 test("journey 7: after signing out the sign-in page shows, with no way on as a visitor, also when the server does not answer", async ({ page }) => {
   await withKeyValue(page);
-  await open(page);
+  await openAsVisitor(page);
   await signInButton(page).click();
   await signInWithCode(page, newAddress());
   await signOut(page);
@@ -669,15 +618,16 @@ test("once someone has signed in on another tab, a running visitor's app saves i
   const person = newIdentity("email");
   const other = await context.newPage();
   await signInAs(other, person);
-  await expect(accountButton(other)).toBeVisible();
+  await expect(movePage(other)).toBeVisible();
   await expect(documentButtons(page)).toHaveCount(1);
 
   await checkInNow(page);
-  await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
+  await expect(movePage(page)).toContainText(person.email);
   expect(await projectFile(page, firstProject, "visitor")).toHaveProperty(["documents", "0", "marks", "length"], 1);
   expect(await accountIdOf(page)).toMatch(/^acct-/);
 
-  await signOut(other);
+  await movePage(other).getByRole("button", { name: "Sign out" }).click();
+  await expect(signInHeading(other)).toBeVisible();
   await expect(signInButton(third)).toBeVisible();
   await expect(third.getByLabel("New project")).toBeVisible();
   await checkInNow(third);
@@ -686,7 +636,7 @@ test("once someone has signed in on another tab, a running visitor's app saves i
 });
 
 test("a code is asked for at the right address from the dialog, and the dialog keeps Tab inside it", async ({ page }) => {
-  await open(page);
+  await openAsVisitor(page);
   await signInButton(page).click();
   const address = newAddress();
   await expect(google(page)).toBeFocused();

@@ -169,12 +169,12 @@ export async function askForCode(page: Page, email: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 }
 
-/** Signs in with an emailed code at `email` on the sign-in card, typing the code the stand-in sent, and waits for the app. */
-export async function signInWithCode(page: Page, email: string): Promise<void> {
+/** Signs in with an emailed code at `email` on the sign-in card, typing the code the stand-in sent, and waits for the app, or for `shows`. */
+export async function signInWithCode(page: Page, email: string, shows = accountButton(page)): Promise<void> {
   await answeringTourOffer(page);
   await askForCode(page, email);
   await typeSentCode(page, email);
-  await expect(accountButton(page)).toBeVisible();
+  await expect(shows).toBeVisible();
 }
 
 /** Types the code the stand-in sent to `email` on the sign-in card's second step, and presses "Sign in". */

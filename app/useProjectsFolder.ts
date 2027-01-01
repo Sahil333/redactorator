@@ -3,6 +3,7 @@ import type { Library } from "../engine/api/facade";
 import type { LibraryState } from "../engine/api/state";
 import type { createBrowserEngine } from "../engine/host-browser/createBrowserEngine";
 import { folderStore } from "../engine/host-browser/stores";
+import { visitorFolder } from "../engine/host-browser/visitorFolder";
 import type { Store } from "../engine/storage/store";
 import type { User } from "./account/state";
 import type { FolderProblem } from "./errors";
@@ -20,8 +21,21 @@ export interface Waiting {
   readonly name: string;
 }
 
-/** The user's projects kept in the browser's own storage, in the account's or the visitor's subfolder beside the downloaded model. */
-const inBrowser = async (userId: User["id"]) => folderStore(await userFolder(await navigator.storage.getDirectory(), userId));
+/**
+ * The stores of the user's projects in the browser's own storage, beside the downloaded model: the one
+ * they are kept in, then any other that may hold some. An account that took a visitor's projects over
+ * keeps its own in the visitor's folder, and may have some in the folder named by its id. Everybody
+ * else has the folder named by their id. `isShut`: nobody can be told whose the visitor's folder is,
+ * so it is left alone.
+ */
+async function inBrowser(userId: User["id"]): Promise<{ readonly stores: readonly [Store, ...Store[]]; readonly isShut: boolean }> {
+  const root = await navigator.storage.getDirectory();
+  const own = folderStore(await userFolder(root, userId));
+  if (userId === "visitor") return { stores: [own], isShut: false };
+  const visitors = await visitorFolder();
+  if (typeof visitors === "object" && visitors.owner === userId) return { stores: [folderStore(await userFolder(root, "visitor")), own], isShut: false };
+  return { stores: [own], isShut: visitors === "unreadable" };
+}
 
 /**
  * The store for the account's folder in `folder`, or `folder` itself when it is the account's own
@@ -38,16 +52,22 @@ interface First {
   readonly first: FirstStore;
   readonly waiting?: Waiting;
   readonly others: boolean;
+  /** The visitor's folder cannot be read, which is said once the account's own projects are open. */
+  readonly isShut: boolean;
 }
 
 /** Where the account's projects are first kept: in the remembered folder, if the page may use it, adopting what is still inside Chrome; otherwise inside Chrome. */
 async function firstStore(folder: FileSystemDirectoryHandle | undefined, userId: User["id"]): Promise<First> {
-  if (folder === undefined) return { first: { store: await inBrowser(userId) }, others: false };
+  if (folder === undefined) {
+    const { stores: [store, ...adoptFrom], isShut } = await inBrowser(userId);
+    return { first: { store, adoptFrom }, others: false, isShut };
+  }
   const { name } = folder;
-  if ((await folder.queryPermission({ mode: "readwrite" })) !== "granted") return { first: {}, waiting: { kind: "reopen", name }, others: false };
-  if (!(await stillThere(folder))) return { first: {}, waiting: { kind: "missing", name }, others: false };
+  if ((await folder.queryPermission({ mode: "readwrite" })) !== "granted") return { first: {}, waiting: { kind: "reopen", name }, others: false, isShut: false };
+  if (!(await stillThere(folder))) return { first: {}, waiting: { kind: "missing", name }, others: false, isShut: false };
   const { store, others } = await inFolder(folder, userId);
-  return { first: { store, adoptFrom: await inBrowser(userId), folderName: name }, others };
+  const { stores, isShut } = await inBrowser(userId);
+  return { first: { store, adoptFrom: stores, folderName: name }, others, isShut };
 }
 
 /**
@@ -56,7 +76,7 @@ async function firstStore(folder: FileSystemDirectoryHandle | undefined, userId:
  * asking the browser to keep what is stored inside it. Every store is the account's folder: a
  * subfolder of a folder, or the picked folder when it is the account's own. A picked folder that is
  * another account's own is refused. `onFirst` gets the store to start with once it is known. `onProblem` gets what went
- * wrong, or undefined once projects live in a newly picked folder.
+ * wrong, or undefined once projects live in a newly picked folder with nothing wrong.
  */
 export function useProjectsFolder(
   userId: User["id"],
@@ -84,11 +104,12 @@ export function useProjectsFolder(
         return firstStore(folder, userId);
       })
       .then(
-        ({ first, waiting: card, others: shared }) => {
+        ({ first, waiting: card, others: shared, isShut }) => {
           if (!live) return;
           setWaiting(card);
           foundOthers(shared);
           found(first);
+          if (isShut) failed({ code: "visitor-unreadable" });
         },
         () => {
           if (!live) return;
@@ -113,8 +134,9 @@ export function useProjectsFolder(
     folderRef.current = folder;
     setWaiting(undefined);
     foundOthers(shared);
-    await library.folders.switchTo(store, { name: folder.name, adoptFrom: await inBrowser(userId) });
-    onProblem(undefined);
+    const { stores, isShut } = await inBrowser(userId);
+    await library.folders.switchTo(store, { name: folder.name, adoptFrom: stores });
+    onProblem(isShut ? { code: "visitor-unreadable" } : undefined);
   }
 
   return {
