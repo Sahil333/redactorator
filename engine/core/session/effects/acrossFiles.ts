@@ -16,8 +16,13 @@ import type { KeptStandIns } from "../slices/standIns";
 export async function readKeptStandIns(store: Store, folder: string, project: Project): Promise<KeptStandIns> {
   const documents = everyDocument(project).map(async ({ id, versions }) => {
     const made = versions.filter(({ files }) => files.some(({ kind }) => kind === "pseudonymised"));
-    const read = await Promise.all(made.map(async (version) => [version.number, await readPseudonymisedFacts(store, folder, id, version)] as const));
-    return [id, new Map(read.flatMap(([number, facts]) => (facts === undefined ? [] : [[number, facts.standIns.map(({ standIn }) => standIn)] as const])))] as const;
+    const read = await Promise.all(
+      made.map(async (version) => {
+        const facts = await readPseudonymisedFacts(store, folder, id, version);
+        return facts === undefined ? [] : [[version.number, facts.standIns.map(({ standIn }) => standIn)] as const];
+      }),
+    );
+    return [id, new Map(read.flat())] as const;
   });
   return new Map(await Promise.all(documents));
 }

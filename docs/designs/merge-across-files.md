@@ -1,7 +1,7 @@
 # One value merge across files
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed, and reviewed once by two reviewers. Slice 5 of [text-documents.md](./text-documents.md). Section 8 says
+*   **Status:** Built, after a review by two reviewers and the owner's yes on 1 January 2027. Slice 5 of [text-documents.md](./text-documents.md). Section 8 says
     what the owner decided and what is proposed here.
 *   **Date:** 2027-01-01
 
@@ -77,9 +77,9 @@ Not as a link in the table of stand-ins: a link is outside Undo, and would stay 
 
 1.  A value in a merge of this file is written as that merge's main spelling.
 2.  A value in none, or that main spelling itself, is looked up in the other files' merges as they are then, in review too. Where it is
-    a spelling of one, it is written as that one's main spelling, and so on until there is none.
-3.  Where the other files' merges disagree, it follows none of them. Where they lead in a circle, the stand-in given first is
-    used.
+    a spelling of one, it is written as that one's main spelling, and so on through all merges until there is none.
+3.  Where the other files' merges disagree, it follows none of them. Where they lead in a circle, every file ends at the
+    same spelling of it.
 
 *   Two merges that share a spelling are never put together. "R. Sharma" with "Rajesh Sharma" in one notice and with "Rohit Sharma" in
     another leaves Rajesh and Rohit two people, and "R. Sharma" in a third file gets a stand-in of its own.
@@ -160,7 +160,7 @@ Fill and Concatenate merge; file and places only in the list; no file named in t
 approved file's stand-in is borrowed rather than changed; no file named in the Stand-ins tab, which would read as the only file the
 spelling stands in.
 
-**Proposed here, for the owner to object to**
+**Proposed here, which the owner accepted with the design on 1 January 2027**
 
 | Proposal | Instead of |
 | --- | --- |

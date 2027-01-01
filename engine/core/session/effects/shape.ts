@@ -4,6 +4,7 @@
 // for the row reshaped alone.
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
+import { REDACTED } from "../../../model/markTypes";
 import { itemKey, mergedKey, mergedText, rowKey, type Mark, type MergePart } from "../../../model/marks";
 import { inOrder, isPlainMerge, mergeKindOf, mergeWays, partsOf, stretchOf, stretchText, withPlacesMerged, withSplit, withStretch, withWholes } from "../../../model/merges";
 import { mainText, oneValueOf, rowText, rowsWith, spelledRows, withoutOneValue, withOneValue } from "../../../model/oneValues";
@@ -122,9 +123,9 @@ export function shapeOf(host: ShapeHost): Pick<Session["review"], "setEdges" | "
         const [first] = firstOf(record, one?.rows.map(({ key }) => key) ?? []);
         const text = one?.rows.find(({ key }) => key === row)?.text;
         if (one === undefined || first === undefined || text === undefined) return unknownRow;
-        // A spelling whose stand-in went out brings its type.
+        // A spelling whose stand-in went out brings its type, but to a merge the user made Redacted.
         const { options, isSettled } = mainsIn(at.view, document, one.rows);
-        const type = (isSettled ? options.find(({ key }) => key === row)?.type : undefined) ?? one.type;
+        const type = (isSettled && one.type !== REDACTED ? options.find(({ key }) => key === row)?.type : undefined) ?? one.type;
         const named = withOneValue(record, one.rows, row, type);
         shaped(at, named, { oneValues: named.oneValues, step: { kind: "edit", change: "main", mark: first.id, text, key: row } });
         return { ok: true, value: undefined };

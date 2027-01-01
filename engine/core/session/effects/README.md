@@ -27,7 +27,7 @@ records that the [slices](../slices/README.md) reduce.
   - `writeFile(host, document, { marks, given? }, appearance)`: has the PDF worker
     write and check `document`'s file from `marks`, the document open in it, and for
     an image document its file in its format, checked too (`WrittenFile`). With
-    `table` it is pseudonymised with the stand-ins the table gives, its edits read on
+    `given` it is pseudonymised with the stand-ins that gives, its edits read on
     the document's stored page text. A text document's is written by
     `textFile.ts:writeTextFile`. The preview, the approval and a version's
     pseudonymised file use it; it dispatches nothing.

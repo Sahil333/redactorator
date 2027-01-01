@@ -5,7 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
-  approve, downloadFromVersions, downloadVersionFile, explorer, fixturePath, newVersion, openPdf, openStandIns, proposalGate, restorePasted, restoreResult, saved, setMode, show, showCleaned, showOriginal,
+  addDocuments, approve, downloadFromVersions, downloadVersionFile, explorer, fixturePath, newVersion, openPdf, openStandIns, proposalGate, restorePasted, restoreResult, saved, setMode, show, showCleaned, showOriginal,
   standInRows, valuesPanel,
 } from "./app";
 import { chooseProfile, openWithModel, runAuto } from "./auto";
@@ -13,7 +13,7 @@ import type { FakeModelHit } from "./fakes";
 import { test } from "./coverage";
 import { judge, regionOf } from "./oracle";
 import { wordPlaces } from "./places";
-import { chooseMerge, linkOf, merge, mergeCard, mergeWith, person, rowOf, split, undoButton } from "./shapes";
+import { chooseMerge, linkOf, merge, mergeCard, mergeWith, openWays, person, rowOf, split, undoButton } from "./shapes";
 import { textFile } from "./textFiles";
 
 const [rajesh, kumar, firm, sunita, kavita, deepa, arjun] = ["Rajesh Sharma", "SHARMA RAJESH KUMAR", "M/S RAJESH SHARMA", "Sunita Sharma", "Kavita Rao", "Deepa Nair", "Arjun Mehta"] as const;
@@ -253,13 +253,17 @@ test("a father and a son who share R. Sharma stay two people, and the card shows
   expect(await sent(page, paths, "bank.txt", [short])).toBe("Paid to PERSON_3 on Monday.\n");
 });
 
-test("a Redacted value is no value to merge across files, and stays removed whatever is merged elsewhere", async ({ page }) => {
-  const paths = await reviewed(page, ["form16.txt", "second.txt", "notice.txt"]);
-  await show(page, "second.txt");
-  await rowOf(page, kumar).getByRole("button", { name: /^More for / }).click();
+async function redacted(page: Page, name: string): Promise<void> {
+  await rowOf(page, name).getByRole("button", { name: /^More for / }).click();
   await page.getByRole("menuitem", { name: /^Change type of / }).click();
   await page.getByRole("combobox").fill("Redacted");
   await page.keyboard.press("Enter");
+}
+
+test("a Redacted value is no value to merge across files, and stays removed whatever is merged elsewhere", async ({ page }) => {
+  const paths = await reviewed(page, ["form16.txt", "second.txt", "notice.txt"]);
+  await show(page, "second.txt");
+  await redacted(page, kumar);
   await expect(rowOf(page, kumar)).toContainText("Redacted");
   await mergeWith(page, rowOf(page, kumar));
   await expect(otherFiles(page)).toHaveCount(0);
@@ -274,6 +278,17 @@ test("a Redacted value is no value to merge across files, and stays removed what
   await page.keyboard.press("Escape");
   await mergeAcross(page, kumar, rajesh);
   expect(await sent(page, paths, "second.txt", [rajesh, kumar])).toBe("Second notice\n\nTo [REDACTED], called PERSON_1 in the Form 16.\n");
+
+  // A merge made Redacted stays so when it takes another value, unless the card's type says otherwise.
+  await show(page, "notice.txt");
+  await redacted(page, rajesh);
+  await linkOf(page, rajesh).click({ modifiers: ["ControlOrMeta"] });
+  await expect(otherFiles(page)).toHaveCount(0);
+  await linkOf(page, kavita).click();
+  await openWays(page);
+  await mergeCard(page).getByRole("radiogroup", { name: "Type" }).getByText("Redacted", { exact: true }).click();
+  await mergeCard(page).getByRole("button", { name: /^One value merge: / }).click();
+  expect(await sent(page, paths, "notice.txt", [kumar, kavita])).toContain("To [REDACTED]\n\nThe return of [REDACTED] was selected. [REDACTED] may appear.");
 });
 
 test("the list has the values most alike first, then the rest of the type from A to Z; the search finds any type; the keyboard picks; none in Redact", async ({ page }) => {
@@ -362,6 +377,33 @@ test("the merge stays when the file of the other spelling is removed, and goes w
 
   await remove("notice.txt");
   await previewOf("second.txt", [["PERSON_1", 1]]);
+});
+
+test("names that another file has merged are merged in a further one with nothing asked; a file that shows one of them alone is asked about that one", async ({ page }) => {
+  const texts = { ...files, "bank.txt": `Paid to ${kumar} on Monday.\n` };
+  const paths = await reviewed(page, ["form16.txt", "notice.txt", "second.txt"], found, texts);
+  await sent(page, paths, "form16.txt", [rajesh, deepa]);
+  await show(page, "notice.txt");
+  await mergeAcross(page, kumar, rajesh);
+  await show(page, "second.txt");
+  await linkOf(page, kumar).click({ modifiers: ["ControlOrMeta"] });
+  await linkOf(page, rajesh).click();
+  await openWays(page);
+  await expect(mergeCard(page).locator('[data-option="one"]').getByRole("radio")).toHaveCount(0);
+  await expect(mergeCard(page).locator("[data-becomes]")).toContainText("PERSON_1");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  await show(page, "notice.txt");
+  await approve(page, undefined);
+  await addDocuments(page, await textFile("bank.txt", texts["bank.txt"]));
+  await show(page, "bank.txt");
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  const question = proposalGate(page).getByRole("listitem");
+  await expect(question).toHaveCount(1);
+  await expect(question).not.toContainText(rajesh);
+  await question.getByRole("button", { name: `Hide ${kumar}` }).click();
+  await expect(rowOf(page, kumar)).toContainText("1 place");
 });
 
 test("a later version writes the merges as its own draft has them, and an earlier version's file stays", async ({ page }) => {

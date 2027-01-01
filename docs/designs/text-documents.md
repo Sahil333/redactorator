@@ -1,7 +1,7 @@
 # Text as a document: paste an email, or add a `.txt` file
 
 *   **Author:** Sahil Chaddha
-*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slices 1 to 4 are built. Section 11 says
+*   **Status:** Proposed, and reviewed once by four reviewers on 30 December 2026. Slices 1 to 5 are built. Section 11 says
     which points the owner decided and which are proposed here.
 *   **Date:** 2026-12-30
 
@@ -257,7 +257,7 @@ project's types: the open review and `settle`. Only the type shown changes; what
 covered stays Auto's. **When `project.hidden` changes,** as when another document is approved, every open review is worked out
 again and a kept preview it affects is dropped. Without this the list would show one type and the approval write another.
 
-It covers values hidden by an approved document, as the gate does, and holds for PDFs and images too. Two gaps stay until
+It covers values hidden by an approved document, as the gate does, and holds for PDFs and images too. Two gaps stayed until
 slice 5 ([merge-across-files.md](./merge-across-files.md)): a name spelled another way is another value; and spellings that the user merged as one value in a PDF come apart in
 the email when Auto finds them, since the gate brings the merge over only for places still readable.
 

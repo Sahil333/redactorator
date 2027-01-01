@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Mains, Session } from "../engine/api/facade";
 import type { RowPlaceRef, SessionState } from "../engine/api/state";
-import type { OtherValue, Spelled } from "../engine/model/acrossFiles";
+import { isSameValue, type OtherValue, type Spelled } from "../engine/model/acrossFiles";
 import type { PageText } from "../engine/model/document";
 import type { FindingPlace } from "../engine/model/findings";
 import type { PageIndex } from "../engine/model/geometry";
@@ -123,8 +123,6 @@ interface Picks {
 
 const nothing: readonly OtherValue[] = [];
 
-const isSame = (a: Spelled, b: Spelled) => a.key === b.key && a.type === b.type;
-
 /** "2 picked, in 2 files": how many values of this file and of others, counted together. */
 export const acrossText = (rows: number, others: readonly OtherValue[]): string => `${rows + others.length} picked, in ${new Set(others.map(({ files: [file] }) => file)).size + 1} files`;
 
@@ -241,8 +239,10 @@ export function useMerging({ session, document, state, review, select, refuse }:
     elsewhere,
     others,
     toggleOther(value) {
-      const isOut = others.some((each) => isSame(each, value));
-      const next = isOut ? others.filter((each) => !isSame(each, value)) : [...others, value];
+      const isOut = others.some((each) => isSameValue(each, value));
+      // A merge has one row for a text, so the same text of another type makes way.
+      const rest = others.filter((each) => each.key !== value.key);
+      const next = isOut ? rest : [...rest, value];
       setPicks({ document, ids: picks.ids, others: next, chosen: undefined });
       say(`${value.text} ${isOut ? "taken out" : "picked"}, ${next.length === 0 ? takenCount(pickedRows, places.length, false) : acrossText(pickedRows.length, next)}`);
     },

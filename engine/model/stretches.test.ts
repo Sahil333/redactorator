@@ -43,9 +43,9 @@ function textMark(id: number, type: string, texts: Texts, ...ranges: readonly [P
 
 const onePage = (letters: string): Texts => new Map([[first, pageOf(letters)]]);
 
-/** The stretches as their texts, types and ranges, which must have been worked out. */
 const noMerges: Merges = { own: [], others: [] };
 
+/** The stretches as their texts, types and ranges, which must have been worked out. */
 function stretched(marks: readonly Mark[], texts: Texts, oneValues: readonly OneValue[] = []): DocumentStretches {
   const found = stretchesOf(marks, { own: oneValues, others: [] }, texts);
   if (typeof found === "string") throw new Error(found);

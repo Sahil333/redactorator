@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { OtherValue } from "../engine/model/acrossFiles";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { isSameValue, type OtherValue } from "../engine/model/acrossFiles";
 import { markTypeLabel, type MarkType } from "../engine/model/markTypes";
 import { likeness } from "../engine/model/spellings";
 import { plural } from "./marks";
@@ -68,9 +68,11 @@ export function OtherFiles({ values, picked, names, type, onPick }: OtherFilesPr
   useEffect(() => searchRef.current?.focus(), []);
   const wanted = search.trim().toLocaleLowerCase();
   const isShown = ({ value, alike }: Listed) => (wanted === "" ? alike > 0 || value.type === type : value.text.toLocaleLowerCase().includes(wanted));
-  const shown = inOrder(values, names, type).filter(isShown);
+  // Each value is compared with the names picked, which the search changes nothing of.
+  const ordered = useMemo(() => inOrder(values, names, type), [values, names, type]);
+  const shown = ordered.filter(isShown);
   const alike = shown.filter((each) => each.alike > 0);
-  const lineOf = ({ value }: Listed) => <Line key={`${value.type} ${value.key}`} value={value} isPicked={picked.some((each) => each.key === value.key && each.type === value.type)} hasOwnType={value.type !== type} onPick={() => onPick(value)} />;
+  const lineOf = ({ value }: Listed) => <Line key={`${value.type} ${value.key}`} value={value} isPicked={picked.some((each) => isSameValue(each, value))} hasOwnType={value.type !== type} onPick={() => onPick(value)} />;
   return (
     <div role="group" aria-label={words.list} className="pointer-events-auto flex w-[21rem] max-w-full flex-col gap-1 rounded-lg border border-rule bg-paper-raised p-2 shadow-[0_6px_24px_rgb(31_27_22/0.22)]">
       <input

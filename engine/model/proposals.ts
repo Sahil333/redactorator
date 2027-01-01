@@ -170,8 +170,8 @@ function asOneQuestion(proposals: readonly Proposal[], merges: readonly OneValue
     const isIn = ({ key }: Proposal) => rows.some((row) => row.key === key);
     const each = left.filter(isIn).toSorted((a, b) => Number(b.key === spelled.main) - Number(a.key === spelled.main));
     const [first] = each;
-    // The main spelling alone is a value as any other.
-    if (first === undefined || (each.length === 1 && first.key === spelled.main)) return [];
+    // One spelling alone is a value as any other, by its own name.
+    if (first === undefined || each.length === 1) return [];
     left = left.filter((proposal) => !isIn(proposal));
     const typeHere = each.find((proposal) => proposal.typeHere !== undefined)?.typeHere;
     const places = each.flatMap((proposal) => proposal.places).toSorted((a, b) => byPlace({ target: a }, { target: b }));

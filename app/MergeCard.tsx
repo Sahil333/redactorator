@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { Mains } from "../engine/api/facade";
 import type { PageText } from "../engine/model/document";
 import type { PageIndex } from "../engine/model/geometry";
 import { markTypeLabel, type MarkType } from "../engine/model/markTypes";
@@ -189,17 +190,20 @@ interface AsOneValue {
   readonly keeps: readonly string[];
 }
 
+/** "Bank statement.pdf keeps COMPANY_2 until a new version." */
+const keepText = (kept: Mains["keeps"][number]): string => `${filesText(kept)} ${kept.files.length === 1 ? "keeps" : "keep"} ${kept.standIn} until a new version.`;
+
 function asOneValue({ rows, others, mains }: Merging, choice: OneValueChoice | undefined): AsOneValue | undefined {
   if (mains === undefined) return undefined;
   const { options, isSettled, keeps } = mains;
   const isAcross = others.length > 0;
   const own = rows.flatMap((row) => row.spellings);
   const spellings = [...own.map(({ key, text }) => ({ key, text, ...(isAcross && { file: words.thisFile }) })), ...others.map((value) => ({ key: value.key, text: value.text, file: filesText(value) }))];
-  const mainly = options.flatMap((option) => spellings.find(({ key }) => key === option.key) ?? []);
+  const candidates = options.flatMap((option) => spellings.find(({ key }) => key === option.key) ?? []);
   // One that is a merge of spellings already keeps its main one.
   const kept = rows.find(({ merge }) => merge === "one")?.spellings[0].key;
   const picked = choice?.rows === keysOf({ rows, others }) ? choice : undefined;
-  const main = mainly.find(({ key }) => key === picked?.main) ?? mainly.find(({ key }) => key === kept) ?? mainly[mainOffered(mainly.map(({ text }) => text))];
+  const main = candidates.find(({ key }) => key === picked?.main) ?? candidates.find(({ key }) => key === kept) ?? candidates[mainOffered(candidates.map(({ text }) => text))];
   const option = options.find(({ key }) => key === main?.key);
   if (main === undefined || option === undefined) return undefined;
   const types = isSettled ? [option.type] : typesOffered([...rows, ...others].map(({ type }) => type));
@@ -213,7 +217,7 @@ function asOneValue({ rows, others, mains }: Merging, choice: OneValueChoice | u
     types,
     type,
     places,
-    keeps: isSettled ? keeps.flatMap((each) => (each.standIn === option.standIn ? [] : [`${filesText(each)} ${each.files.length === 1 ? "keeps" : "keep"} ${each.standIn} until a new version.`])) : [],
+    keeps: keeps.filter((each) => each.standIn !== option.standIn).map(keepText),
   };
 }
 

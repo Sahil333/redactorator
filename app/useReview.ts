@@ -7,7 +7,7 @@ import { byPlace, firstPage, itemKey, mergedText, rowKey, markName, type Mark, t
 import { mergeKindOf, type MergeKind } from "../engine/model/merges";
 import { mainText, oneValueOf, rowText, valueName, type OneValue } from "../engine/model/oneValues";
 import { removalsIn } from "../engine/model/removals";
-import type { MarkType } from "../engine/model/markTypes";
+import { REDACTED, type MarkType } from "../engine/model/markTypes";
 import { sectionOf, type RowReach, type RowSection } from "../engine/model/places";
 import { coveredPlaces } from "../engine/model/rows";
 import { stageSources } from "../engine/model/settle";
@@ -121,10 +121,10 @@ interface RowParts extends Pick<ValueRow, "key" | "marks" | "section" | "isNew">
   readonly one: OneValue | undefined;
 }
 
-/** The spellings of a one value merge, its main one first; also those of other documents, which stand nowhere in this one. */
+/** The spellings of a one value merge, its main one first; also those of other documents, which stand nowhere in this one. All are Redacted in a merge typed so. */
 const spellingsOf = ({ main, type, rows }: OneValue): ValueRow["spellings"] => {
-  const { text = "", type: was = type } = rows.find(({ key }) => key === main) ?? {};
-  return [{ key: main, text, type: was }, ...rows.filter(({ key }) => key !== main).map((row) => ({ key: row.key, text: row.text, type: row.type }))];
+  const typed = type === REDACTED ? rows.map((row) => ({ ...row, type })) : rows;
+  return [typed.find(({ key }) => key === main) ?? { key: main, text: "", type }, ...typed.filter(({ key }) => key !== main)];
 };
 
 /** The name of a row: the whole text of merged values, or that of its first place. */

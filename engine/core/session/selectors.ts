@@ -132,15 +132,15 @@ function documentStatus({ parts }: SessionView): ReadonlyMap<DocumentId, Documen
   );
 }
 
-/** The values of a document's stretches, as `markedValues` gives them: by its own merges and the other documents', and by its own alone. */
+/** The values of a document's stretches, as `markedValues` gives them: by every document's merges, and by its own alone. */
 interface MarkedValues {
-  readonly now: readonly (StretchValue | undefined)[];
-  readonly alone: readonly (StretchValue | undefined)[];
+  readonly byAll: readonly (StretchValue | undefined)[];
+  readonly byOwn: readonly (StretchValue | undefined)[];
 }
 
-function marked(marks: readonly Mark[], merges: Merges): MarkedValues {
-  const now = markedValues(marks, merges);
-  return { now, alone: merges.others.length === 0 ? now : markedValues(marks, { own: merges.own, others: [] }) };
+function valuesByMerges(marks: readonly Mark[], merges: Merges): MarkedValues {
+  const byAll = markedValues(marks, merges);
+  return { byAll, byOwn: merges.others.length === 0 ? byAll : markedValues(marks, { own: merges.own, others: [] }) };
 }
 
 // A document is a new object whenever its marks change, and the state is built again on every
@@ -150,7 +150,7 @@ const markedByDocument = new WeakMap<ProjectDocument, { readonly others: Merges[
 function valuesOfMarks(document: ProjectDocument, merges: Merges): MarkedValues {
   const known = markedByDocument.get(document);
   if (known !== undefined && isSameList(known.others, merges.others)) return known.values;
-  const values = marked(document.marks, merges);
+  const values = valuesByMerges(document.marks, merges);
   markedByDocument.set(document, { others: merges.others, values });
   return values;
 }
@@ -169,12 +169,12 @@ function documentStandIns({ parts }: SessionView, recorded: ProjectDocument, tab
   const document = settledDocument(parts, recorded);
   const merges = mergesFor(parts.record.present.project, document);
   const lost = new Set(parts.documents.get(document.id)?.lost);
-  const { now, alone } = lost.size === 0 ? valuesOfMarks(document, merges) : marked(document.marks.filter((mark) => !lost.has(mark.id)), merges);
-  const last = found?.length === now.length ? found : [];
+  const { byAll, byOwn } = lost.size === 0 ? valuesOfMarks(document, merges) : valuesByMerges(document.marks.filter((mark) => !lost.has(mark.id)), merges);
+  const last = found?.length === byAll.length ? found : [];
   const kept = new Set(recorded.draft === undefined ? parts.standIns.kept.get(recorded.id)?.get(recorded.versions.at(-1)?.number ?? 0) : []);
-  return now.flatMap((value, index) => {
-    const before = standInOf(alone[index] ?? last[index]);
-    return (before !== undefined && kept.has(before) ? before : standInOf(value ?? last[index])) ?? [];
+  return byAll.flatMap((value, index) => {
+    const own = standInOf(byOwn[index] ?? last[index]);
+    return (own !== undefined && kept.has(own) ? own : standInOf(value ?? last[index])) ?? [];
   });
 }
 
@@ -183,15 +183,17 @@ function withMergedSpellings(view: SessionView, table: StandInTable): ReadonlyMa
   const { project } = view.parts.record.present;
   const settled = joined(project).map((document) => settledDocument(view.parts, document));
   const merging = settled.filter(({ oneValues }) => oneValues.length > 0);
-  const hidden = merging.length === 0 ? new Set<string>() : new Set(settled.flatMap(({ marks }) => marks.map(rowKey)));
   const merged = new Map<StandIn, StandInRow["spellings"]>();
+  if (merging.length === 0) return merged;
+  const hidden = new Set(settled.flatMap(({ marks }) => marks.map(rowKey)));
   for (const document of merging) {
     const merges = mergesFor(project, document);
-    for (const { key: row, text, type } of document.oneValues.flatMap((one) => one.rows.map((each) => ({ ...each, type: one.type })))) {
-      const key = keyOf(text);
-      const standIn = hidden.has(row) ? writtenWith(table, writtenAs(merges, { type, key, text })) : undefined;
-      const known = standIn && (merged.get(standIn) ?? spellings(table, standIn));
-      if (standIn !== undefined && known?.every((each) => each.key !== key)) merged.set(standIn, [...known, { key, text, isMerged: true }]);
+    const values = document.oneValues.flatMap(({ type, rows }) => rows.filter(({ key }) => hidden.has(key)).map(({ text }) => ({ type, key: keyOf(text), text })));
+    for (const { type, key, text } of values) {
+      const standIn = writtenWith(table, writtenAs(merges, { type, key, text }));
+      if (standIn === undefined) continue;
+      const known = merged.get(standIn) ?? spellings(table, standIn);
+      if (known.every((each) => each.key !== key)) merged.set(standIn, [...known, { key, text, isMerged: true }]);
     }
   }
   return merged;
