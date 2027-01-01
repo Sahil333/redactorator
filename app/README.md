@@ -5,7 +5,8 @@
 The browser UI of Redactorator, written in React 19 and TypeScript. It is one
 flat folder, but for `account/`, which holds the account gate and the app's
 calls to the server. `index.html` loads `main.tsx`, which mounts
-`AccountGate` and, inside it, `App` under `#root`. All document work is done by the engine in `engine/`,
+`AccountGate` and, inside it, `App` under `#root`, or `UnsupportedBrowser` in
+their place where the app cannot work. All document work is done by the engine in `engine/`,
 which this folder imports from `../engine/...`. The UI starts the engine
 (`createBrowserEngine`), asks it for page renders, page text and placed images,
 and sends it changes to marks, approval, output and history through the engine
@@ -195,6 +196,7 @@ The step in view is the player's own state.
 ### Entry and shell
 
 - `index.html` -> `main.tsx` -> `AccountGate` -> `App`. `main.tsx` throws if `#root` is missing.
+  Where `canRunHere()` is false it renders `UnsupportedBrowser` in place of `AccountGate`, so no check-in is sent.
   It also imports the bundled font `@fontsource-variable/atkinson-hyperlegible-next`.
 - `App` (App.tsx): the root component. Builds the engine once `useProjectsFolder`
   knows the first store. Renders `ProjectView` while a session is open,
@@ -249,8 +251,14 @@ The step in view is the player's own state.
   "Upgrade". Each stays until dismissed or until the next add replaces it,
   also while another document is opened.
 - `ScreenFrame` (ScreenFrame.tsx): the header with the logo over a screen with
-  no project open, the projects page or a page of the gate, on the projects
-  page's background.
+  no project open, the projects page, a page of the gate or
+  `UnsupportedBrowser`, on the projects page's background.
+- `canRunHere`, `UnsupportedBrowser` (UnsupportedBrowser.tsx,
+  docs/designs/try-before-sign-in.md, section 8): whether the browser has
+  Chrome's save dialog and private storage and is not on a phone, and the page
+  that otherwise shows, to everybody, signed in or not: it says to open the app
+  in Chrome on a computer, and "Copy the link" copies the app's address, or
+  shows it when the copy fails.
 - `TourOffer`, `TourPlayer`, `TourStart` (Tour.tsx) and
   `tourSteps`, `endText`, `demoFiles`, `demoName`, `demoPages`, `demoChoices` (tourSteps.ts): the
   tour's offer, its player with the light, the callout and the pointer, how the
