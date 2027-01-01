@@ -1,32 +1,15 @@
-import { useId, useState, type ComponentProps } from "react";
-import { MenuPopover, MenuSwitch } from "../Menu";
+import { useId, type ComponentProps } from "react";
+import { MenuPopover } from "../Menu";
 import { ThemeChoice } from "../ThemeChoice";
 import { useSignedIn } from "./AccountGate";
-import { countsOn, setCountsOn } from "./steps";
+import { UsageSwitch } from "./UsageSwitch";
 
 /** An arrow into a door: the account menu's "Sign out", the other way round. */
 const signInIcon = "M12 4h4v12h-4 M9 6l4 4-4 4 M13 10H4";
 
-/** Three bars. */
-const countsIcon = (
-  <svg viewBox="0 0 20 20" className="size-4 fill-none stroke-current stroke-[1.5] [stroke-linecap:round]">
-    <path d="M4.5 16v-4 M10 16V8 M15.5 16V4" />
-  </svg>
-);
-
-/** Whether the step counts are sent, which a visitor may turn off. */
-function CountsSwitch() {
-  const [on, setOn] = useState(countsOn);
-  const turn = (to: boolean) => {
-    setCountsOn(to);
-    setOn(to);
-  };
-  return <MenuSwitch label="Allow anonymous usage data" icon={countsIcon} on={on} onSwitch={turn} />;
-}
-
 /**
  * Where an account has its round button, a visitor's "Sign in", and beside it a menu with the theme
- * and the switch for the step counts.
+ * and the switch for usage data.
  * In the narrow strip of an open project the button is round with an icon, and the menu under it.
  */
 export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>) {
@@ -58,7 +41,7 @@ export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof M
         <div className="w-72">
           <ThemeChoice />
           <hr className="mx-1 mb-1 border-rule" />
-          <CountsSwitch />
+          <UsageSwitch />
         </div>
       </MenuPopover>
     </div>

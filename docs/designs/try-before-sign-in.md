@@ -560,7 +560,7 @@ limit's message. It cannot be counted in the allowance: the engine refuses a
 *   Nothing waits for the answer, and no failure shows.
 *   The tour's documents are not counted.
 
-**The switch.** "Allow anonymous usage data" in the visitor's menu, on at first.
+**The switch.** "Allow anonymous usage data" in the menu, on at first.
 Its label follows the owner's feedback of 2027-01-02. It is kept apart from the
 projects' settings, so a move cannot turn it back on, and it still holds as the
 person signs in. `visitor-opened` goes out before a person can reach the switch,
@@ -569,10 +569,10 @@ and the privacy page says so.
 *   **It covers all tracking inside the app**, now and later, by the owner's
     decision of 2027-01-02: anything added to study how the app is used is
     anonymous, and is not sent while the switch is off.
-*   **An account has no switch yet**, since nothing is sent after
-    `visitor-signed-in`. The first thing tracked for signed-in people brings
-    the switch to the account's menu, and a browser where it was turned off
-    before stays off.
+*   **The account's menu has the same switch**, under the theme (the owner,
+    2027-01-02). It is one choice per browser, so what a visitor chose holds
+    once they sign in. Nothing is sent for signed-in people today, so there it
+    only settles what may be sent later.
 
 **The server** takes a request only from the app's own origin and answers `403`
 to any other. A body over 1 KB gets `413`. A body that is not exactly one field
@@ -663,7 +663,7 @@ The check-in also runs for visitors, with no cookie to carry.
 | The owner, or a deletion under way | Chrome's private storage | `visitor.json` | with the deletion |
 | The ids of the documents added | IndexedDB | `visitor-documents` | never |
 | The steps sent | `localStorage` | `visitor-steps-sent` | never |
-| The switch, when turned off | `localStorage` | `visitor-counts-off` | when turned on |
+| The switch, when turned off | `localStorage` | `usage-data-off` | when turned on |
 | That the offer was shown | `localStorage` | `visitor-offer-shown` | never |
 | The project to open again | `sessionStorage` | `reopen-project/visitor` | as it is read |
 | The tour's answer | `localStorage` | `visitor-tour` | at the first account |
@@ -1327,7 +1327,8 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
 *   **Proposed Changes**: The allowance counts `visitor-added` when it grants a
     visitor's first id. The gate counts `visitor-opened`, and
     `visitor-signed-in` when a check-in answers with an account and the list of
-    ids is not empty. The menu gains "Allow anonymous usage data".
+    ids is not empty. The menu gains "Allow anonymous usage data",
+    and so does `AccountMenu.tsx`: `UsageSwitch.tsx`, which both show.
 
 ##### 39. `tests/e2e/visitor-steps.spec.ts` (Create), `tests/e2e/network.spec.ts`, `tests/e2e/signup.spec.ts` and `playwright.signup.config.ts` (Modify)
 

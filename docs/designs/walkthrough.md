@@ -183,6 +183,8 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     icon, and beside it a cross named "Hide the tour button". The cross
     records `hidden` (section 5) and the button goes for good, in every
     browser. Both are menu items, so the arrow keys reach them.
+*   **The theme,** then since 2027-01-02 "Allow anonymous usage data"
+    ([try-before-sign-in.md](./try-before-sign-in.md), section 6).
 *   **A line,** then the items with icons: "Manage plan" or "Upgrade" where
     they show today, and "Sign out".
 

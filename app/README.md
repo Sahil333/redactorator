@@ -37,8 +37,9 @@ account in, or a visitor, where nobody has signed in
 - **The step counts** (`account/steps.ts`): five things a visitor does are each
   sent to the server at most once per browser, by name alone, with no cookie
   and no referrer. A step is noted in localStorage before it is sent, so one
-  that fails is lost. "Allow anonymous usage data" in the visitor's menu turns them off,
-  also for the sign-in that may follow. An account's work is not counted.
+  that fails is lost. "Allow anonymous usage data" (`account/UsageSwitch.tsx`), in a
+  visitor's menu and an account's, turns them off, as it will anything else tracked
+  inside the app; one choice per browser. An account's work is not counted.
 - **The move page** (`account/MovePage.tsx`, `account/useVisitorProjects.ts`)
   shows before an account's app opens, when `visitor/` lists projects and
   belongs to nobody yet: "Move to my account" names the account as the
@@ -1200,8 +1201,9 @@ The step in view is the player's own state.
   (account/client.ts), `tour-demo/<account id>`, the id of the tour's
   demo project while it lives (App.tsx), and `theme`, "light" or "dark" when
   one is chosen in the account menu (theme.ts). For a visitor,
-  `visitor-steps-sent`, the steps sent, `visitor-counts-off` while the counts
-  are off (account/steps.ts), and `visitor-offer-shown` (account/useCleanedResult.ts).
+  `visitor-steps-sent`, the steps sent (account/steps.ts), and
+  `visitor-offer-shown` (account/useCleanedResult.ts). For both, `usage-data-off`
+  while usage data is off (account/steps.ts).
 - Network: the account calls of `account/client.ts`; the step counts of
   `account/steps.ts`; the demo files' fetches from the app's own origin; page navigations to
   `/api/v1/auth/start` and `/api/v1/billing/checkout`, and new-tab

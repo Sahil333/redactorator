@@ -294,7 +294,8 @@ test("journey 8: with the counts turned off nothing is sent, also as the person 
   await signInWithCode(page, address, movePage(page));
   await moveTo(page, address);
   await page.reload();
-  await expect(accountButton(page)).toBeVisible();
+  await accountButton(page).click();
+  await expect(countsSwitch(page)).toBeChecked({ checked: false });
 
   expect(sent.names()).toEqual([]);
 });
@@ -308,6 +309,20 @@ test("the counts turned on again are sent", async ({ page, context }) => {
   await openPdf(page, oneWordPdf);
 
   await expect.poll(sent.names).toEqual(["visitor-added"]);
+});
+
+test("signed in, the account's menu has the switch too, and a choice made there holds after a reload", async ({ page }) => {
+  await signInAs(page, newIdentity("email"));
+  await openApp(page, "/", { account: await accountIdOf(page) });
+  await accountButton(page).click();
+  await expect(countsSwitch(page)).toBeChecked();
+
+  await countsSwitch(page).click();
+
+  await expect(countsSwitch(page)).toBeChecked({ checked: false });
+  await page.reload();
+  await accountButton(page).click();
+  await expect(countsSwitch(page)).toBeChecked({ checked: false });
 });
 
 test("a count that fails shows nothing, holds nothing up and is not sent again", async ({ page, context }) => {

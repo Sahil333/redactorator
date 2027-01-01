@@ -9,9 +9,9 @@ export const steps = ["visitor-opened", "visitor-added", "visitor-downloaded", "
 type Step = (typeof steps)[number];
 
 const sentKey = "visitor-steps-sent";
-const offKey = "visitor-counts-off";
+const offKey = "usage-data-off";
 
-/** Whether the counts are sent: until the visitor turns them off, which the browser keeps apart from the projects' settings. */
+/** Whether usage data may be sent: until the person turns it off, signed in or not, which the browser keeps apart from the projects' settings. */
 export const countsOn = (): boolean => localStorage.getItem(offKey) === null;
 
 export function setCountsOn(on: boolean): void {
