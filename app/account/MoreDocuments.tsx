@@ -7,7 +7,7 @@ export function MoreDocuments({ className }: { readonly className: string }) {
   const { user, openSignIn } = useSignedIn();
   if (user.state === "visitor")
     return (
-      <button type="button" onClick={() => openSignIn("limit")} className={className}>
+      <button type="button" onClick={openSignIn} className={className}>
         Sign in
       </button>
     );

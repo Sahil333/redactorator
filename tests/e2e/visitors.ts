@@ -35,6 +35,10 @@ export async function renameProject(page: Page, from: string, to: string): Promi
   await expect(page.getByRole("button", { name: to, exact: true })).toBeVisible();
 }
 
+/** The sign-in dialog, which also opens by itself as the offer that follows a visitor's first cleaned result. */
+export const offer = (page: Page) => page.getByRole("dialog", { name: "Keep going with an account", exact: true });
+export const declineOffer = (page: Page) => offer(page).getByRole("button", { name: "Not now" }).click();
+
 /** The page that asks where a visitor's projects go, once someone has signed in. */
 export const movePage = (page: Page) => page.getByRole("region", { name: "Move these projects to your account?" });
 export const moveButton = (page: Page) => movePage(page).getByRole("button", { name: "Move to my account" });
@@ -79,4 +83,9 @@ export async function writeUnder(page: Page, path: string, files: Record<string,
     },
     { path, files },
   );
+}
+
+/** The files of the one project among `files`, a visitor folder's, by their paths in the project's own folder. */
+export function projectIn(files: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith(".localguard/")).map(([path, bytes]) => [path.slice(path.indexOf("/") + 1), bytes]));
 }

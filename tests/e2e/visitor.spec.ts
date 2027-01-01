@@ -44,18 +44,19 @@ import { pasteButton, pasteDialog, pasteText } from "./clipboard";
 import { test } from "./coverage";
 import { failWrites, holdPreparation, holdWrites, restoreWrites } from "./fakes";
 import { judge } from "./oracle";
-import { checkInNow, filesUnder, goHome, google, movePage, moveTo, newAddress, openAsVisitor, openWith, signInButton, visitorProjects, writeUnder } from "./visitors";
+import { checkInNow, declineOffer, filesUnder, goHome, google, movePage, moveTo, newAddress, offer, openAsVisitor, openWith, projectIn, signInButton, visitorProjects, writeUnder } from "./visitors";
 
 // The visitor's app (docs/designs/try-before-sign-in.md, sections 2 to 4), run with payment on and,
 // by playwright.signup.config.ts, with payment off. Every test starts in a browser where nobody has signed in.
 test.use(signedOut);
 
 const allThree = "You can add 3 documents without signing in.";
+const invitation = `${allThree} Sign in to use the app freely during the beta.`;
 const noneLeft = "You have added your 3 documents. Sign in";
 const keptHere = "Kept in this browser only. Nothing is uploaded. Anyone who uses this browser can open them.";
 const notCounted = "This browser couldn't keep count of your documents. Reload the page and try again.";
 
-const signInDialog = (page: Page, title = "Sign in") => page.getByRole("dialog", { name: title, exact: true });
+const signInDialog = (page: Page, title = "Keep going with an account") => page.getByRole("dialog", { name: title, exact: true });
 const leaveRestored = (page: Page) => page.getByRole("dialog", { name: "Leave without your restored results?" });
 /** Makes a mark in the open project and has it saved, as only a project that still works does. */
 async function marksAnother(page: Page): Promise<void> {
@@ -104,15 +105,17 @@ test("journey 1: a visitor cleans a document and downloads it with no sign-in pa
     { check: "positions", words: ["Jane Roe"] },
     { check: "metadata" },
   ]);
+  await expect(offer(page)).toContainText(invitation);
+  await declineOffer(page);
   await goHome(page);
   await expect(page.getByText(keptHere)).toBeVisible();
   await expect(page.getByText("You can add 2 more documents.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose a folder for projects" })).toHaveCount(0);
-  // Counting is done in the browser: the check-in is the only call to the server.
-  expect([...new Set(requests.map((request) => new URL(request.url()).pathname).filter((path) => path.startsWith("/api/")))]).toEqual(["/api/v1/account"]);
+  // The documents are counted in the browser: the check-in and the steps are the only calls to the server.
+  expect([...new Set(requests.map((request) => new URL(request.url()).pathname).filter((path) => path.startsWith("/api/")))].sort()).toEqual(["/api/v1/account", "/api/v1/steps"]);
 });
 
-test("the header has Sign in and a menu with the theme, on the projects page and in a project", async ({ page }) => {
+test("the header has Sign in and a menu with the theme and the counts' switch, on the projects page and in a project", async ({ page }) => {
   await openAsVisitor(page);
   const themes = page.getByRole("menuitemradio");
   const menuButton = page.getByRole("button", { name: "Menu", exact: true });
@@ -120,7 +123,7 @@ test("the header has Sign in and a menu with the theme, on the projects page and
   await expect(signInButton(page)).toBeVisible();
   await menuButton.click();
   await expect(themes).toHaveText(["Light", "Dark", "System"]);
-  await expect(themes.first()).toBeFocused();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Allow anonymous usage data" })).toBeFocused();
   await page.keyboard.press("Escape");
   await openPdf(page, oneWordPdf);
   await expect(documentButtons(page)).toHaveCount(1);
@@ -130,7 +133,7 @@ test("the header has Sign in and a menu with the theme, on the projects page and
   await page.keyboard.press("Escape");
 
   await signInButton(page).click();
-  await expect(signInDialog(page)).toContainText("New here? Signing in makes your account.");
+  await expect(signInDialog(page)).toContainText(invitation);
   await page.keyboard.press("Escape");
   await expect(signInDialog(page)).toHaveCount(0);
   await expect(signInButton(page)).toBeFocused();
@@ -145,17 +148,17 @@ test("journey 2: the 4th document is not added, and the message offers Sign in a
   const refused = await expectNotAdded(page, allThree, ["letter-a.pdf"]);
   await expect(refused).toContainText(`${allThree} Sign in`);
   await expect(refused.getByRole("link")).toHaveCount(0);
-  await expect(signInDialog(page, "Sign in to add more documents")).toHaveCount(0);
+  await expect(signInDialog(page)).toHaveCount(0);
   await show(page, "one-word.pdf");
   await marksAnother(page);
   await refused.getByRole("button", { name: "Sign in" }).click();
-  await expect(signInDialog(page, "Sign in to add more documents")).toContainText("Your projects can come with you.");
-  await signInDialog(page, "Sign in to add more documents").getByRole("button", { name: "Cancel" }).click();
+  await expect(signInDialog(page)).toContainText(invitation);
+  await signInDialog(page).getByRole("button", { name: "Not now" }).click();
   await expect(notAdded(page, allThree)).toBeVisible();
 
   await goHome(page);
   await page.getByText(noneLeft).getByRole("button", { name: "Sign in" }).click();
-  await expect(signInDialog(page, "Sign in to add more documents")).toBeVisible();
+  await expect(signInDialog(page)).toBeVisible();
 });
 
 test("of 5 files 3 are added and 2 named; removing one gives nothing back, but the removed file comes back to its project for free", async ({ page }) => {
@@ -222,11 +225,6 @@ test("an imported project's documents count, and one that does not fit is refuse
   await other.close();
 });
 
-/** The files of the one project among `files`, a visitor folder's, by their paths in the project's own folder. */
-function projectIn(files: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith(".localguard/")).map(([path, bytes]) => [path.slice(path.indexOf("/") + 1), bytes]));
-}
-
 test("two tabs cannot both take the last document", async ({ page, context }) => {
   await openWith(page, oneWordPdf, twoPagePdf);
   await goHome(page);
@@ -255,7 +253,7 @@ test("pasting a text uses one of the 3, and past them the dialog says so with Si
   const alert = pasteDialog(page).getByRole("alert");
   await expect(alert).toHaveText(`${allThree} Sign in`);
   await alert.getByRole("button", { name: "Sign in" }).click();
-  await signInDialog(page, "Sign in to add more documents").getByRole("button", { name: "Cancel" }).click();
+  await signInDialog(page).getByRole("button", { name: "Not now" }).click();
   await expect(pasteDialog(page).getByRole("textbox", { name: "Text" })).toHaveValue("Another one");
   await expect(documentButtons(page)).toHaveCount(3);
 });
@@ -320,7 +318,7 @@ test("journey 3: a wrong code is said in the dialog with the project open behind
 
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("That code did not work. Check it against our newest email, or send a new code.");
   await expect(documentButtons(page)).toHaveCount(1);
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await marksAnother(page);
 
@@ -409,7 +407,7 @@ test("a dialog cancelled while it waits for a file sends no code", async ({ page
   page.on("request", (request) => sent.push(new URL(request.url()).pathname));
   await typeSentCode(page, address);
 
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
   await release();
 
   await expect(documentButtons(page)).toHaveCount(1);
@@ -532,7 +530,7 @@ test("journey 4: a Google sign-in that fails comes back to the project, with the
   const failed = signInDialog(page, "Sign-in did not finish");
   await expect(failed).toContainText("Something went wrong on the way back from the sign-in page. Sign in again.");
   await expect(documentButtons(page)).toHaveText([/^one-word\.pdf/]);
-  await failed.getByRole("button", { name: "Cancel" }).click();
+  await failed.getByRole("button", { name: "Not now" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await marksAnother(page);
   await checkInNow(page);
@@ -573,7 +571,7 @@ test("journey 7: after signing out the sign-in page shows, with no way on as a v
 
   await expect(signInHeading(page)).toBeVisible();
   await expect(page.getByLabel("Choose files")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Not now" })).toHaveCount(0);
   await noAnswer(page);
   await page.reload();
   await expect(page.getByText("Code: server-unreachable")).toBeVisible();
@@ -641,7 +639,7 @@ test("a code is asked for at the right address from the dialog, and the dialog k
   const address = newAddress();
   await expect(google(page)).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Not now" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(google(page)).toBeFocused();
 

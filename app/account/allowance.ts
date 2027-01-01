@@ -1,6 +1,7 @@
 import type { AllowancePort } from "../../engine/api/facade";
 import { claim as send, type Granted } from "./client";
 import type { User } from "./state";
+import { countStep } from "./steps";
 import { claimHere } from "./visitor";
 
 const tries = 3;
@@ -25,7 +26,7 @@ async function claimWithTries(ids: readonly string[], allOrNothing: boolean): Pr
  * from its stored record cannot be counted, so its claim gets no answer, with no call. A claim the
  * server turns away, as for a session that ended or an account that lapsed, grants nothing and
  * calls `onTurnedAway`, which checks in so the gate shows why. A visitor's documents are counted in
- * the browser, with no call (docs/designs/try-before-sign-in.md, section 3). `user` is whom the app
+ * the browser, with no call (docs/designs/try-before-sign-in.md, section 3), but for the step that says the first was added. `user` is whom the app
  * runs for now, if anyone. While `granting`'s `add` runs, as the tour adds its demo letter
  * (docs/designs/walkthrough.md, section 4), every id is granted with no call, and nothing is counted.
  */
@@ -51,6 +52,7 @@ export function browserAllowance(
         onTurnedAway();
         return [];
       }
+      if (now.state === "visitor" && answer.granted.length > 0) countStep("visitor-added");
       onRemaining(now.id, answer.remaining);
       const granted = new Set(answer.granted);
       return ids.filter((id) => granted.has(id));

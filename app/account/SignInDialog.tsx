@@ -5,18 +5,11 @@ import { failedSignIns } from "./GatePage";
 import { SignIn } from "./SignIn";
 import type { SignInRefusal } from "./state";
 
-const words = {
-  offer: { heading: "Keep going with an account", text: `${visitorLimitText} Sign in to add more. Your projects can come with you.`, decline: "Not now" },
-  limit: { heading: "Sign in to add more documents", text: "Your projects can come with you.", decline: "Cancel" },
-  header: { heading: "Sign in", text: "New here? Signing in makes your account.", decline: "Cancel" },
-} as const;
-
-/** What opened the dialog: the offer after a first download, a message about the limit, or the header's button. */
-export type SignInReason = keyof typeof words;
+const invitation = { heading: "Keep going with an account", text: `${visitorLimitText} Sign in to use the app freely during the beta.` };
 
 interface SignInDialogProps extends Pick<ComponentProps<typeof SignIn>, "onSignedIn"> {
-  /** What opened it, or why the last sign-in with Google failed. */
-  readonly why: SignInReason | SignInRefusal;
+  /** Why the last sign-in with Google failed, which the dialog then says in place of its invitation. */
+  readonly refusal: SignInRefusal | undefined;
   /** Makes the app ready for a sign-in, its work saved; false when it may not go on. */
   readonly onReady: () => Promise<boolean>;
   /** Leaves for Google; whether the page is being left. */
@@ -24,12 +17,10 @@ interface SignInDialogProps extends Pick<ComponentProps<typeof SignIn>, "onSigne
   readonly onClose: () => void;
 }
 
-const isFailure = (why: SignInDialogProps["why"]): why is SignInRefusal => why in failedSignIns;
-
 /** The sign-in card as a modal dialog over a visitor's app (docs/designs/try-before-sign-in.md, section 4). Closed, it gives focus back. */
-export function SignInDialog({ why, onReady, onGoogle, onSignedIn, onClose }: SignInDialogProps) {
+export function SignInDialog({ refusal, onReady, onGoogle, onSignedIn, onClose }: SignInDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const { heading, text, decline } = isFailure(why) ? { ...failedSignIns[why], decline: "Cancel" } : words[why];
+  const { heading, text } = refusal === undefined ? invitation : failedSignIns[refusal];
   useEffect(() => {
     const before = document.activeElement;
     dialogRef.current?.showModal();
@@ -41,7 +32,7 @@ export function SignInDialog({ why, onReady, onGoogle, onSignedIn, onClose }: Si
   const ready = async () => (await onReady()) && dialogRef.current !== null;
   const closing = (
     <button type="button" onClick={onClose} className="h-10 w-full rounded-md border border-rule px-4 hover:bg-paper-sunk">
-      {decline}
+      Not now
     </button>
   );
   return (
@@ -56,7 +47,7 @@ export function SignInDialog({ why, onReady, onGoogle, onSignedIn, onClose }: Si
       className="m-auto w-full max-w-sm bg-transparent backdrop:bg-scrim/30"
     >
       <SignIn title={heading} onGoogle={async () => (await ready()) && onGoogle()} beforeCode={ready} onSignedIn={onSignedIn} closing={closing}>
-        <p className={isFailure(why) ? undefined : "text-ink-muted"}>{text}</p>
+        <p className={refusal === undefined ? "text-ink-muted" : undefined}>{text}</p>
       </SignIn>
     </dialog>
   );

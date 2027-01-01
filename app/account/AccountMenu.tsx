@@ -6,6 +6,7 @@ import { useSignedIn } from "./AccountGate";
 import { checkoutAddress, paymentShown } from "./client";
 import { PlanDialog } from "./PlanDialog";
 import type { RunningAccount } from "./state";
+import { UsageSwitch } from "./UsageSwitch";
 import { VisitorMenu } from "./VisitorMenu";
 
 const icons = {
@@ -57,7 +58,7 @@ export function AccountMenu({ placement }: Placed) {
 /**
  * The signed-in account as a round button with the first letter of its address, which opens the
  * account's menu: a header with the letter, the address and the plan; the tour's button, until it
- * is hidden for good; the theme; then the way to pay or "Manage plan", which opens "Your plan", and "Sign
+ * is hidden for good; the theme; the switch for usage data; then the way to pay or "Manage plan", which opens "Your plan", and "Sign
  * out". A build that hides payment leaves a paid account's plan and "Manage plan" out. `placement`
  * is "under" in the projects page's header, and "beside" at the foot of an open project's panel
  * strip. Closing "Your plan" gives focus back to the button.
@@ -86,7 +87,7 @@ function RoundMenu({ account, placement }: { readonly account: RunningAccount } 
         {initial}
       </button>
       <MenuPopover id={menuId} label={name} placement={placement}>
-        <div className="flex w-64 items-center gap-3 px-2.5 pt-2 pb-3">
+        <div className="flex w-72 items-center gap-3 px-2.5 pt-2 pb-3">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-accent font-semibold text-lg text-paper-raised">
             {initial}
           </span>
@@ -102,6 +103,7 @@ function RoundMenu({ account, placement }: { readonly account: RunningAccount } 
         <hr className="mx-1 mb-1 border-rule" />
         <ThemeChoice />
         <hr className="mx-1 mb-1 border-rule" />
+        <UsageSwitch />
         {planShown &&
           (account.state === "paid" ? (
             <MenuItem label="Manage plan" icon={icons.plan} onSelect={() => setPlanOpen(true)} />

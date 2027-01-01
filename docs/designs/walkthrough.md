@@ -40,7 +40,9 @@ Walked through as a new account, from sign-in to a downloaded file:
     Either answer is recorded against the account (section 5), so the offer
     never shows again, in any browser. Escape is "No thanks". No thanks starts
     nothing. It shows only once the projects can be listed, and never over an
-    open project.
+    open project. A visitor, who has not signed in, is not offered it yet and
+    has no tour button: both come with slice T7 of
+    [try-before-sign-in.md](./try-before-sign-in.md), section 7.
 *   **The tour does each step in the real app,** on a demo project. Each step
     lights what it is about, a control, a panel or words on the page, and
     the document's phase in the band, with the rest of the window dimmed; so too
@@ -181,6 +183,8 @@ Today the menu is four lines of text. It becomes (option A of the mockups):
     icon, and beside it a cross named "Hide the tour button". The cross
     records `hidden` (section 5) and the button goes for good, in every
     browser. Both are menu items, so the arrow keys reach them.
+*   **The theme,** then since 2027-01-02 "Allow anonymous usage data"
+    ([try-before-sign-in.md](./try-before-sign-in.md), section 6).
 *   **A line,** then the items with icons: "Manage plan" or "Upgrade" where
     they show today, and "Sign out".
 

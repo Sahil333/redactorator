@@ -148,8 +148,8 @@ export type DownloadChoice = "redacted" | "pseudonymised" | "both";
 
 const modeOf: Record<Exclude<DownloadChoice, "both">, Mode> = { redacted: "redact", pseudonymised: "pseudonymise" };
 
-/** Saves a checked file where the user picks, one save at a time, and says why when nothing was saved; a refusal shows through `failure`. */
-function useSaving(document: ProjectDocument | undefined, mode: Mode, failure: ReturnType<typeof useEngineError>) {
+/** Saves a checked file where the user picks, one save at a time, and says why when nothing was saved; a refusal shows through `failure`. `onSaved` runs once a file is written. */
+function useSaving(document: ProjectDocument | undefined, mode: Mode, failure: ReturnType<typeof useEngineError>, onSaved: () => void) {
   // The ref stops a second click before React renders again; the state shows that a save runs.
   const running = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -163,8 +163,8 @@ function useSaving(document: ProjectDocument | undefined, mode: Mode, failure: R
     setSaveProblem(undefined);
     try {
       const { bytes, ending, zip } = await file();
-      if (bytes.ok) await (zip ? saveZip(bytes.value, document.file, ending) : saveCleaned(bytes.value, document.file, ending, document.format));
-      else failure.failed(bytes.error);
+      if (!bytes.ok) failure.failed(bytes.error);
+      else if (await (zip ? saveZip(bytes.value, document.file, ending) : saveCleaned(bytes.value, document.file, ending, document.format))) onSaved();
     } catch (error) {
       setSaveProblem(error instanceof DOMException && error.name === "SecurityError" ? dialogNotAllowed(mode) : { ...notSaved });
     } finally {
@@ -273,7 +273,8 @@ interface Tabs {
  * eye is on, asks the engine for its file, which shows the file it keeps for the document while
  * that still matches what it was made from, and otherwise makes and checks it again; a refusal
  * leaves the original showing and turns that document's eye off, except when the document was left
- * before its file showed. Download saves that file, asking for it first when the engine holds none.
+ * before its file showed. Download saves that file, asking for it first when the engine holds none;
+ * `onSaved` runs once it is written.
  */
 export function useCleanedView(
   session: Session,
@@ -281,6 +282,7 @@ export function useCleanedView(
   document: ProjectDocument | undefined,
   tabs: Tabs,
   failure: ReturnType<typeof useEngineError>,
+  onSaved: () => void,
 ) {
   const id = document?.id;
   // An approved document shows its last version's kept file, whatever the settings are now.
@@ -295,7 +297,7 @@ export function useCleanedView(
     if (id !== undefined && error.code !== "stale-handle") eye.turnOff(id);
     if (error.code === "stand-ins-unreadable") setUnreadable((count) => count + 1);
   });
-  const { saving, saveProblem, save } = useSaving(document, mode, failure);
+  const { saving, saveProblem, save } = useSaving(document, mode, failure, onSaved);
   const fileIn = versionFiles(session, warn);
   const downloadVersion = versionDownloader(fileIn, save, document);
 

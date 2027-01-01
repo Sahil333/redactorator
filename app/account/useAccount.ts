@@ -6,7 +6,8 @@ import { browserAllowance } from "./allowance";
 import { checkIn, secondsNow, sendTour, signOut as endSession, signOutPending, type CheckIn, type TourState } from "./client";
 import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
 import { fromKept, nextGate, refusalIn, replacesApp, sameGate, withRemaining, withTour, type Gate, type RunningAccount } from "./state";
-import { asVisitor, noteSignedIn, visitorHere } from "./visitor";
+import { countStep } from "./steps";
+import { asVisitor, noteSignedIn, visitorAdded, visitorHere } from "./visitor";
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
@@ -45,6 +46,11 @@ async function keepOrForget(answer: CheckIn): Promise<void> {
   if (answer.state === "lapsed") return forgetRecord();
   const claims = claimsIn(answer.record);
   if (claims?.sub === answer.id && claims.state === answer.state) await keepRecord({ record: answer.record, email: answer.email, remaining: answer.state === "free" ? answer.remaining : undefined });
+}
+
+/** Counts that a person who added documents as a visitor signed in. Nothing waits for it. */
+async function countSignedIn(): Promise<void> {
+  if (await visitorAdded()) countStep("visitor-signed-in");
 }
 
 /**
@@ -154,7 +160,10 @@ export function useAccount() {
     // A sign-out cut short, as by a reload, has not yet forgotten the record.
     if (signOutPending()) await forgetRecord();
     const answer = await checkIn();
-    if (typeof answer === "object") await noteSignedIn(answer.id);
+    if (typeof answer === "object") {
+      void countSignedIn();
+      await noteSignedIn(answer.id);
+    }
     await finishDeletion();
     if (signOuts.current !== before) return answer;
     await keepOrForget(answer);

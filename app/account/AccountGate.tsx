@@ -7,16 +7,17 @@ import { lastDayPaid } from "./dates";
 import { GatePage } from "./GatePage";
 import { MovePage } from "./MovePage";
 import { paymentMessage, usePaymentReturn } from "./paymentReturn";
-import { SignInDialog, type SignInReason } from "./SignInDialog";
+import { SignInDialog } from "./SignInDialog";
 import type { RunningAccount, SignInRefusal, User } from "./state";
+import { countStep } from "./steps";
 import { useAccount, type LeaveStep } from "./useAccount";
 import { useVisitorProjects } from "./useVisitorProjects";
 
 interface SignedIn {
   /** Whom the app runs for: an account, or a visitor, for whom signing out, paying and the tour do nothing. */
   readonly user: User;
-  /** Opens the dialog a visitor signs in from, which says `why` it is there. */
-  readonly openSignIn: (why: SignInReason) => void;
+  /** Opens the dialog a visitor signs in from. */
+  readonly openSignIn: () => void;
   /** The user's allowance of documents, which the engine draws on, and what the tour adds with no claim. */
   readonly allowance: ReturnType<typeof useAccount>["allowance"];
   /** Records the account's answer to the tour's offer, or that it hid the tour button. */
@@ -84,7 +85,8 @@ function RunningApp({ user, refusal, running, payment, children }: {
   const { allowance, check, leaveFor, leaveForUpdate, saveForSignIn, forgetRefusal, signOut, setLeaveStep, setTour } = running;
   const isVisitor = user.state === "visitor";
   useEffect(() => {
-    if (!isVisitor) registerWorker();
+    if (isVisitor) countStep("visitor-opened");
+    else registerWorker();
   }, [isVisitor]);
   useReloadOnceBroughtBack(isVisitor);
   // The cancel whose notice shows, until it is dismissed.
@@ -92,10 +94,9 @@ function RunningApp({ user, refusal, running, payment, children }: {
   const restoreOpen = useRef(false);
   // Takes the person's answer on leaving a restore's results behind, while they are asked.
   const [asking, setAsking] = useState<((leave: boolean) => void) | undefined>(undefined);
-  const [signInFor, setSignInFor] = useState<SignInReason | undefined>(undefined);
-  const signInReason = signInFor ?? refusal;
+  const [signInOpen, setSignInOpen] = useState(false);
   const closeSignIn = () => {
-    setSignInFor(undefined);
+    setSignInOpen(false);
     forgetRefusal();
   };
   const setRestoreOpen = useCallback((open: boolean) => {
@@ -116,7 +117,7 @@ function RunningApp({ user, refusal, running, payment, children }: {
   };
   const signedIn: SignedIn = {
     user,
-    openSignIn: setSignInFor,
+    openSignIn: () => setSignInOpen(true),
     allowance,
     setTour,
     signOut: () => afterAsking(signOut),
@@ -134,9 +135,9 @@ function RunningApp({ user, refusal, running, payment, children }: {
   return (
     <SignedInContext value={signedIn}>
       {children}
-      {isVisitor && signInReason !== undefined && (
+      {isVisitor && (signInOpen || refusal !== undefined) && (
         <SignInDialog
-          why={signInReason}
+          refusal={signInOpen ? undefined : refusal}
           onReady={async () => (await mayLeave()) && closingUnlessDone(saveForSignIn())}
           onGoogle={() => closingUnlessDone(leaveFor(googleSignInAddress))}
           onSignedIn={async () => {

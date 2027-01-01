@@ -30,7 +30,7 @@ import {
 import { test } from "./coverage";
 import { failRemovesFromStart, failRemovesOf, failWritesTo, holdRemoves, restoreRemoves, restoreWrites } from "./fakes";
 import { judge } from "./oracle";
-import { checkInNow, deleteButton, filesUnder, goHome, google, moveButton, movePage, newAddress, openWith, renameProject, signInButton, visitorProjects, writeUnder } from "./visitors";
+import { declineOffer, checkInNow, deleteButton, filesUnder, goHome, google, moveButton, movePage, newAddress, openWith, renameProject, signInButton, visitorProjects, writeUnder } from "./visitors";
 
 // Moving a visitor's projects into the account that signs in, or deleting them
 // (docs/designs/try-before-sign-in.md, section 5; CUJs 3, 5 and 6). Every test starts in a browser
@@ -136,6 +136,7 @@ test("a moved project keeps its marks, versions, stand-ins and custom types, its
   await addType(page, "Client code");
   await saved(page);
   await approveAndDownload(page);
+  await declineOffer(page);
   await goHome(page);
   await page.getByLabel("New project").setInputFiles(oneWordPdf);
   await expect(documentButtons(page)).toHaveCount(1);

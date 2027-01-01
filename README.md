@@ -87,15 +87,16 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   `dist-coverage/` one, and the server serves that. The CSP header is the same in both builds. Tests
   tagged `@report` measure and have no pass mark; the default run leaves them
   out, and `pnpm report:review-cost` runs them (`REPORT=1`). The main run
-  leaves out `signup.spec.ts`, the one test of the payment-off browser run
+  leaves out `signup.spec.ts`, which only the payment-off browser run has
   (docs/designs/sign-up-only.md).
 - `playwright.signup.config.ts`: the payment-off browser run,
   `pnpm test:signup`. It uses the main run's server command, address and
   browser, on the same port: the app built in the mode `e2e` with
   `VITE_PAYMENT=off`, which hides payment, and the server started with
   `PAYMENT=off` and every Razorpay setting empty, on a new database. Its
-  setup starts only the sign-in stand-in and signs nobody in; its one test
-  signs in a new account of its own. Its results go to
+  setup starts only the sign-in stand-in and signs nobody in. Beside
+  `signup.spec.ts` it runs the visitor's tests, `visitor.spec.ts` and
+  `visitor-steps.spec.ts`, which the main run has too. Its results go to
   `test-results-signup/`, and under `pnpm test:signup` (`COVERAGE=1`) its
   teardown merges both runs' coverage. `pnpm test` runs it after the main
   run (`test:coverage`) and before `fallow audit`, which reads that merged
@@ -126,10 +127,10 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
 
 ## Global Invariants
 
-- No outbound request with document data. Two places call `fetch`:
-  `engine/fetch/fetchWorker.ts`, to download the model's pieces, and
-  `app/account/client.ts`, for the account calls; neither is ever sent
-  anything from a document. No file in `app/` or `engine/` calls
+- No outbound request with document data. Three places call `fetch` beyond the
+  app's own files: `engine/fetch/fetchWorker.ts`, to download the model's pieces,
+  `app/account/client.ts`, for the account calls, and `app/account/steps.ts`, for
+  a visitor's step counts; none is ever sent anything from a document. No file in `app/` or `engine/` calls
   `XMLHttpRequest`, `sendBeacon`, `WebSocket` or `EventSource`. The other
   requests are for the app's own bundled files, such as the font
   `app/main.tsx` imports, and the service worker's copies of them. Each
@@ -139,7 +140,8 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   of the spec's `base` only when that is not the app's own.
 - **What leaves the browser** is this list and nothing else
   (`docs/designs/accounts-and-offline.md`, Technical Plan, section 12; goal
-  G9; for payment, `docs/designs/payments-razorpay.md`, section 8). Every
+  G9; for payment, `docs/designs/payments-razorpay.md`, section 8; for a visitor,
+  `docs/designs/try-before-sign-in.md`, section 10). Every
   request goes to the app's own origin, but for page navigations to the
   sign-in provider (Auth0, on the way to Google) and to Razorpay, and the
   hand-off page's form, which posts to Razorpay's Hosted Checkout. A document id is a random
@@ -154,6 +156,7 @@ engine/pdf/worker.ts (Web Worker, MuPDF) ◄────────────
   | The model's pieces, under `/models/` | A `GET` for an address `model-files.json` lists, with no body, cookie, query or referrer | "a download's requests are each a plain GET" |
   | `GET /api/v1/account`, the check-in | The session cookie; no body, query, referrer or `Origin` | "the check-in carries the session cookie and nothing else" |
   | `POST /api/v1/documents/claim`, a free account's claim | The session cookie, the `Origin` header the browser adds, and the body `{ ids, allOrNothing }`: the new documents' ids and one flag; no query or referrer | "the claim carries the session cookie and a body of the new documents' ids and allOrNothing" (the `Origin` header is checked by the server's tests, which refuse a claim without it) |
+  | `POST /api/v1/steps`, a visitor's step, each at most once per browser and none once "Allow anonymous usage data" is off | The `Origin` header and the body `{ step }`: one of five fixed names; no cookie, query or referrer | "a whole session, up to the account it signs in to, sends only the app's files, the check-in, the steps and the code's calls", under "as a visitor"; the headers in `tests/e2e/visitor-steps.spec.ts` |
   | `POST /api/v1/auth/signout` | The session cookie and the `Origin` header; no body or referrer | Not checked by the network test |
   | `POST /api/v1/auth/code`, asking for an emailed code | The `Origin` header and the body `{ email }`: the address the person typed; no cookie, query or referrer | "the two calls carry the Origin, the address or the code, and the code's cookie, nothing else" |
   | `POST /api/v1/auth/code/sign-in`, signing in with it | The cookie `rd_code` (the address, signed by the server), the `Origin` header and the body `{ code }`: the code the person typed; no query or referrer | The same test |

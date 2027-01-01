@@ -32,7 +32,14 @@ account in, or a visitor, where nobody has signed in
   Web Lock, `redactorator-visitor-app`, taken before it looks for such a folder.
   They sign in from `account/SignInDialog.tsx`, the sign-in card over the app,
   which saves the open project before a code is sent and closes it before the
-  page is left for Google.
+  page is left for Google. After their first cleaned file is saved, or
+  cleaned text copied, it opens by itself as an offer, once per browser (`account/useCleanedResult.ts`).
+- **The step counts** (`account/steps.ts`): five things a visitor does are each
+  sent to the server at most once per browser, by name alone, with no cookie
+  and no referrer. A step is noted in localStorage before it is sent, so one
+  that fails is lost. "Allow anonymous usage data" (`account/UsageSwitch.tsx`), in a
+  visitor's menu and an account's, turns them off, as it will anything else tracked
+  inside the app; one choice per browser. An account's work is not counted.
 - **The move page** (`account/MovePage.tsx`, `account/useVisitorProjects.ts`)
   shows before an account's app opens, when `visitor/` lists projects and
   belongs to nobody yet: "Move to my account" names the account as the
@@ -318,7 +325,11 @@ The step in view is the player's own state.
 - `visitorHere`, `noteSignedIn`, `asVisitor`, `claimHere`, `visitorDocuments`
   (account/visitor.ts): how many documents a visitor may still add here, or that
   someone has signed in; the folder that says so; the visitor's lock; and the
-  count. `SignInDialog`, `VisitorMenu`: where a visitor signs in, and their
+  count; `visitorAdded`, whether it holds any. `countStep`, `countLimit`,
+  `countsOn`, `setCountsOn`, `steps` (account/steps.ts): a step count, the one for
+  a document refused at the limit, and their switch. `useCleanedResult`
+  (account/useCleanedResult.ts): what follows a visitor's saved file or copied text, the count
+  and the offer. `SignInDialog`, `VisitorMenu`: where a visitor signs in, and their
   "Sign in" and menu in place of the account's round button.
 - `PlanDialog` (account/PlanDialog.tsx): "Your plan", which the account menu's
   "Manage plan" opens: the plan's state from the record, "Change payment method"
@@ -589,8 +600,8 @@ The step in view is the player's own state.
   text." `readingText`: what a stage does in a text, "reading part 12 of 59", for the
   band and the list.
 - `Menu`, `MenuItem`, `MenuSwitch` (Menu.tsx): a ⋯ button and its menu of items, for
-  projects on Home and a row of the list (`boxed`, with a faint outline). `MenuSwitch` is a switch with an "i"
-  (`InfoHint`), and leaves the menu open. `SwitchTrack` (SwitchTrack.tsx) draws it, and the settings' switches. An item may have lines
+  projects on Home and a row of the list (`boxed`, with a faint outline). `MenuSwitch` is a switch, with an "i"
+  (`InfoHint`) if it is given a hint, and leaves the menu open. `SwitchTrack` (SwitchTrack.tsx) draws it, and the settings' switches. An item may have lines
   under its label (`detail`), and a reason it is off (`why`), shown and described.
 - `PhaseBand`, `stepsOf` (PhaseBand.tsx): the band under the top bar
   (docs/designs/phased-workbench.md, section 2, and the owner's decisions of
@@ -1189,8 +1200,12 @@ The step in view is the player's own state.
   `account-sign-out-pending` while a sign-out waits for the server
   (account/client.ts), `tour-demo/<account id>`, the id of the tour's
   demo project while it lives (App.tsx), and `theme`, "light" or "dark" when
-  one is chosen in the account menu (theme.ts).
-- Network: the account calls of `account/client.ts`; the demo files' fetches from the app's own origin; page navigations to
+  one is chosen in the account menu (theme.ts). For a visitor,
+  `visitor-steps-sent`, the steps sent (account/steps.ts), and
+  `visitor-offer-shown` (account/useCleanedResult.ts). For both, `usage-data-off`
+  while usage data is off (account/steps.ts).
+- Network: the account calls of `account/client.ts`; the step counts of
+  `account/steps.ts`; the demo files' fetches from the app's own origin; page navigations to
   `/api/v1/auth/start` and `/api/v1/billing/checkout`, and new-tab
   navigations to `/api/v1/billing/payment-method` and
   `/api/v1/billing/invoice/<invoice>`; the service worker's registration (`sw.js`) and

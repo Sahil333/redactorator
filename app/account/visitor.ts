@@ -40,6 +40,15 @@ export async function noteSignedIn(accountId: AccountId): Promise<void> {
   }
 }
 
+/** Whether a visitor added a document here; false when the count cannot be read. */
+export async function visitorAdded(): Promise<boolean> {
+  try {
+    return idsIn(await kept(documentsKey)).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * How many documents a visitor may still add here; undefined where someone has signed in, and
  * "unknown" when the browser's storage cannot be read. When only the count cannot be read it is

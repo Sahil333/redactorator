@@ -9,6 +9,7 @@ import type { Store } from "../engine/storage/store";
 import { useLeaveStep, useSignedIn } from "./account/AccountGate";
 import { rememberOpenProject, takeOpenProject } from "./account/reopen";
 import type { User } from "./account/state";
+import { countLimit } from "./account/steps";
 import type { LeaveStep } from "./account/useAccount";
 import { errorText, folderProblemText } from "./errors";
 import { focusHome, Home } from "./Home";
@@ -173,28 +174,30 @@ function useMaking() {
 }
 
 /** Makes chosen files into a project and opens it; the files that could not be added are listed on Home, or carried into the project. */
-async function createProject(library: Library, files: readonly ChosenFile[], project: ReturnType<typeof useOpenProject>, onRefused: (refused: readonly Refusal[]) => void) {
+async function createProject(library: Library, files: readonly ChosenFile[], project: ReturnType<typeof useOpenProject>, user: User, onRefused: (refused: readonly Refusal[]) => void) {
   const result = await library.projects.create(incomingFiles(files));
   if (!result.ok) return;
   const { session, refused } = result.value;
+  countLimit(user, refused);
   if (session === undefined) onRefused(refused);
   // Drawn at once, so that a leave that waited for the project finds it open.
   else flushSync(() => project.show(session, "push", refused));
 }
 
 /** Starts a project with a pasted text and opens it; or gives why it did not, and no project is made. */
-async function startWithText(library: Library, text: string, name: string, project: ReturnType<typeof useOpenProject>): Promise<EngineError | undefined> {
+async function startWithText(library: Library, text: string, name: string, project: ReturnType<typeof useOpenProject>, user: User): Promise<EngineError | undefined> {
   const result = await library.projects.create([pastedFile(text, name)]);
   if (!result.ok) return result.error;
   const { session, refused } = result.value;
+  countLimit(user, refused);
   // Making or opening a project can fail with no word of the file.
   if (session === undefined) return refused[0]?.error ?? { code: "add-save-failed" };
   flushSync(() => project.show(session, "push", refused));
   return undefined;
 }
 
-/** Asks for one project's folder, say one copied from another computer, and copies it in. What went wrong is the app's problem, said as to a visitor when `isVisitor`. */
-async function importProject(library: Library, pick: () => Promise<Store | undefined>, problem: ReturnType<typeof useProblem>, making: ReturnType<typeof useMaking>, isVisitor: boolean) {
+/** Asks for one project's folder, say one copied from another computer, and copies it in. What went wrong is the app's problem, said as `user` is told it. */
+async function importProject(library: Library, pick: () => Promise<Store | undefined>, problem: ReturnType<typeof useProblem>, making: ReturnType<typeof useMaking>, user: User) {
   let error: EngineError | undefined;
   try {
     const from = await pick();
@@ -204,9 +207,10 @@ async function importProject(library: Library, pick: () => Promise<Store | undef
   } catch {
     error = { code: "import-failed" };
   }
-  const text = errorText(error, isVisitor);
-  if (error === undefined) problem.drop();
-  else if (text !== undefined) problem.raise(text);
+  if (error === undefined) return problem.drop();
+  countLimit(user, [{ error }]);
+  const text = errorText(error, user.state === "visitor");
+  if (text !== undefined) problem.raise(text);
 }
 
 /**
@@ -458,14 +462,14 @@ export function App() {
           const gone = new Set(dismissed);
           setRefused((current) => current.filter((each) => !gone.has(each)));
         }}
-        onFiles={(files) => withLibrary((library) => making.track(createProject(library, files, project, setRefused)))()}
-        onPasted={(text, name) => (facade === undefined ? Promise.resolve({ code: "add-save-failed" }) : making.track(startWithText(facade.library, text, name, project)))}
+        onFiles={(files) => withLibrary((library) => making.track(createProject(library, files, project, user, setRefused)))()}
+        onPasted={(text, name) => (facade === undefined ? Promise.resolve({ code: "add-save-failed" }) : making.track(startWithText(facade.library, text, name, project, user)))}
         later={later}
         folder={{
           onChoose: withLibrary(projectsFolder.chooseFolder),
           onReopen: withLibrary(projectsFolder.reopenFolder),
           onLater: () => setLater(true),
-          onImport: withLibrary((library) => importProject(library, projectsFolder.pickProjectToImport, problem, making, user.state === "visitor")),
+          onImport: withLibrary((library) => importProject(library, projectsFolder.pickProjectToImport, problem, making, user)),
         }}
         onOpen={(listed) => void project.open(listed.id, "push")}
         onRename={(listed, name) => changed(projects?.rename(listed.id, name))}
