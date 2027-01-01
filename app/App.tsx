@@ -178,7 +178,7 @@ async function createProject(library: Library, files: readonly ChosenFile[], pro
   const result = await library.projects.create(incomingFiles(files));
   if (!result.ok) return;
   const { session, refused } = result.value;
-  countLimit(user, refused.map(({ error }) => error));
+  countLimit(user, refused);
   if (session === undefined) onRefused(refused);
   // Drawn at once, so that a leave that waited for the project finds it open.
   else flushSync(() => project.show(session, "push", refused));
@@ -189,7 +189,7 @@ async function startWithText(library: Library, text: string, name: string, proje
   const result = await library.projects.create([pastedFile(text, name)]);
   if (!result.ok) return result.error;
   const { session, refused } = result.value;
-  countLimit(user, refused.map(({ error }) => error));
+  countLimit(user, refused);
   // Making or opening a project can fail with no word of the file.
   if (session === undefined) return refused[0]?.error ?? { code: "add-save-failed" };
   flushSync(() => project.show(session, "push", refused));
@@ -208,7 +208,7 @@ async function importProject(library: Library, pick: () => Promise<Store | undef
     error = { code: "import-failed" };
   }
   if (error === undefined) return problem.drop();
-  countLimit(user, [error]);
+  countLimit(user, [{ error }]);
   const text = errorText(error, user.state === "visitor");
   if (text !== undefined) problem.raise(text);
 }

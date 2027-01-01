@@ -1,4 +1,4 @@
-import type { EngineError } from "../../engine/api/errors";
+import type { Refusal } from "../../engine/api/errors";
 import type { User } from "./state";
 
 // The one place that sends a step count (docs/designs/try-before-sign-in.md, section 6): totals
@@ -48,7 +48,7 @@ export function countStep(step: Step): void {
   }).catch(() => undefined);
 }
 
-/** Counts that a visitor met the limit, when it is among the reasons something was not added. */
-export function countLimit(user: User, errors: readonly EngineError[]): void {
-  if (user.state === "visitor" && errors.some(({ code }) => code === "free-limit" || code === "import-over-limit")) countStep("visitor-limit");
+/** Counts that a visitor met the limit, when it is among the reasons in `refused`. */
+export function countLimit(user: User, refused: readonly Pick<Refusal, "error">[]): void {
+  if (user.state === "visitor" && refused.some(({ error }) => error.code === "free-limit" || error.code === "import-over-limit")) countStep("visitor-limit");
 }

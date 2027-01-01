@@ -553,7 +553,7 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
   async function addAll(incoming: readonly IncomingFile[]) {
     passwords.clear();
     const result = await session.documents.add(incoming);
-    if (result.ok) countLimit(user, result.value.refused.map(({ error }) => error));
+    if (result.ok) countLimit(user, result.value.refused);
     return result;
   }
   function add(files: readonly ChosenFile[]) {

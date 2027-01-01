@@ -50,7 +50,7 @@ export function usePasswords(session: Session, { project }: Pick<SessionState, "
       return false;
     }
     const { added, refused } = tried.value;
-    countLimit(user, refused.map(({ error }) => error));
+    countLimit(user, refused);
     const isWrong = added.length === 0 && refused.length === 0;
     setOutcome({ ...((isWrong || !every) && { file }), added: added.length, warnings: isWrong ? [every ? "That password opened no files." : "Wrong password"] : passwordWarnings(refused, user.state === "visitor") });
     // A damaged copy is refused before any password is tried on it.
