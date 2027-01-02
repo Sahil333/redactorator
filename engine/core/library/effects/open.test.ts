@@ -175,12 +175,12 @@ describe("giving stand-ins in an open Session", () => {
     const [first, second] = [newDocumentId(), newDocumentId()];
     open.land({ type: "standInsGiven", table: once, found: new Map([[first, []]]) });
     open.land({ type: "standInsGiven", table: once, found: new Map([[second, []]]) });
-    expect(open.now().session?.parts.standIns).toEqual({ table: once, revision: 2, found: new Map([[first, []], [second, []]]) });
+    expect(open.now().session?.parts.standIns).toEqual({ table: once, revision: 2, found: new Map([[first, []], [second, []]]), kept: new Map() });
   });
 
   test("never replaces a table that could not be read", async () => {
     const open = await opened(await storeWith({ [tableFile]: "not json" }));
     open.land({ type: "standInsGiven", table: give(emptyTable, [jane]), found: new Map() });
-    expect(open.now().session?.parts.standIns).toEqual({ table: "unreadable", revision: 0, found: new Map() });
+    expect(open.now().session?.parts.standIns).toEqual({ table: "unreadable", revision: 0, found: new Map(), kept: new Map() });
   });
 });

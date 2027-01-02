@@ -7,7 +7,7 @@ import { byPlace, firstPage, itemKey, mergedText, rowKey, markName, type Mark, t
 import { mergeKindOf, type MergeKind } from "../engine/model/merges";
 import { mainText, oneValueOf, rowText, valueName, type OneValue } from "../engine/model/oneValues";
 import { removalsIn } from "../engine/model/removals";
-import type { MarkType } from "../engine/model/markTypes";
+import { REDACTED, type MarkType } from "../engine/model/markTypes";
 import { sectionOf, type RowReach, type RowSection } from "../engine/model/places";
 import { coveredPlaces } from "../engine/model/rows";
 import { stageSources } from "../engine/model/settle";
@@ -40,6 +40,8 @@ export interface RowPlace {
 export interface RowSpelling {
   readonly key: string;
   readonly text: string;
+  /** The type it has, or had before the merge. */
+  readonly type: MarkType;
 }
 
 export interface ValueRow {
@@ -52,6 +54,8 @@ export interface ValueRow {
   /** Which merge made it, which Split takes apart; undefined when none did. */
   readonly merge: MergeKind | undefined;
   readonly type: MarkType;
+  /** The types of its places: several where a merge made in another file holds values typed apart here. */
+  readonly types: readonly MarkType[];
   readonly section: RowSection;
   /** A run found it since the last version. */
   readonly isNew: boolean;
@@ -119,11 +123,11 @@ interface RowParts extends Pick<ValueRow, "key" | "marks" | "section" | "isNew">
   readonly one: OneValue | undefined;
 }
 
-/** The spellings of a one value merge that stand in the document, as `keys` names their rows, its main one first, which names the row though it may stand nowhere. */
-const spellingsOf = (one: OneValue, keys: ReadonlySet<string>): ValueRow["spellings"] => [
-  { key: one.main, text: mainText(one) },
-  ...one.rows.flatMap(({ key, text }) => (key !== one.main && keys.has(key) ? [{ key, text }] : [])),
-];
+/** The spellings of a one value merge, its main one first; also those of other documents, which stand nowhere in this one. All are Redacted in a merge typed so. */
+const spellingsOf = ({ main, type, rows }: OneValue): ValueRow["spellings"] => {
+  const typed = type === REDACTED ? rows.map((row) => ({ ...row, type })) : rows;
+  return [typed.find(({ key }) => key === main) ?? { key: main, text: "", type }, ...typed.filter(({ key }) => key !== main)];
+};
 
 /** The name of a row: the whole text of merged values, or that of its first place. */
 const nameOf = (merge: Merge | undefined, { text, of }: RowPlace, findings: readonly Finding[]): string =>
@@ -140,6 +144,8 @@ function rowOf({ key, marks, findings, merge, one, section, isNew }: RowParts, v
   const places: ValueRow["places"] = [first, ...rest];
   const family = familyOf(marks, findings);
   const name = one === undefined ? nameOf(merge, first, findings) : mainText(one);
+  const types = [...new Set([...marks, ...findings].map((each) => each.type))];
+  const [type = "other"] = types;
   return {
     row: {
       key,
@@ -148,9 +154,10 @@ function rowOf({ key, marks, findings, merge, one, section, isNew }: RowParts, v
       marks,
       finding,
       name,
-      spellings: one === undefined ? [{ key, text: name }] : spellingsOf(one, new Set([...marks.map(rowKey), ...findings.map((each) => each.key)])),
+      spellings: one === undefined ? [{ key, text: name, type }] : spellingsOf(one),
       merge: one === undefined ? mergeKindOf(marks) : "one",
-      type: marks[0]?.type ?? findings[0]?.type ?? "other",
+      type,
+      types,
       places,
       more: finding?.places.length === 0 ? 0 : (finding?.more.length ?? 0),
       reach: isHere ? "here" : "every",
@@ -302,7 +309,7 @@ export function placeNamed(rows: readonly ValueRow[], id: PlaceId): { readonly r
   return undefined;
 }
 
-/** The list of `document`, from its marks and its open findings review. */
+/** The list of `document`, with the one value merges that hold in it (`model/acrossFiles.ts:withShared`), from its marks and its open findings review. */
 export function reviewOf(session: Session, document: ProjectDocument | undefined, lost: ReadonlySet<Mark["id"]>, marking: Marks, { review: found }: Pick<Findings, "review">): Review {
   const covered = document === undefined ? new Set<Mark["id"]>() : coveredPlaces({ marks: marking.marks, visible: marking.visible, lost, findings: found?.findings ?? [] });
   const rows = document === undefined ? [] : rowsOf({ document, places: marking.places.filter(({ id }) => !covered.has(id)), visible: marking.visibleIds, lost, review: found });

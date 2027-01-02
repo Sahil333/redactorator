@@ -4,6 +4,7 @@
 // restore worker, for its pages to be drawn, until it is closed.
 import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
+import { restoring, sharedValues } from "../../../model/acrossFiles";
 import { restoreText, type RestoreRecord } from "../../../model/restore";
 import type { RestoreClient } from "../../restore-client/client";
 import type { SessionView } from "../gate";
@@ -15,8 +16,8 @@ function recordsOf(allowed: Allowed): Result<readonly RestoreRecord[]> {
   const at = allowed("restore");
   if (!at.ok) return at;
   const { table } = at.value.parts.standIns;
-  // Every stand-in ever given restores, also those no longer in use.
-  return table === "unreadable" ? { ok: false, error: { code: "stand-ins-unreadable" } } : { ok: true, value: table.given };
+  // Every stand-in ever given restores, also those no longer in use; one of a merge to its main spelling.
+  return table === "unreadable" ? { ok: false, error: { code: "stand-ins-unreadable" } } : { ok: true, value: restoring(table, sharedValues(at.value.parts.record.present.project)) };
 }
 
 /** `session.restore`, behind the gate, which refuses a restore while the table can't be read. */

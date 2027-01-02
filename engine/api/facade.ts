@@ -1,3 +1,4 @@
+import type { OtherValue, Spelled } from "../model/acrossFiles";
 import type { DocumentModel, Mode, PageText, Pixels, PlacedImage, Source, WrittenStandIn } from "../model/document";
 import type { Stage } from "../model/detection";
 import type { FindingPlace } from "../model/findings";
@@ -96,6 +97,21 @@ export interface Library {
   readonly settings: {
     update(change: SettingsChange): Result<void>;
   };
+}
+
+/** A stand-in that went out and that a merge does not borrow, with the other files whose last version keeps it. */
+export interface Kept {
+  readonly standIn: StandIn;
+  readonly files: readonly { readonly document: DocumentId; readonly file: string }[];
+}
+
+/** What the stand-in of a One value merge comes from. */
+export interface MergedStandIns {
+  /** The one it borrows, which went out in an approved file, whichever spelling is the main one; and its type. Without one the merge has the main spelling's. */
+  readonly borrowed?: { readonly standIn: StandIn; readonly type: MarkType };
+  /** The stand-in of each value by itself, by its key, if it was given one. */
+  readonly standIns: ReadonlyMap<string, StandIn>;
+  readonly keeps: readonly Kept[];
 }
 
 /** One open, locked project. */
@@ -338,12 +354,17 @@ export interface Session {
     /**
      * Makes the rows of the picked places one value, spelled in several ways: every place of each, in one type, named by the row
      * `main`, whose text each place's stand-in restores to (docs/designs/phased-workbench.md, section 5). Each row goes on spreading by
-     * its own text. A row merged already comes whole. Gives the mark at the first place picked. Refused as `setEdges` is, and with `unknown-row` where `main` is none of them.
+     * its own text. A row merged already comes whole. `others`: values of other documents (`elsewhere`), spellings with no place here
+     * (docs/designs/merge-across-files.md). Gives the mark at the first place picked. Refused as `setEdges` is, and with `unknown-row` where `main` is none of them.
      */
-    mergeAsOne(document: DocumentId, places: readonly RowPlaceRef[], as: { readonly main: string; readonly type: MarkType }): Promise<Result<{ readonly markId: number }>>;
-    /** Makes the row `row` the main spelling of the one value merge it is in. Refused with `unknown-row` when it is in none. */
+    mergeAsOne(document: DocumentId, places: readonly RowPlaceRef[], as: { readonly main: string; readonly type: MarkType; readonly others?: readonly Spelled[] }): Promise<Result<{ readonly markId: number }>>;
+    /** The values the project's other documents hide now, in their open findings too, that can be merged with one of this document's: of text, not Redacted, and not in its own list. */
+    elsewhere(document: DocumentId): Result<readonly OtherValue[]>;
+    /** Which stand-in a One value merge of `values` has (docs/designs/merge-across-files.md, section 2); in Redact, where none is written, with no file that keeps another. */
+    standInsOf(document: DocumentId, values: readonly Spelled[]): Result<MergedStandIns>;
+    /** Makes the row `row` the main spelling of the one value merge it is in, in every document. Refused with `unknown-row` when it is in none. */
     setMain(document: DocumentId, row: string): Promise<Result<void>>;
-    /** Takes a merged row apart: its values are rows again, of the types they had, and the text between them is readable. Refused with `unknown-row`. */
+    /** Takes a merged row apart, a One value merge in every document: its values are rows again, of the types they had, and the text between them is readable. Refused with `unknown-row`. */
     split(document: DocumentId, row: string): Promise<Result<void>>;
     /** Takes the document past its Auto phase with no run: its first draft starts. Refused with `has-draft`, with `busy-detecting` while Auto runs on it, and with `waiting-for-auto` while it waits for a run. */
     skip(document: DocumentId): Result<void>;

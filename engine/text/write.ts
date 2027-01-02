@@ -1,11 +1,11 @@
 // A text document's cleaned text (docs/designs/text-documents.md, section 3, "Write"). It is built
 // from what stands in the source outside the hidden ranges, and nothing else of the source is read.
-import { markTypeLabel, type MarkType } from "../model/markTypes";
+import { markTypeLabel, REDACTED, type MarkType } from "../model/markTypes";
 import type { PageIndex } from "../model/geometry";
 import type { Mark } from "../model/marks";
 import { kept } from "../model/match";
 import type { StandIn } from "../model/standIns";
-import { REDACTED, typeIn, type DocumentStretches, type PageRange, type Stretch } from "../model/stretches";
+import { typeIn, type DocumentStretches, type PageRange, type Stretch } from "../model/stretches";
 import type { ReadText } from "./source";
 
 /** A range of entries, [start, end), and what is written in its place: a stand-in, a label, or nothing beside one of these. */

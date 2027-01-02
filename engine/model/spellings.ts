@@ -47,6 +47,16 @@ export function readsAlike(one: string, other: string): boolean {
 /** Whether every text of `texts`, two at least, reads like the first. */
 export const allAlike = ([first, ...rest]: readonly string[]): boolean => first !== undefined && rest.length > 0 && rest.every((text) => readsAlike(first, text));
 
+/** The words of a text that can tell it from others, in capitals: an initial, or the M and the S of "M/S", can't. */
+const wordsOf = (text: string): ReadonlySet<string> => new Set(text.normalize("NFKC").toUpperCase().match(/[\p{L}\p{N}]{2,}/gu));
+
+/** How alike two texts are, to put a list of them in order: most where they read alike, else by the words they share, in any order; 0 for none. */
+export function likeness(one: string, other: string): number {
+  if (readsAlike(one, other)) return Number.POSITIVE_INFINITY;
+  const words = wordsOf(other);
+  return [...wordsOf(one)].filter((word) => words.has(word)).length;
+}
+
 /** Whether a text is spaced out, letter by letter, as a form with a letter to a box gives it. */
 const isSpacedOut = (text: string): boolean => {
   const words = text.split(/\s+/u).filter((word) => word !== "");

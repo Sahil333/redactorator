@@ -102,9 +102,9 @@ export function removalsOf(host: ShapeHost): Pick<Session["review"], "remove" | 
   return {
     remove: (document, row, ref) =>
       onDocument<void>(document, (at) => {
-        const { record } = at;
-        const one = oneValueOf(record.oneValues, row);
-        const keys = new Set(rowsWith(record.oneValues, row));
+        const { record, shared } = at;
+        const one = oneValueOf(shared, row);
+        const keys = new Set(rowsWith(shared, row));
         const rows = withRowsRemoved(at, keys);
         const by = rows && lastRemoval(rows.visible);
         const removal = rows && removalsIn(rows.visible).find((each) => each.by === by);
@@ -136,14 +136,14 @@ export function removalsOf(host: ShapeHost): Pick<Session["review"], "remove" | 
     },
     bringBack: (document, by) =>
       onDocument<void>(document, (at) => {
-        const { record, on } = at;
+        const { record, shared, on } = at;
         const removal = removalsIn(record.visible).find((each) => each.by === by);
         const back = withBroughtBack(record, by);
         if (removal === undefined || back === undefined) return unknownRow;
         // A row lists every place of its text: one that had none left may have come back for this place alone.
         const rows = withEveryPlace(back, new Set(removal.places.map(ownRowKey)), on);
         const [first] = removal.places;
-        const one = removal.rows.flatMap((row) => oneValueOf(record.oneValues, row) ?? [])[0];
+        const one = removal.rows.flatMap((row) => oneValueOf(shared, row) ?? [])[0];
         const key = one?.main ?? removal.rows[0] ?? rowKey(first);
         shaped(at, rows, { step: { kind: "edit", change: "broughtBack", mark: first.id, key, ...textOf(first, one && mainText(one)) } });
         return done;

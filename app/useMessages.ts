@@ -5,6 +5,8 @@ import type { DocumentId } from "../engine/model/project";
 import { downloadProgress, errorText, needPasswordText, nothingNewText, notRunText, stoppedText, unreadText } from "./errors";
 import { occurrenceOf, useOccurrence, type Message } from "./Notifications";
 import { plural } from "./marks";
+import type { StandIn } from "../engine/model/standIns";
+import type { LeftApart } from "./useMerging";
 import type { Mode } from "../engine/model/document";
 import { checkedText, makingText, type Checked, type SaveProblem } from "./useCleanedView";
 import type { useEngineError } from "./useEngineError";
@@ -66,6 +68,25 @@ function removalMessage({ step, canUndo, onUndo, onOnlyHere }: RemovalNotice): M
   };
 }
 
+/** Files that went out with a stand-in a merge did not take, each approved still, and what starts a new version of one. */
+interface KeptNotice {
+  readonly of: LeftApart;
+  readonly files: readonly { readonly document: DocumentId; readonly file: string; readonly standIn: StandIn }[];
+  readonly onNewVersion: (document: DocumentId) => void;
+}
+
+/** "Bank statement.pdf still says COMPANY_2.", with New version (docs/designs/merge-across-files.md, section 2). */
+const keptMessages = (kept: KeptNotice | undefined): readonly Message[] =>
+  kept === undefined
+    ? []
+    : kept.files.map(({ document, file, standIn }) => ({
+        id: `${occurrenceOf(kept.of)}-${document}-${standIn}`,
+        tone: "info",
+        text: `${file} still says ${standIn}.`,
+        staysOnOpening: false,
+        actions: [{ label: "New version", disabled: false, onClick: () => kept.onNewVersion(document) }],
+      }));
+
 /** What the workbench has to say, each from where it is kept. */
 interface Sources {
   readonly findings: Findings;
@@ -95,6 +116,7 @@ interface Sources {
   /** The open document's marks still flagged new, which an earlier build's approval of another document brought. */
   readonly newMarks: { readonly document: DocumentId; readonly count: number } | undefined;
   readonly removal: RemovalNotice | undefined;
+  readonly kept: KeptNotice | undefined;
   /** After an approval, that it landed; a new object for each approval. */
   readonly approved: { readonly text: string } | undefined;
   /** The last restore's count, and why the last save or copy of a restore result did nothing. */
@@ -241,7 +263,7 @@ function useNeedPassword(waiting: readonly WaitingFile[]): readonly Message[] {
 }
 
 /** The messages for the notification area, oldest source first. A new occurrence of one comes with a new id. */
-export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, copyProblem, saveFailed, problem, problemAgain, refusal, newMarks, removal, approved, restore, modelReady, waiting, notRun, reading }: Sources): Message[] {
+export function useMessages({ findings, warnings, error, making, mode, checked, missing, saveProblem, copyProblem, saveFailed, problem, problemAgain, refusal, newMarks, removal, kept, approved, restore, modelReady, waiting, notRun, reading }: Sources): Message[] {
   const makings = useOccurrence(making);
   const missings = useOccurrence(missing);
   const saveFailures = useOccurrence(saveFailed);
@@ -266,6 +288,7 @@ export function useMessages({ findings, warnings, error, making, mode, checked, 
     refusal && { id: occurrenceOf(refusal), tone: "failure", text: refusal.text, staysOnOpening: false },
     ...reviewMessages(newMarks, openings, approved),
     removal && removalMessage(removal),
+    ...keptMessages(kept),
     ...restoreMessages(restore),
     modelReady && { id: occurrenceOf(modelReady), tone: "success", text: downloadProgress.ready, staysOnOpening: false },
     ...needPassword,

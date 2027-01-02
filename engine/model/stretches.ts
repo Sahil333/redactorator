@@ -9,7 +9,7 @@ import { mergedKey, mergedText, type Mark, type TextPiece, type TextTarget } fro
 import { kept, keptSpan, keyOf } from "./match";
 import { mainSpelling, type OneValue } from "./oneValues";
 import { keptText } from "./merges";
-import { typeOrder, type MarkType } from "./markTypes";
+import { REDACTED, typeOrder, type MarkType } from "./markTypes";
 import { rangeText, rangeTextAs } from "./pageText";
 import type { Texts } from "./selection";
 import { readsAt } from "./textAnchor";
@@ -43,9 +43,6 @@ export interface DocumentStretches {
   /** In the order stand-ins are given in (D1). */
   readonly stretches: readonly Stretch[];
 }
-
-/** The type of a mark that is removed in both modes, and has no stand-in. */
-export const REDACTED: MarkType = "other";
 
 type TextMark = Mark & { readonly target: TextTarget };
 
@@ -152,7 +149,7 @@ function asMerged<T extends StretchValue>(group: readonly TextMark[], value: T):
 /**
  * The value of each stretch the marks make, in the order stand-ins are given in (D1), from the
  * marks alone: undefined for a stretch of marks that partly overlap, whose value is read on the page.
- * One of a one value merge of `oneValues` is its main spelling.
+ * One of a one value merge of `oneValues` is what that is written as.
  */
 export function markedValues(marks: readonly Mark[], oneValues: readonly OneValue[]): (StretchValue | undefined)[] {
   return groups(marks).map((group) => {
@@ -188,7 +185,7 @@ function onPage(group: readonly TextMark[], texts: Texts): Stretch | "page-text-
 /**
  * The values stand-ins are given to, in the order of D1 (rules 2 to 5). A stretch one mark covers
  * is worked out from the marks; one of marks that partly overlap is read on the page, from `texts`,
- * which then must hold every page its marks are on. One of a one value merge of `oneValues` is its main spelling.
+ * which then must hold every page its marks are on. One of a one value merge of `oneValues` is what that is written as.
  */
 export function stretchValues(marks: readonly Mark[], oneValues: readonly OneValue[], texts: Texts): StretchValue[] | "page-text-missing" | "mark-lost" {
   const values: StretchValue[] = [];

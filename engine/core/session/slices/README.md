@@ -175,13 +175,15 @@ and the facade do that.
   section 3)
   - `StandInsPart`: the project's `table` of stand-ins, or `"unreadable"`; its
     `revision`; and per document, the values of the stretches `found` the last
-    time stand-ins were given to it.
+    time stand-ins were given to it; and `kept` (`KeptStandIns`), the stand-ins of each version's
+    kept pseudonymised file, one for each place, which have gone out.
   - `firstStandIns(table)`, `standIns(part, change)`: `standInsGiven` takes
     the new table, raises the revision by the number of new records, and sets
     the values found in each document it names; `standInsLinked` and
     `standInSplit` take the table with its new links and raise the revision
     by one. Neither is undoable: undo and redo change marks only.
-    `documentRemoved` drops the document from `found` only: the table keeps
+    `standInsRead` and `versionFileKept` add to `kept`.
+    `documentRemoved` drops the document from `found` and `kept` only: the table keeps
     every record (docs/designs/ocr-and-images.md, T40).
 - `waiting.ts` (docs/designs/password-protected-pdfs.md)
   - `WaitingPart`: the project's files that are not documents, in order;

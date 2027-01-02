@@ -1,7 +1,8 @@
 import type { DocumentProposals } from "../../../api/state";
 import { everyDocument, type DocumentId, type Project, type ProjectDocument } from "../../../model/project";
 import type { OneValue } from "../../../model/oneValues";
-import { oneValuesElsewhere, proposalsOf, type Proposal, type Standing } from "../../../model/proposals";
+import { sharedValues } from "../../../model/acrossFiles";
+import { proposalsOf, type Proposal, type Standing } from "../../../model/proposals";
 import type { SessionChange } from "../changes";
 import { without } from "./maps";
 
@@ -53,7 +54,7 @@ export function proposals(part: ProposalsPart, change: SessionChange): Proposals
 
 // A document is a new object whenever its marks or kept-visible list change, and the state is
 // built again on every change of any part, so each document's proposals are worked out once for
-// its record, its search, the project's hidden values, the one value merges of the other documents and how many documents
+// its record, its search, the project's hidden values, the one value merges that hold in it and how many documents
 // it has: a removal or an add can change who hides a value.
 interface Known {
   readonly merges: readonly OneValue[];
@@ -70,7 +71,7 @@ export function proposalsIn(project: Project, document: ProjectDocument, part: P
   const search = part.get(document.id);
   if (search === undefined) return undefined;
   const count = everyDocument(project).length;
-  const merges = oneValuesElsewhere(project, document.id);
+  const merges = sharedValues(project, document);
   const last = known.get(document);
   const isSame = last?.merges.length === merges.length && merges.every((merge, at) => merge === last.merges[at]);
   const shown = (values: readonly Proposal[], inVersion: readonly Proposal[] | undefined): DocumentProposals => ({ search: search.search, values, ...(inVersion && { inVersion }) });

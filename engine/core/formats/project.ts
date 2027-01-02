@@ -183,9 +183,10 @@ function parseSpelledRow(value: unknown): SpelledRow | undefined {
 
 function parseOneValue(value: unknown): OneValue | undefined {
   if (!isRecord(value) || !isName(value.main) || !isName(value.type)) return undefined;
-  const { main, type } = value;
+  const { main, type, standIn, at } = value;
+  if ((standIn !== undefined && !isName(standIn)) || (at !== undefined && !isOffset(at))) return undefined;
   const rows = parseAll(value.rows, parseSpelledRow);
-  return rows?.some(({ key }) => key === main) === true ? { main, type, rows } : undefined;
+  return rows?.some(({ key }) => key === main) === true ? { main, type, rows, ...(standIn !== undefined && { standIn }), ...(at !== undefined && { at }) } : undefined;
 }
 
 /** A document's one value merges; none when the file has none, as every build before slice 8 writes it. */

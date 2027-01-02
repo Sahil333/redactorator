@@ -10,6 +10,7 @@ import { holdsApproval, proposalsOf, standingOf, valuesAsked, type Proposal } fr
 import { emptyStart, everyDocument, joined, type DocumentId, type Project, type ProjectDocument, type Version, type VersionFile } from "../../../model/project";
 import type { Stage } from "../../../model/detection";
 import { approve, keysToFind, type Approval, type TextPlace } from "../../../model/spread";
+import { sharedValues } from "../../../model/acrossFiles";
 import { changesSince, namesVersion, nextNumber, withVersion, type VersionFacts } from "../../../model/versions";
 import { READER_TAG } from "../../../pdf-protocol/messages";
 import { versionJson } from "../../formats/versions";
@@ -165,7 +166,7 @@ export function approvalOf(host: ApprovalHost): Session["approval"] & { settled(
       return proposalsOpen;
     }
     const number = nextNumber(before);
-    const changes = changesSince(before.draft?.start ?? emptyStart, after, worked.readings.get(document)?.texts ?? [], before.versions.length === 0);
+    const changes = changesSince(before.draft?.start ?? emptyStart, { marks: after.marks, oneValues: sharedValues(from, after) }, worked.readings.get(document)?.texts ?? [], before.versions.length === 0);
     const plan: ApprovalPlan = { planId, document, version: number, changes, asks: asking(at, approval, document, worked), removed: approval.removed, file: { state: "writing" }, committing: false };
     const opened: Open = { from, planned: after, project: approval.project, number, folder: crypto.randomUUID(), appearance: at.settings.appearance, removed };
     open.set(planId, opened);
