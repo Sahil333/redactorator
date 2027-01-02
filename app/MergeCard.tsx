@@ -308,7 +308,7 @@ function useWays({ places, rows, elsewhere, others, takesAll, choose }: Merging,
   const [choice, onChoice] = useState<OneValueChoice | undefined>(undefined);
   const picks = [...places.map(({ id }) => id), ...others.map(({ type, key }) => `${type} ${key}`)].join();
   // The ways are those of the picks they were opened for, and stay closed once those change; the values of other files stay open, to pick several.
-  const isOpen = openFor?.card === "files" ? elsewhere.length > 0 : openFor?.picks === picks;
+  const isOpen = openFor?.card === "files" ? elsewhere !== undefined : openFor?.picks === picks;
   const open = isOpen ? openFor?.card : undefined;
   if (openFor !== undefined && open === undefined) setOpenFor(undefined);
   const shows = {
@@ -325,7 +325,7 @@ function useWays({ places, rows, elsewhere, others, takesAll, choose }: Merging,
   if (others.length > 0) return { said: acrossText(rows.length, others), ways: [], isPlain: false, ...shows };
   const ways = waysOf(places, texts);
   if (ways === "one") return { said: words.one, ways: undefined, isPlain: false, ...shows };
-  if (ways === "few") return { said: elsewhere.length > 0 ? words.lookIn : `${places[0]?.text ?? ""} ${words.others}`, ways: undefined, isPlain: false, ...shows };
+  if (ways === "few") return { said: elsewhere !== undefined ? words.lookIn : `${places[0]?.text ?? ""} ${words.others}`, ways: undefined, isPlain: false, ...shows };
   return { said: (takesAll ? takenText(rows, places.length) : undefined) ?? `${places.length} picked`, ways: ways.toReversed(), isPlain: isPlainMerge(ways), ...shows };
 }
 
@@ -432,7 +432,7 @@ export function MergeCard({ merging, texts, onNeedText, rows, onCancelled }: Mer
   return (
     <div role="dialog" aria-label="Merge" onKeyDown={onKeyDown} style={foot ?? { visibility: "hidden" }} className="pointer-events-none fixed z-30 flex flex-col items-center gap-2 px-3">
       {open === "ways" && ways !== undefined && <Choices {...{ ways, isPlain, choice, onChoice, merging, texts, rows }} />}
-      {open === "files" && (
+      {open === "files" && merging.elsewhere !== undefined && (
         <OtherFiles
           values={merging.elsewhere}
           picked={merging.others}
@@ -449,7 +449,7 @@ export function MergeCard({ merging, texts, onNeedText, rows, onCancelled }: Mer
         className="pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-field bg-paper-raised py-1.5 pr-1.5 pl-4 text-sm shadow-[0_6px_24px_rgb(31_27_22/0.22)]"
       >
         <span className="min-w-0 truncate">{said}</span>
-        {merging.elsewhere.length > 0 && (
+        {merging.elsewhere !== undefined && (
           <button
             type="button"
             ref={filesRef}

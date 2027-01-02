@@ -5,7 +5,7 @@ import { likeness } from "../engine/model/spellings";
 import { plural } from "./marks";
 
 /** The list's words, in one place so they are easy to change. */
-const words = { list: "Values of other files", search: "Search other files", none: "No value matches." } as const;
+const words = { list: "Values of other files", search: "Search other files", none: "No value matches.", nothing: "The other files hide nothing else." } as const;
 
 /** Where a value of other files stands: "Form 16.pdf", or "Form 16.pdf and 2 more files". */
 export const filesText = ([first = "", ...more]: readonly string[]): string => (more.length === 0 ? first : `${first} and ${plural(more.length, "more file")}`);
@@ -60,9 +60,17 @@ interface OtherFilesProps {
 
 /**
  * The values the project's other files hide, to merge with one of this file's (docs/designs/merge-across-files.md,
- * section 1): those most like it first, then the rest of its type from A to Z; with a search through all types. It takes the focus as it opens.
+ * section 1): those most like it first, then the rest of its type from A to Z; with a search through all types. It takes the focus as it opens. Where this
+ * file lists all of them itself, it says there is nothing else.
  */
-export function OtherFiles({ values, picked, names, type, onPick }: OtherFilesProps) {
+export const OtherFiles = (props: OtherFilesProps) => (
+  <div role="group" aria-label={words.list} className="pointer-events-auto flex w-[21rem] max-w-full flex-col gap-1 rounded-lg border border-rule bg-paper-raised p-2 shadow-[0_6px_24px_rgb(31_27_22/0.22)]">
+    {props.values.length === 0 ? <p role="status" className="px-2.5 py-1 text-sm">{words.nothing}</p> : <Searched {...props} />}
+  </div>
+);
+
+/** The list with its search. */
+function Searched({ values, picked, names, type, onPick }: OtherFilesProps) {
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => searchRef.current?.focus(), []);
@@ -74,7 +82,7 @@ export function OtherFiles({ values, picked, names, type, onPick }: OtherFilesPr
   const alike = shown.filter((each) => each.alike > 0);
   const lineOf = ({ value }: Listed) => <Line key={`${value.type} ${value.key}`} value={value} isPicked={picked.some((each) => each.key === value.key && each.type === value.type)} hasOwnType={value.type !== type} onPick={() => onPick(value)} />;
   return (
-    <div role="group" aria-label={words.list} className="pointer-events-auto flex w-[21rem] max-w-full flex-col gap-1 rounded-lg border border-rule bg-paper-raised p-2 shadow-[0_6px_24px_rgb(31_27_22/0.22)]">
+    <>
       <input
         ref={searchRef}
         type="search"
@@ -92,6 +100,6 @@ export function OtherFiles({ values, picked, names, type, onPick }: OtherFilesPr
       <p aria-live="polite" className={shown.length === 0 ? "px-2.5 pb-1 text-xs text-ink-muted" : "sr-only"}>
         {shown.length === 0 ? words.none : wanted === "" ? "" : `${plural(shown.length, "value")} shown.`}
       </p>
-    </div>
+    </>
   );
 }

@@ -8,7 +8,7 @@ import type { PageIndex } from "../engine/model/geometry";
 import { inOrder, mergeWays, stretchOf, stretchText, type MergeHow, type MergeKind, type MergeWays, type Picked } from "../engine/model/merges";
 import { mergedText } from "../engine/model/marks";
 import { REDACTED, type MarkType } from "../engine/model/markTypes";
-import type { DocumentId } from "../engine/model/project";
+import { joined, type DocumentId } from "../engine/model/project";
 import { allAlike } from "../engine/model/spellings";
 import { useSaid } from "./useSaid";
 import { useWindowKeyDown } from "./useWindowKeyDown";
@@ -53,8 +53,8 @@ export interface Merging {
   readonly places: readonly PickedPlace[];
   /** The rows picked, in the order they were. */
   readonly rows: readonly ValueRow[];
-  /** The values of other files that can be picked: none with a Redacted value picked (docs/designs/merge-across-files.md, section 1). */
-  readonly elsewhere: readonly OtherValue[];
+  /** The values of other files that can be picked; undefined with no other file, or with a Redacted value picked (docs/designs/merge-across-files.md, section 1). */
+  readonly elsewhere: readonly OtherValue[] | undefined;
   /** Those of them picked, in the order they were. */
   readonly others: readonly OtherValue[];
   /** Picks a value of other files, or takes it out. */
@@ -144,15 +144,14 @@ const takesEvery = (rows: readonly ValueRow[], chosen: MergeWay | undefined): bo
 /** How many places a merge takes: "2 picked", or every place of the rows, "all 5 places". */
 const takenCount = (rows: readonly ValueRow[], picked: number, all: boolean): string => (all ? `all ${rows.reduce((sum, row) => sum + row.places.length, 0)} places` : `${picked} picked`);
 
-/** What the other files hide, to merge with the rows `picked`; and whether it can be: with a value picked and none of them Redacted. */
+/** What the other files hide, to merge with the rows `picked`; undefined where it can't be: with no other file, or no value picked, or a Redacted one. */
 function useElsewhere(session: Session, document: DocumentId | undefined, { project, detection, standIns }: MergingOn["state"], picked: readonly ValueRow[]) {
-  const canLook = picked.length > 0 && standIns !== "unreadable" && !picked.some(({ types }) => types.includes(REDACTED));
+  const canLook = picked.length > 0 && joined(project).length > 1 && standIns !== "unreadable" && !picked.some(({ types }) => types.includes(REDACTED));
   // It changes with the project and with what a run there finds, and is read while values are picked alone.
-  const elsewhere = useMemo(() => {
+  return useMemo(() => {
     const read = canLook && document !== undefined ? session.review.elsewhere(document) : undefined;
-    return read?.ok === true ? read.value : nothing;
+    return read?.ok === true ? read.value : undefined;
   }, [session, document, canLook, project, detection]);
-  return { elsewhere, canLook };
 }
 
 /** Where the stand-in of `spelled`, every spelling of the rows `rows` and of values of other files, comes from as one value; undefined for fewer than two. */
@@ -183,8 +182,8 @@ export function useMerging({ session, document, state, review, select, refuse }:
   const pickedRows = rowsOf(pickedIds);
   const isAlike = allAlike(pickedRows.map(({ name }) => name));
   const isOn = places.length > 0;
-  const { elsewhere, canLook } = useElsewhere(session, document, state, pickedRows);
-  const others = picks.document === document && canLook ? picks.others : nothing;
+  const elsewhere = useElsewhere(session, document, state, pickedRows);
+  const others = picks.document === document && elsewhere !== undefined ? picks.others : nothing;
   const spelled: readonly Spelled[] = [...pickedRows.flatMap(({ spellings }) => spellings), ...others.flatMap(({ spellings }) => spellings)];
   const chosen = picks.document === document && pickedRows.length + others.length > 1 ? picks.chosen : undefined;
   const takesAll = others.length > 0 || takesEvery(pickedRows, chosen);

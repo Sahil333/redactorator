@@ -444,7 +444,23 @@ test("in Redact values of other files are merged too, with no stand-in named; th
   expect(await sent(page, paths, "notice.txt", [kumar, kavita])).toContain("To PERSON_1\n");
 });
 
-test("with no value hidden in another file there is no list", async ({ page }) => {
+test("with every value of the other files in this file's list already, the button still shows, and the list says there is nothing else", async ({ page }) => {
+  await reviewed(page, ["form16.txt", "second.txt"]);
+  await show(page, "form16.txt");
+  await mergeAcross(page, rajesh, kumar);
+  for (const name of [rajesh, deepa]) {
+    await mergeWith(page, rowOf(page, name));
+    await expect(mergeCard(page)).toContainText("1 picked. Pick more here or look in");
+    await otherFiles(page).click();
+    await expect(list(page)).toHaveText("The other files hide nothing else.");
+    await page.keyboard.press("Escape");
+    await expect(list(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(mergeCard(page)).toHaveCount(0);
+  }
+});
+
+test("with no other file there is no list", async ({ page }) => {
   await reviewed(page, ["notice.txt"]);
   await mergeWith(page, rowOf(page, kumar));
   await expect(mergeCard(page)).toContainText(`${kumar} picked. Click the others.`);

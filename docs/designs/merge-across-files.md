@@ -28,7 +28,8 @@ names by itself.
     the main spelling, "also SHARMA RAJESH KUMAR", "One value merge". It names no file. Main spelling and Split are in
     the row's menu in every file in review, and hold for all files.
 
-**The button shows** in Redact and in Pseudonymise, when another file hides something. In Redact the card names no stand-in, and no
+**The button shows** in Redact and in Pseudonymise, whenever the project has another file. Where this file lists all that the others hide, the list
+says "The other files hide nothing else."; a button that came and went read as broken. In Redact the card names no stand-in, and no
 file that keeps another; the merge borrows one all the same, for when a file is pseudonymised.
 
 **What the list holds:** every value that another file of the project hides now, in review or approved, a ticked finding too. Not
@@ -145,7 +146,8 @@ nothing is alike; an approved file's stand-in is borrowed rather than changed.
 **The owner's, on 2 January 2027, after trying it:** any spelling can be the main one, and the stand-in that went out is kept
 whichever it is; Restore writes the main spelling; the merge shows in every file, in review and approved, and is split from any file in
 review; a new version is offered where an approved file keeps another stand-in; **Other files** shows in Redact too; an approved file that
-keeps another stand-in says so itself, in the file and in the document list; the list of other files stays open while values are picked.
+keeps another stand-in says so itself, in the file and in the document list; the list of other files stays open while values are picked,
+and its button shows also when there is nothing in it.
 
 **Proposed here, which the owner accepted with the design**
 
