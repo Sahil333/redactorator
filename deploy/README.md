@@ -770,7 +770,7 @@ steps does, an owner runs `deploy/gcp/panel` once more.
 
 See: numbers on the panel within a few minutes. If not, `journalctl -u
 redactorator | grep panel` says why. The visitors' steps
-(`visitor-opened` to `visitor-signed-in`) stay at 0 until the app sends them.
+(`visitor-opened` to `visitor-signed-in`) stay at 0 until a release whose app sends them.
 They count browsers, and anyone can send made-up ones, so a sudden jump is not
 to be believed (`docs/designs/sales-funnel.md`).
 

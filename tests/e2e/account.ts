@@ -145,6 +145,17 @@ export async function signInAs(page: Page, identity: StandInIdentity, options: S
   await page.unroute(signInRoute);
 }
 
+/**
+ * Makes the browser one where somebody has signed in, as a folder named like an account's in
+ * Chrome's private storage tells the app (docs/designs/try-before-sign-in.md, section 2), so a
+ * signed-out test gets the sign-in page and not the visitor's app. It is made from a static file's
+ * address, so that no script of the app runs first.
+ */
+export async function signedInBefore(page: Page): Promise<void> {
+  await page.goto("/favicon.svg");
+  await page.evaluate(async () => void (await (await navigator.storage.getDirectory()).getDirectoryHandle(`acct-${"a".repeat(20)}`, { create: true })));
+}
+
 /** The sign-in page's heading. */
 export const signInHeading = (page: Page) => page.getByRole("heading", { name: "Sign in", exact: true });
 
@@ -158,14 +169,22 @@ export async function askForCode(page: Page, email: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
 }
 
-/** Signs in with an emailed code at `email` on the sign-in card, typing the code the stand-in sent, and waits for the app. */
-export async function signInWithCode(page: Page, email: string): Promise<void> {
+/** Signs in with an emailed code at `email` on the sign-in card, typing the code the stand-in sent, and waits for the app, or for `shows`. */
+export async function signInWithCode(page: Page, email: string, shows = accountButton(page)): Promise<void> {
   await answeringTourOffer(page);
   await askForCode(page, email);
-  await page.getByLabel("Code").fill((await codes.sent(email)).code);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(accountButton(page)).toBeVisible();
+  await typeSentCode(page, email);
+  await expect(shows).toBeVisible();
 }
+
+/** Types the code the stand-in sent to `email` on the sign-in card's second step, and presses "Sign in". */
+export async function typeSentCode(page: Page, email: string): Promise<void> {
+  await page.getByLabel("Code").fill((await codes.sent(email)).code);
+  await signInCard(page).getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+/** The sign-in card, on the sign-in page or in the visitor's dialog, whichever step it shows. */
+const signInCard = (page: Page) => page.getByRole("region").filter({ has: page.locator("#gate-heading") });
 
 /** The account menu's round button, named for the signed-in address. */
 export const accountButton = (page: Page) => page.getByRole("button", { name: /^Account: / });

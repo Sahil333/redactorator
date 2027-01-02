@@ -92,9 +92,10 @@ download (A10) stays rejected.
     Auto on, approve, download and restore up to 3 documents. The limit is 3
     ever per browser.
 *   **V2. Sign-in is offered once and required once.** The app offers sign-in
-    after the first download is saved, once per browser, and the visitor can
-    refuse. The 4th document needs it, and the message says so without
-    mentioning payment. A "Sign in" button is there at any time.
+    after the first download is saved or the first cleaned text is copied,
+    whichever comes first, once per browser, and the visitor can refuse. The
+    4th document needs it, and the message says so without mentioning payment.
+    A "Sign in" button is there at any time.
 *   **V3. Signing in loses no saved work.** In the tab that signs in, the open
     project is saved first, and the app asks before restored results are lost.
     A sign-in that is cancelled, refused or given up leads back to the
@@ -143,8 +144,12 @@ download (A10) stays rejected.
 
 *   **The public wording of section 10** needs the owner's approval before it is
     merged.
-*   **Back from Google.** Section 4 expects that Chrome may bring the page back
-    as it was left. This is tried in Chrome by hand before slice T3 is built.
+*   **Back from Google: settled.** Tried by hand in Chrome 158 on 2027-01-01,
+    before slice T3 was built, with the trip to payment, which holds an open
+    project as the trip to Google will. Back brought the same page back as it
+    was left (`pageshow` with `persisted`): the project drawn, and not
+    answering. A reload then opened the project again and it worked. So the page
+    reloads itself, as section 4 says.
 
 ## Critical User Journeys (CUJs)
 
@@ -154,7 +159,7 @@ download (A10) stays rejected.
 *   **When**: a person opens the app, adds a PDF, runs Auto, approves and
     downloads the cleaned file.
 *   **Then**: no sign-in page shows. The projects page says "You can add 3
-    documents without signing in", then "2 left". Once the file is saved, the
+    documents without signing in", then "You can add 2 more documents". Once the file is saved, the
     app offers sign-in. "Not now" closes the offer, which never shows again in
     this browser.
 
@@ -209,7 +214,7 @@ download (A10) stays rejected.
 ### CUJ 8: Counts turned off
 
 *   **Given**: a visitor.
-*   **When**: they turn off "Send usage counts", add a document, sign in and
+*   **When**: they turn off "Allow anonymous usage data", add a document, sign in and
     move their projects.
 *   **Then**: no step count is sent after the switch was turned off.
 
@@ -317,10 +322,10 @@ asking which kind it has. `id` names the folder the projects are kept in.
 
 | Place | For a visitor |
 | --- | --- |
-| The round account button | A "Sign in" button, and beside it a menu with the theme and "Send usage counts" |
+| The round account button | A "Sign in" button, and beside it a menu with the theme and "Allow anonymous usage data". In an open project's narrow strip the button is round, with an arrow into a door |
 | The card and link that choose a projects folder | Not shown |
 | Importing a project | Works, and its documents count. One that does not fit is refused whole, as for a free account |
-| The line beside "Choose files" | "You can add 3 documents without signing in", "2 left", then "You have added your 3 documents" with "Sign in" |
+| The line beside "Choose files" | "You can add 3 documents without signing in", "You can add 2 more documents", then "You have added your 3 documents" with "Sign in" |
 | Files past the limit | As many as fit are added. For the rest: "You can add 3 documents without signing in", with "Sign in" in place of "Upgrade" |
 | The projects page, with or without projects | "Kept in this browser only. Nothing is uploaded. Anyone who uses this browser can open them." |
 | The worker that keeps the app for offline use | Not installed, as today before sign-in |
@@ -345,20 +350,25 @@ own version of that port:
 ### 4. Signing in from inside the app
 
 **One dialog.** The sign-in card of today's page (`app/account/SignIn.tsx`) is
-shown in a dialog over the visitor's app. Its words say why it is there, and
-stay true once payment is on:
+shown in a dialog over the visitor's app. It opens after the first download
+saved or cleaned text copied, and from every "Sign in": in the limit's message,
+beside "Choose files" and in the header. Its words are the same wherever it was
+opened (the owner, 2027-01-02):
 
-| Opened by | Title and text | Closed by |
+| When | Title and text | Closed by |
 | --- | --- | --- |
-| The first download saved | "Keep going with an account". "You can add 3 documents without signing in. Sign in to add more. Your projects can come with you." | "Not now" |
-| "Sign in" in the limit's message or beside "Choose files" | "Sign in to add more documents". "Your projects can come with you." | "Cancel" |
-| "Sign in" in the header | "Sign in". "New here? Signing in makes your account." | "Cancel" |
-| A failed Google sign-in | Today's heading and text for that failure | "Cancel" |
+| Opened by any of these | "Keep going with an account". "You can add 3 documents without signing in. Sign in to use the app freely during the beta." | "Not now" |
+| A failed Google sign-in | Today's heading and text for that failure | "Not now" |
+
+"Freely during the beta" stops being true once payment is on, so the payment
+release changes it.
 
 *   **The offer** shows after a cleaned file has been written where the person
-    chose. Cancelling Chrome's save dialog does not count, nor does saving a
-    restored result. The browser notes that the offer was shown before it shows
-    it, so it shows once.
+    chose, or as soon as a cleaned text has been copied. Copying counts by the
+    owner's decision of 2027-01-02: Copy is a pasted text's main button, and
+    came after this design. Cancelling Chrome's save dialog does not count, nor
+    does a copy that fails, nor saving or copying a restored result. The
+    browser notes that the offer was shown before it shows it, so it shows once.
 *   **The 4th document** opens no dialog by itself. Its message stays until it
     is dismissed, so the person can read it and go on with their 3.
 
@@ -453,15 +463,12 @@ project, and there is no owner.
 
 ```text
   +-----------------------------------------------------+
-  |  Move your projects to your account?                |
-  |  They were made in this browser before you signed   |
-  |  in as priya@example.com.                           |
+  |  Move these projects to your account?               |
+  |  They were made here without an account. You are    |
+  |  signed in as priya@example.com.                    |
   |                                                     |
   |    Client A          2 documents                    |
   |    Unnamed (1)       1 document                     |
-  |                                                     |
-  |  Deleting removes these documents, and the names    |
-  |  they replaced, for good.                           |
   |                                                     |
   |  Sign out      [ Delete them ] [ Move to my account]|
   +-----------------------------------------------------+
@@ -471,7 +478,8 @@ project, and there is no owner.
     visitor's settings and custom mark types come along, being in the folder.
     The project that was open opens again.
 *   **Delete them** is red and deletes at once, with no second question, since
-    the page itself says what will go.
+    the page itself lists what will go. The owner took out a line that said the
+    deletion is for good (2027-01-01).
 *   **Sign out** is for a person who signed in to the wrong account, or who does
     not want to decide about somebody else's projects. It changes nothing in
     the folder.
@@ -479,7 +487,9 @@ project, and there is no owner.
     next time the app opens with an account signed in.
 *   **While the app is open as a visitor in another tab**, both buttons say
     "LocalGuard AI is open in another tab. Close it there first.", with "Try
-    again" and "Sign out". Nothing has changed.
+    again" and "Sign out". Nothing has changed. "Try again" gives the same answer
+    again. A move that cannot be written says "These projects could not be moved."
+    in the same way.
 *   A project that cannot be read is listed as "A project that can't be read".
 
 **Deleting.**
@@ -492,7 +502,8 @@ project, and there is no owner.
 
 If the tab closes half way, the next start of the app, for anybody, goes on from
 step 2 before it looks for projects. Nothing can have been added meanwhile,
-since no browser where someone has signed in runs a visitor's app. If something
+since no browser where someone has signed in runs a visitor's app, and a
+`visitor.json` that says anything counts as someone having signed in. If something
 cannot be removed, the page says "Some files could not be deleted.", and its
 "Try again" goes on from step 2 too.
 
@@ -504,7 +515,7 @@ are left for the next time. The account opens in its own folder.
 **Two tabs on the page.** An answer is given under the lock above. Inside it the
 app looks again at the owner and the list, and only then writes. If another tab
 has answered, this one opens the account. If the list has changed, it shows the
-new list and asks again.
+new list with "The list has changed. Choose again."
 
 **If something fails** before the page can show, such as the folder not being
 readable, the account's app opens all the same, and the question comes back the
@@ -517,7 +528,8 @@ gives a new name only to a project whose **id** is already there
 (`engine/core/stored/projects.ts:copyProjectInto`). It now also gives one when
 another project has the same **name**, ignoring case: "Client A" becomes
 "Client A (2)", and a name the app made, such as "Unnamed (1)", becomes the
-next free "Unnamed (n)".
+next free "Unnamed (n)". The names of the projects still to move count as taken,
+so that none of those has to change too.
 
 ### 6. Counting steps
 
@@ -527,7 +539,7 @@ next free "Unnamed (n)".
 | --- | --- |
 | `visitor-opened` | the visitor's app shows |
 | `visitor-added` | a visitor's first document is added |
-| `visitor-downloaded` | a visitor's first cleaned file is saved |
+| `visitor-downloaded` | a visitor gets their first cleaned result: a cleaned file is saved, or a cleaned text is copied, whichever comes first |
 | `visitor-limit` | a document is refused because 3 are used |
 | `visitor-signed-in` | a check-in answers with an account, in a browser where a visitor added a document |
 
@@ -535,6 +547,9 @@ next free "Unnamed (n)".
 limit's message. It cannot be counted in the allowance: the engine refuses a
 4th document by the number left, before it asks for a place
 (`engine/core/intake.ts`).
+
+`visitor-downloaded` keeps its name though a copy counts too (the owner,
+2027-01-02). A copy that fails does not count, nor does a restored reply's.
 
 **The call.** `POST /api/v1/steps` with the body `{ "step": "visitor-added" }`.
 
@@ -545,11 +560,19 @@ limit's message. It cannot be counted in the allowance: the engine refuses a
 *   Nothing waits for the answer, and no failure shows.
 *   The tour's documents are not counted.
 
-**The switch.** "Send usage counts" in the visitor's menu, on at first. It is
-kept apart from the projects' settings, so a move cannot turn it back on, and
-it still holds as the person signs in. Nothing is sent after
-`visitor-signed-in`, so an account needs no switch. `visitor-opened` goes out
-before a person can reach the switch, and the privacy page says so.
+**The switch.** "Allow anonymous usage data" in the menu, on at first.
+Its label follows the owner's feedback of 2027-01-02. It is kept apart from the
+projects' settings, so a move cannot turn it back on, and it still holds as the
+person signs in. `visitor-opened` goes out before a person can reach the switch,
+and the privacy page says so.
+
+*   **It covers all tracking inside the app**, now and later, by the owner's
+    decision of 2027-01-02: anything added to study how the app is used is
+    anonymous, and is not sent while the switch is off.
+*   **The account's menu has the same switch**, under the theme (the owner,
+    2027-01-02). It is one choice per browser, so what a visitor chose holds
+    once they sign in. Nothing is sent for signed-in people today, so there it
+    only settles what may be sent later.
 
 **The server** takes a request only from the app's own origin and answers `403`
 to any other. A body over 1 KB gets `413`. A body that is not exactly one field
@@ -618,6 +641,9 @@ Added to "When payment is switched on" in `docs/designs/sign-up-only.md`:
     Is it intended that someone who signed in during the beta has 10 left, and
     someone later has 7?
 
+*   **Change the sign-in dialog's words**, "Sign in to use the app freely during the
+    beta." (`app/account/SignInDialog.tsx`).
+
 ### 10. What leaves the browser, and what the public pages say
 
 One request is added to the published list in
@@ -637,7 +663,7 @@ The check-in also runs for visitors, with no cookie to carry.
 | The owner, or a deletion under way | Chrome's private storage | `visitor.json` | with the deletion |
 | The ids of the documents added | IndexedDB | `visitor-documents` | never |
 | The steps sent | `localStorage` | `visitor-steps-sent` | never |
-| The switch, when turned off | `localStorage` | `visitor-counts-off` | when turned on |
+| The switch, when turned off | `localStorage` | `usage-data-off` | when turned on |
 | That the offer was shown | `localStorage` | `visitor-offer-shown` | never |
 | The project to open again | `sessionStorage` | `reopen-project/visitor` | as it is read |
 | The tour's answer | `localStorage` | `visitor-tour` | at the first account |
@@ -861,7 +887,7 @@ while drafting or after the reviews, for the reason stated.
     request, and the network test checks a visitor's whole session.
 *   **Order of release.** The server's route ships no later than the app that
     calls it. The public pages change on the same day.
-*   **Stored formats.** `visitor.json` carries a version. The project format
+*   **Stored formats.** `visitor.json` and the list of ids each carry a version. The project format
     does not change.
 
 --------------------------------------------------------------------------------
@@ -1046,15 +1072,16 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
     *   `LeaveStep` gains the kind "sign-in", which saves and does not close,
         and the hook gives a way to run it.
     *   Holds the visitor's lock while the gate shows a visitor's app, and lets
-        it go once the leave step has ended.
+        it go once the leave step has ended, or as the page is left
+        (`pagehide`): a page Chrome keeps for the Back button would go on
+        holding it.
     *   `leaveFor` answers whether the page is being left.
 
 ##### 16. `app/account/AccountGate.tsx` (Modify)
 
 *   **Type / Scope**: The gate and its context.
 *   **Proposed Changes**:
-    *   The context gives `user` in place of `account`, and `openSignIn(why)`,
-        where `why` is "offer", "limit" or "header".
+    *   The context gives `user` in place of `account`, and `openSignIn()`.
     *   `readyToSignIn()` asks about restored results, runs the leave step of
         the kind "sign-in", and answers whether the code may be sent.
     *   Shows `SignInDialog`, to which it gives its actions as properties, so
@@ -1106,12 +1133,15 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
     browser both on the empty page, in place of "Kept on this computer only.
     Nothing is uploaded.", and above the projects.
 
-##### 22. `app/NotAdded.tsx`, `app/account/PlanNotice.tsx`, `app/errors.ts` and `app/usePasswords.ts` (Modify)
+##### 22. `app/account/MoreDocuments.tsx` (Create), `app/NotAdded.tsx`, `app/PasteDialog.tsx`, `app/account/PlanNotice.tsx`, `app/errors.ts` and `app/usePasswords.ts` (Modify)
 
 *   **Type / Scope**: The lines about the limit.
 *   **Proposed Changes**: `notAddedMessages` takes the user, and for a visitor
     gives section 3's words for `free-limit`, with "Sign in", and for
-    `count-unreachable`. The engine's codes do not change. `PlanNotice` has the
+    `count-unreachable`. Pasting a text uses one of the 3, and `PasteDialog` says
+    the same words in the dialog, which keeps the text. `MoreDocuments` is the
+    way on beside each of these lines: "Sign in" for a visitor, "Upgrade" for a
+    free account. The engine's codes do not change. `PlanNotice` has the
     visitor's three lines. In `usePasswords`, a visitor with none left is at the
     limit, as a free account is.
 
@@ -1158,7 +1188,7 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
         file to the same project is free;
     *   two tabs cannot both take the last document;
     *   a reload while the server does not answer keeps the visitor's app;
-    *   a wrong code, then "Cancel", leaves the project open and working; a
+    *   a wrong code, then "Not now", leaves the project open and working; a
         project that cannot be saved sends no code; restored results are asked
         about;
     *   signing in while a large file is being made into a project waits for it,
@@ -1276,19 +1306,20 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
     may not import the server's list of names, so it has its own, and a browser
     test compares the two.
 
-##### 36. `app/download.ts` and `app/useCleanedView.ts` (Modify)
+##### 36. `app/download.ts`, `app/useCleanedView.ts` and `app/useCopying.ts` (Modify)
 
-*   **Type / Scope**: Saving a cleaned file.
+*   **Type / Scope**: Saving a cleaned file, and copying a cleaned text.
 *   **Proposed Changes**: `saveCleaned` and `saveZip` answer whether a file was
-    written. `useSaving` calls `onSaved` when one was.
+    written. `useSaving` calls `onSaved` when one was. `useCopying` calls
+    `onCopied` once a copy is done, by the owner's decision of 2027-01-02.
 
 ##### 37. `app/ProjectView.tsx`, `app/Home.tsx`, `app/usePasswords.ts` and `app/App.tsx` (Modify)
 
 *   **Type / Scope**: Where the steps happen in the app.
-*   **Proposed Changes**: On a visitor's saved file, `ProjectView` counts
-    `visitor-downloaded` and opens the dialog as the offer, once. Each place that
-    receives a `free-limit` refusal, or an import over the limit, counts
-    `visitor-limit`.
+*   **Proposed Changes**: On a visitor's saved file or copied text, `ProjectView`
+    counts `visitor-downloaded` and opens the dialog as the offer, each once.
+    Each place that receives a `free-limit` refusal, or an import over the
+    limit, counts `visitor-limit`.
 
 ##### 38. `app/account/allowance.ts`, `app/account/AccountGate.tsx` and `app/account/VisitorMenu.tsx` (Modify)
 
@@ -1296,7 +1327,8 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
 *   **Proposed Changes**: The allowance counts `visitor-added` when it grants a
     visitor's first id. The gate counts `visitor-opened`, and
     `visitor-signed-in` when a check-in answers with an account and the list of
-    ids is not empty. The menu gains "Send usage counts".
+    ids is not empty. The menu gains "Allow anonymous usage data",
+    and so does `AccountMenu.tsx`: `UsageSwitch.tsx`, which both show.
 
 ##### 39. `tests/e2e/visitor-steps.spec.ts` (Create), `tests/e2e/network.spec.ts`, `tests/e2e/signup.spec.ts` and `playwright.signup.config.ts` (Modify)
 

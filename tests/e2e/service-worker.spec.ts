@@ -122,20 +122,22 @@ test.describe("signed out at first", () => {
     await expectNotAdded(page, noAnswerReason, ["two-pages.pdf"]);
   });
 
-  test("a visitor who is not signed in gets the start page and its script, and no worker; signing in registers one", async ({ page }) => {
+  test("a visitor gets no worker; signing in registers one", async ({ page }) => {
     const requests: Request[] = [];
     page.on("request", (request) => requests.push(request));
 
     await page.goto("/");
-    await expect(signInHeading(page)).toBeVisible();
-    // The gate has shown its page; a worker registered after it would have started by now.
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
+    // The visitor's app shows; a worker registered with it would have started by now.
     await page.waitForTimeout(1000);
 
     expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
-    const fetched = requests.filter((request) => !["document", "stylesheet", "font"].includes(request.resourceType())).map((request) => new URL(request.url()).pathname);
-    expect(fetched.map((path) => path.replace(/-[\w-]{8}\.js$/, ".js")).sort()).toEqual(["/api/v1/account", "/assets/index.js", "/favicon.svg"]);
+    const fetched = requests.map((request) => new URL(request.url()).pathname);
+    expect(fetched).toContain("/api/v1/account");
+    expect(fetched.filter((path) => /^\/(sw|workbox-[\w-]+)\.js$/.test(path))).toEqual([]);
 
     await signingInNextAs(page, newIdentity("google"));
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("link", { name: "Continue with Google" }).click();
     await expect(accountButton(page)).toBeVisible();
     await savedCopyInstalled(page);

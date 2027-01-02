@@ -1,16 +1,16 @@
 import { ScreenFrame } from "../ScreenFrame";
 import { fromSavedCopy } from "../serviceWorker";
-import { checkoutAddress } from "./client";
+import { checkoutAddress, type CheckIn } from "./client";
 import type { PaymentNotice } from "./paymentReturn";
 import { SignIn } from "./SignIn";
-import type { AccountPage } from "./state";
+import type { AccountPage, SignInRefusal } from "./state";
 
 interface GatePageProps {
   readonly gate: AccountPage;
   /** What the app says of the way back from Razorpay, which the pay page shows in its card. */
   readonly payment?: PaymentNotice | undefined;
   /** Checks in again; done once the server has answered. */
-  readonly onRetry: () => Promise<void>;
+  readonly onRetry: () => Promise<CheckIn>;
   /** Leaves the page for the app, as the server's answer has it. */
   readonly onBack: () => void;
   readonly onSignOut: () => void;
@@ -19,13 +19,18 @@ interface GatePageProps {
 const action = "rounded-md bg-primary px-4 py-2 text-white hover:bg-primary/85";
 const quiet = "rounded-md border border-rule px-3 py-1.5 hover:bg-paper-sunk";
 
-const texts: Record<AccountPage["page"], { readonly heading: string; readonly text?: string }> = {
-  "signed-out": { heading: "Sign in", text: "New here? Signing in makes your account." },
+/** What is said of a sign-in with Google that failed, on its page and in a visitor's dialog. */
+export const failedSignIns: Record<SignInRefusal, { readonly heading: string; readonly text: string }> = {
   "sign-in-failed": { heading: "Sign-in did not finish", text: "Something went wrong on the way back from the sign-in page. Sign in again." },
   "address-unproven": {
     heading: "We could not confirm your address",
     text: "Confirm your email address with the service you signed in with, or sign in with a code sent to your email.",
   },
+};
+
+const texts: Record<AccountPage["page"], { readonly heading: string; readonly text?: string }> = {
+  ...failedSignIns,
+  "signed-out": { heading: "Sign in", text: "New here? Signing in makes your account." },
   "payment-unavailable": { heading: "We can't reach our payment provider", text: "Nothing was charged. Try again shortly." },
   lapsed: { heading: "Your plan has lapsed", text: "Your paid time and the 7 days after it have ended, so your projects are locked until the plan is paid." },
   offline: { heading: "Connect to the internet to continue" },

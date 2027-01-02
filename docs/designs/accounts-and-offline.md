@@ -83,6 +83,8 @@ Each goal is something a test or the owner can check.
 *   **G1. Sign-in at the door.** A visitor who is not signed in cannot open or
     mark a document; they see the sign-in page. Sign-in is by Google or an emailed
     one-time code, with no passwords.
+    Changed on 2027-01-01: in a browser where nobody has signed in, a visitor
+    may add 3 documents first (`docs/designs/try-before-sign-in.md`).
 *   **G2. One account per person's address.** Google and an emailed code at the
     same address reach the same account. Gmail addresses that differ only by
     dots or a "+tag" are one account. Every other address is compared in lower
@@ -124,6 +126,9 @@ Each goal is something a test or the owner can check.
     in.
 *   **G8. Projects per account.** An account sees only its own projects. When
     the chosen folder also holds another account's projects, the app says so.
+    A visitor's projects, made before anyone signed in, are moved into the
+    account that signs in, or deleted, as the person chooses
+    (`docs/designs/try-before-sign-in.md`, section 5).
 *   **G9. The privacy boundary holds.** Every request the app makes goes to its
     own address. The only exceptions are page navigations to the sign-in and
     payment pages. Each account call sends only the fields this design lists,
@@ -742,6 +747,10 @@ owner found unwanted; rejected alternative: A38.)
 
 ### 5. The account gate in the app
 
+> **What a signed-out browser shows is now designed in
+> `docs/designs/try-before-sign-in.md`**, section 2: the visitor's app where
+> nobody has signed in, and the pages below where someone has.
+
 > **Payment is now designed in `docs/designs/payments-razorpay.md`** (Razorpay,
 > 2026-12-14). The pay page's return messages, the failed-charge warning's link and "Manage plan" are changed there. The Stripe text is kept as the record of what was built
 > first.
@@ -1069,6 +1078,9 @@ store is opened until the account is known.
 
 ### 8. Counting documents
 
+> **A visitor's 3 documents are counted in the browser, with no call**
+> (`docs/designs/try-before-sign-in.md`, section 3).
+
 **The server call.** `POST /api/v1/documents/claim`, as section 2 defines it.
 
 *   The body holds document ids and one flag, and nothing else is accepted.
@@ -1305,6 +1317,9 @@ alternative: A27), which generates the worker from the Workbox library.
 
 ### 10. A subfolder per account
 
+> **A visitor's projects are in `visitor/`**, which the account that takes them
+> over goes on using (`docs/designs/try-before-sign-in.md`, section 5).
+
 *   **Layout.**
 
     ```text
@@ -1494,6 +1509,7 @@ This is the published list that goal G9 and the network test enforce.
 | `GET /api/v1/account` | The session cookie |
 | `POST /api/v1/documents/claim` | The session cookie, the `Origin` header the browser adds, document ids, one flag |
 | `POST /api/v1/account/tour` | The session cookie, the `Origin` header, and the body `{ tour }`: `answered` or `hidden` (docs/designs/walkthrough.md, section 5) |
+| `POST /api/v1/steps` | The `Origin` header, and the body `{ step }`: one of five fixed names. No cookie and no referrer. Sent for a visitor only, each name at most once per browser (docs/designs/try-before-sign-in.md, section 6) |
 | `POST /api/v1/auth/signout` | The session cookie, the `Origin` header |
 | `POST /api/v1/auth/code` | The `Origin` header, and the body `{ email }`: the address the person typed |
 | `POST /api/v1/auth/code/sign-in` | The cookie `rd_code` (the address, signed by the server), the `Origin` header, and the body `{ code }`: the code the person typed |
@@ -1608,6 +1624,8 @@ of this design on 2026-12-12.
 *   **Reason for Rejection**: Rejected by author: sign-in is required before
     the first document.
     Record: the brief, decision 14. This is PRD ACC-12 as well as the HLD.
+    Reversed by the owner on 2027-01-01, with 3 documents
+    (`docs/designs/try-before-sign-in.md`).
 
 #### A5. A no-card trial through Stripe, or no count until after pilots (first review)
 
@@ -1639,6 +1657,8 @@ of this design on 2026-12-12.
     open or mark a document. Once the count moved to the add, sign-in was
     needed at that moment anyway, and the alternative would only show an empty
     app.
+    Reversed by the owner on 2027-01-01: a visitor may add 3 documents
+    (`docs/designs/try-before-sign-in.md`).
 
 #### A8. A lapsed account keeps access to its projects (PRD ACC-8; first review)
 

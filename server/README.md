@@ -538,7 +538,7 @@ reports (`docs/designs/try-before-sign-in.md`, section 6). The body is exactly `
 call from another origin is a `403` (`bad-origin`), a body over 1,024 bytes a `413`, and anything
 else a `400`; the rest is a `204`, also when the count could not be written, which is logged. The
 route is there with payment on or off. It reads no cookie, and only the total is kept: the log's
-line has the path and not the step. The app does not call it yet; a later slice of that design does.
+line has the path and not the step. `app/account/steps.ts` is what calls it.
 
 ## Running it
 

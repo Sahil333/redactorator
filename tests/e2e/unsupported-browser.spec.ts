@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { signedOut, signInHeading } from "./account";
+import { signedInBefore, signedOut, signInHeading } from "./account";
 import { test } from "./coverage";
 
 // Browsers that cannot save, and phones (docs/designs/try-before-sign-in.md, CUJ 9 and section 8).
@@ -59,6 +59,7 @@ test.describe("signed out", () => {
   });
 
   test("with the save dialog, on a computer, the sign-in page shows", async ({ page }) => {
+    await signedInBefore(page);
     await onPhone(page, false);
     await page.goto("/");
     await expect(signInHeading(page)).toBeVisible();

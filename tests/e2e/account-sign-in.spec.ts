@@ -11,6 +11,7 @@ import {
   newIdentity,
   noAnswer,
   sessionSecret,
+  signedInBefore,
   signedOut,
   signInAs,
   signInHeading,
@@ -22,8 +23,10 @@ import {
 import { holdWrites } from "./fakes";
 
 // Sign-in, the session and the gate's pages (docs/designs/accounts-and-offline.md, CUJs 1 and 8,
-// Technical Plan, sections 4 and 5). Every test here starts signed out.
+// Technical Plan, sections 4 and 5). Every test here starts signed out, in a browser where somebody
+// has signed in: elsewhere the visitor's app shows (visitor.spec.ts).
 test.use(signedOut);
+test.beforeEach(({ page }) => signedInBefore(page));
 
 const day = 24 * 60 * 60;
 const markCount = ["documents", "0", "marks", "length"];
@@ -51,7 +54,7 @@ async function signedInWithNoRecord(page: Page) {
   await keepRecordAs(page, undefined);
 }
 
-test("a new visitor sees the sign-in page, signs in with Google, and reaches an empty project list showing the round account button, whose menu starts with their address, and 10 free documents left", async ({ page }) => {
+test("a new person sees the sign-in page, signs in with Google, and reaches an empty project list showing the round account button, whose menu starts with their address, and 10 free documents left", async ({ page }) => {
   await page.goto("/");
 
   await expect(signInHeading(page)).toBeVisible();
@@ -71,7 +74,7 @@ test("a new visitor sees the sign-in page, signs in with Google, and reaches an 
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${visitor.email}`);
   await expect(accountButton(page)).toHaveText(visitor.email.charAt(0).toUpperCase());
   await accountButton(page).click();
-  await expect(page.getByRole("menu", { name: `Account: ${visitor.email}` })).toHaveText(`${visitor.email.charAt(0).toUpperCase()}${visitor.email}Free planTake the tourThemeLightDarkSystemUpgradeSign out`);
+  await expect(page.getByRole("menu", { name: `Account: ${visitor.email}` })).toHaveText(`${visitor.email.charAt(0).toUpperCase()}${visitor.email}Free planTake the tourThemeLightDarkSystemAllow anonymous usage dataUpgradeSign out`);
   await page.keyboard.press("Escape");
   await expect(page.getByText("10 free documents left.")).toBeVisible();
   expect(account("show", visitor.email)).toContain("State:      free");
@@ -115,7 +118,7 @@ test("signing out in an open project, from the account button at the foot of the
   await expect(accountButton(page)).toHaveAccessibleName(`Account: ${person.email}`);
   await expect(accountButton(page)).toHaveText(person.email.charAt(0).toUpperCase());
   await accountButton(page).click();
-  await expect(page.getByRole("menu", { name: `Account: ${person.email}` })).toHaveText(`${person.email.charAt(0).toUpperCase()}${person.email}Free planTake the tourThemeLightDarkSystemUpgradeSign out`);
+  await expect(page.getByRole("menu", { name: `Account: ${person.email}` })).toHaveText(`${person.email.charAt(0).toUpperCase()}${person.email}Free planTake the tourThemeLightDarkSystemAllow anonymous usage dataUpgradeSign out`);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
   await expect(signInHeading(page)).toHaveCount(0);

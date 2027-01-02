@@ -97,7 +97,9 @@ payment left to a later release.
     release build of the app hides payment with nothing to set. No table and
     no owner command is added.
 
-**Unchanged.** No request is added and no answer gains a field. The owners
+**Unchanged.** No request is added and no answer gains a field
+(`docs/designs/try-before-sign-in.md` has since added one, a visitor's step
+counts). The owners
 can delete an account with payment off, as they can today for an account with
 no subscription (`server/commands.ts:204-207`, tested at
 `server/commands.test.ts:440-445`). The existing tests do not set
@@ -627,7 +629,9 @@ on the dates under Open Questions.
 
 ### Security and privacy
 
-*   No request is added, and no answer gains a field.
+*   No request is added, and no answer gains a field. Since then
+    `docs/designs/try-before-sign-in.md` adds one, `POST /api/v1/steps`, with
+    payment on or off.
 *   With payment off the running server holds no Razorpay key and mounts no
     route that calls Razorpay. The owners' `account` command can still call
     Razorpay when it is run with Razorpay settings of its own.
@@ -702,6 +706,24 @@ starts from.
 *   **A browser that stays offline** keeps unlimited use for up to 38 days
     after its last check-in.
 *   **Before switching on:** check that no account holds a grant.
+*   **Count the visitor's documents**
+    (`docs/designs/try-before-sign-in.md`, section 9). Once the person has
+    pressed "Move to my account", claim the ids the browser keeps
+    (`visitor-documents`) with the existing call,
+    `POST /api/v1/documents/claim`. Repeated ids are free on the server, so a
+    retry is safe. Decide three things first, since the server counts no
+    further than 10 (`server/claim.ts`): are all projects kept when the
+    visitor's 3 go past 10? Which account gets the ids if several people sign
+    in on one browser? Is it intended that someone who signed in during the
+    beta has 10 left, and someone later has 7?
+*   **Change the visitor's sign-in dialog**, which says "Sign in to use the app freely
+    during the beta." (`app/account/SignInDialog.tsx`).
+*   **Mend Back from Razorpay's page.** Chrome may bring back the page as it
+    was left for payment, with the open project closed but still drawn: it
+    does not answer until it is reloaded. Found on 2027-01-01 while the same
+    fault was mended for a visitor's trip to Google, by reloading the page
+    when the browser says it brought it back
+    (`app/account/AccountGate.tsx:useReloadOnceBroughtBack`).
 *   **To decide then:** how and when people are told; what people who cannot
     pay in rupees get.
 

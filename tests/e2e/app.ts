@@ -98,8 +98,8 @@ export const firstProject = unnamed(1);
 
 export const explorer = (page: Page) => page.getByRole("navigation", { name: "Documents" });
 
-/** The documents list's rows, each a button named by its file, leaving out each row's Remove and the locked files' controls. */
-export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove |(Show|Hide|Enter) password)/ });
+/** The documents list's rows, each a button named by its file, leaving out each row's Remove, the locked files' controls and a visitor's Sign in. */
+export const documentButtons = (page: Page) => explorer(page).getByRole("button", { name: /^(?!Remove |Sign in$|(Show|Hide|Enter) password)/ });
 
 /** The documents list's rows of files that need a password, and of files that can't be used; neither are documents. */
 export const lockedSection = (page: Page) => explorer(page).getByRole("region", { name: /^Needs? a password \(\d+\)$/ });
@@ -329,7 +329,8 @@ async function storeAuto(page: Page, records: string, auto: Settings["auto"], oc
  * screen. First it stores the setting that Auto runs the pattern stage alone, or with `auto` as
  * "model" both stages, that OCR is off, unless `ocr` is "on", and that the model's kinds are
  * switched as `kinds` says, each kind it leaves out at its default, in the settings of
- * `account`, the shared account unless a test names the one it signed in as; unless `auto` is
+ * `account`, the shared account unless a test names the one it signed in as, or "visitor" in a
+ * browser where nobody has signed in; unless `auto` is
  * "untouched", for a test that checks what is in storage: then nothing is written, and OCR is on.
  */
 export async function openApp(

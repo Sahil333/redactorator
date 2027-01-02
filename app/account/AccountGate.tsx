@@ -2,16 +2,23 @@ import { createContext, use, useCallback, useEffect, useRef, useState, type Comp
 import { AskDialog } from "../AskDialog";
 import { occurrenceOf, type Message } from "../Notifications";
 import { fromSavedCopy, loadNewVersion, lookForNewVersion, registerWorker, useNewVersionReady } from "../serviceWorker";
-import { checkoutAddress } from "./client";
+import { checkoutAddress, googleSignInAddress } from "./client";
 import { lastDayPaid } from "./dates";
 import { GatePage } from "./GatePage";
+import { MovePage } from "./MovePage";
 import { paymentMessage, usePaymentReturn } from "./paymentReturn";
-import type { RunningAccount } from "./state";
+import { SignInDialog } from "./SignInDialog";
+import type { RunningAccount, SignInRefusal, User } from "./state";
+import { countStep } from "./steps";
 import { useAccount, type LeaveStep } from "./useAccount";
+import { useVisitorProjects } from "./useVisitorProjects";
 
 interface SignedIn {
-  readonly account: RunningAccount;
-  /** The account's allowance of documents, which the engine draws on, and what the tour adds with no claim. */
+  /** Whom the app runs for: an account, or a visitor, for whom signing out, paying and the tour do nothing. */
+  readonly user: User;
+  /** Opens the dialog a visitor signs in from. */
+  readonly openSignIn: () => void;
+  /** The user's allowance of documents, which the engine draws on, and what the tour adds with no claim. */
   readonly allowance: ReturnType<typeof useAccount>["allowance"];
   /** Records the account's answer to the tour's offer, or that it hid the tour button. */
   readonly setTour: ReturnType<typeof useAccount>["setTour"];
@@ -24,7 +31,7 @@ interface SignedIn {
   /** Says whether a restore tab is open, whose results are held in memory only. */
   readonly setRestoreOpen: (open: boolean) => void;
   /** Checks in now, as after the plan was cancelled, so the app runs from the server's new record. */
-  readonly checkIn: () => Promise<void>;
+  readonly checkIn: () => Promise<unknown>;
   /** Says in the notification area that the plan is cancelled, until it is dismissed. */
   readonly sayCancelled: () => void;
   /** What the app says of payment, for the notification area, until dismissed: the way back from Razorpay, and a cancel. */
@@ -42,68 +49,128 @@ function LeaveRestoreDialog({ onLeave, onCancel }: { readonly onLeave: () => voi
   );
 }
 
-type Running = Pick<ReturnType<typeof useAccount>, "allowance" | "leaveFor" | "leaveForUpdate" | "signOut" | "setLeaveStep" | "setTour">;
+type Running = Omit<ReturnType<typeof useAccount>, "gate" | "backToApp">;
 
 /** The notice after "Cancel plan" (docs/designs/payments-razorpay.md, S34), naming the last day paid from the record the check-in brought; each cancel a new one. */
-function cancelledMessage(account: RunningAccount, cancel: object | undefined, onDismiss: () => void): readonly Message[] {
-  if (cancel === undefined || account.state !== "paid") return [];
-  return [{ id: occurrenceOf(cancel), tone: "info", text: `Your plan is cancelled. It is paid until the end of ${lastDayPaid(account.paidUntil)}.`, staysOnOpening: true, onDismiss }];
+function cancelledMessage(user: User, cancel: object | undefined, onDismiss: () => void): readonly Message[] {
+  if (cancel === undefined || user.state !== "paid") return [];
+  return [{ id: occurrenceOf(cancel), tone: "info", text: `Your plan is cancelled. It is paid until the end of ${lastDayPaid(user.paidUntil)}.`, staysOnOpening: true, onDismiss }];
+}
+
+/** Chrome may bring back the page as a visitor left it for Google, with the closed project drawn and not answering: it loads again. */
+function useReloadOnceBroughtBack(isVisitor: boolean) {
+  useEffect(() => {
+    if (!isVisitor) return;
+    const back = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload();
+    };
+    addEventListener("pageshow", back);
+    return () => removeEventListener("pageshow", back);
+  }, [isVisitor]);
 }
 
 /**
- * The app for one account, and what lives only while it shows: whether a restore tab is open, the
- * question asked before leaving one, and the notice of a cancel. A page in its place drops them. The
- * service worker is registered here, once an account is let in, so a visitor who never signs in gets none.
+ * The app for one user, and what lives only while it shows: whether a restore tab is open, the
+ * question asked before leaving one, a visitor's sign-in dialog, and the notice of a cancel. A page
+ * in its place drops them. The service worker is registered here, and only for an account, so a
+ * visitor who never signs in gets none.
  */
-function SignedInApp({ account, running, check, payment, children }: {
-  readonly account: RunningAccount;
+function RunningApp({ user, refusal, running, payment, children }: {
+  readonly user: User;
+  readonly refusal: SignInRefusal | undefined;
   readonly running: Running;
-  readonly check: () => Promise<void>;
   readonly payment: ReturnType<typeof usePaymentReturn>;
   readonly children: ReactNode;
 }) {
-  const { allowance, leaveFor, leaveForUpdate, signOut, setLeaveStep, setTour } = running;
-  useEffect(registerWorker, []);
+  const { allowance, check, leaveFor, leaveForUpdate, saveForSignIn, forgetRefusal, signOut, setLeaveStep, setTour } = running;
+  const isVisitor = user.state === "visitor";
+  useEffect(() => {
+    if (isVisitor) countStep("visitor-opened");
+    else registerWorker();
+  }, [isVisitor]);
+  useReloadOnceBroughtBack(isVisitor);
   // The cancel whose notice shows, until it is dismissed.
   const [cancel, setCancel] = useState<object | undefined>(undefined);
   const restoreOpen = useRef(false);
-  // What to do once the person agrees to leave a restore's results behind.
-  const [asking, setAsking] = useState<(() => void) | undefined>(undefined);
+  // Takes the person's answer on leaving a restore's results behind, while they are asked.
+  const [asking, setAsking] = useState<((leave: boolean) => void) | undefined>(undefined);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const closeSignIn = () => {
+    setSignInOpen(false);
+    forgetRefusal();
+  };
   const setRestoreOpen = useCallback((open: boolean) => {
     restoreOpen.current = open;
   }, []);
-  const afterAsking = (go: () => void) => (restoreOpen.current ? setAsking(() => go) : go());
-  const goTo = (address: string) => afterAsking(() => void leaveFor(address));
+  /** Whether the app may be left, asked only when a restore's results would be lost. */
+  const mayLeave = () => (restoreOpen.current ? new Promise<boolean>((answer) => setAsking(() => answer)) : Promise.resolve(true));
+  const afterAsking = (go: () => Promise<unknown>) =>
+    void mayLeave().then((may) => {
+      if (may) void go();
+    });
+  const goTo = (address: string) => afterAsking(() => leaveFor(address));
+  /** What a dialog's step came to; one that failed for an unsaved project closes the dialog, so the project's message shows. */
+  const closingUnlessDone = async (step: Promise<boolean>) => {
+    const done = await step;
+    if (!done) closeSignIn();
+    return done;
+  };
   const signedIn: SignedIn = {
-    account,
+    user,
+    openSignIn: () => setSignInOpen(true),
     allowance,
     setTour,
-    signOut: () => afterAsking(() => void signOut()),
+    signOut: () => afterAsking(signOut),
     leaveFor: goTo,
-    loadNewVersion: () => afterAsking(() => void leaveForUpdate()),
+    loadNewVersion: () => afterAsking(leaveForUpdate),
     setLeaveStep,
     setRestoreOpen,
     checkIn: check,
     sayCancelled: () => setCancel({}),
     paymentMessages: [
       ...(payment.notice === undefined ? [] : [paymentMessage(payment.notice, { onTryAgain: () => goTo(checkoutAddress), onDismiss: payment.dismiss })]),
-      ...cancelledMessage(account, cancel, () => setCancel(undefined)),
+      ...cancelledMessage(user, cancel, () => setCancel(undefined)),
     ],
   };
   return (
     <SignedInContext value={signedIn}>
       {children}
+      {isVisitor && (signInOpen || refusal !== undefined) && (
+        <SignInDialog
+          refusal={signInOpen ? undefined : refusal}
+          onReady={async () => (await mayLeave()) && closingUnlessDone(saveForSignIn())}
+          onGoogle={() => closingUnlessDone(leaveFor(googleSignInAddress))}
+          onSignedIn={async () => {
+            const answer = await check();
+            // Still here with an account: the project could not be closed, and says so.
+            if (typeof answer === "object") closeSignIn();
+            return answer;
+          }}
+          onClose={closeSignIn}
+        />
+      )}
       {asking !== undefined && (
         <LeaveRestoreDialog
           onLeave={() => {
             setAsking(undefined);
-            asking();
+            asking(true);
           }}
-          onCancel={() => setAsking(undefined)}
+          onCancel={() => {
+            setAsking(undefined);
+            asking(false);
+          }}
         />
       )}
     </SignedInContext>
   );
+}
+
+/** An account's app, once the person has said what becomes of the projects a visitor made in this browser, if there are any. */
+function AfterMove({ account, onSignOut, children }: { readonly account: RunningAccount; readonly onSignOut: () => void; readonly children: ReactNode }) {
+  const { question, give } = useVisitorProjects(account.id);
+  if (question === undefined) return null;
+  if (question === "over") return children;
+  return <MovePage question={question} email={account.email} onAnswer={(answer) => void give(answer, question.projects)} onSignOut={onSignOut} />;
 }
 
 /**
@@ -127,25 +194,32 @@ function UpdatePage(props: Omit<ComponentProps<typeof GatePage>, "gate">) {
 }
 
 /**
- * Runs before the app: it shows the app only for an account that may use it, and otherwise the
- * page for the account's state. No store is opened until it lets the app in.
+ * Runs before the app: it shows the app only for an account that may use it, or for a visitor in a
+ * browser where nobody has signed in, and otherwise the page for the account's state. An account is first
+ * asked about a visitor's projects. No store is opened until it lets the app in.
  */
 export function AccountGate({ children }: { readonly children: ReactNode }) {
-  const { gate, check, backToApp, ...running } = useAccount();
-  const payment = usePaymentReturn(gate, check);
+  const { gate, backToApp, ...running } = useAccount();
+  const payment = usePaymentReturn(gate, running.check);
   if (gate === undefined) return null;
-  const actions = { onRetry: check, onBack: () => void backToApp(), onSignOut: () => void running.signOut() };
+  const actions = { onRetry: running.check, onBack: () => void backToApp(), onSignOut: () => void running.signOut() };
   if (gate.page === "update") return <UpdatePage {...actions} />;
   if (gate.page !== "app") return <GatePage gate={gate} payment={payment.notice} {...actions} />;
-  // Another account gets an app of its own, started afresh.
+  // Each user gets an app of their own, started afresh.
   return (
-    <SignedInApp key={gate.account.id} account={gate.account} running={running} check={check} payment={payment}>
-      {children}
-    </SignedInApp>
+    <RunningApp key={gate.user.id} user={gate.user} refusal={gate.refusal} running={running} payment={payment}>
+      {gate.user.state === "visitor" ? (
+        children
+      ) : (
+        <AfterMove account={gate.user} onSignOut={actions.onSignOut}>
+          {children}
+        </AfterMove>
+      )}
+    </RunningApp>
   );
 }
 
-/** The signed-in account, inside the gate. */
+/** Whom the app runs for, and what the gate does for them, inside the gate. */
 export function useSignedIn(): SignedIn {
   const signedIn = use(SignedInContext);
   if (signedIn === undefined) throw new Error("useSignedIn is used outside AccountGate");

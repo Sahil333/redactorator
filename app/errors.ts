@@ -7,6 +7,7 @@ import { readerErrorCodes, type DownloadErrorCode, type OcrStopCode } from "../e
 import { modelSpec } from "../engine/model/modelSpec";
 import { RECORDS_FOLDER } from "../engine/model/project";
 import { freeDocuments } from "./account/client";
+import { visitorDocuments } from "./account/visitor";
 import { plural } from "./marks";
 
 // Refusals name a 0-based page; people count pages from 1.
@@ -22,6 +23,9 @@ function tooLongText(characters: string, most: string): string {
   const has = characters === "" ? "is too long" : `has ${thousands.format(Number(characters))} characters`;
   return `Not added: this text ${has}, and the most is ${thousands.format(Number(most))}${characters === "" ? " characters" : ""}. Remove some, or add it in parts.`;
 }
+
+/** An account's projects in the browser's two folders, not all gathered in one (docs/designs/try-before-sign-in.md, section 5). */
+const notTogether = "Some projects could not be brought together. Reload the page to try again.";
 
 const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => string>> = {
   // A text's has no page.
@@ -53,8 +57,11 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "settings-newer": () =>
     "Your settings were saved by a newer version of LocalGuard AI, so the defaults are in use and changes are not saved. Reload the page to get the newer version.",
   "left-behind": (data) =>
-    `“${data("name")}” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.`,
-  "not-moved": (data) => `Some projects could not be moved into “${data("name")}”, so they stay inside Chrome for now. Reload the page to try again.`,
+    data("into") === ""
+      ? notTogether
+      : `“${data("name")}” is open in another tab, so it stays inside Chrome for now. Close it there, then reload this page to move it.`,
+  "not-moved": (data) =>
+    data("name") === "" ? notTogether : `Some projects could not be moved into “${data("name")}”, so they stay inside Chrome for now. Reload the page to try again.`,
   "one-project": (data) => `“${data("name")}” is one project's own folder. Choose the folder that holds your projects, or a new empty folder.`,
   "folder-not-chosen": () => "That folder could not be used for your projects. Reload the page, then choose it again.",
   "folder-not-allowed": (data) =>
@@ -110,6 +117,17 @@ const sentences: Partial<Record<ErrorCode, (data: (key: string) => string) => st
   "detector-failed": () => "Auto mode stopped because of an error.",
 };
 
+/** What a visitor may add, where files are added and why one was not. */
+export const visitorLimitText = `You can add ${visitorDocuments} documents without signing in.`;
+
+/** A visitor's sentences, in place of a free account's (docs/designs/try-before-sign-in.md, section 3). */
+const visitorSentences: typeof sentences = {
+  "free-limit": () => visitorLimitText,
+  "count-unreachable": () => "This browser couldn't keep count of your documents. Reload the page and try again.",
+  "import-over-limit": (data) =>
+    `This project has ${plural(Number(data("needed")), "document")}, and you can add ${data("left") === "0" ? "no" : data("left")} more without signing in.`,
+};
+
 /** What the file made in each mode is called in the sentences about making, checking and saving it. */
 export const outputFile: Record<Mode, string> = { redact: "cleaned file", pseudonymise: "pseudonymised file" };
 
@@ -144,16 +162,19 @@ export function warningText({ code, page }: CheckFinding, mode: Mode, isText = f
 export const moreWarningsText = (more: number): string => `The check found ${plural(more, "more problem")} in this file. Check the whole file before you share it.`;
 
 /**
- * What went wrong with the projects folder: the engine's problem, or a picked folder that is
- * another account's own, which only the app refuses (docs/designs/accounts-and-offline.md, section 10).
+ * What went wrong with the projects folder: the engine's problem; a picked folder that is another
+ * account's own, which only the app refuses (docs/designs/accounts-and-offline.md, section 10); or that
+ * nothing says whose the visitor's folder is (docs/designs/try-before-sign-in.md, section 5).
  */
-export type FolderProblem = EngineError | { readonly code: "another-account"; readonly data: { readonly name: string } };
+export type FolderProblem = EngineError | { readonly code: "visitor-unreadable" } | { readonly code: "another-account"; readonly data: { readonly name: string } };
 
 /** What to tell the user about a folder problem. */
-export const folderProblemText = (problem: FolderProblem): string | undefined =>
-  problem.code === "another-account"
-    ? `“${problem.data.name}” is another account's folder. Sign in with that account to see its projects, or choose the folder that holds your projects.`
-    : errorText(problem);
+export function folderProblemText(problem: FolderProblem): string | undefined {
+  if (problem.code === "visitor-unreadable") return "Projects made in this browser before you signed in can't be read.";
+  if (problem.code === "another-account")
+    return `“${problem.data.name}” is another account's folder. Sign in with that account to see its projects, or choose the folder that holds your projects.`;
+  return errorText(problem);
+}
 
 /** Why a file chosen for restore was refused: its bytes are not UTF-8. */
 export const notPlainText = "This file is not plain text, so it cannot be restored.";
@@ -176,8 +197,9 @@ const pasteRefusals: Partial<Record<ErrorCode, string>> = {
   "text-not-plain": "This text holds characters the app can't read: paste it again as plain text.",
 };
 
-/** Why a pasted text was not added to the project. */
-export const pasteRefusalText = (error: EngineError): string => pasteRefusals[error.code] ?? errorText(error) ?? "This text could not be added: try again.";
+/** Why a pasted text was not added to the project, as a visitor is told it when `isVisitor`. */
+export const pasteRefusalText = (error: EngineError, isVisitor: boolean): string =>
+  (isVisitor && error.code in visitorSentences ? undefined : pasteRefusals[error.code]) ?? errorText(error, isVisitor) ?? "This text could not be added: try again.";
 
 /** "a", "a and b", or "a, b and c". */
 function listed(items: readonly string[]): string {
@@ -202,10 +224,10 @@ export function stoppedText(code: OcrStopCode | "interrupted", interrupted?: { r
   return "Reading scanned pages could not start. Try again, or turn it off in Settings.";
 }
 
-/** What to tell the user about `error`: the worker's own sentence, or the app's; undefined for one the app never shows. */
-export function errorText(error: EngineError | undefined): string | undefined {
+/** What to tell the user, or a visitor when `isVisitor`, about `error`: the worker's own sentence, or the app's; undefined for one the app never shows. */
+export function errorText(error: EngineError | undefined, isVisitor = false): string | undefined {
   if (error === undefined) return undefined;
-  return error.message ?? sentences[error.code]?.((key) => String(error.data?.[key] ?? ""));
+  return error.message ?? ((isVisitor ? visitorSentences[error.code] : undefined) ?? sentences[error.code])?.((key) => String(error.data?.[key] ?? ""));
 }
 
 /**
@@ -358,10 +380,10 @@ const isUnusable = (code: ErrorCode) => code === "unreadable-file" || readerErro
  * What to say of the files a password opened that were not added, each sentence once. Those past the
  * free limit are not among them: the limit notice shows in the same section.
  */
-export function passwordWarnings(refused: readonly Refusal[]): readonly string[] {
+export function passwordWarnings(refused: readonly Refusal[], isVisitor: boolean): readonly string[] {
   const unusable = refused.filter(({ error }) => isUnusable(error.code));
   const [first] = unusable;
-  const waiting = refused.filter(({ error }) => error.code !== "free-limit" && !isUnusable(error.code)).flatMap(({ error }) => passwordRefusals[error.code] ?? errorText(error) ?? []);
+  const waiting = refused.filter(({ error }) => error.code !== "free-limit" && !isUnusable(error.code)).flatMap(({ error }) => passwordRefusals[error.code] ?? errorText(error, isVisitor) ?? []);
   return [...new Set(waiting), ...(first === undefined ? [] : [unusable.length === 1 ? `${first.file} can't be used.` : `${unusable.length} files can't be used.`])];
 }
 

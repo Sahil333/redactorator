@@ -65,7 +65,10 @@ export function MenuPopover({ id, label, placement = "under", children }: MenuPo
       aria-label={label}
       onToggle={(event) => {
         // A menu opened inside this one is heard here too, and keeps the focus it took.
-        if (event.target === event.currentTarget && event.newState === "open") menuRef.current?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')?.focus();
+        if (event.target !== event.currentTarget || event.newState !== "open") return;
+        // A menu of nothing but choices takes the focus on its first one.
+        const first = (items: string) => menuRef.current?.querySelector<HTMLElement>(items);
+        (first('[role="menuitem"], [role="menuitemcheckbox"]') ?? first('[role="menuitemradio"]'))?.focus();
       }}
       onKeyDown={onKeyDown}
       onClick={() => menuRef.current?.hidePopover()}
@@ -156,12 +159,12 @@ interface MenuSwitchProps {
   readonly icon: ReactNode;
   readonly on: boolean;
   readonly onSwitch: (on: boolean) => void;
-  /** What its "i" says to a screen reader, and `children`, as it shows it. */
-  readonly hint: string;
-  readonly children: ReactNode;
+  /** What its "i" says to a screen reader, and `children`, as it shows it; a switch whose label says enough has neither. */
+  readonly hint?: string;
+  readonly children?: ReactNode;
 }
 
-/** A menu's switch: its label, an "i" that says what it does, and the switch at the end. The menu stays open as it is switched, so the switch is seen to move. */
+/** A menu's switch: its label, an "i" that says what it does, if given, and the switch at the end. The menu stays open as it is switched, so the switch is seen to move. */
 export function MenuSwitch({ label, icon, on, onSwitch, hint, children }: MenuSwitchProps) {
   return (
     <div onClick={(event) => event.stopPropagation()} className="relative flex min-h-9 min-w-48 items-center gap-2.5 px-3">
@@ -179,11 +182,13 @@ export function MenuSwitch({ label, icon, on, onSwitch, hint, children }: MenuSw
         <span className="text-ink-muted">{icon}</span>
         {label}
       </span>
-      <span className="relative -ml-2">
-        <InfoHint text={hint} align="end" role="menuitem">
-          {children}
-        </InfoHint>
-      </span>
+      {hint !== undefined && (
+        <span className="relative -ml-2">
+          <InfoHint text={hint} align="end" role="menuitem">
+            {children}
+          </InfoHint>
+        </span>
+      )}
       <span className="pointer-events-none relative ml-auto flex">
         <SwitchTrack on={on} />
       </span>

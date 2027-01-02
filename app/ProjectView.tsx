@@ -6,6 +6,8 @@ import { isRemoved } from "../engine/model/removals";
 import { useRestoreOpen, useSignedIn } from "./account/AccountGate";
 import { AccountMenu } from "./account/AccountMenu";
 import { PlanNotice } from "./account/PlanNotice";
+import { countLimit } from "./account/steps";
+import { useCleanedResult } from "./account/useCleanedResult";
 import { ApproveDialog } from "./ApproveDialog";
 import { download } from "./download";
 import { DocumentTabs, DOCUMENT_PANEL_ID, tabId } from "./DocumentTabs";
@@ -17,7 +19,7 @@ import type { Tool } from "./marks";
 import { notAddedMessages } from "./NotAdded";
 import { choicesOf, everyDocument, joined, phaseOf, shownPhaseOf, type DocumentId, type OcrSetting, type Phase, type Project, type ProjectDocument, type Settings } from "../engine/model/project";
 import type { EngineError, Refusal } from "../engine/api/errors";
-import type { Added, Session } from "../engine/api/facade";
+import type { Added, IncomingFile, Session } from "../engine/api/facade";
 import type { DocumentHandle, EngineState, SessionState, UndoStep } from "../engine/api/state";
 import { withoutEnding, type Appearance, type Mode } from "../engine/model/document";
 import { useChoicesCard } from "./AutoChoices";
@@ -276,6 +278,12 @@ function approveReason(code: string, isText: boolean): string | undefined {
   return code === "waiting-for-auto" || code === "proposals-open" || code === "search-running" ? errorText({ code }) : undefined;
 }
 
+/** Why a text can't be copied yet: a copy has to start within a press, so none waits for the check, or for the engine to show a file. */
+function copyWaitsFor(searching: boolean, making: boolean, mode: Mode): string | undefined {
+  if (searching) return errorText({ code: "search-running" });
+  return making ? makingText(mode) : undefined;
+}
+
 /**
  * The open document's proposals at its downloads and Approve: the line before an approved file's
  * download or copy, and before a later draft's Download of its last version (CUJ 6), and why Approve is
@@ -297,7 +305,7 @@ function useProposals(
     if (active !== undefined) void session.proposals.search(active);
   };
   const approved = document !== undefined && phaseOf(document) === "approved";
-  const copying = useCopying(active, cleaned.latestFile);
+  const copying = useCopying(active, cleaned.latestFile, useCleanedResult());
   const rules = useDownloadRules<DownloadChoice>({ document: active, approved, proposals: found, anyway: downloadAnyway, download: cleaned.download, onCheck: focusGate, onRetry });
   const copyRules = useDownloadRules<CopyChoice>({ document: active, approved, proposals: found, anyway: "Copy anyway", download: copying.copy, onCheck: focusGate, onRetry });
   const last = document?.versions.at(-1)?.number;
@@ -314,9 +322,7 @@ function useProposals(
   });
   // Download waits, as while a save runs, for the approved document's check.
   const downloading = { saving: cleaned.saving || rules.waiting, onDownload: rules.onDownload };
-  // A copy has to start within a press, so none waits for the check, or for the engine to show a file.
-  const why = copyRules.searching ? errorText({ code: "search-running" }) : cleaned.making ? makingText(mode) : undefined;
-  const copy: CopyText | undefined = document?.format === "text" ? { state: copying.state, why, onCopy: copyRules.onDownload } : undefined;
+  const copy: CopyText | undefined = document?.format === "text" ? { state: copying.state, why: copyWaitsFor(copyRules.searching, cleaned.making, mode), onCopy: copyRules.onDownload } : undefined;
   const refused = approveRefused === undefined ? undefined : approveReason(approveRefused, document?.format === "text");
   const onApprove = () => {
     if (active === undefined) return;
@@ -354,7 +360,7 @@ function useEditing(
   const { findings, marking } = values;
   const waiting = marking.pending !== undefined;
   const labels = useLabelExport(session, activeDocument, shown);
-  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure);
+  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure, useCleanedResult());
   const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.
@@ -382,9 +388,12 @@ function useEditing(
     images,
     autoOff: cleaned.shown || away,
     find,
-    locked: cleaned.shown ? valuesOnOriginal(activeDocument?.format === "text") : undefined,
+    locked: lockedWhy(cleaned, activeDocument),
   };
 }
+
+/** Why the values of `document` can't be changed, while its cleaned pages show. */
+const lockedWhy = ({ shown }: Pick<ReturnType<typeof useCleanedView>, "shown">, document: ProjectDocument | undefined) => (shown ? valuesOnOriginal(document?.format === "text") : undefined);
 
 /** The top bar's controls for `document`: its tools, off while another tab is in front or the cleaned pages show, and its phase. */
 function editingOf(
@@ -541,6 +550,7 @@ function usePasting({ project, can }: Pick<SessionState, "project" | "can">, onA
  * "Paste text", whose dialog shows its own refusals.
  */
 function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps, "session" | "opened" | "initialRefused">, onAdded: (added: readonly DocumentId[]) => void) {
+  const { user } = useSignedIn();
   const passwords = usePasswords(session, opened);
   const [refused, setRefused] = useState(initialRefused);
   /** Takes what an add answered: its refusals, which replace those shown, and its documents. */
@@ -550,10 +560,15 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
     const unopened = new Set(reading);
     onAdded(added.filter((id) => !unopened.has(id)));
   }
+  async function addAll(incoming: readonly IncomingFile[]) {
+    passwords.clear();
+    const result = await session.documents.add(incoming);
+    if (result.ok) countLimit(user, result.value.refused);
+    return result;
+  }
   function add(files: readonly ChosenFile[]) {
     const incoming = incomingFiles(files);
-    passwords.clear();
-    void session.documents.add(incoming).then((result) => {
+    void addAll(incoming).then((result) => {
       if (result.ok) landed(result.value);
       else if (errorText(result.error) !== undefined) {
         // A refusal the app shows no sentence for came from a control it had disabled.
@@ -562,8 +577,7 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
     });
   }
   async function paste(text: string, name: string): Promise<EngineError | undefined> {
-    passwords.clear();
-    const result = await session.documents.add([pastedFile(text, name)]);
+    const result = await addAll([pastedFile(text, name)]);
     if (!result.ok) return result.error;
     const [refusal] = result.value.refused;
     if (refusal === undefined) landed(result.value);
@@ -574,7 +588,7 @@ function useAddFiles({ session, opened, initialRefused }: Pick<ProjectViewProps,
     const gone = new Set(dismissed);
     setRefused((current) => current.filter((each) => !gone.has(each)));
   };
-  return { refused, add, pasting: usePasting(opened, paste), forget, passwords };
+  return { notAdded: notAddedMessages(user, refused, forget), add, pasting: usePasting(opened, paste), passwords };
 }
 
 function openInTabs(tabs: Pick<ReturnType<typeof useTabs>, "open">, documents: readonly DocumentId[]) {
@@ -1074,7 +1088,7 @@ export function ProjectView(props: ProjectViewProps) {
             phase={phaseIn(band)}
           >
             <Notifications
-              messages={[...messages, ...notAddedMessages(adder.refused, adder.forget)]}
+              messages={[...messages, ...adder.notAdded]}
               opening={active}
               right={notificationsRight(shownInFront, widths)}
               onEmpty={focusSidePanel}

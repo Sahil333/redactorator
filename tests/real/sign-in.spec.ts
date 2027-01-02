@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { accountButton, signInHeading } from "../e2e/account";
+import { accountButton, signedInBefore, signInHeading } from "../e2e/account";
 import { show, signInOnAuth0 } from "./auth0";
 import { realSettings } from "./settings";
 
@@ -37,6 +37,7 @@ test("a sign-in whose state is not the one sent is refused on the way back", asy
     to.searchParams.set("state", "not-the-one-sent");
     await route.fulfill({ response, headers: { ...response.headers(), location: to.href } });
   });
+  await signedInBefore(page);
   await page.goto("/");
 
   await signInOnAuth0(page, () => page.getByRole("heading", { name: "Sign-in did not finish" }));
