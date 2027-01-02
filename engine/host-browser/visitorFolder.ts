@@ -153,8 +153,9 @@ export async function clearVisitor(demo: string | undefined): Promise<boolean> {
   const cleared = await alone(async () => {
     const store = await visitorStore();
     if (store === undefined) return true;
-    if ((await visitorFolder()) !== "none" || (await listVisitor(demo)).length > 0) return false;
-    for (const listed of await projectSummaries(store)) if (isDemo(listed, demo)) await store.remove(listed.folder);
+    const projects = await projectSummaries(store);
+    if ((await visitorFolder()) !== "none" || !projects.every((listed) => isDemo(listed, demo))) return false;
+    for (const { folder } of projects) await store.remove(folder);
     await store.remove(RECORDS_FOLDER);
     return true;
   });

@@ -33,7 +33,7 @@ export function keepVisitorsTour(tour: Exclude<TourState, "new">): void {
   try {
     localStorage.setItem(answerKey, tour);
   } catch {
-    // With no room to keep it, it holds until the page is loaded again.
+    // With no room to keep it, it holds until the next check-in.
   }
 }
 

@@ -35,6 +35,12 @@ async function look(): Promise<Question | "over"> {
   return "over";
 }
 
+/** What becomes of the note of the tour's demo once the folder it was in is moved or deleted. */
+function settleDemo(answer: Answer, accountId: AccountId): void {
+  if (answer === "move") handDemoTo(accountId);
+  else forgetDemo("visitor");
+}
+
 /**
  * The step between the gate and the app of `accountId` (docs/designs/try-before-sign-in.md, section 5):
  * the question to ask about a visitor's projects; "over" once the app may open; undefined until that is known.
@@ -57,8 +63,7 @@ export function useVisitorProjects(accountId: AccountId) {
     const answered = await (answer === "move" ? takeOver(accountId, projects, demo) : deleteVisitor(projects, demo));
     if (answered === "open" || answered === "failed") setQuestion({ state: answered, answer, projects });
     else if (answered === "done" || answered === "answered") {
-      if (answered === "done" && answer === "move") handDemoTo(accountId);
-      if (answered === "done" && answer === "delete") forgetDemo("visitor");
+      if (answered === "done") settleDemo(answer, accountId);
       const open = takeOpenProject("visitor");
       if (answer === "move" && open !== undefined) rememberOpenProject(accountId, open);
       // Answered elsewhere, or with every project gone, there may still be a demo to delete.

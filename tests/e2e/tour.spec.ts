@@ -917,8 +917,7 @@ test.describe("as a visitor", () => {
       await openWith(page, oneWordPdf);
       await saved(page);
       await goHome(page);
-      let release = () => undefined as void;
-      const held = new Promise<void>((resolve) => (release = resolve));
+      const { promise: held, resolve: release } = Promise.withResolvers<void>();
       let reads = 0;
       await page.route("**/demo-invoice.pdf", async (route) => {
         reads++;
