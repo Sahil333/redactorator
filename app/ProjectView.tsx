@@ -305,7 +305,7 @@ function useProposals(
     if (active !== undefined) void session.proposals.search(active);
   };
   const approved = document !== undefined && phaseOf(document) === "approved";
-  const copying = useCopying(active, cleaned.latestFile, useCleanedResult());
+  const copying = useCopying(active, cleaned.latestFile, useCleanedResult(session.projectId));
   const rules = useDownloadRules<DownloadChoice>({ document: active, approved, proposals: found, anyway: downloadAnyway, download: cleaned.download, onCheck: focusGate, onRetry });
   const copyRules = useDownloadRules<CopyChoice>({ document: active, approved, proposals: found, anyway: "Copy anyway", download: copying.copy, onCheck: focusGate, onRetry });
   const last = document?.versions.at(-1)?.number;
@@ -360,7 +360,7 @@ function useEditing(
   const { findings, marking } = values;
   const waiting = marking.pending !== undefined;
   const labels = useLabelExport(session, activeDocument, shown);
-  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure, useCleanedResult());
+  const cleaned = useCleanedView(session, { open, output, shownVersion, can, mode }, activeDocument, { tabs, away, held: waiting }, onFailure, useCleanedResult(session.projectId));
   const images = useImages(session, active);
   const busy = waiting || !can.apply;
   // Nothing changes under the cleaned pages but an approval.

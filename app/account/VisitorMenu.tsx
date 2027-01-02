@@ -2,14 +2,15 @@ import { useId, type ComponentProps } from "react";
 import { MenuPopover } from "../Menu";
 import { ThemeChoice } from "../ThemeChoice";
 import { useSignedIn } from "./AccountGate";
+import { TourItems } from "./TourItems";
 import { UsageSwitch } from "./UsageSwitch";
 
 /** An arrow into a door: the account menu's "Sign out", the other way round. */
 const signInIcon = "M12 4h4v12h-4 M9 6l4 4-4 4 M13 10H4";
 
 /**
- * Where an account has its round button, a visitor's "Sign in", and beside it a menu with the theme
- * and the switch for usage data.
+ * Where an account has its round button, a visitor's "Sign in", and beside it a menu with the tour's
+ * button, until it is hidden for good, the theme and the switch for usage data.
  * In the narrow strip of an open project the button is round with an icon, and the menu under it.
  */
 export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof MenuPopover>, "placement">>) {
@@ -38,7 +39,8 @@ export function VisitorMenu({ placement }: Required<Pick<ComponentProps<typeof M
         </svg>
       </button>
       <MenuPopover id={menuId} label="Menu" placement={placement}>
-        <div className="w-72">
+        <div className="w-72 pt-1.5">
+          <TourItems />
           <ThemeChoice />
           <hr className="mx-1 mb-1 border-rule" />
           <UsageSwitch />

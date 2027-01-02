@@ -40,9 +40,9 @@ Walked through as a new account, from sign-in to a downloaded file:
     Either answer is recorded against the account (section 5), so the offer
     never shows again, in any browser. Escape is "No thanks". No thanks starts
     nothing. It shows only once the projects can be listed, and never over an
-    open project. A visitor, who has not signed in, is not offered it yet and
-    has no tour button: both come with slice T7 of
-    [try-before-sign-in.md](./try-before-sign-in.md), section 7.
+    open project or the sign-in dialog. A visitor, who has not signed in, is offered
+    it once per browser and has the tour button too
+    ([try-before-sign-in.md](./try-before-sign-in.md), section 7).
 *   **The tour does each step in the real app,** on a demo project. Each step
     lights what it is about, a control, a panel or words on the page, and
     the document's phase in the band, with the rest of the window dimmed; so too
@@ -95,7 +95,7 @@ readied to show again.
 | 9 | Download, and New version | Download the cleaned letter. To change it later, start a new version. | goes back to the letter; Download is not pressed, so no file is saved | – |
 
 After step 9: "That's it. The demo is deleted when you finish. Take the tour
-again from your account menu.", with Finish.
+again from your account menu.", with Finish. To a visitor it says "from the menu."
 
 *   **Left to be found:** Skip, a tick for one place, "Only this",
     rows that split, the other ways to merge, the cross on the
@@ -142,7 +142,7 @@ again from your account menu.", with Finish.
 *   **A step that fails,** such as a demo file that can't be read or a run the
     engine refuses, ends the tour: the demo is deleted, the projects page
     shows, and the notification area says "The tour stopped. You can take it
-    again from your account menu."
+    again from your account menu.", or "from the menu." to a visitor
 
 ## 5. Where "seen" is kept: the server
 
@@ -170,6 +170,10 @@ projects folder.
     state is not known: the offer does not show, and the menu shows the tour
     button. The tour itself works offline. A call that gets no answer is not
     retried; the next check-in's answer decides.
+
+**A visitor's answer** is kept in this browser (localStorage, `visitor-tour`)
+and sent nowhere. The first account whose app opens there gets it, with the call
+above, if its own is `new`; it is forgotten in either case.
 
 ## 6. The account menu
 

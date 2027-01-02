@@ -1,6 +1,6 @@
 import { createContext, useEffect, useRef, useState, useId, type CSSProperties, type Ref } from "react";
 import { AskDialog } from "./AskDialog";
-import { endText, tourSteps, TourStopped, type Hands, type Point, type Rect, type Side, type TourStep } from "./tourSteps";
+import { tourSteps, TourStopped, type Hands, type Point, type Rect, type Side, type TourStep } from "./tourSteps";
 
 // The tour of the workbench (docs/designs/walkthrough.md): its offer, and its player, which runs
 // the script of tourSteps.ts on a demo project. Each step lights what it is about, with the rest
@@ -14,7 +14,7 @@ export const TourStart = createContext<(() => void) | undefined>(undefined);
 /** How a tour ended: Finish, Leave, or a step that could not be done. */
 export type TourEnd = "finished" | "left" | "failed";
 
-/** The offer, once, the first time the projects page shows for an account. */
+/** The offer, once, the first time the projects page shows for an account or a visitor. */
 export function TourOffer({ onStart, onDecline }: { readonly onStart: () => void; readonly onDecline: () => void }) {
   return (
     <AskDialog title="Take a 2-minute tour?" action="Start" decline="No thanks" onAgree={onStart} onCancel={onDecline}>
@@ -457,6 +457,8 @@ function PauseButton({ paused, onPause }: { readonly paused: boolean; readonly o
 
 interface CalloutProps {
   readonly step: number;
+  /** What it says once every step has run. */
+  readonly endText: string;
   /** Where it stands; undefined while the step prepares what it lights. */
   readonly place: Placed | undefined;
   /** Whether the step moves by itself, and so can be paused; and whether it is. */
@@ -471,7 +473,7 @@ interface CalloutProps {
  * the end, with Finish alone. While a step prepares what it lights, the callout waits unseen in the
  * centre, so Next keeps focus.
  */
-function Callout({ step, place, pause, nextRef, onNext, onLeave }: CalloutProps) {
+function Callout({ step, endText, place, pause, nextRef, onNext, onLeave }: CalloutProps) {
   const each = tourSteps[step];
   const done = each === undefined;
   // Unseen, it takes no clicks either.
@@ -580,7 +582,7 @@ function useSteps(given: { readonly current: Given }, layers: Layers, onEnd: (ho
  * `isGone`: the demo is no longer the project open, as after the browser's Back, which leaves too,
  * before a step can act on another project.
  */
-export function TourPlayer({ onEnd, isGone, ...app }: Given & { readonly isGone: boolean; readonly onEnd: (end: TourEnd) => void }) {
+export function TourPlayer({ onEnd, isGone, endText, ...app }: Given & { readonly isGone: boolean; readonly endText: string; readonly onEnd: (end: TourEnd) => void }) {
   const layers: Layers = { root: useRef(null), pointer: useRef(null), next: useRef(null), focused: useRef(null) };
   const given = useLatest({ ...app, onEnd });
   const { step, light, moves, said, pause, end, next } = useSteps(given, layers, (how) => given.current.onEnd(how));
@@ -615,7 +617,7 @@ export function TourPlayer({ onEnd, isGone, ...app }: Given & { readonly isGone:
         <p role="status" className="sr-only">
           {said}
         </p>
-        <Callout step={step} place={light.place} pause={pause} nextRef={layers.next} onNext={each === undefined ? () => end("finished") : next} onLeave={() => end("left")} />
+        <Callout step={step} endText={endText} place={light.place} pause={pause} nextRef={layers.next} onNext={each === undefined ? () => end("finished") : next} onLeave={() => end("left")} />
       </dialog>
       <Pointer moves={moves} layerRef={layers.pointer} />
     </>

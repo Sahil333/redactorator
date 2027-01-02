@@ -11,7 +11,8 @@ export const checkInNow = (page: Page) => page.evaluate(() => dispatchEvent(new 
 export const newAddress = () => `person-${crypto.randomUUID()}@example.com`;
 export const visitorProjects = async (page: Page) => (await storedNamesIn(page, "visitor")).filter((name) => name !== ".localguard");
 
-export const openAsVisitor = (page: Page) => openApp(page, "/", { account: "visitor" });
+/** Opens the app as a visitor who has answered the tour's offer; with `offer`, as one who has not. */
+export const openAsVisitor = (page: Page, { offer = false }: { readonly offer?: boolean } = {}) => openApp(page, "/", { account: "visitor", offer });
 
 /** Opens the app as a visitor with a project made of `paths`, saved. */
 export async function openWith(page: Page, ...paths: readonly string[]): Promise<void> {
@@ -20,6 +21,9 @@ export async function openWith(page: Page, ...paths: readonly string[]): Promise
   await expect(documentButtons(page)).toHaveCount(paths.length);
   await saved(page);
 }
+
+/** The visitor's menu button, beside "Sign in". */
+export const visitorMenuButton = (page: Page) => page.getByRole("button", { name: "Menu", exact: true });
 
 export async function goHome(page: Page): Promise<void> {
   await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Projects" }).click();

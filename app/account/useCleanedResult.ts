@@ -1,5 +1,6 @@
 import { useSignedIn } from "./AccountGate";
 import { countStep } from "./steps";
+import { keptDemo } from "./tourKept";
 
 const offerKey = "visitor-offer-shown";
 
@@ -14,11 +15,11 @@ function noteOffer(): boolean {
   }
 }
 
-/** What follows a visitor's cleaned file saved or cleaned text copied: it is counted, and sign-in is offered, each once per browser (docs/designs/try-before-sign-in.md, section 4). */
-export function useCleanedResult(): () => void {
+/** What follows a visitor's cleaned file saved or cleaned text copied from the project `projectId`, unless it is the tour's demo: it is counted, and sign-in is offered, each once per browser (docs/designs/try-before-sign-in.md, section 4). */
+export function useCleanedResult(projectId: string): () => void {
   const { user, openSignIn } = useSignedIn();
   return () => {
-    if (user.state !== "visitor") return;
+    if (user.state !== "visitor" || projectId === keptDemo("visitor")) return;
     countStep("visitor-downloaded");
     if (noteOffer()) openSignIn();
   };

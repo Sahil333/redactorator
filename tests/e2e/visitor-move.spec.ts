@@ -112,6 +112,8 @@ test("journey 3: with an emailed code the page names the projects and the addres
 test("with Google the project that was open opens again once it has moved, and no tour is offered over it", async ({ page }) => {
   await twoProjects(page);
   const person = newIdentity("google");
+  // Neither the visitor nor the account has answered the tour's offer.
+  await page.evaluate(() => localStorage.removeItem("visitor-tour"));
   await signingInNextAs(page, person, { offer: true });
   await signInButton(page).click();
   await google(page).click();

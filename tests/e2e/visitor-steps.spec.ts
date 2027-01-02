@@ -342,8 +342,11 @@ test("a count that fails shows nothing, holds nothing up and is not sent again",
 
 test("a browser that cannot note a step sends none, and the visitor's work goes on", async ({ page, context }) => {
   await page.addInitScript(() => {
-    Storage.prototype.setItem = () => {
-      throw new DOMException("The storage is full", "QuotaExceededError");
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (key, value) {
+      // The test itself answers the tour's offer first.
+      if (key !== "visitor-tour") throw new DOMException("The storage is full", "QuotaExceededError");
+      setItem.call(this, key, value);
     };
   });
   const sent = stepsSent(context);

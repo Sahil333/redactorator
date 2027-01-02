@@ -1,6 +1,7 @@
 // The folder a visitor's projects are kept in, and `visitor.json` beside it, which says whose the
 // folder has become (docs/designs/try-before-sign-in.md, section 5). Used with no engine running.
 import { folderStore, privateStore } from "../browser-store/store";
+import type { ProjectSummary } from "../api/state";
 import { projectSummaries } from "../core/library/effects/refresh";
 import { isName, isRecord } from "../model/guards";
 import { RECORDS_FOLDER } from "../model/project";
@@ -56,11 +57,13 @@ async function visitorStore(): Promise<Store | undefined> {
   return undefined;
 }
 
-/** The projects in the visitor's folder, by name, those that cannot be read last. */
-export async function listVisitor(): Promise<readonly VisitorProject[]> {
+const isDemo = (listed: ProjectSummary, demo: string | undefined) => "id" in listed && listed.id === demo;
+
+/** The projects in the visitor's folder, by name, those that cannot be read last, without `demo`: the id of the tour's demo project, which is none of the person's. */
+export async function listVisitor(demo: string | undefined): Promise<readonly VisitorProject[]> {
   const store = await visitorStore();
   if (store === undefined) return [];
-  const projects = (await projectSummaries(store)).map(
+  const projects = (await projectSummaries(store)).filter((listed) => !isDemo(listed, demo)).map(
     (listed): VisitorProject =>
       "unreadable" in listed ? { folder: listed.folder, documents: 0 } : { folder: listed.folder, name: listed.name, documents: listed.documents + listed.needPassword },
   );
@@ -81,20 +84,20 @@ const alone = <T>(act: () => Promise<T>): Promise<T | "open"> => navigator.locks
 export type Answered = "done" | "open" | "answered" | "failed" | readonly VisitorProject[];
 
 /** Why the projects `shown` cannot be answered for as they were shown; undefined when they can. */
-async function outdated(state: VisitorFolder, shown: readonly VisitorProject[]): Promise<Answered | undefined> {
+async function outdated(state: VisitorFolder, shown: readonly VisitorProject[], demo: string | undefined): Promise<Answered | undefined> {
   if (state !== "none") return "answered";
-  const now = await listVisitor();
+  const now = await listVisitor(demo);
   if (now.length === 0) return "answered";
   return JSON.stringify(now) === JSON.stringify(shown) ? undefined : now;
 }
 
 const write = async (says: { readonly owner: string } | { readonly deleting: true }) => (await privateStore()).write(ownerFile, JSON.stringify({ version, ...says }));
 
-/** Names `owner` as the account the visitor's folder belongs to, which moves the projects `shown` with nothing copied. */
-export async function takeOver(owner: string, shown: readonly VisitorProject[]): Promise<Answered> {
+/** Names `owner` as the account the visitor's folder belongs to, which moves the projects `shown` with nothing copied, the tour's `demo` along with them. */
+export async function takeOver(owner: string, shown: readonly VisitorProject[], demo: string | undefined): Promise<Answered> {
   try {
     return await alone(async () => {
-      const why = await outdated(await visitorFolder(), shown);
+      const why = await outdated(await visitorFolder(), shown, demo);
       if (why !== undefined) return why;
       await write({ owner });
       return "done";
@@ -111,13 +114,13 @@ async function removeAll(): Promise<void> {
   await store.remove(ownerFile);
 }
 
-/** Deletes the visitor's folder with the projects `shown`; a deletion under way is gone on with, whatever it has left. */
-export async function deleteVisitor(shown: readonly VisitorProject[]): Promise<Answered> {
+/** Deletes the visitor's folder with the projects `shown` and the tour's `demo`; a deletion under way is gone on with, whatever it has left. */
+export async function deleteVisitor(shown: readonly VisitorProject[], demo: string | undefined): Promise<Answered> {
   try {
     return await alone(async () => {
       const state = await visitorFolder();
       if (state !== "deleting") {
-        const why = await outdated(state, shown);
+        const why = await outdated(state, shown, demo);
         if (why !== undefined) return why;
         await write({ deleting: true });
       }
@@ -141,9 +144,20 @@ export async function finishDeletion(): Promise<void> {
   }
 }
 
-/** Removes the settings of a visitor who left no project, whose own mark types may hold words they typed, unless a visitor's app is running. */
-export async function forgetVisitorSettings(): Promise<void> {
-  await alone(async () => {
-    if ((await visitorFolder()) === "none" && (await listVisitor()).length === 0) await (await privateStore()).remove(`${visitorsFolder}/${RECORDS_FOLDER}`);
+/**
+ * Removes what a visitor who left no project leaves: the tour's `demo`, and their settings, whose own
+ * mark types may hold words they typed. False, with nothing removed, while a visitor's app is running
+ * or when there is a project, or an owner, after all.
+ */
+export async function clearVisitor(demo: string | undefined): Promise<boolean> {
+  const cleared = await alone(async () => {
+    const store = await visitorStore();
+    if (store === undefined) return true;
+    const projects = await projectSummaries(store);
+    if ((await visitorFolder()) !== "none" || !projects.every((listed) => isDemo(listed, demo))) return false;
+    for (const { folder } of projects) await store.remove(folder);
+    await store.remove(RECORDS_FOLDER);
+    return true;
   });
+  return cleared === true;
 }
