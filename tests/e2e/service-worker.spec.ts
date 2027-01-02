@@ -136,6 +136,7 @@ test.describe("signed out at first", () => {
     expect(fetched).toContain("/api/v1/account");
     expect(fetched.filter((path) => /^\/(sw|workbox-[\w-]+)\.js$/.test(path))).toEqual([]);
 
+    await page.getByRole("dialog", { name: "Take a 2-minute tour?" }).getByRole("button", { name: "No thanks" }).click();
     await signingInNextAs(page, newIdentity("google"));
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("link", { name: "Continue with Google" }).click();
