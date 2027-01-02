@@ -45,6 +45,23 @@ function ProposalsLabel({ proposals }: { readonly proposals: DocumentProposals |
   return count > 0 && <span className="rounded border border-accent/40 bg-accent-wash px-1 text-[11px] leading-4 text-accent">{count} to check</span>;
 }
 
+interface StateLabelsProps {
+  readonly document: ProjectDocument;
+  readonly detection: DocumentDetection | undefined;
+  readonly proposals: DocumentProposals | undefined;
+  /** Its last version is outdated. */
+  readonly isOutOfDate: boolean;
+}
+
+/** Where a document stands, in small labels: its phase, what it has to check, and that its last version is outdated. */
+const StateLabels = ({ document, detection, proposals, isOutOfDate }: StateLabelsProps) => (
+  <span className="flex flex-wrap items-center gap-1">
+    <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[shownPhaseOf(document)]}`}>{chipText(document)}</span>
+    {!isAtAuto(document, detection) && <ProposalsLabel proposals={proposals} />}
+    {isOutOfDate && <span className="rounded border border-warn/40 bg-warn-wash px-1 text-[11px] leading-4 text-warn">Outdated</span>}
+  </span>
+);
+
 /** Try again, for a document whose check against the other documents failed. */
 function TryAgain({ file, onRetry }: { readonly file: string; readonly onRetry: () => void }) {
   return (
@@ -161,6 +178,8 @@ export interface ExplorerProps {
   /** Each document's proposals, for its label, and what checks one again after its check failed. */
   readonly proposals: SessionState["proposals"];
   readonly onCheckAgain: (id: DocumentId) => void;
+  /** The approved documents whose last version is outdated. */
+  readonly outOfDate: SessionState["outOfDate"];
   /** Takes a waiting document out of the Auto queue. */
   readonly onTakeOut: (id: DocumentId) => void;
   /** The PDFs being added, by name, each shown until it joins the project or is refused. */
@@ -178,7 +197,7 @@ export interface ExplorerProps {
 }
 
 /** Every document in the project, and those being added. Opening one shows it in a tab; each can be removed. */
-export function Explorer({ id, width, documents, ocr, onReadNext, detection, proposals, onCheckAgain, onTakeOut, adding, active, canOpen, onOpen, onRemove, waiting, children }: ExplorerProps) {
+export function Explorer({ id, width, documents, ocr, onReadNext, detection, proposals, onCheckAgain, outOfDate, onTakeOut, adding, active, canOpen, onOpen, onRemove, waiting, children }: ExplorerProps) {
   const queued = new Map(ocr.documents.map((entry) => [entry.id, entry]));
   return (
     <nav id={id} aria-label="Documents" className="flex shrink-0 flex-col overflow-y-auto bg-paper" style={{ width }}>
@@ -206,10 +225,7 @@ export function Explorer({ id, width, documents, ocr, onReadNext, detection, pro
                   {document.marks.length > 0 && ` · ${document.marks.length === 1 ? "1 mark" : `${document.marks.length} marks`}`}
                   {document.versions.length > 0 && ` · version ${document.versions.at(-1)?.number}`}
                 </span>
-                <span className="flex flex-wrap items-center gap-1">
-                  <span className={`rounded border px-1 text-[11px] leading-4 ${phaseChip[shownPhaseOf(document)]}`}>{chipText(document)}</span>
-                  {!isAtAuto(document, detection.get(document.id)) && <ProposalsLabel proposals={proposals.get(document.id)} />}
-                </span>
+                <StateLabels document={document} detection={detection.get(document.id)} proposals={proposals.get(document.id)} isOutOfDate={outOfDate.has(document.id)} />
                 <AutoMark detection={detection.get(document.id)} />
               </button>
               {detection.get(document.id)?.waiting !== undefined && <TakeOutButton file={document.file} onTakeOut={() => onTakeOut(document.id)} />}

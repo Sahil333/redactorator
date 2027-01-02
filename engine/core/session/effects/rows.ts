@@ -5,6 +5,7 @@ import type { Result } from "../../../api/errors";
 import type { Session } from "../../../api/facade";
 import { rowKey, type Mark } from "../../../model/marks";
 import type { MarkType } from "../../../model/markTypes";
+import { withShared } from "../../../model/acrossFiles";
 import { rowsWith, type ValueLists } from "../../../model/oneValues";
 import { listed } from "../../../model/places";
 import { everyDocument, type DocumentId } from "../../../model/project";
@@ -26,12 +27,13 @@ const done: Result<void> = { ok: true, value: undefined };
 const unknownRow: Result<never> = { ok: false, error: { code: "unknown-row" } };
 
 export function rowsOf({ allowed, change, findings, rememberType }: RowsHost): Pick<Session["review"], "setTicked" | "retype" | "setReach" | "skip"> {
-  /** The document's places and one value merges, once the gate allows a change to them. */
+  /** The document's places and the one value merges that hold in it, once the gate allows a change to them. */
   function placesOf(document: DocumentId): Result<ValueLists> {
     const at = allowed("mark", document);
     if (!at.ok) return at;
-    const found = everyDocument(at.value.parts.record.present.project).find(({ id }) => id === document);
-    return { ok: true, value: found ?? { marks: [], visible: [], oneValues: [] } };
+    const { project } = at.value.parts.record.present;
+    const found = everyDocument(project).find(({ id }) => id === document);
+    return { ok: true, value: found === undefined ? { marks: [], visible: [], oneValues: [] } : withShared(project, found) };
   }
 
   /** Changes the row `row`, or every row that is one value with it: their marks as `onMarks` says, when they have any, and their findings as `onFindings` says. Merged values have none, but for what a run going finds of them: theirs settled as they merged. */

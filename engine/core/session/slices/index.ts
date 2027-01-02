@@ -1,6 +1,7 @@
 import type { EditStep, ProposalStep, ReviewStep } from "../../../api/state";
 import type { Mode } from "../../../model/document";
 import { byPlace, rowKey, type Mark } from "../../../model/marks";
+import { sharedValues } from "../../../model/acrossFiles";
 import { mainText, oneValueOf } from "../../../model/oneValues";
 import { everyDocument, phaseOf, type DocumentId, type Project } from "../../../model/project";
 import { withOfferedAgain } from "../../../model/removals";
@@ -78,7 +79,7 @@ const documentIn = ({ project }: MarksPart, id: DocumentId) => everyDocument(pro
 
 /** What a step on `mark`'s value in `document` says of it: the value, by its main spelling where it has several, unless it is a box, and the mark. */
 function named(mark: Mark, part: MarksPart, document: DocumentId): Pick<EditStep, "kind" | "text" | "key" | "mark"> {
-  const one = oneValueOf(documentIn(part, document)?.oneValues ?? [], rowKey(mark));
+  const one = oneValueOf(sharedValues(part.project, documentIn(part, document)), rowKey(mark));
   return { kind: "edit", mark: mark.id, ...(mark.target.kind === "text" && { text: one === undefined ? mark.target.text : mainText(one), key: one?.main ?? rowKey(mark) }) };
 }
 

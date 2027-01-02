@@ -55,7 +55,9 @@ import { Notifications } from "./Notifications";
 import { useFindings, type Findings } from "./useFindings";
 import { showStepped, steppedText, stepText } from "./undoSteps";
 import { useMessages, type RemovalNotice } from "./useMessages";
-import { useMerging } from "./useMerging";
+import { withShared } from "../engine/model/acrossFiles";
+import type { OutOfDate } from "./OutOfDate";
+import { useMerging, type LeftApart } from "./useMerging";
 import { reviewOf, type OpenValues } from "./useReview";
 import { useSelected } from "./useSelected";
 import { useFileWarnings, useWarnings } from "./useWarnings";
@@ -249,20 +251,21 @@ const listedPlaces = ({ marks, visible }: ProjectDocument): Places => ({ marks, 
  * the list they make, and what a screen reader is told of the marks and of undo.
  */
 function useValues(
-  { session, opened: { project, detection, documentStatus } }: Pick<ProjectViewProps, "session" | "opened">,
+  { session, opened }: Pick<ProjectViewProps, "session" | "opened">,
   document: ProjectDocument | undefined,
   shown: DocumentHandle | undefined,
   settings: Settings,
 ) {
+  const { project, detection, documentStatus } = opened;
   const selecting = useSelected();
   const { said, say } = useSaid();
   const findings = useFindings(session, detection, document?.id, joined(project), selecting);
   const marking = useMarks(session, shown, document === undefined ? noPlaces : listedPlaces(document), settings.customTypes, selecting, say);
   const lost = new Set(document && documentStatus.get(document.id)?.lost);
-  const review = reviewOf(session, document, lost, marking, findings);
+  const review = reviewOf(session, document && withShared(project, document), lost, marking, findings);
   // Approved, a document has nothing to pick.
   const pickable = document !== undefined && phaseOf(document) !== "approved" ? document.id : undefined;
-  const merging = useMerging({ session, document: pickable, review, select: marking.select, refuse: findings.refuse });
+  const merging = useMerging({ session, document: pickable, state: opened, review, select: marking.select, refuse: findings.refuse });
   const values: OpenValues = { findings, marking, review, merging };
   return { values, said, say };
 }
@@ -625,7 +628,7 @@ function useRemoveDocument(session: Session, closeTab: (tab: Tab) => void, refus
  */
 function useProjectMessages(
   { session, opened, failure, problem, problemUnreadable, model }: Pick<ProjectViewProps, "session" | "opened" | "failure" | "problem" | "problemUnreadable" | "model">,
-  { missing, activeDocument, findings, cleaned, copyProblem, unreadableRefusals, restore, closeTab, approved, removed }: {
+  { missing, activeDocument, findings, cleaned, copyProblem, unreadableRefusals, restore, closeTab, approved, removed, kept }: {
     /** Why the document in front can't be shown. */
     readonly missing: string | undefined;
     readonly activeDocument: ProjectDocument | undefined;
@@ -638,6 +641,7 @@ function useProjectMessages(
     readonly closeTab: (tab: Tab) => void;
     readonly approved: Parameters<typeof useMessages>[0]["approved"];
     readonly removed: RemovalNotice | undefined;
+    readonly kept: Parameters<typeof useMessages>[0]["kept"];
   },
 ) {
   const [refusal, setRefusal] = useState<{ readonly text: string } | undefined>(undefined);
@@ -666,6 +670,7 @@ function useProjectMessages(
     refusal,
     newMarks: newMarksOf(activeDocument),
     removal: removed,
+    kept,
     approved,
     restore,
     modelReady,
@@ -860,6 +865,26 @@ function versionsOf(
   return { document, onNewVersion, onDownload };
 }
 
+/** The open approved document's last version where it is outdated, with the top bar's New version. */
+function outOfDateOf({ outOfDate }: Pick<SessionState, "outOfDate">, versions: ReturnType<typeof versionsOf>): OutOfDate | undefined {
+  const version = versions?.document.versions.at(-1)?.number;
+  if (version === undefined || versions?.onNewVersion === undefined || !outOfDate.has(versions.document.id)) return undefined;
+  return { version, onNewVersion: versions.onNewVersion };
+}
+
+/** The files the last merge left with another stand-in, but for those a new version of is under way, and what starts one and opens it. */
+function keptOf(session: Session, documents: readonly ProjectDocument[], left: LeftApart | undefined, open: (document: DocumentId) => void): Parameters<typeof useMessages>[0]["kept"] {
+  if (left === undefined) return undefined;
+  const approved = new Set(documents.filter((each) => phaseOf(each) === "approved").map(({ id }) => id));
+  return {
+    of: left,
+    files: left.keeps.flatMap(({ standIn, files }) => files.filter(({ document }) => approved.has(document)).map(({ document, file }) => ({ document, file, standIn }))),
+    onNewVersion(document) {
+      if (session.versions.start(document).ok) open(document);
+    },
+  };
+}
+
 /** The open document's phase; Auto's while none is open. */
 const phaseIn = (band: Band | undefined): Phase => band?.phase ?? "auto";
 
@@ -896,6 +921,7 @@ function DocumentsPane({ session, opened, worker, passwords, onOpen, onRemove, w
         onTakeOut={(id) => session.detection.stop(id)}
         detection={opened.detection}
         proposals={opened.proposals}
+        outOfDate={opened.outOfDate}
         onCheckAgain={(id) => void session.proposals.search(id)}
         adding={opened.adding}
         waiting={<WaitingFiles files={opened.waiting} passwords={passwords} waits={opened.can.add ? undefined : passwordWaitsText(worker)} onRemove={next((waiting) => onRemove({ waiting }))} />}
@@ -950,6 +976,7 @@ export function ProjectView(props: ProjectViewProps) {
     restore: { notice: restoring.notice, problem: restoring.problem },
     closeTab: tabs.close,
     removed: removalOf(session, props.opened, active, history),
+    kept: keptOf(session, documents, values.merging.left, tabs.open),
   });
 
   return (
@@ -1042,6 +1069,7 @@ export function ProjectView(props: ProjectViewProps) {
             session={session}
             output={cleaned.pages}
             outdated={cleaned.outdated}
+            outOfDate={outOfDateOf(props.opened, versions)}
             canMark={can.mark}
             error={failure.error}
             warned={warned}

@@ -7,7 +7,7 @@ import { firstPage, toEdits, type Mark } from "../../../model/marks";
 import { rangeText } from "../../../model/pageText";
 import type { Stage } from "../../../model/detection";
 import { joined, type DocumentId, type ProjectDocument } from "../../../model/project";
-import { writtenWith, type StandInTable } from "../../../model/standIns";
+import { writtenWith } from "../../../model/standIns";
 import { stretchesOf } from "../../../model/stretches";
 import type { PdfClient } from "../../pdf-client/client";
 import type { ImageCodec, LoadRuler } from "../../ports";
@@ -19,7 +19,7 @@ import { cleanedImage } from "./cleanedImage";
 import { settledDocument, settledOn } from "../settled";
 import { staleHandle } from "./open";
 import { storedRemoved, storedTexts } from "./readings";
-import { giveStandIns, textsOf, type Giving } from "./standIns";
+import { giveStandIns, textsOf, type Giving, type StandInsGiven } from "./standIns";
 import { writeTextFile } from "./textFile";
 
 /** What making a file needs: the PDF worker, the host's image codecs for an image file and its ruler for a text, and for Pseudonymise the project's store and its saver. */
@@ -32,10 +32,10 @@ const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } 
  * a `standIn` edit with one part for each page it covers, written with the stand-in `table` gives
  * its value. Its exact ranges are read on its stored page text.
  */
-async function pseudonymised(host: Pick<ApplyHost, "source">, document: ProjectDocument, marks: readonly Mark[], table: StandInTable): Promise<Result<Edit[]>> {
+async function pseudonymised(host: Pick<ApplyHost, "source">, document: ProjectDocument, marks: readonly Mark[], { table, merges }: StandInsGiven): Promise<Result<Edit[]>> {
   const texts = await textsOf(host.source, document);
   if (!texts.ok) return texts;
-  const found = stretchesOf(marks, document.oneValues, texts.value);
+  const found = stretchesOf(marks, merges, texts.value);
   if (found === "page-text-missing") return { ok: false, error: { code: "busy-updating" } };
   if (found === "mark-lost") return { ok: false, error: { code: "mark-lost" } };
   const edits: Edit[] = found.removals.flatMap(toEdits);
@@ -73,10 +73,10 @@ export interface WrittenFile {
   readonly image?: Uint8Array<ArrayBuffer>;
 }
 
-/** What a file is made from: the marks it hides, and to pseudonymise them the table that gives their stand-ins. */
+/** What a file is made from: the marks it hides, and to pseudonymise them what gives their stand-ins. */
 interface Hiding {
   readonly marks: readonly Mark[];
-  readonly table?: StandInTable;
+  readonly given?: StandInsGiven;
 }
 
 /**
@@ -86,10 +86,10 @@ interface Hiding {
  */
 export async function writeFile(
   host: Pick<ApplyHost, "source" | "codec" | "ruler"> & { readonly client: Pick<PdfClient, "apply" | "encode" | "cutProfile"> },
-  document: ProjectDocument, { marks, table }: Hiding, appearance: Appearance): Promise<Result<WrittenFile>> {
+  document: ProjectDocument, { marks, given }: Hiding, appearance: Appearance): Promise<Result<WrittenFile>> {
   // Ranges that don't fit the text, or a font that can't be loaded, throw: no file is given out.
-  if (document.format === "text") return writeTextFile(host, document, marks, table, appearance).catch(() => applyFailed);
-  const edits: Result<readonly Edit[]> = table === undefined ? { ok: true, value: marks.flatMap(toEdits) } : await pseudonymised(host, document, marks, table);
+  if (document.format === "text") return writeTextFile(host, document, marks, given, appearance).catch(() => applyFailed);
+  const edits: Result<readonly Edit[]> = given === undefined ? { ok: true, value: marks.flatMap(toEdits) } : await pseudonymised(host, document, marks, given);
   if (!edits.ok) return edits;
   // Whether our OCR layer stays in the file (T33), from what preparation removed.
   const removed = await storedRemoved(host.source, document);
@@ -128,7 +128,7 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
   const kept = keptFile(view);
   if (kept !== undefined) return showKept(kept, recorded.format, host.client, dispatch);
   const { mode } = view.parts;
-  const tagOf = (revision: number): OutputTag => ({ document: recorded.id, edits: edits.get(recorded.id) ?? 0, reviewed: view.parts.reviewed.get(recorded.id) ?? 0, appearance: view.settings.appearance, mode, revision });
+  const tagOf = (revision: number, merges: OutputTag["merges"] = []): OutputTag => ({ document: recorded.id, edits: edits.get(recorded.id) ?? 0, reviewed: view.parts.reviewed.get(recorded.id) ?? 0, appearance: view.settings.appearance, mode, revision, merges });
 
   /** The document as its findings settle on its stored page texts, read now. */
   async function settled(): Promise<Result<ProjectDocument>> {
@@ -150,7 +150,7 @@ export function applyOutput(view: SessionView, host: ApplyHost, dispatch: (chang
     // The open document's marks must have been placed, so that its values were given stand-ins.
     if (view.parts.documents.get(document.id) === undefined) return { ok: false, error: { code: "busy-updating" } };
     const given = await giveStandIns(view, { ...host, dispatch }, document, marks.filter((mark) => !lost.includes(mark.id)));
-    return given.ok ? { ok: true, value: { tag: tagOf(given.value.revision), from: document, marks, table: given.value.table } } : given;
+    return given.ok ? { ok: true, value: { tag: tagOf(given.value.revision, given.value.merges), from: document, marks, given: given.value } } : given;
   }
 
   async function run(): Promise<Result<void>> {

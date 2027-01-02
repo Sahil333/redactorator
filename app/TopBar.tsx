@@ -63,7 +63,7 @@ export interface Restoring {
 
 /** The open document's versions: New version on an approved one, and the menu of its versions, which shows also when it can't be opened. */
 export interface Versions {
-  readonly document: Pick<ProjectDocument, "versions" | "file">;
+  readonly document: Pick<ProjectDocument, "id" | "versions" | "file">;
   /** Present on an approved document. */
   readonly onNewVersion?: (() => void) | undefined;
   readonly onDownload: (version: number, choice: DownloadChoice) => void;

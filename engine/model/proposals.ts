@@ -9,6 +9,7 @@ import { byPlace, coveredBox, firstPage, markedText, markKey, rowKey, type Mark,
 import type { MarkType } from "./markTypes";
 import { everyDocument, hiddenElsewhere, type DocumentId, type HiddenValue, type Project, type ProjectDocument } from "./project";
 import { isPickedAt, nextPlaceId, reachesHere, type Places } from "./places";
+import { sharedValues } from "./acrossFiles";
 import { mainText, type OneValue } from "./oneValues";
 import { gateAnswers } from "./removals";
 import { imagePlaces, textTargetAt, type TextPlace } from "./spread";
@@ -45,10 +46,9 @@ export interface Proposal {
    */
   readonly typeHere?: MarkType;
   /**
-   * Set where another document holds the value spelled in several ways, a one value merge: that merge, which Hide makes here too;
-   * the question for each spelling that stands here; and the texts of those but the main one.
+   * Set where the value is spelled in several ways, a one value merge that holds here too: the question for each spelling
+   * that stands here, and the texts of those but the main one.
    */
-  readonly spelled?: OneValue;
   readonly each?: readonly Proposal[];
   readonly also?: readonly string[];
 }
@@ -113,8 +113,8 @@ function placesOf({ marks, visible }: Places, standing: Standing, key: string): 
 /**
  * `document`'s proposals: each value of `project.hidden` that another document hides, or whose
  * list is empty, and that stands here at a readable place that is not answered: its key is not in
- * `shown`, and the place is not one the user left visible or removed (`visible`). The spellings of what another document
- * holds as one value are one question. In the order of their first places.
+ * `shown`, and the place is not one the user left visible or removed (`visible`). The spellings of what is one value in the project
+ * are one question. In the order of their first places.
  */
 export function proposalsOf(project: Project, document: ProjectDocument, standing: Standing): Proposal[] {
   const shown = new Set(document.shown);
@@ -136,24 +136,7 @@ export function proposalsOf(project: Project, document: ProjectDocument, standin
   }
   const kept = new Set(document.visible.map(markKey));
   const isAnswered = (key: string) => shown.has(key) || answers.values.has(key) || kept.has(key);
-  return asOneQuestion(proposals, oneValuesElsewhere(project, document.id), isAnswered).toSorted(proposalOrder);
-}
-
-/** The one value merges of the latest approval of every document but `document`. */
-export const oneValuesElsewhere = (project: Project, document: DocumentId): readonly OneValue[] =>
-  everyDocument(project).flatMap(({ id, versions, draft, oneValues }) => (id === document || versions.length === 0 ? [] : (draft?.start.oneValues ?? oneValues)));
-
-/** `merges` with those that share a spelling as one, by the main spelling and the type of the first. */
-function together(merges: readonly OneValue[]): readonly OneValue[] {
-  const joined: OneValue[] = [];
-  for (const merge of merges) {
-    const same = joined.filter(({ rows }) => rows.some(({ key }) => merge.rows.some((row) => row.key === key)));
-    const [first = merge] = same;
-    const rows = new Map([...same, merge].flatMap((each) => each.rows).map((row) => [row.key, row]));
-    for (const each of same) joined.splice(joined.indexOf(each), 1);
-    joined.push({ ...first, rows: [...rows.values()] });
-  }
-  return joined;
+  return asOneQuestion(proposals, sharedValues(project, document), isAnswered).toSorted(proposalOrder);
 }
 
 /**
@@ -163,7 +146,7 @@ function together(merges: readonly OneValue[]): readonly OneValue[] {
 function asOneQuestion(proposals: readonly Proposal[], merges: readonly OneValue[], isAnswered: (key: string) => boolean): Proposal[] {
   let left = [...proposals];
   const asks = new Set(proposals.map(({ key }) => key));
-  const joined = together(merges).flatMap((merge): Proposal[] => {
+  const joined = merges.flatMap((merge): Proposal[] => {
     const rows = merge.rows.filter(({ key }) => asks.has(key) || !isAnswered(key));
     const main = rows.some(({ key }) => key === merge.main) ? merge.main : rows.find(({ key }) => asks.has(key))?.key;
     if (main === undefined || rows.length < 2) return [];
@@ -177,7 +160,7 @@ function asOneQuestion(proposals: readonly Proposal[], merges: readonly OneValue
     const typeHere = each.find((proposal) => proposal.typeHere !== undefined)?.typeHere;
     const places = each.flatMap((proposal) => proposal.places).toSorted((a, b) => byPlace({ target: a }, { target: b }));
     const also = each.flatMap(({ key, text }) => (key === spelled.main ? [] : [text]));
-    return [{ key: spelled.main, text: mainText(spelled), type: spelled.type, places, hideOnly: each.every(({ hideOnly }) => hideOnly), ...(typeHere !== undefined && { typeHere }), spelled, each, also }];
+    return [{ key: spelled.main, text: mainText(spelled), type: spelled.type, places, hideOnly: each.every(({ hideOnly }) => hideOnly), ...(typeHere !== undefined && { typeHere }), each, also }];
   });
   return [...left, ...joined];
 }

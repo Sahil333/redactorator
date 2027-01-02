@@ -44,7 +44,7 @@ limit this folder to importing [engine/model](../model/README.md) and
   - `review`: the list's rows, each named by its value's key: `setTicked` (of some rows, or `"all"`), `retype`,
     `setReach`, which sets how far a row reaches, `remove`, which takes it off the list until the next run finds it, `onlyHere` and `bringBack`, which take that back but for one place, or whole, each on
     its marks and its findings together, as one step of undo; `setEdges`, which moves the edges of one place, found or
-    marked (`RowPlaceRef`), and splits and joins rows so that each says what it hides, `merge`, `mergeAsOne`, which makes values one with a main spelling and a type, `setMain` and `split`; and `skip`, which takes a document past its Auto
+    marked (`RowPlaceRef`), and splits and joins rows so that each says what it hides, `merge`, `mergeAsOne`, which makes values one with a main spelling and a type, those of other documents too (`elsewhere` lists them, and `standInsOf` says which stand-in the merge has), `setMain` and `split`; and `skip`, which takes a document past its Auto
     phase with no run (docs/designs/phased-workbench.md, sections 2 and 3)
   - `proposals`: `answer(document, keys, answer)` and `search(document)`, the
     values hidden in other documents that stand readable in a document
@@ -154,7 +154,8 @@ limit this folder to importing [engine/model](../model/README.md) and
   written for it and the mode it was written in, until its next file; docs/designs/warn-never-refuse.md), `standIns` (the Stand-ins tab's rows, below), `can`,
   `proposals`: per joined document from its first search, its
   `DocumentProposals`; `approveRefused`, the code the open document's
-  approval is refused with now, when it is; `toApprove`: per joined document,
+  approval is refused with now, when it is; `outOfDate`: the approved documents whose last
+  version is outdated, as its pseudonymised file has a stand-in a new one would not (docs/designs/merge-across-files.md, section 2); `toApprove`: per joined document,
   how many values approving it would hide, its ticked findings' among them, and
   how many lost places it has left; `documentStatus`: per document, its removed kinds, the ids of
   its lost marks, and the code it failed to prepare again with, if it did,

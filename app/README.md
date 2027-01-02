@@ -413,7 +413,7 @@ The step in view is the player's own state.
   the original pages up (`held`) until it is picked or cancelled.
   While the cleaned pages show, nothing changes the marks, the findings
   or the appearance (the author's rule): `Workspace.tsx:SidePanel` passes the list
-  `canEdit` false and why (`locked`), undo and redo are held
+  `canEdit` false and why (`note`), undo and redo are held
   (`ProjectView.tsx:useHistory`), and the top bar leaves out `onAppearance`,
   so the settings' Appearance section is read-only. Each says the change can
   be made on the original pages. Approve stays: an approval leaves the file
@@ -561,6 +561,12 @@ The step in view is the player's own state.
   "Merge…", which opens the ways over it, each with a picture and an "i"; the arrow beside it opens the others. The way last pointed at or
   focused (`choose`) stays chosen: it names the button, and `takesAll` says that a One value merge shows every place of each value as
   picked. The main spelling and the type picked in the card are the pill's too (`OneValueChoice`). Escape closes the ways, then cancels. In tests a way is `[data-option]` and its button `[data-way]`.
+  "Other files" opens `OtherFiles` (OtherFiles.tsx, docs/designs/merge-across-files.md), the values the project's
+  other files hide (`session.review.elsewhere`, read while values are picked), those most like the value picked first, with a search. With one
+  of them picked the card has the One value merge alone, and the button is always "Merge…". `session.review.standInsOf` says which
+  stand-in the merge has, and which files keep another: the card names them, and after the merge a message offers each a new version.
+- `OutOfDateNotice` (OutOfDate.tsx): over an approved document's values, "Version 1 is outdated" (`SessionState.outOfDate`), with
+  New version; the document list says "Outdated".
 - `LiveEdgeContext`, `liveEdge` (liveEdge.ts): the text of a place whose edge is being moved, outside React's state, so that
   a drag renders one row's name and nothing else.
 - `AskDialog` (AskDialog.tsx): a modal dialog in the centre of the view that
@@ -785,7 +791,7 @@ The step in view is the player's own state.
   of its type then show a tick box, and "Link 2 stand-ins into PERSON_1"
   confirms (`session.standIns.link`); Cancel or Escape leaves without
   linking. A spelling that is not the stand-in's own has "Split off"
-  (`session.standIns.split`), but one that a One value merge in a document's list brings (`isMerged`), which is split there. Focus moves to the first tick box, then back to
+  (`session.standIns.split`), but one that a One value merge in a document's list brings (`isMerged`), which is split there; the tab names no file. Focus moves to the first tick box, then back to
   the survivor's button; a status line, for screen readers only, says each
   step and what a link or a split did.
 - `StandInMarks` (StandInMarks.tsx): on the pseudonymised pages, a dotted

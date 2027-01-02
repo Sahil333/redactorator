@@ -20,15 +20,15 @@ interface ReviewPanelProps extends PageTexts, OpenValues {
   readonly phase: Phase;
   /** Whether the values can be changed now. */
   readonly canEdit: boolean;
-  /** Why they can't while the cleaned pages show, said under the heading. */
-  readonly locked: string | undefined;
+  /** Said under the heading: why the values can't be changed now, or that an approved document's last version is outdated. */
+  readonly note: ReactNode | undefined;
   readonly images: readonly PlacedImage[] | undefined;
   readonly labelling: boolean;
   /** The gate at the top of the list; undefined while it does not show. */
   readonly gate: ReactNode | undefined;
 }
 
-interface HeadingProps extends Pick<ReviewPanelProps, "canEdit" | "locked"> {
+interface HeadingProps extends Pick<ReviewPanelProps, "canEdit" | "note"> {
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
   readonly rows: readonly ValueRow[];
   readonly approved: boolean;
@@ -36,7 +36,7 @@ interface HeadingProps extends Pick<ReviewPanelProps, "canEdit" | "locked"> {
 }
 
 /** The panel's name, with the box for every value, and how many there are: "13", or "14 values, 3 new". */
-function Heading({ headingRef, rows, approved, canEdit, locked, onTickAll }: HeadingProps) {
+function Heading({ headingRef, rows, approved, canEdit, note, onTickAll }: HeadingProps) {
   const isNew = rows.filter((row) => row.isNew).length;
   const places = rows.flatMap((row) => row.places);
   return (
@@ -62,7 +62,7 @@ function Heading({ headingRef, rows, approved, canEdit, locked, onTickAll }: Hea
           </span>
         )}
       </div>
-      {locked !== undefined && <p className="border-b border-rule px-4 py-2 text-xs text-ink-muted">{locked}</p>}
+      {note}
     </>
   );
 }
@@ -323,7 +323,7 @@ function Picking({ canEdit, ...card }: ComponentProps<typeof MergeCard> & { read
  * inside each; an approved document's by type alone. The box beside the heading ticks or unticks them
  * all. The gate, when it shows, is at the top of the list.
  */
-export function ReviewPanel({ review, marking, findings, merging, phase, canEdit, locked, images, labelling, gate, texts, onNeedText }: ReviewPanelProps) {
+export function ReviewPanel({ review, marking, findings, merging, phase, canEdit, note, images, labelling, gate, texts, onNeedText }: ReviewPanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const { rows } = review;
@@ -337,7 +337,7 @@ export function ReviewPanel({ review, marking, findings, merging, phase, canEdit
 
   return (
     <aside aria-label="Values" data-tour="values" className="flex min-h-0 flex-1 flex-col">
-      <Heading headingRef={headingRef} rows={rows} approved={approved} canEdit={canEdit} locked={locked} onTickAll={review.tickAll} />
+      <Heading headingRef={headingRef} rows={rows} approved={approved} canEdit={canEdit} note={note} onTickAll={review.tickAll} />
       <Picking merging={merging} canEdit={canEdit} {...{ rows, texts, onNeedText }} onCancelled={() => headingRef.current?.focus()} />
       <ValueList listRef={listRef} gate={gate} empty={emptyText(review, gate, findings, phase)}>
         <Groups rows={rows} approved={approved} stages={findings.stages} folded={folded}>

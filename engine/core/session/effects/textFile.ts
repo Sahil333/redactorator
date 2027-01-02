@@ -7,7 +7,7 @@ import type { Appearance, WrittenStandIn } from "../../../model/document";
 import type { Mark } from "../../../model/marks";
 import type { DocumentId, ProjectDocument } from "../../../model/project";
 import { readings } from "../../../model/pageText";
-import { writtenWith, type StandIn, type StandInTable } from "../../../model/standIns";
+import { writtenWith, type StandIn } from "../../../model/standIns";
 import { stretchesOf, type Stretch } from "../../../model/stretches";
 import { sheetPage } from "../../../model/textSheet";
 import { READER_TAG } from "../../../pdf-protocol/messages";
@@ -19,7 +19,7 @@ import { readWorking } from "../../stored/projects";
 import { readAgain, sheetHandle, sheetOf } from "../../textDocument";
 import type { WrittenFile } from "./apply";
 import type { ReadingSource } from "./readings";
-import { textsOf } from "./standIns";
+import { textsOf, type StandInsGiven } from "./standIns";
 
 const applyFailed: Result<never> = { ok: false, error: { code: "apply-failed" } };
 const markLost: Result<never> = { ok: false, error: { code: "mark-lost" } };
@@ -35,7 +35,7 @@ export async function shownText(document: DocumentId, bytes: Uint8Array, written
 }
 
 /**
- * `document`'s text cleaned of `marks`: each hidden range redacted, or with `table` pseudonymised with the stand-ins it
+ * `document`'s text cleaned of `marks`: each hidden range redacted, or with `given` pseudonymised with the stand-ins it
  * gives. Nothing is written from a working copy that is not the text its marks were made on, from a mark that no longer
  * reads there, or with a drawn box, which hides no range of a text.
  */
@@ -43,7 +43,7 @@ export async function writeTextFile(
   { source, ruler }: { readonly source: Pick<ReadingSource, "store" | "folder">; readonly ruler: LoadRuler },
   document: ProjectDocument,
   marks: readonly Mark[],
-  table: StandInTable | undefined,
+  given: StandInsGiven | undefined,
   appearance: Appearance,
 ): Promise<Result<WrittenFile>> {
   const texts = await textsOf(source, document);
@@ -58,11 +58,11 @@ export async function writeTextFile(
 
   const written = new Set<StandIn>();
   const standInOf = (stretch: Stretch) => {
-    const standIn = table && writtenWith(table, stretch);
+    const standIn = given && writtenWith(given.table, stretch);
     if (standIn !== undefined) written.add(standIn);
     return standIn;
   };
-  const found = table === undefined ? undefined : stretchesOf(marks, document.oneValues, texts.value);
+  const found = given === undefined ? undefined : stretchesOf(marks, given.merges, texts.value);
   if (typeof found === "string") return markLost;
   const puts = found === undefined ? redactedPuts(marks, appearance.label) : pseudonymisedPuts(read, found, standInOf, appearance.label);
   // Every value was just given a stand-in; one without is no value this build can number.

@@ -82,11 +82,11 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
     if (facts === undefined) return changed;
     const marks = await placedOn(source, record, facts.marks);
     if (!marks.ok) return marks;
-    // The version's own one value merges, whatever its draft has made of them since.
-    const approved = { ...record, oneValues: facts.oneValues };
+    // The version's own one value merges, whatever its draft has made of them since; but what the draft split of another document's merge is two values here too.
+    const approved = { ...record, oneValues: [...facts.oneValues, ...record.oneValues.filter(({ rows }) => rows.length === 1)] };
     const given = await giveStandIns(view, { ...host.giving, source, dispatch }, approved, marks.value);
     if (!given.ok) return given;
-    const written = await writeFile({ source, client: source.client, codec: host.codec, ruler: host.ruler }, approved, { marks: marks.value, table: given.value.table }, facts.appearance);
+    const written = await writeFile({ source, client: source.client, codec: host.codec, ruler: host.ruler }, approved, { marks: marks.value, given: given.value }, facts.appearance);
     if (!written.ok) return written;
     const { bytes, image, warnings, written: standIns } = written.value;
     const at = versionFolder(folder, record.id, version.folder);
@@ -95,7 +95,7 @@ export function versionsOf(host: VersionsHost): Session["versions"] {
       const kept = await keep(store, `${at}/${name}`, image ?? bytes);
       if (image !== undefined) await keep(store, `${at}/${drawnName("pseudonymised")}`, bytes);
       await keep(store, pseudonymisedFactsPath(folder, record.id, version.folder), pseudonymisedJson({ name, ...kept, build: host.build, warnings, standIns }));
-      change({ type: "versionFileKept", document: record.id, number: version.number, file: { kind: "pseudonymised", name, ...kept } });
+      change({ type: "versionFileKept", document: record.id, number: version.number, file: { kind: "pseudonymised", name, ...kept }, standIns: standIns.map(({ standIn }) => standIn) });
     } catch {
       return { ok: false, error: { code: "save-failed" } } as const;
     }
