@@ -1,4 +1,4 @@
-import type { CheckedIn, CheckIn } from "./client";
+import type { CheckedIn, CheckIn, TourState } from "./client";
 import { claimsIn, type KeptRecord, type PaidClaims, type RecordClaims } from "./record";
 
 /**
@@ -23,6 +23,8 @@ export interface Visitor {
   readonly state: "visitor";
   readonly id: "visitor";
   readonly remaining: number;
+  /** Where the visitor is with the tour, as the browser keeps it (app/account/tourKept.ts). */
+  readonly tour: TourState;
 }
 
 /** Whom the app runs for. */
@@ -75,13 +77,14 @@ export const fromKept = (claims: RecordClaims, { email, remaining }: KeptRecord)
  * What the gate knows besides the check-in: whether the browser reports a connection, the time in
  * seconds since 1970, the kept record's account if its signature checks, and how many documents a
  * visitor may still add here: undefined where someone has signed in, and "unknown" when the browser's
- * storage cannot be read.
+ * storage cannot be read; and where a visitor here is with the tour.
  */
 interface Fallback {
   readonly online: boolean;
   readonly now: number;
   readonly kept: RunningAccount | undefined;
   readonly visitor: number | undefined | "unknown";
+  readonly visitorsTour: TourState;
 }
 
 /**
@@ -97,7 +100,7 @@ export function nextGate(current: Gate | undefined, checkIn: CheckIn, fallback: 
   if (checkIn === "update") return { page: "update" };
   const answered = typeof checkIn === "string" ? undefined : withAnswer(current, checkIn);
   if (answered !== undefined) return answered;
-  const visiting = visitorsGate(current, checkIn, fallback.visitor);
+  const visiting = visitorsGate(current, checkIn, fallback);
   if (visiting !== undefined) return visiting;
   // A refused sign-in's page stays until the person signs in, so they can read why.
   if (checkIn === "signed-out") return { page: refusedSignIn(current) ?? "signed-out" };
@@ -115,12 +118,12 @@ function refusedSignIn(current: Gate | undefined): SignInRefusal | undefined {
  * an account's app shows. A visitor's app that runs stays open while nothing says that somebody has
  * signed in on this browser: with no answer, or when the storage cannot be read.
  */
-function visitorsGate(current: Gate | undefined, checkIn: CheckIn, visitor: Fallback["visitor"]): Gate | undefined {
+function visitorsGate(current: Gate | undefined, checkIn: CheckIn, { visitor, visitorsTour }: Fallback): Gate | undefined {
   if (current?.page === "app" && current.user.state !== "visitor") return undefined;
   if (current?.page === "app" && (visitor === "unknown" || checkIn !== "signed-out")) return current;
   if (typeof visitor !== "number") return undefined;
   const refusal = refusedSignIn(current);
-  return { page: "app", user: { state: "visitor", id: "visitor", remaining: visitor }, ...(refusal !== undefined && { refusal }) };
+  return { page: "app", user: { state: "visitor", id: "visitor", remaining: visitor, tour: visitorsTour }, ...(refusal !== undefined && { refusal }) };
 }
 
 /** The gate the server's answer decides; undefined for an answer whose record the app cannot use, which counts as none. */
@@ -148,10 +151,10 @@ export function withRemaining(current: Gate | undefined, of: User["id"], remaini
   return { ...current, user: { ...current.user, remaining } };
 }
 
-/** `current` with the account it runs the app for at the tour's `tour`; as it is with no app, for a visitor, or once the tour button is hidden for good. */
-export function withTour(current: Gate | undefined, tour: Exclude<CheckedIn["tour"], undefined | "new">): Gate | undefined {
-  if (current?.page !== "app" || current.user.state === "visitor" || current.user.tour === "hidden") return current;
-  return { page: "app", user: { ...current.user, tour } };
+/** `current` with the user it runs the app for at the tour's `tour`; as it is with no app, or once the tour button is hidden for good. */
+export function withTour(current: Gate | undefined, tour: Exclude<TourState, "new">): Gate | undefined {
+  if (current?.page !== "app" || current.user.tour === "hidden") return current;
+  return { ...current, user: { ...current.user, tour } };
 }
 
 /** Whether `next` replaces the app that `current` runs: a page, or the app for somebody else. */

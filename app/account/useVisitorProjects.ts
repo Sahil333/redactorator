@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { deleteVisitor, forgetVisitorSettings, listVisitor, takeOver, visitorFolder, type VisitorProject } from "../../engine/host-browser/visitorFolder";
+import { clearVisitor, deleteVisitor, listVisitor, takeOver, visitorFolder, type VisitorProject } from "../../engine/host-browser/visitorFolder";
 import type { AccountId } from "./client";
 import { rememberOpenProject, takeOpenProject } from "./reopen";
+import { forgetDemo, handDemoTo, keptDemo } from "./tourKept";
 
 /** What a person may answer about a visitor's projects. */
 export type Answer = "move" | "delete";
@@ -19,13 +20,15 @@ export type Question = { readonly projects: readonly VisitorProject[] } & (
 /**
  * What to do about a visitor's projects as an account's app is about to open. A fault in the visitor's
  * folder keeps nobody from their account: the app opens, and the question comes back the next time.
+ * A demo that a closed tab left of the tour is no project of theirs: with nothing else there it is deleted unasked.
  */
 async function look(): Promise<Question | "over"> {
   try {
     if ((await visitorFolder()) !== "none") return "over";
-    const projects = await listVisitor();
+    const demo = keptDemo("visitor");
+    const projects = await listVisitor(demo);
     if (projects.length > 0) return { state: "asking", projects };
-    await forgetVisitorSettings();
+    if (await clearVisitor(demo)) forgetDemo("visitor");
   } catch {
     // Said in the summary above.
   }
@@ -50,12 +53,16 @@ export function useVisitorProjects(accountId: AccountId) {
 
   async function give(answer: Answer, projects: readonly VisitorProject[]) {
     setQuestion({ state: "working", answer, projects });
-    const answered = await (answer === "move" ? takeOver(accountId, projects) : deleteVisitor(projects));
+    const demo = keptDemo("visitor");
+    const answered = await (answer === "move" ? takeOver(accountId, projects, demo) : deleteVisitor(projects, demo));
     if (answered === "open" || answered === "failed") setQuestion({ state: answered, answer, projects });
     else if (answered === "done" || answered === "answered") {
+      if (answered === "done" && answer === "move") handDemoTo(accountId);
+      if (answered === "done" && answer === "delete") forgetDemo("visitor");
       const open = takeOpenProject("visitor");
       if (answer === "move" && open !== undefined) rememberOpenProject(accountId, open);
-      setQuestion("over");
+      // Answered elsewhere, or with every project gone, there may still be a demo to delete.
+      setQuestion(answered === "done" ? "over" : await look());
     } else setQuestion({ state: "changed", projects: answered });
   }
 

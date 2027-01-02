@@ -324,6 +324,12 @@ async function storeAuto(page: Page, records: string, auto: Settings["auto"], oc
   }, { path: records, settings: settingsWith(auto, ocr, kinds) });
 }
 
+/** Keeps in the browser that a visitor has answered the tour's offer, so the projects page shows with none, unless a visitor's answer is there. */
+async function answerTourAsVisitor(page: Page): Promise<void> {
+  await page.goto("/favicon.svg");
+  await page.evaluate(() => localStorage.setItem("visitor-tour", localStorage.getItem("visitor-tour") ?? "answered"));
+}
+
 /**
  * Loads the app at `path` (such as "/?label") and waits until a PDF can be chosen on the home
  * screen. First it stores the setting that Auto runs the pattern stage alone, or with `auto` as
@@ -332,6 +338,7 @@ async function storeAuto(page: Page, records: string, auto: Settings["auto"], oc
  * `account`, the shared account unless a test names the one it signed in as, or "visitor" in a
  * browser where nobody has signed in; unless `auto` is
  * "untouched", for a test that checks what is in storage: then nothing is written, and OCR is on.
+ * A visitor has answered the tour's offer, unless `offer` says that they have not.
  */
 export async function openApp(
   page: Page,
@@ -341,8 +348,10 @@ export async function openApp(
     ocr = "off",
     kinds = {},
     account = sharedAccountId(),
-  }: { readonly auto?: "patterns" | "model" | "untouched"; readonly ocr?: Settings["ocr"]; readonly kinds?: Settings["kinds"]; readonly account?: string } = {},
+    offer = false,
+  }: { readonly auto?: "patterns" | "model" | "untouched"; readonly ocr?: Settings["ocr"]; readonly kinds?: Settings["kinds"]; readonly account?: string; readonly offer?: boolean } = {},
 ): Promise<void> {
+  if (account === "visitor" && !offer) await answerTourAsVisitor(page);
   if (auto !== "untouched") await storeAuto(page, inAccount(".localguard", account), auto === "model" ? "patterns-and-model" : "patterns", ocr, kinds);
   await page.goto(path);
   await expect(page.getByLabel("Choose files")).toBeEnabled();

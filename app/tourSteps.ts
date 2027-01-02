@@ -80,8 +80,8 @@ export interface TourStep {
   readonly finish?: (hands: Hands) => Promise<void>;
 }
 
-/** The text shown with Finish once every step has run. */
-export const endText = "That's it. The demo is deleted when you finish. Take the tour again from your account menu.";
+/** The text shown with Finish once every step has run; a visitor has no account menu. */
+export const endText = (isVisitor: boolean) => `That's it. The demo is deleted when you finish. Take the tour again from ${isVisitor ? "the menu" : "your account menu"}.`;
 
 /** The demo's files, as the app's built files serve them (tests/oracle/make_fixtures.py, DEMO_LETTER and DEMO_INVOICE). */
 export const demoFiles = [

@@ -46,11 +46,12 @@ with the DOM libraries.
   no engine running: the folder `visitor/` of a person who has not signed in,
   and `visitor.json` beside it, which only this file reads and writes.
   `visitorFolder()` says whose the folder is: nobody's yet, which an empty file
-  means too, an account's, being deleted, or unreadable. `listVisitor()` lists its
-  projects. `takeOver(owner, shown)` and `deleteVisitor(shown)` answer for the
+  means too, an account's, being deleted, or unreadable. `listVisitor(demo)` lists its
+  projects, but for `demo`, the id of the tour's demo project, if one was left
+  there. `takeOver(owner, shown, demo)` and `deleteVisitor(shown, demo)` answer for the
   projects the person was shown; `finishDeletion()` ends a deletion a closed tab
-  cut short; `forgetVisitorSettings()` removes the settings of a visitor who
-  left no project.
+  cut short; `clearVisitor(demo)` removes the demo and the settings of a visitor who
+  left no project of their own.
 - `webLocks: LockPort` (`locks.ts`) holds a lock per open project.
 - `browserImageCodec: ImageCodec` (`imageCodec.ts`, docs/designs/ocr-and-images.md,
   T38, T39). `decode` counts the file's frames with `ImageDecoder`, then

@@ -459,7 +459,7 @@ someone has signed in.
 **The move page.** The owner chose a page of its own, before the account's app
 opens, over a question on the projects page (2027-01-01). It shows when the
 check-in answers with an account that is not lapsed, `visitor/` lists a
-project, and there is no owner.
+project other than the tour's demo, and there is no owner.
 
 ```text
   +-----------------------------------------------------+
@@ -597,23 +597,31 @@ The five totals join `account stats` and the owners' panel
 
 The tour is a short guided run through the app on two demo documents. The owner
 chose to offer it to visitors too (2027-01-01). It is built last, as its own
-slice, and the release does not wait for it. Until then a visitor sees no offer
-and no tour button.
+slice, and the owner then asked for it before the release.
 
 *   It is offered on a visitor's first visit, as a new account is offered it
-    today. The menu gains "Take the tour", with the cross that hides it.
+    today. The menu gains "Take the tour", with the cross that hides it. The offer
+    waits while the sign-in dialog shows, so the two never show at once.
 *   **The answer is kept in the browser**, with the three values an account
     has: not answered, answered, or the menu button hidden
     (`docs/designs/walkthrough.md`, section 5).
 *   **After sign-in** the app gives that answer to the first account that opens,
     if the account has not answered, with the call it already has
-    (`POST /api/v1/account/tour`). It forgets the answer in either case.
-*   **Its demo documents** use none of the 3 and are not counted as steps.
+    (`POST /api/v1/account/tour`). It forgets the answer in either case. An account
+    that signs out on the move page has not opened, so the answer waits for the next.
+*   **Its demo documents** use none of the 3 and are not counted as steps. A file
+    saved or a text copied from the demo is no cleaned result of the visitor's: it
+    brings no count and no offer.
 *   **A demo project left by a closed tab** is not listed on the move page and
     is no reason to show it. "Move" hands its id over, and the account's app
-    deletes it as it starts, as today. "Delete" removes it with the rest.
-*   The tour's closing words, which name the account menu, get a visitor's
-    version.
+    deletes it as it starts, as today. "Delete" removes it with the rest. **With no
+    project but the demo**, the page does not show: the demo is deleted with the
+    visitor's settings, under the same lock, and the account opens in its own
+    folder. If a visitor's app is open in another tab, it is left for the next time.
+*   **Signing in on another tab while the tour runs**: at its next check-in the
+    tour's tab first waits for a demo being made, then closes it and gives way.
+*   The two sentences that name the account menu say "the menu" to a visitor: the
+    tour's closing words, and the notice that the tour stopped.
 
 ### 8. Browsers that cannot save
 
@@ -924,7 +932,7 @@ each, before it is merged.
 5.  **T5, the offer and the counts.**
 6.  **T6, the public pages.** Merged on release day and not before: GitHub
     Pages serves these files from `main`, so merging them publishes them.
-7.  **T7, the tour for visitors.** After the release, or in it if ready.
+7.  **T7, the tour for visitors.** In the release (the owner, 2027-01-02).
 
 **T3, T4 and T5 reach `main` together.** With T3 alone, signing in would put a
 visitor's projects out of sight, and other work is released from `main` often.
@@ -1389,9 +1397,10 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
 *   **Type / Scope**: The tour's state and offer.
 *   **Proposed Changes**: `Visitor` gains `tour`. `setTour` keeps a visitor's
     answer in the browser and sends nothing. At the first account whose app
-    opens, a kept answer is sent if the account's is "new", and forgotten. `App`
-    tells `ProjectView` whether the open project is the demo, which then brings
-    no offer and no count.
+    opens (`AccountGate.tsx:AfterMove`), a kept answer is sent if the account's is
+    "new", and forgotten. `useCleanedResult` takes the open project's id, and does
+    nothing for the demo's. The gate says whether the sign-in dialog shows. The demo
+    being made is among what a leave step waits for.
 
 ##### 45. `app/account/TourItems.tsx` (Create), `app/account/AccountMenu.tsx`, `app/account/VisitorMenu.tsx` and `app/tourSteps.ts` (Modify)
 
@@ -1400,11 +1409,12 @@ T4 and T5 are pull requests into T3's branch, and that branch is merged to
     own, and both menus show it. The sentences that name the account menu get a
     visitor's version.
 
-##### 46. `app/account/useVisitorProjects.ts` and `tests/e2e/tour.spec.ts` (Modify)
+##### 46. `app/account/useVisitorProjects.ts`, `engine/host-browser/visitorFolder.ts` and `tests/e2e/tour.spec.ts` (Modify)
 
 *   **Type / Scope**: The demo on the move page, and browser tests.
-*   **Proposed Changes**: The demo is left out of the list, and its key is handed
-    to the account on "Move". Tests: the tour runs for a visitor, uses none of
+*   **Proposed Changes**: The demo is left out of the list, also of the one looked
+    at again under the lock, and its key is handed to the account on "Move".
+    `clearVisitor`, which was `forgetVisitorSettings`, deletes a demo left alone. Tests: the tour runs for a visitor, uses none of
     the 3, counts nothing, brings no offer, and is not offered again after
     sign-in; a demo left by a closed tab is never listed and is deleted.
 

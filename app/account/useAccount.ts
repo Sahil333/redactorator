@@ -7,6 +7,7 @@ import { checkIn, secondsNow, sendTour, signOut as endSession, signOutPending, t
 import { claimsIn, forgetRecord, keepRecord, keptRecord, verified } from "./record";
 import { fromKept, nextGate, refusalIn, replacesApp, sameGate, withRemaining, withTour, type Gate, type RunningAccount } from "./state";
 import { countStep } from "./steps";
+import { keepVisitorsTour, visitorsTour } from "./tourKept";
 import { asVisitor, noteSignedIn, visitorAdded, visitorHere } from "./visitor";
 
 const minute = 60 * 1000;
@@ -168,7 +169,7 @@ export function useAccount() {
     if (signOuts.current !== before) return answer;
     await keepOrForget(answer);
     const { kept, visitor, letGo } = await knownHere(shown.current, answer);
-    const next = nextGate(shown.current, answer, { online: navigator.onLine, now: secondsNow(), kept, visitor });
+    const next = nextGate(shown.current, answer, { online: navigator.onLine, now: secondsNow(), kept, visitor, visitorsTour: visitorsTour() });
     if (signOuts.current === before) await show(next);
     keepLock(letGo, isVisiting(shown.current));
     return typeof answer === "object" && isVisiting(next) ? "no-answer" : answer;
@@ -238,12 +239,13 @@ export function useAccount() {
     await check();
   }, [check]);
 
-  /** Records the account's answer to the tour's offer, or that it hid the tour button, here at once and on the server; a hidden button stays hidden. */
+  /** Records the user's answer to the tour's offer, or that they hid the tour button, here at once, and an account's on the server or a visitor's in the browser; a hidden button stays hidden. */
   const setTour = (tour: Exclude<TourState, "new">) => {
     // A hidden tour button stays hidden here as on the server, which keeps it so whatever is sent.
     shown.current = withTour(shown.current, tour);
     setGate(shown.current);
-    void sendTour(tour);
+    if (isVisiting(shown.current)) keepVisitorsTour(tour);
+    else void sendTour(tour);
   };
 
   return { gate, check, backToApp, ...leaving, forgetRefusal, signOut, setTour, allowance };

@@ -1,8 +1,10 @@
-import { choiceOf, openProfileChooser, profileChooser, profileEntry, runButton } from "./auto";
+import { choiceOf, openProfileChooser, profileChooser, profileEntry, runAuto, runButton } from "./auto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./coverage";
 import { accountButton, countedFor, newIdentity, signedOut, signInAs, signOut } from "./account";
-import { approvalDialog, currentStep, documentButtons, downloadButton, eyeButton, fixturePath, inExplorer, modeButton, notifications, openPdf, openSettings, oneWordPdf, proposalGate, valuesPanel } from "./app";
+import { approvalDialog, approve, crossPagePdf, currentStep, documentButtons, downloadButton, eyeButton, fixturePath, inExplorer, modeButton, notifications, openPdf, openSettings, oneWordPdf, phaseBand, pickDownload, proposalGate, saved, saveFile, standInForSaveDialog, twoPagePdf, valuesPanel } from "./app";
+import { pasteDialog } from "./clipboard";
+import { checkInNow, deleteButton, filesUnder, goHome, moveButton, movePage, offer as signInOffer, openAsVisitor, openWith, visitorMenuButton, visitorProjects } from "./visitors";
 
 // The tour of the workbench (docs/designs/walkthrough.md). Every test signs in an account of its
 // own, as a person who has not answered the tour's offer, so none sees another's answer.
@@ -23,6 +25,7 @@ const texts = [
   "Download the cleaned letter. To change it later, start a new version.",
 ] as const;
 const endText = "That's it. The demo is deleted when you finish. Take the tour again from your account menu.";
+const visitorEndText = "That's it. The demo is deleted when you finish. Take the tour again from the menu.";
 const [client, address, firmEmail, firmPhone] = ["Amara Okafor", "14 Orchard Lane Bath BA1 2QF", "office@example.org", "+44 161 496 0000"];
 const [phone, wholePhone] = ["+44 20 7946 0123", "+44 20 7946 0123 ext. 214"];
 const addressParts = ["14 Orchard Lane", "Bath", "BA1 2QF"];
@@ -61,9 +64,9 @@ async function started(page: Page) {
   await atStep(page, 1);
 }
 
-/** Starts the tour again from the account menu. */
-async function takeTour(page: Page) {
-  await accountButton(page).click();
+/** Starts the tour again from the account menu, or the visitor's. */
+async function takeTour(page: Page, menuButton = accountButton(page)) {
+  await menuButton.click();
   await page.getByRole("menuitem", { name: "Take the tour" }).click();
   await atStep(page, 1);
 }
@@ -672,4 +675,288 @@ test.describe("offline", () => {
     await rushTo(page, 9);
     await expectFinished(page);
   });
+});
+
+// The tour for a visitor (docs/designs/try-before-sign-in.md, section 7): its offer, its answer, kept
+// in the browser until the first account, and its demo, which is never taken for a project of theirs.
+test.describe("as a visitor", () => {
+  const tourItem = (page: Page) => page.getByRole("menuitem", { name: "Take the tour" });
+  const takeVisitorTour = (page: Page) => takeTour(page, visitorMenuButton(page));
+  const kept = (page: Page, key: string) => page.evaluate((key) => localStorage.getItem(key), key);
+  const listed = (page: Page) => movePage(page).getByRole("listitem");
+  const ownProject = (page: Page) => page.getByRole("button", { name: "Unnamed (1)", exact: true });
+
+  /** The calls to the server from now on, in every tab, but the check-ins. */
+  function callsTo(page: Page): readonly string[] {
+    const calls: string[] = [];
+    page.context().on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/api/") && pathname !== "/api/v1/account") calls.push(`${request.method()} ${pathname} ${request.postData() ?? ""}`.trim());
+    });
+    return calls;
+  }
+
+  /** Plays the tour in a tab of its own, up to step 2, and closes the tab: its demo is left behind. */
+  async function leaveDemo(page: Page) {
+    const tab = await page.context().newPage();
+    await tab.goto("/");
+    await takeVisitorTour(tab);
+    await rushTo(tab, 2);
+    await tab.close();
+  }
+
+  test("the first visit offers the tour once: the answer stays in the browser, and the menu's button goes for good with its cross", async ({ page }) => {
+    const calls = callsTo(page);
+    await openAsVisitor(page, { offer: true });
+    await expect(offer(page)).toContainText("We'll use a demo project, deleted at the end.");
+    await offer(page).getByRole("button", { name: "No thanks" }).click();
+    await expect(offer(page)).toHaveCount(0);
+    await checkInNow(page);
+    await page.reload();
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
+    await expect(offer(page)).toHaveCount(0);
+
+    await visitorMenuButton(page).click();
+    await expect(tourItem(page)).toBeFocused();
+    await page.getByRole("menuitem", { name: "Hide the tour button" }).click();
+    await expect(page.getByRole("menu")).toBeHidden();
+    await page.reload();
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
+    await visitorMenuButton(page).click();
+    await expect(page.getByRole("menuitemradio")).toHaveCount(3);
+    await expect(tourItem(page)).toHaveCount(0);
+    await expect(offer(page)).toHaveCount(0);
+    expect(calls).toEqual(['POST /api/v1/steps {"step":"visitor-opened"}']);
+  });
+
+  test("Start plays the tour to its end, its demo's file saved too, with none of the 3 used, no step sent, no offer to sign in, and a visitor's closing words", async ({ page }) => {
+    const calls = callsTo(page);
+    await openAsVisitor(page, { offer: true });
+    await started(page);
+    await rushTo(page, 9);
+    await expectFinished(page);
+    // No press of a person's reaches the app under the tour, so the page presses Download itself.
+    await saveFile(page, () => page.locator('[role="menuitem"]', { hasText: "redacted" }).evaluateAll((items) => items.forEach((item) => item instanceof HTMLElement && item.click())));
+    await expect(signInOffer(page)).toHaveCount(0);
+    await next(page).click();
+    await expect(said(page)).toHaveText(visitorEndText);
+    await expect(callout(page)).toContainText(visitorEndText);
+    await tour(page).getByRole("button", { name: "Finish" }).click();
+
+    await expect(projectsHeading(page)).toBeFocused();
+    await expect(page.getByText("You can add 3 documents without signing in")).toBeVisible();
+    expect(await visitorProjects(page)).toEqual([]);
+    expect(await kept(page, "tour-demo/visitor")).toBeNull();
+    expect(calls).toEqual(['POST /api/v1/steps {"step":"visitor-opened"}']);
+  });
+
+  test("with the 3 documents used the tour still plays, and their project is as it was", async ({ page }) => {
+    await openWith(page, oneWordPdf, twoPagePdf, crossPagePdf);
+    await goHome(page);
+    const before = await filesUnder(page, "visitor");
+    const calls = callsTo(page);
+    await takeVisitorTour(page);
+    await rushTo(page, 4);
+    await leave(page).click();
+    await expect(tour(page)).toHaveCount(0);
+    await expect(demoProject(page)).toHaveCount(0);
+    await expect(page.getByText("You have added your 3 documents.")).toBeVisible();
+    expect(await filesUnder(page, "visitor")).toEqual(before);
+    expect(calls).toEqual([]);
+  });
+
+  test("a text copied or a file saved from the demo brings no offer to sign in and no step", async ({ page }) => {
+    await openAsVisitor(page);
+    const calls = callsTo(page);
+    await page.getByRole("button", { name: "Paste text" }).click();
+    await pasteDialog(page).getByRole("textbox", { name: "Text" }).fill("PAN: ABCPS1234F");
+    await pasteDialog(page).getByRole("button", { name: "Add" }).click();
+    await runAuto(page);
+    await approve(page, undefined);
+    const copy = phaseBand(page).getByRole("button", { name: /^Cop/ });
+    await expect(copy).toBeVisible();
+    // The tour's own demo holds no text, so this project is made to pass for it.
+    await page.evaluate(() => localStorage.setItem("tour-demo/visitor", decodeURIComponent(location.hash.slice("#project=".length))));
+
+    await copy.click();
+    await page.getByRole("menuitem", { name: "Copy redacted" }).click();
+    await expect(copy).toHaveText("Copied");
+    await saveFile(page, () => pickDownload(page, "redacted"));
+    await expect(signInOffer(page)).toHaveCount(0);
+
+    // The same project, no longer the demo, brings both.
+    await page.evaluate(() => localStorage.removeItem("tour-demo/visitor"));
+    await standInForSaveDialog(page, "save");
+    await pickDownload(page, "redacted");
+    await expect(signInOffer(page)).toBeVisible();
+    expect(calls).toEqual(['POST /api/v1/steps {"step":"visitor-added"}', 'POST /api/v1/steps {"step":"visitor-downloaded"}']);
+  });
+
+  for (const [answer, sent] of [["No thanks", "answered"], ["Hide the tour button", "hidden"]] as const) {
+    test(`after "${answer}" the first account is not asked and is told "${sent}", once; a second account is asked for itself`, async ({ page, browser }) => {
+      await openAsVisitor(page, { offer: true });
+      await offer(page).getByRole("button", { name: "No thanks" }).click();
+      if (sent === "hidden") {
+        await visitorMenuButton(page).click();
+        await page.getByRole("menuitem", { name: answer }).click();
+      }
+      const calls = callsTo(page);
+      const told = () => calls.filter((call) => call.includes("/account/tour"));
+      const person = await newAccount(page);
+      await expect(page.getByLabel("Choose files")).toBeEnabled();
+      await expect.poll(told).toEqual([`POST /api/v1/account/tour {"tour":"${sent}"}`]);
+      await expect(offer(page)).toHaveCount(0);
+      expect(await kept(page, "visitor-tour")).toBeNull();
+
+      const elsewhere = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+      const other = await elsewhere.newPage();
+      await signInAs(other, person, { offer: true });
+      await expect(other.getByLabel("Choose files")).toBeEnabled();
+      await accountButton(other).click();
+      await expect(other.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+      await expect(tourItem(other)).toHaveCount(sent === "hidden" ? 0 : 1);
+      await expect(offer(other)).toHaveCount(0);
+      await elsewhere.close();
+
+      await signOut(page);
+      await newAccount(page);
+      await expect(offer(page)).toBeVisible();
+      expect(told()).toHaveLength(1);
+    });
+  }
+
+  test("an account that has answered keeps its own answer, and the visitor's is forgotten", async ({ page }) => {
+    await openAsVisitor(page);
+    await visitorMenuButton(page).click();
+    await page.getByRole("menuitem", { name: "Hide the tour button" }).click();
+    const calls = callsTo(page);
+    await signInAs(page, newIdentity("email"));
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
+    await accountButton(page).click();
+    await expect(tourItem(page)).toBeVisible();
+    expect(await kept(page, "visitor-tour")).toBeNull();
+    expect(calls.filter((call) => call.includes("/account/tour"))).toEqual([]);
+  });
+
+  test("the move page passes on no answer until an account opens: signed out there, the next account gets it", async ({ page }) => {
+    await openWith(page, oneWordPdf);
+    await signInAs(page, newIdentity("email"), { offer: true });
+    await movePage(page).getByRole("button", { name: "Sign out" }).click();
+    await expect(movePage(page)).toHaveCount(0);
+    expect(await kept(page, "visitor-tour")).toBe("answered");
+    await signInAs(page, newIdentity("email"), { offer: true });
+    await moveButton(page).click();
+    await expect(accountButton(page)).toBeVisible();
+    await expect.poll(() => kept(page, "visitor-tour")).toBeNull();
+    await expect(ownProject(page)).toBeVisible();
+    await expect(offer(page)).toHaveCount(0);
+  });
+
+  test("the offer and the sign-in dialog never show at once: the offer waits until the dialog is closed", async ({ page }) => {
+    await openAsVisitor(page, { offer: true });
+    await expect(offer(page)).toBeVisible();
+    await page.goto("/?refused=sign-in-failed");
+    const failed = page.getByRole("dialog", { name: "Sign-in did not finish" });
+    await expect(failed).toBeVisible();
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
+    await expect(offer(page)).toHaveCount(0);
+    await failed.getByRole("button", { name: "Not now" }).click();
+    await expect(offer(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+  });
+
+  test("a demo that cannot be made stops the tour, in a visitor's words", async ({ page }) => {
+    await page.route("**/demo-invoice.pdf", (route) => route.fulfill({ status: 404 }));
+    await openAsVisitor(page, { offer: true });
+    await offer(page).getByRole("button", { name: "Start" }).click();
+    await expect(notifications(page)).toContainText("The tour stopped. You can take it again from the menu.", { timeout: 30_000 });
+    expect(await visitorProjects(page)).toEqual([]);
+  });
+
+  for (const [answer, press] of [["Move", moveButton], ["Delete", deleteButton]] as const) {
+    test(`a demo left by a closed tab is not listed on the move page, and ${answer} leaves none of it`, async ({ page }) => {
+      await openWith(page, oneWordPdf);
+      await goHome(page);
+      await leaveDemo(page);
+      expect(await visitorProjects(page)).toHaveLength(2);
+      await signInAs(page, newIdentity("email"));
+      await expect(listed(page)).toHaveText([/^Unnamed \(1\)/]);
+
+      await press(page).click();
+
+      await expect(accountButton(page)).toBeVisible();
+      await expect(demoProject(page)).toHaveCount(0);
+      if (answer === "Move") {
+        await expect(ownProject(page)).toBeVisible();
+        await expect.poll(() => visitorProjects(page)).toHaveLength(1);
+      } else await expect(page.getByLabel("Choose files")).toBeEnabled();
+      await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("tour-demo/")))).toEqual([]);
+      if (answer === "Delete") expect(Object.keys(await everyStoredFile(page)).filter((path) => path.startsWith("visitor"))).toEqual([]);
+    });
+  }
+
+  test("with no project but a demo left by a closed tab no page asks, and the demo is deleted", async ({ page }) => {
+    await openAsVisitor(page);
+    await leaveDemo(page);
+    expect(await visitorProjects(page)).toHaveLength(1);
+
+    await signInAs(page, newIdentity("email"));
+
+    await expect(page.getByLabel("Choose files")).toBeEnabled();
+    await expect(movePage(page)).toHaveCount(0);
+    await expect(demoProject(page)).toHaveCount(0);
+    expect(Object.keys(await everyStoredFile(page)).filter((path) => path.startsWith("visitor/"))).toEqual([]);
+    expect(await kept(page, "tour-demo/visitor")).toBeNull();
+  });
+
+  for (const [when, play] of [
+    ["plays", async (page: Page) => rushTo(page, 2)],
+    ["is still making its demo", async () => undefined],
+  ] as const) {
+    test(`signing in on another tab while the tour ${when}: the tab gives way, and the visitor's own project moves with nothing lost and no demo`, async ({ page, context }) => {
+      await openWith(page, oneWordPdf);
+      await saved(page);
+      await goHome(page);
+      let release = () => undefined as void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let reads = 0;
+      await page.route("**/demo-invoice.pdf", async (route) => {
+        reads++;
+        if (when !== "plays") await held;
+        await route.continue();
+      });
+      await visitorMenuButton(page).click();
+      await tourItem(page).click();
+      if (when === "plays") await atStep(page, 1);
+      await expect.poll(() => reads).toBe(1);
+      await play(page);
+
+      const other = await context.newPage();
+      await signInAs(other, newIdentity("email"), { offer: true });
+      await expect(movePage(other)).toBeVisible();
+      await moveButton(other).click();
+      await expect(movePage(other).getByRole("alert")).toContainText("open in another tab");
+
+      const answered = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/account");
+      await checkInNow(page);
+      await answered;
+      release();
+      await expect(tour(page)).toHaveCount(0);
+      await expect(listed(page)).toHaveText([/^Unnamed \(1\)/]);
+      // The list the other tab shows is still true, whatever became of the demo.
+      await movePage(other).getByRole("button", { name: "Try again" }).click();
+      await expect(ownProject(other)).toBeVisible();
+      await expect(offer(other)).toHaveCount(0);
+      await expect(demoProject(other)).toHaveCount(0);
+      await ownProject(other).click();
+      await expect(documentButtons(other)).toHaveText([/^one-word\.pdf/]);
+
+      await moveButton(page).click();
+      await expect(accountButton(page)).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
+      await expect(ownProject(page)).toBeVisible();
+      await expect(demoProject(page)).toHaveCount(0);
+      await expect.poll(() => visitorProjects(page)).toHaveLength(1);
+    });
+  }
 });

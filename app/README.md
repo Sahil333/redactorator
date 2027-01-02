@@ -46,7 +46,9 @@ account in, or a visitor, where nobody has signed in
   folder's owner and copies nothing, "Delete them" deletes the folder whole,
   and "Sign out" leaves the question for the next time. What reads and writes
   that is `engine/host-browser/visitorFolder.ts`. With no projects listed, the
-  visitor's settings are removed and the app opens.
+  visitor's settings are removed and the app opens. A demo project that a closed
+  tab left of the tour is not listed: it goes with "Delete them", is deleted by
+  the account's app after a move, and is deleted with the settings when nothing else is there.
 - **The sign-in card** (`account/SignIn.tsx`) has two ways in: "Continue with
   Google", with Google's mark drawn by `account/GoogleMark.tsx` so nothing is
   fetched from Google, which goes through the server to Google; and an
@@ -198,8 +200,12 @@ decides the button first.
 The tour (docs/designs/walkthrough.md): the first time the projects page
 shows for an account whose check-in says `tour: "new"`, a dialog offers "Take
 a 2-minute tour?"; Start or No thanks records the answer on the server
-(`account/client.ts:sendTour`), so it is offered once per account. Start, or
-"Take the tour" in the account menu, plays the tour: the workbench is `inert`,
+(`account/client.ts:sendTour`), so it is offered once per account. A visitor
+is offered it once per browser, which keeps the answer
+(`account/tourKept.ts`) and sends nothing; the first account whose app opens
+there gets it, if it has given none, and it is forgotten (`AccountGate.tsx:AfterMove`).
+The offer waits while the sign-in dialog shows. Start, or
+"Take the tour" in the account's or the visitor's menu, plays the tour: the workbench is `inert`,
 and `TourPlayer` (Tour.tsx) runs the script of `tourSteps.ts` on a demo
 project made of `public/demo-letter.pdf` and `public/demo-invoice.pdf`, which
 `tests/oracle/make_fixtures.py` writes. Each step lights what it is about,
@@ -213,7 +219,8 @@ edge handles capture the pointer only for a press from a real one, since the
 tour's have none. The demo's addresses are found by a model of its own, given
 with its files (`tourSteps.ts:demoPages`). The demo is added with no claim on
 the allowance (`account/allowance.ts:granting`) and deleted when the tour
-ends; one a closed tab left is deleted at the next start (`App.tsx:useTour`), and its address opens nothing. Back during the
+ends; one a closed tab left is deleted at the next start (`App.tsx:useTour`), or as an account signs in
+(`account/useVisitorProjects.ts`), and its address opens nothing. A visitor's demo sends no step and brings no offer to sign in. Back during the
 tour leaves it before a step can act on another project.
 The step in view is the player's own state.
 
@@ -290,7 +297,7 @@ The step in view is the player's own state.
 - `TourOffer`, `TourPlayer`, `TourStart` (Tour.tsx) and
   `tourSteps`, `endText`, `demoFiles`, `demoName`, `demoPages`, `demoChoices` (tourSteps.ts): the
   tour's offer, its player with the light, the callout and the pointer, how the
-  account menu starts it, and its script; `useTour` (App.tsx) makes and deletes
+  menus start it, and its script; `useTour` (App.tsx) makes and deletes
   the demo project. `focusHome` (Home.tsx) puts focus on the projects page's
   heading once it shows.
 - `Spinner` (Spinner.tsx): a turning arc, hidden from screen readers, beside
@@ -330,7 +337,11 @@ The step in view is the player's own state.
   a document refused at the limit, and their switch. `useCleanedResult`
   (account/useCleanedResult.ts): what follows a visitor's saved file or copied text, the count
   and the offer. `SignInDialog`, `VisitorMenu`: where a visitor signs in, and their
-  "Sign in" and menu in place of the account's round button.
+  "Sign in" and menu in place of the account's round button. `TourItems`: the tour's
+  button and its cross, in both menus. `keptDemo`, `keepDemo`, `forgetDemo`,
+  `handDemoTo`, `visitorsTour`, `keepVisitorsTour`, `takeVisitorsTour`
+  (account/tourKept.ts): the demo project of a tour under way, and a visitor's
+  answer to the tour's offer.
 - `PlanDialog` (account/PlanDialog.tsx): "Your plan", which the account menu's
   "Manage plan" opens: the plan's state from the record, "Change payment method"
   and "Cancel plan" (which asks first) while a subscription is live,
@@ -1204,11 +1215,12 @@ The step in view is the player's own state.
 - sessionStorage: `redactorator:tabs:<projectId>` (useTabs.ts) and
   `reopen-project/<account id>`, or `reopen-project/visitor` (account/reopen.ts). localStorage:
   `account-sign-out-pending` while a sign-out waits for the server
-  (account/client.ts), `tour-demo/<account id>`, the id of the tour's
-  demo project while it lives (App.tsx), and `theme`, "light" or "dark" when
+  (account/client.ts), `tour-demo/<account id>`, or `tour-demo/visitor`, the id of the tour's
+  demo project while it lives (account/tourKept.ts), and `theme`, "light" or "dark" when
   one is chosen in the account menu (theme.ts). For a visitor,
   `visitor-steps-sent`, the steps sent (account/steps.ts), and
-  `visitor-offer-shown` (account/useCleanedResult.ts). For both, `usage-data-off`
+  `visitor-offer-shown` (account/useCleanedResult.ts), and `visitor-tour`, the
+  answer to the tour's offer, until the first account (account/tourKept.ts). For both, `usage-data-off`
   while usage data is off (account/steps.ts).
 - Network: the account calls of `account/client.ts`; the step counts of
   `account/steps.ts`; the demo files' fetches from the app's own origin; page navigations to
