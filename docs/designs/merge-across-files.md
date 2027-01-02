@@ -20,7 +20,7 @@ names by itself.
 2.  The button opens a list with a search field. Each line has a value, and under it its file and its number of places:
     "Form 16 2025-26.pdf · 3 places". A value in several files names the first and says "and 2 more files". The type stands
     first where it is not the type of the value picked. A value merged already is one line, and its search finds every spelling.
-3.  A press picks a line, or takes it out. The pill then says "2 picked, in 2 files", with **Merge…**, which always opens the
+3.  A press picks a line, or takes it out, and the list stays open, so that several can be picked. The pill then says "2 picked, in 2 files", with **Merge…**, which always opens the
     card. Values of this file can still be clicked, and **Other files** stays, so a third can be added from either.
 4.  The card has the One value merge alone, with every spelling and its file. **Any spelling can be picked as the main one.** Fill
     merge and Concatenate merge join text on one page, so they are left out, with no word about it.
@@ -145,7 +145,7 @@ nothing is alike; an approved file's stand-in is borrowed rather than changed.
 **The owner's, on 2 January 2027, after trying it:** any spelling can be the main one, and the stand-in that went out is kept
 whichever it is; Restore writes the main spelling; the merge shows in every file, in review and approved, and is split from any file in
 review; a new version is offered where an approved file keeps another stand-in; **Other files** shows in Redact too; an approved file that
-keeps another stand-in says so itself, in the file and in the document list.
+keeps another stand-in says so itself, in the file and in the document list; the list of other files stays open while values are picked.
 
 **Proposed here, which the owner accepted with the design**
 

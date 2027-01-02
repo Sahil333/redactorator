@@ -65,10 +65,8 @@ const card = (page: Page): Locator => mergeCard(page).locator("[data-option]");
 /** Picks the row `own`, and `others` in the list of the other files' values; the card then shows. */
 async function pickAcross(page: Page, own: string, ...others: readonly string[]): Promise<void> {
   await mergeWith(page, rowOf(page, own));
-  for (const other of others) {
-    await otherFiles(page).click();
-    await line(page, other).click();
-  }
+  await otherFiles(page).click();
+  for (const other of others) await line(page, other).click();
   await chooseMerge(page).click();
 }
 
@@ -90,9 +88,9 @@ test("the stand-in that went out in the approved Form 16 is borrowed for the not
   await expect(line(page, rajesh)).toContainText("form16.txt · 2 places");
   await line(page, rajesh).click();
   await expect(mergeCard(page)).toContainText("2 picked, in 2 files");
-  await expect(list(page)).toHaveCount(0);
   await expect(rowOf(page, kumar)).toContainText("Picked · all 2 places");
   await chooseMerge(page).click();
+  await expect(list(page)).toHaveCount(0);
   // The spelling that went out is offered, and any other can be picked; the merges of one page are not offered.
   await expect(card(page)).toHaveCount(1);
   await expect(card(page)).toContainText("PERSON_1");
@@ -405,9 +403,18 @@ test("the list has the values most alike first, then the rest of the type from A
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(mergeCard(page)).toContainText("2 picked, in 2 files");
-  await otherFiles(page).click();
+  // The list stays open, to pick several or to take one out, until it is closed.
+  await expect(line(page, deepa)).toBeFocused();
   await expect(line(page, deepa)).toHaveAttribute("aria-pressed", "true");
-  await line(page, deepa).click();
+  await searchBox(page).fill("");
+  await line(page, arjun).click();
+  await line(page, rajesh).click();
+  await expect(mergeCard(page)).toContainText("4 picked, in 3 files");
+  await page.keyboard.press("Escape");
+  await expect(list(page)).toHaveCount(0);
+  await expect(mergeCard(page)).toContainText("4 picked, in 3 files");
+  await otherFiles(page).click();
+  for (const name of [deepa, arjun, rajesh]) await line(page, name).click();
   await expect(mergeCard(page)).toContainText("1 picked. Pick more here or look in");
 });
 

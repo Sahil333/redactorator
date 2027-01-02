@@ -307,12 +307,14 @@ function useWays({ places, rows, elsewhere, others, takesAll, choose }: Merging,
   const [openFor, setOpenFor] = useState<{ readonly picks: string; readonly card: Card } | undefined>(undefined);
   const [choice, onChoice] = useState<OneValueChoice | undefined>(undefined);
   const picks = [...places.map(({ id }) => id), ...others.map(({ type, key }) => `${type} ${key}`)].join();
-  // The ways are those of the picks they were opened for, and stay closed once those change.
-  if (openFor !== undefined && openFor.picks !== picks) setOpenFor(undefined);
+  // The ways are those of the picks they were opened for, and stay closed once those change; the values of other files stay open, to pick several.
+  const isOpen = openFor?.card === "files" ? elsewhere.length > 0 : openFor?.picks === picks;
+  const open = isOpen ? openFor?.card : undefined;
+  if (openFor !== undefined && open === undefined) setOpenFor(undefined);
   const shows = {
     choice,
     onChoice,
-    open: openFor?.picks === picks ? openFor.card : undefined,
+    open,
     // Closed by the user, the ways let go of the one chosen in them; folded away as the picks move, they don't.
     setOpen(card: Card | undefined) {
       setOpenFor(card && { picks, card });
@@ -436,11 +438,7 @@ export function MergeCard({ merging, texts, onNeedText, rows, onCancelled }: Mer
           picked={merging.others}
           names={merging.rows.map(({ name }) => name)}
           type={merging.rows[0]?.type}
-          onPick={(value) => {
-            merging.toggleOther(value);
-            // The list folds away as the picks change.
-            filesRef.current?.focus();
-          }}
+          onPick={merging.toggleOther}
         />
       )}
       <div
