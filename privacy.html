@@ -20,7 +20,7 @@
   <main>
     <p class="kicker">Privacy Policy</p>
     <h1>How LocalGuard AI handles your data</h1>
-    <p class="dated">Effective 30 December 2026</p>
+    <p class="dated">Effective 2 January 2027</p>
 
     <p>
       LocalGuard AI is a browser app that removes or replaces personal data in documents. This policy
@@ -33,8 +33,8 @@
       <h2 id="short">The short version</h2>
       <ul>
         <li><strong>Your documents never leave your device.</strong> They are read, checked and rewritten inside your browser. We never receive them.</li>
-        <li><strong>We keep an account for you</strong>: your email address and a few facts about the account. Nothing about what is in your documents.</li>
-        <li><strong>We do not sell your data</strong>, show adverts, or put analytics or tracking cookies in the app. We count visits to this website, and keep daily totals that say nothing about who.</li>
+        <li><strong>You can add 3 documents without an account.</strong> If you sign in, we keep an account for you: your email address and a few facts about the account. Nothing about what is in your documents.</li>
+        <li><strong>We do not sell your data</strong>, show adverts, or put tracking cookies in the app. The app sends us a few anonymous counts, such as a first document being added. We also count visits to this website. We keep totals that say nothing about who.</li>
         <li><strong>You can ask us to delete your account</strong> at any time by writing to <a href="mailto:hello@localguardai.com">hello@localguardai.com</a>.</li>
       </ul>
     </section>
@@ -55,20 +55,53 @@
         <li>file names and project names.</li>
       </ul>
       <p>
-        Your projects are saved in a folder you choose on your own device, and in your browser's
-        storage. Deleting them is in your hands; we cannot see or remove them.
+        Your projects are saved on your own device: in your browser's storage or, if you have an account,
+        in a folder you can choose. Deleting them is in your hands; we cannot see or remove them.
+      </p>
+    </section>
+
+    <section aria-labelledby="visitor">
+      <h2 id="visitor">Using the app without an account</h2>
+      <p>
+        In a browser where nobody has signed in, you can add 3 documents in all without an account. Your
+        projects are then kept in that browser only, and anyone who uses the browser can open them. On a
+        shared computer, clear this site's data in the browser before you leave. That deletes your projects
+        and your settings, such as names you gave your own mark types.
+      </p>
+      <p>
+        When someone signs in on that browser, the app lists the projects made there without an account
+        and asks that person what to do with them. "Move to my account" makes them that person's projects.
+        They stay on the device, and nothing of them is sent to us. "Delete them" deletes them from the
+        browser. We have no copy to bring back.
+      </p>
+      <p>
+        When the app opens, each hour while it stays open, and when your connection comes back, it asks our
+        server whether you are signed in. Without an account, that request says nothing about who you are.
+      </p>
+      <h3>Anonymous usage data</h3>
+      <p>
+        To see whether people find the app useful, the app tells our server when some steps happen for the
+        first time in your browser: for example, that the app was opened, a document was added, a
+        cleaned document was saved or copied, or someone who had tried the app signed in. Each message
+        holds only the name of the step, and we add it to that day's total. It carries no cookie and no
+        identifier, and nothing about your documents.
+      </p>
+      <p>
+        You can turn this off with "Allow anonymous usage data" in the app's menu. The first message is
+        sent as the app opens, before you can reach that switch.
       </p>
     </section>
 
     <section aria-labelledby="account">
       <h2 id="account">What we keep when you have an account</h2>
-      <p>To use the app you sign in. Our server then keeps:</p>
+      <p>To add more than 3 documents you sign in. Our server then keeps:</p>
       <ul>
         <li><strong>your email address;</strong></li>
         <li><strong>an identifier for each way you sign in</strong>, issued by our sign-in provider, so that the same person reaches the same account;</li>
-        <li><strong>when the account was created</strong>, a short history of changes to it, and each time the app checked in with our server, which it does when you open it and each hour while it stays open;</li>
-        <li><strong>for each document you add, a random identifier and the time.</strong> The identifier is made up in your browser. It is not worked out from the file and says nothing about it. It exists only so that documents can be counted.</li>
+        <li><strong>when the account was created</strong>, a short history of it, such as when you signed in and whether by Google or by code, and each time the app checked in with our server, which it does when you open it, each hour while it stays open, and when your connection comes back;</li>
+        <li><strong>whether you have answered the app's offer of a tour</strong>, or hidden its button.</li>
       </ul>
+      <p>While the app is free, we do not count the documents you add to your account.</p>
       <p>
         Our server's own log records the time, the kind of request, its path and its result. It does not
         record your network address, cookies, or anything you typed.
@@ -76,7 +109,8 @@
       <p>
         To see how many people find and use the service, our server also adds up totals: how often the
         app was opened from this website, how often a sign-in was started, and how many accounts were
-        made and used. A total is a number for a period of days. It does not say who.
+        made and used. A total is a number for a period of days. It does not say who. These totals come from
+        requests our server gets in any case, so the switch for usage data does not change them.
       </p>
     </section>
 
@@ -97,8 +131,8 @@
         </li>
       </ul>
       <p>
-        When you ask for a code or sign in, we pass your network address to Auth0 so that it can spot and
-        block abuse. Auth0 keeps its own record of sign-ins, including that address and your browser's
+        When you sign in with a code, we pass your network address to Auth0 so that it can spot and block
+        abuse. With Google, your browser goes to Auth0 itself, which then sees that address. Auth0 keeps its own record of sign-ins, including that address and your browser's
         description.
       </p>
       <h3>Google user data</h3>
@@ -111,12 +145,23 @@
 
     <section aria-labelledby="cookies">
       <h2 id="cookies">Cookies and browser storage</h2>
-      <p>The app uses only what it needs to work:</p>
+      <p>The app sets cookies only when you sign in:</p>
       <ul>
         <li><strong>A sign-in cookie</strong> that keeps you signed in for up to 30 days. It holds your account's identifier, signed by our server.</li>
-        <li><strong>A short-lived cookie</strong> while you are signing in with an emailed code.</li>
-        <li><strong>A saved record in your browser</strong>, so the app can open when you are offline. It holds your email address, your account's identifier and the date until which the record is good.</li>
+        <li><strong>A short-lived cookie</strong> while you are signing in, good for 10 minutes. If you asked for a code, it holds the email address you typed.</li>
       </ul>
+      <p>It keeps these in your browser's storage:</p>
+      <ul>
+        <li><strong>Your projects and settings</strong>, unless you choose a folder for them, and the detection model once you download it.</li>
+        <li><strong>If you use the app without an account</strong>, a random identifier for each document you added, so that the app can stop at 3, and a note that it has offered you sign-in. These are not sent to us.</li>
+        <li><strong>Which usage counts were sent</strong>, so that none is sent twice, and your choice if you turn them off.</li>
+        <li><strong>Small things about how you left the app</strong>, such as light or dark colours, the tabs you had open and the folder you chose.</li>
+        <li><strong>If you sign in, a copy of the app and a saved record</strong>, so the app can open when you are offline. The record holds your email address, your account's identifier and the date until which the record is good. Signing out removes the record. Your account's identifier stays as the name of a folder, so that the app knows someone has signed in there.</li>
+      </ul>
+      <p>
+        You can delete your projects in the app. Clearing the site's data in your browser removes
+        everything in this list, the projects kept there too.
+      </p>
       <p>The app sets no advertising or analytics cookies and loads nothing from advertising or tracking services.</p>
     </section>
 
@@ -153,8 +198,8 @@
             <tr><th scope="col">Company</th><th scope="col">What it does</th><th scope="col">What it handles</th></tr>
           </thead>
           <tbody>
-            <tr><td>Google Cloud</td><td>Runs our server and stores the accounts and their backups, in the United States</td><td>The account data listed above</td></tr>
-            <tr><td>Cloudflare</td><td>Carries all traffic between your browser and our server, and serves the app's files and the detection model; counts visits to this website</td><td>Your network address, the page views on this website, and the account requests your browser makes, which include your email address when you sign in</td></tr>
+            <tr><td>Google Cloud</td><td>Runs our server and stores the accounts and their backups, in the United States</td><td>The account data and the totals described above</td></tr>
+            <tr><td>Cloudflare</td><td>Carries all traffic between your browser and our server, and serves the app's files and the detection model; counts visits to this website</td><td>Your network address, the page views on this website, and what passes between the app and our server, which includes your email address when you sign in and each time the app checks in</td></tr>
             <tr><td>Auth0 (Okta)</td><td>Signs you in</td><td>Your email address, your Google basic profile if you use Google, and a record of sign-ins</td></tr>
             <tr><td>Google Workspace</td><td>Sends the sign-in code emails and receives mail you send us</td><td>Your email address and the messages</td></tr>
             <tr><td>Formspree</td><td>Delivers the access request form on this website</td><td>What you enter in the form</td></tr>
@@ -195,8 +240,8 @@
       </ul>
       <p>
         For any of these, write to <a href="mailto:hello@localguardai.com">hello@localguardai.com</a> from
-        the address on your account. We will act within 30 days. Signing out, and clearing the app's data
-        from your browser, are things you can do yourself at any time.
+        the address on your account. We will act within 30 days. Signing out, turning off usage data,
+        and clearing the app's data from your browser are things you can do yourself at any time.
       </p>
     </section>
 
